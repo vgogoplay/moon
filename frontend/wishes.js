@@ -848,12 +848,40 @@ async function selectWishResponderAndMatch(wishId, anonNumber) {
     if (!partnerPid || partnerPid === myPid) return;
 
     const users = JSON.parse(localStorage.getItem(USERS_LOCAL_KEY) || '[]');
-    const meUser = users.find(u => String(u.id).trim() === myPid);
-    const partnerUser = users.find(u => String(u.id).trim() === partnerPid);
+    let meUser = users.find(u => u && String(u.id).trim() === myPid) || null;
+    let partnerUser = users.find(u => u && String(u.id).trim() === partnerPid) || null;
+
+    // 省流模式下本地快取僅有本人節點，直接向雲端單節點讀取題主與匿名回覆者的最新資料
+    if (typeof CloudSync !== 'undefined' && !CloudSync.isLocalSandboxMode() && typeof CloudSync.getNodeOnce === 'function') {
+        const [remoteMe, remotePartner] = await Promise.all([
+            CloudSync.getNodeOnce(`${USERS_KEY}/${myPid}`),
+            CloudSync.getNodeOnce(`${USERS_KEY}/${partnerPid}`)
+        ]);
+        if (remoteMe && typeof remoteMe === 'object') {
+            meUser = { ...(meUser || {}), ...remoteMe, id: myPid };
+        }
+        if (remotePartner && typeof remotePartner === 'object') {
+            partnerUser = { ...(partnerUser || {}), ...remotePartner, id: partnerPid };
+        }
+    }
+
     if (!meUser || !partnerUser) {
         showMiniNotice('⚠️ 找不到玩家資料', '該回覆者的帳號資料已不存在，請選擇其他匿名回覆者。');
         return;
     }
+
+    // 將雙方資料寫入本地快取，確保後續好友卡片與聊天室能即時讀取對方資料
+    const upsertLocalUserCache = (uObj) => {
+        const uid = String(uObj.id).trim();
+        const idx = users.findIndex(u => u && String(u.id).trim() === uid);
+        const sanitized = { ...uObj, id: uid };
+        delete sanitized.lastSaveIp;
+        delete sanitized.lastSaveIpAt;
+        if (idx >= 0) users[idx] = sanitized;
+        else users.push(sanitized);
+    };
+    upsertLocalUserCache(meUser);
+    upsertLocalUserCache(partnerUser);
 
     const alreadyFriends = (Array.isArray(meUser.matchedHistory) && meUser.matchedHistory.some(h => String(h.partnerId) === partnerPid)) ||
         appState.friends.some(f => String(f.id) === partnerPid);
