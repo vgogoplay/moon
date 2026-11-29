@@ -403,6 +403,7 @@ const CloudSync = {
     },
 
     isRogueCustomMatchEntry(histItem, customActsList = null) {
+        return false; // 已成立的配對絕不自動過濾刪除，僅允許人工解除配對
         if (!histItem || typeof histItem !== 'object') return false;
         if (
             histItem.isForceRepaired ||
@@ -4184,13 +4185,28 @@ const Store = {
                 typeof CloudSync.isPairRecentlyUnmatched === 'function' &&
                 CloudSync.isPairRecentlyUnmatched(pidA, pidB)
             );
+            const stateFriendsAsHist = (Array.isArray(state.friends) ? state.friends : [])
+                .filter(f => f && f.id && !String(f.id).startsWith('MOCK_FRIEND_'))
+                .map(f => ({
+                    partnerId: String(f.id).trim(),
+                    partnerName: String(f.nickname || '').trim(),
+                    session: String(f.sessionLabel || '').trim(),
+                    matchedAt: Number(f.matchedAt || 0) || Date.now(),
+                    igUnlocked: Boolean(f.igUnlocked),
+                    isForceRepaired: Boolean(f.isForceRepaired),
+                    continueVotes: []
+                }));
             const rawCombinedHistory = [
                 ...(typeof CloudSync !== 'undefined' && typeof CloudSync.normalizeMatchedHistoryList === 'function'
                     ? CloudSync.normalizeMatchedHistoryList(cloudTreeRec.matchedHistory)
                     : (Array.isArray(cloudTreeRec.matchedHistory) ? cloudTreeRec.matchedHistory : [])),
                 ...(typeof CloudSync !== 'undefined' && typeof CloudSync.normalizeMatchedHistoryList === 'function'
                     ? CloudSync.normalizeMatchedHistoryList(existingRecord.matchedHistory)
-                    : (Array.isArray(existingRecord.matchedHistory) ? existingRecord.matchedHistory : []))
+                    : (Array.isArray(existingRecord.matchedHistory) ? existingRecord.matchedHistory : [])),
+                ...(typeof CloudSync !== 'undefined' && typeof CloudSync.normalizeMatchedHistoryList === 'function'
+                    ? CloudSync.normalizeMatchedHistoryList(state.matchedHistory)
+                    : (Array.isArray(state.matchedHistory) ? state.matchedHistory : [])),
+                ...stateFriendsAsHist
             ];
             const preservedMatchedHistory = ((typeof CloudSync !== 'undefined' && typeof CloudSync.normalizeMatchedHistoryList === 'function')
                 ? CloudSync.normalizeMatchedHistoryList(rawCombinedHistory)

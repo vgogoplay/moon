@@ -247,15 +247,15 @@ function checkSingleCriterion(key, desiredVal, candidate) {
     }
     if (key === 'ageRange') {
         const age = Number(candidate.age);
-        if (!age) return false;
-        if (desiredVal === '22~25歲') return age >= 22 && age <= 25;
-        if (desiredVal === '26~30歲') return age >= 26 && age <= 30;
-        if (desiredVal === '31~35歲') return age >= 31 && age <= 35;
-        if (desiredVal === '36~40歲') return age >= 36 && age <= 40;
-        if (desiredVal === '18~22歲') return age >= 18 && age <= 22;
-        if (desiredVal === '23~26歲') return age >= 23 && age <= 26;
-        if (desiredVal === '27~30歲') return age >= 27 && age <= 30;
-        if (desiredVal === '36歲以上') return age >= 36;
+        if (!age || isNaN(age)) return false;
+        const s = String(desiredVal || '').trim();
+        if (s === '36歲以上') return age >= 36 && age <= 40;
+        const m = s.match(/(\d+)\s*[~～-]\s*(\d+)/);
+        if (m) {
+            const minA = Math.min(Number(m[1]), Number(m[2]));
+            const maxA = Math.max(Number(m[1]), Number(m[2]));
+            return age >= minA && age <= maxA;
+        }
         return false;
     }
     if (key === 'height') {

@@ -746,7 +746,8 @@ function renderDualCriteriaOptionsList(scope, savedCriteria = {}, savedMustKeys 
         const isMust = modeVal === '1';
         const isOr = modeVal === '0';
         const isPetTwoStep = item.type === 'petTwoStep';
-        const spanClass = isPetTwoStep ? 'sm:col-span-2 ' : '';
+        const isAgeRangeInput = item.type === 'ageRangeInput';
+        const spanClass = (isPetTwoStep || isAgeRangeInput) ? 'sm:col-span-2 ' : '';
 
         let selectorHtml = '';
         if (isPetTwoStep) {
@@ -780,6 +781,23 @@ function renderDualCriteriaOptionsList(scope, savedCriteria = {}, savedMustKeys 
                                 `)
                         }
                     </select>
+                </div>
+            `;
+        } else if (isAgeRangeInput) {
+            const hasSavedAge = isChecked && Boolean(savedCriteria[item.key]);
+            const parsedAge = hasSavedAge
+                ? ((typeof parseAgeRangeCriterionValue === 'function')
+                    ? parseAgeRangeCriterionValue(savedCriteria[item.key])
+                    : { minAge: '', maxAge: '' })
+                : { minAge: '', maxAge: '' };
+            const minV = parsedAge.minAge !== '' ? parsedAge.minAge : '';
+            const maxV = parsedAge.maxAge !== '' ? parsedAge.maxAge : '';
+            selectorHtml = `
+                <div id="${cfg.cardPrefix}age_wrap_${item.key}" class="${isChecked ? 'flex items-center gap-1.5' : 'hidden'}">
+                    <input type="number" id="${cfg.selectPrefix}${item.key}_min" min="22" max="40" value="${minV}" placeholder="最小(22~40)" class="input-jp !py-1 !px-2 !text-xs text-center font-mono">
+                    <span class="text-xs font-bold text-[#8f4452] shrink-0">～</span>
+                    <input type="number" id="${cfg.selectPrefix}${item.key}_max" min="22" max="40" value="${maxV}" placeholder="最大(22~40)" class="input-jp !py-1 !px-2 !text-xs text-center font-mono">
+                    <span class="text-xs font-bold text-[#8f4452] shrink-0">歲</span>
                 </div>
             `;
         } else {
@@ -855,11 +873,14 @@ function syncDualCriteriaUIState(scope) {
     EXACT_MATCH_OPTIONS.forEach(item => {
         const key = item.key;
         const isPetTwoStep = item.type === 'petTwoStep';
-        const spanClass = isPetTwoStep ? 'sm:col-span-2 ' : '';
+        const isAgeRangeInput = item.type === 'ageRangeInput';
+        const spanClass = (isPetTwoStep || isAgeRangeInput) ? 'sm:col-span-2 ' : '';
         const cb = document.querySelector(`input[name="${cfg.checkName}"][value="${key}"]`);
         const sel = isPetTwoStep
             ? document.getElementById(`${cfg.cardPrefix}pet_wrap_${key}`)
-            : document.getElementById(`${cfg.selectPrefix}${key}`);
+            : (isAgeRangeInput
+                ? document.getElementById(`${cfg.cardPrefix}age_wrap_${key}`)
+                : document.getElementById(`${cfg.selectPrefix}${key}`));
         const flagEl = document.getElementById(`${cfg.mustInputPrefix}${key}`);
         const cardEl = document.getElementById(`${cfg.cardPrefix}${key}`);
         const modeBox = document.getElementById(`${cfg.cardPrefix}mode_${key}`);
@@ -868,7 +889,7 @@ function syncDualCriteriaUIState(scope) {
         const isChecked = cb.checked;
         if (!isChecked) {
             flagEl.value = '';
-            if (isPetTwoStep) {
+            if (isPetTwoStep || isAgeRangeInput) {
                 sel.className = 'hidden';
             } else {
                 sel.classList.add('hidden');
@@ -883,6 +904,8 @@ function syncDualCriteriaUIState(scope) {
         const isOr = modeVal === '0';
         if (isPetTwoStep) {
             sel.className = 'grid grid-cols-1 sm:grid-cols-2 gap-1.5';
+        } else if (isAgeRangeInput) {
+            sel.className = 'flex items-center gap-1.5';
         } else {
             sel.classList.remove('hidden');
         }
@@ -972,6 +995,11 @@ window.onDualCriterionCheckChange = function(scope, key) {
                 typeSel.disabled = true;
                 typeSel.innerHTML = '<option value="" selected>請先選擇左側...</option>';
             }
+        } else if (optMeta && optMeta.type === 'ageRangeInput') {
+            const minInp = document.getElementById(`${cfg.selectPrefix}${key}_min`);
+            const maxInp = document.getElementById(`${cfg.selectPrefix}${key}_max`);
+            if (minInp) minInp.value = '';
+            if (maxInp) maxInp.value = '';
         } else {
             const sel = document.getElementById(`${cfg.selectPrefix}${key}`);
             if (sel) sel.value = '';
@@ -1071,6 +1099,36 @@ function collectDualCriteriaFromDom(scope) {
                 }
                 criteria[key] = `有養寵物（${chosenType}）`;
             }
+            if (modeVal === '1' && mustMatchKeys.length < MAX_MUST_MATCH_COUNT) {
+                mustMatchKeys.push(key);
+            }
+            return;
+        }
+
+        if (optMeta && optMeta.type === 'ageRangeInput') {
+            const minInp = document.getElementById(`${cfg.selectPrefix}${key}_min`);
+            const maxInp = document.getElementById(`${cfg.selectPrefix}${key}_max`);
+            const rawMin = minInp ? String(minInp.value || '').trim() : '';
+            const rawMax = maxInp ? String(maxInp.value || '').trim() : '';
+            const minNum = parseInt(rawMin, 10);
+            const maxNum = parseInt(rawMax, 10);
+            if (!rawMin || !rawMax || isNaN(minNum) || isNaN(maxNum)) {
+                incompleteLabels.push(hasChosenMode ? `${optLabel}（請填寫最小與最大年齡）` : `${optLabel}（年齡區間與條件類型）`);
+                return;
+            }
+            if (minNum < 22 || minNum > 40 || maxNum < 22 || maxNum > 40) {
+                incompleteLabels.push(`${optLabel}（年齡需介於 22～40 歲）`);
+                return;
+            }
+            if (minNum > maxNum) {
+                incompleteLabels.push(`${optLabel}（最小年齡不可大於最大年齡）`);
+                return;
+            }
+            if (!hasChosenMode) {
+                incompleteLabels.push(`${optLabel}（請選「必須吻合」或「任一符合」）`);
+                return;
+            }
+            criteria[key] = `${minNum}~${maxNum}歲`;
             if (modeVal === '1' && mustMatchKeys.length < MAX_MUST_MATCH_COUNT) {
                 mustMatchKeys.push(key);
             }

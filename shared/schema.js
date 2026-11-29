@@ -131,11 +131,31 @@ const ROMANCE_MOMENTS = [
     }
 ];
 
+function parseAgeRangeCriterionValue(rawVal) {
+    const str = String(rawVal || '').trim();
+    if (!str) return { minAge: '', maxAge: '' };
+    if (str === '36歲以上') return { minAge: 36, maxAge: 40 };
+    const m = str.match(/(\d+)\s*[~～-]\s*(\d+)/);
+    if (m) {
+        const a = parseInt(m[1], 10);
+        const b = parseInt(m[2], 10);
+        if (!isNaN(a) && !isNaN(b)) {
+            return { minAge: Math.min(a, b), maxAge: Math.max(a, b) };
+        }
+    }
+    const single = str.match(/^(\d+)\s*歲?$/);
+    if (single) {
+        const v = parseInt(single[1], 10);
+        if (!isNaN(v)) return { minAge: v, maxAge: v };
+    }
+    return { minAge: '', maxAge: '' };
+}
+
 // 2. 報名時「希望對方哪個欄位要完全吻合」選項（居住地區僅選北部、中部、南部、東部）
 const EXACT_MATCH_OPTIONS = [
     { key: 'mbti', label: 'MBTI', choices: ['I人', 'E人'] },
     { key: 'gender', label: '性別', choices: ['男', '女'] },
-    { key: 'ageRange', label: '年齡範圍', choices: ['22~25歲', '26~30歲', '31~35歲', '36~40歲'] },
+    { key: 'ageRange', label: '年齡範圍（22～40歲）', type: 'ageRangeInput', min: 22, max: 40 },
     {
         key: 'region',
         label: '當前居住地區',

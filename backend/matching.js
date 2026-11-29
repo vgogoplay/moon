@@ -1286,15 +1286,15 @@ function checkSingleCriterion(key, desiredVal, candidate, seekerCriteria = {}) {
     }
     if (key === 'ageRange') {
         const age = Number(candidate.age);
-        if (!age) return false;
-        if (desiredVal === '22~25歲') return age >= 22 && age <= 25;
-        if (desiredVal === '26~30歲') return age >= 26 && age <= 30;
-        if (desiredVal === '31~35歲') return age >= 31 && age <= 35;
-        if (desiredVal === '36~40歲') return age >= 36 && age <= 40;
-        if (desiredVal === '18~22歲') return age >= 18 && age <= 22;
-        if (desiredVal === '23~26歲') return age >= 23 && age <= 26;
-        if (desiredVal === '27~30歲') return age >= 27 && age <= 30;
-        if (desiredVal === '36歲以上') return age >= 36;
+        if (!age || isNaN(age)) return false;
+        const s = String(desiredVal || '').trim();
+        if (s === '36歲以上') return age >= 36 && age <= 40;
+        const m = s.match(/(\d+)\s*[~～-]\s*(\d+)/);
+        if (m) {
+            const minA = Math.min(Number(m[1]), Number(m[2]));
+            const maxA = Math.max(Number(m[1]), Number(m[2]));
+            return age >= minA && age <= maxA;
+        }
         return false;
     }
     if (key === 'height') {
@@ -3259,7 +3259,6 @@ ${previewLines.join('\n')}`;
                 await CloudSync.clearPairUnmatched(idA, idB);
             }
 
-            // 保留現存任一方的原始配對時間（避免另一方未遺失已達剩餘 0 天，被補齊方卻重置成 7 天導致無法同時按繼續配對）
             const prevInA = Array.isArray(uA.matchedHistory) ? uA.matchedHistory.find(h => h && String(h.partnerId || '').trim() === idB) : null;
             const prevInB = Array.isArray(uB.matchedHistory) ? uB.matchedHistory.find(h => h && String(h.partnerId || '').trim() === idA) : null;
             const preservedTsCandidates = [

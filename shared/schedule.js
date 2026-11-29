@@ -490,16 +490,17 @@ function sharedCheckSingleCriterion(key, desiredVal, candidate, seekerCriteria =
     }
     if (key === 'ageRange') {
         const age = Number(candidate.age);
-        if (!age) return false;
-        if (desiredVal === '22~25歲') return age >= 22 && age <= 25;
-        if (desiredVal === '26~30歲') return age >= 26 && age <= 30;
-        if (desiredVal === '31~35歲') return age >= 31 && age <= 35;
-        if (desiredVal === '36~40歲') return age >= 36 && age <= 40;
-        if (desiredVal === '18~22歲') return age >= 18 && age <= 22;
-        if (desiredVal === '23~26歲') return age >= 23 && age <= 26;
-        if (desiredVal === '27~30歲') return age >= 27 && age <= 30;
-        if (desiredVal === '36歲以上') return age >= 36;
-        return false;
+        if (!age || isNaN(age)) return false;
+        const parsed = (typeof parseAgeRangeCriterionValue === 'function')
+            ? parseAgeRangeCriterionValue(desiredVal)
+            : (() => {
+                const s = String(desiredVal || '').trim();
+                if (s === '36歲以上') return { minAge: 36, maxAge: 40 };
+                const m = s.match(/(\d+)\s*[~～-]\s*(\d+)/);
+                return m ? { minAge: Math.min(Number(m[1]), Number(m[2])), maxAge: Math.max(Number(m[1]), Number(m[2])) } : { minAge: '', maxAge: '' };
+            })();
+        if (parsed.minAge === '' || parsed.maxAge === '') return false;
+        return age >= Number(parsed.minAge) && age <= Number(parsed.maxAge);
     }
     if (key === 'height') {
         const h = Number(candidate.height);
@@ -643,10 +644,7 @@ function isCustomActivityMatchSafetyEnabled(act) {
 }
 
 function getCustomActivityAllowedMinTs(nowTs = Date.now()) {
-    const d = new Date(Number(nowTs) || Date.now());
-    const todayStartTs = new Date(d.getFullYear(), d.getMonth(), d.getDate(), 0, 0, 0, 0).getTime();
-    const floor20261118Ts = new Date(2026, 10, 18, 0, 0, 0, 0).getTime(); // 2026/11/18 00:00:00
-    return Math.max(todayStartTs, floor20261118Ts);
+    return new Date(2026, 10, 18, 0, 0, 0, 0).getTime(); // 固定基準日 2026/11/18 00:00:00，絕不隨跨日推移誤刪既有配對
 }
 
 function isCustomActivityBeforeAllowedDate(act, nowTs = Date.now()) {
