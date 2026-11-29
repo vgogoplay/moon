@@ -910,36 +910,59 @@ function showIgStyleChatReplyPopover(bubbleEl, msgKey) {
     const rect = bubbleEl.getBoundingClientRect();
     const pop = document.createElement('div');
     pop.id = 'igStyleChatReplyPopover';
-    pop.className = 'fixed z-[110] flex flex-col items-center select-none animate-fadeIn';
+    pop.className = 'fixed z-[110] inline-flex items-center select-none animate-fadeIn';
     pop.onclick = (ev) => ev.stopPropagation();
 
     const safeKey = String(msgKey).replace(/\\/g, '\\\\').replace(/'/g, "\\'");
-    pop.innerHTML = `
-        <button type="button" onclick="confirmSelectChatReplyTarget('${safeKey}')"
-            class="w-7 h-7 rounded-full bg-pink-50 hover:bg-pink-100 border border-pink-300 text-[#8f4452] shadow-sm flex items-center justify-center transition active:scale-95"
-            title="指定回覆這則訊息">
-            <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
-                <polyline points="9 14 4 9 9 4"></polyline>
-                <path d="M20 20v-7a4 4 0 0 0-4-4H4"></path>
-            </svg>
-        </button>
-        <div class="relative mt-1">
-            <div class="w-2 h-2 bg-[#8f4452] rotate-45 mx-auto -mb-1"></div>
-            <button type="button" onclick="confirmSelectChatReplyTarget('${safeKey}')"
-                class="relative px-2.5 py-1 rounded-lg bg-gradient-to-r from-[#c96a7b] to-[#8f4452] hover:opacity-95 text-white text-[11px] font-bold tracking-wide shadow-md border border-pink-200/70 transition active:scale-95 whitespace-nowrap">
-                回覆
-            </button>
-        </div>
-    `;
+    const renderHorizontalPopHtml = (arrowOnRight) => arrowOnRight
+        ? `
+            <div class="relative inline-flex items-center">
+                <button type="button" onclick="confirmSelectChatReplyTarget('${safeKey}')"
+                    class="relative inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-pink-50 hover:bg-pink-100 text-[#8f4452] text-[11px] font-bold tracking-wide shadow-sm border border-pink-200 transition active:scale-95 whitespace-nowrap"
+                    title="指定回覆這則訊息">
+                    <svg class="w-3 h-3 shrink-0 text-[#c96a7b]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+                        <polyline points="9 14 4 9 9 4"></polyline>
+                        <path d="M20 20v-7a4 4 0 0 0-4-4H4"></path>
+                    </svg>
+                    <span>回覆</span>
+                </button>
+                <div class="w-2 h-2 bg-pink-50 border-t border-r border-pink-200 rotate-45 -ml-1 shrink-0"></div>
+            </div>
+        `
+        : `
+            <div class="relative inline-flex items-center">
+                <div class="w-2 h-2 bg-pink-50 border-b border-l border-pink-200 rotate-45 -mr-1 shrink-0"></div>
+                <button type="button" onclick="confirmSelectChatReplyTarget('${safeKey}')"
+                    class="relative inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-pink-50 hover:bg-pink-100 text-[#8f4452] text-[11px] font-bold tracking-wide shadow-sm border border-pink-200 transition active:scale-95 whitespace-nowrap"
+                    title="指定回覆這則訊息">
+                    <svg class="w-3 h-3 shrink-0 text-[#c96a7b]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+                        <polyline points="9 14 4 9 9 4"></polyline>
+                        <path d="M20 20v-7a4 4 0 0 0-4-4H4"></path>
+                    </svg>
+                    <span>回覆</span>
+                </button>
+            </div>
+        `;
 
+    pop.innerHTML = renderHorizontalPopHtml(false);
     document.body.appendChild(pop);
-    const popRect = pop.getBoundingClientRect();
-    const centerX = rect.left + rect.width / 2;
-    const clampedLeft = Math.max(12, Math.min(window.innerWidth - popRect.width - 12, centerX - popRect.width / 2));
-    const preferTop = rect.top - popRect.height - 8;
-    const finalTop = preferTop >= 64 ? preferTop : Math.min(window.innerHeight - popRect.height - 16, rect.bottom + 8);
-    pop.style.left = `${Math.round(clampedLeft)}px`;
-    pop.style.top = `${Math.round(finalTop)}px`;
+
+    let popRect = pop.getBoundingClientRect();
+    const gap = 8;
+    const rightSpace = window.innerWidth - rect.right - 10;
+    let finalLeft = rect.right + gap;
+
+    // 優先顯示在指定文字氣泡的「右邊」；若右側空間不足（例如自己發出的靠右長訊息），自動貼合在氣泡左側並將指標朝右指向氣泡
+    if (rightSpace < popRect.width) {
+        pop.innerHTML = renderHorizontalPopHtml(true);
+        popRect = pop.getBoundingClientRect();
+        finalLeft = Math.max(10, rect.left - popRect.width - gap);
+    }
+
+    const centerY = rect.top + rect.height / 2;
+    const clampedTop = Math.max(64, Math.min(window.innerHeight - popRect.height - 16, centerY - popRect.height / 2));
+    pop.style.left = `${Math.round(finalLeft)}px`;
+    pop.style.top = `${Math.round(clampedTop)}px`;
 }
 
 function confirmSelectChatReplyTarget(msgKey) {
