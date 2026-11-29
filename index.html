@@ -388,19 +388,25 @@
 
             <!-- 選定好友的互動空間 -->
             <div id="activeChatWorkspace" class="hidden grid grid-cols-1 lg:grid-cols-12 gap-6">
-                <!-- 左側：對方公開檔案卡片 -->
-                <div class="lg:col-span-5 glass-card rounded-3xl p-5 space-y-4 h-fit">
-                    <div class="flex items-center justify-between border-b border-pink-100 pb-3">
-                        <div>
-                            <h3 id="partnerCardName" class="text-lg font-bold font-serif-jp text-[#8f4452]">對方檔案</h3>
+                <!-- 左側：對方公開檔案卡片（預設收合隱藏，下方獨立按鈕框架點擊可展開欄位） -->
+                <div class="lg:col-span-5 glass-card rounded-3xl p-5 h-fit space-y-3">
+                    <div class="flex items-center justify-between gap-2">
+                        <div class="min-w-0">
+                            <h3 id="partnerCardName" class="text-lg font-bold font-serif-jp text-[#8f4452] truncate">對方檔案</h3>
                             <p id="partnerCardTimer" class="text-xs text-[#c96a7b] font-medium mt-0.5">剩餘 7 天</p>
                         </div>
-                        <span class="text-2xl">🎀</span>
+                        <span class="text-2xl shrink-0">🎀</span>
                     </div>
-                    <div class="bg-pink-50/70 p-3 rounded-xl text-xs text-[#7a3b46] leading-relaxed">
-                        💌 讓彼此慢慢認識：對方開放資料將逐步解鎖，待明日顯示，IG 則於滿 7 天若成功配對後將會自動開放。
+                    <button type="button" id="partnerCardToggleBtn" onclick="togglePartnerProfileCard()" aria-expanded="false"
+                        class="w-full py-2.5 px-4 rounded-2xl bg-gradient-to-r from-pink-50 via-rose-50 to-pink-100/80 hover:from-pink-100 hover:to-rose-100 border-2 border-pink-300/90 text-[#8f4452] text-xs sm:text-sm font-bold shadow-2xs flex items-center justify-center gap-1.5 cursor-pointer transition select-none active:scale-[0.99]">
+                        <span id="partnerCardToggleHint">▾ 點擊展開檔案</span>
+                    </button>
+                    <div id="partnerCardCollapsibleBody" class="hidden space-y-4 border-t border-pink-100 pt-3.5">
+                        <div class="bg-pink-50/70 p-3 rounded-xl text-xs text-[#7a3b46] leading-relaxed">
+                            💌 讓彼此慢慢認識：對方開放資料將逐步解鎖，待明日顯示，IG 則於滿 7 天若成功配對後將會自動開放。
+                        </div>
+                        <div id="partnerUnlockedFields" class="space-y-2.5 max-h-[420px] overflow-y-auto pr-1 text-xs"></div>
                     </div>
-                    <div id="partnerUnlockedFields" class="space-y-2.5 max-h-[420px] overflow-y-auto pr-1 text-xs"></div>
                 </div>
 
                 <!-- 右側：戀愛對話窗 -->
@@ -424,15 +430,28 @@
                         </div>
                     </div>
 
-                    <div class="flex items-center justify-between border-b border-pink-100 pb-3 mb-3">
-                        <div class="flex items-center gap-2">
-                            <span class="w-2.5 h-2.5 rounded-full bg-emerald-400"></span>
-                            <span id="chatHeaderTitle" class="font-bold text-sm text-[#8f4452]">與對方的專屬對話</span>
+                    <div class="flex items-start justify-between gap-2 border-b border-pink-100 pb-3 mb-3">
+                        <div class="flex items-center gap-2 min-w-0 pt-0.5">
+                            <span class="w-2.5 h-2.5 rounded-full bg-emerald-400 shrink-0"></span>
+                            <span id="chatHeaderTitle" class="font-bold text-sm text-[#8f4452] truncate">與對方的專屬對話</span>
                         </div>
-                        <span class="text-[11px] text-[#c96a7b] font-medium">✨ 最多保留最近 250 則訊息（1 張圖 = 10 則，超過刪除不紀錄）</span>
+                        <div class="text-left text-[11px] text-[#c96a7b] font-medium leading-snug shrink-0 space-y-0.5">
+                            <div>✨ 最多保留最近 250 則訊息</div>
+                            <div>（1 張圖 = 10 則，超過刪除不紀錄）</div>
+                            <div>✨ 長壓文字，可指定回覆</div>
+                        </div>
                     </div>
 
                     <div id="chatMessagesBox" class="flex-1 overflow-y-auto space-y-3 p-2 bg-[#fffafb] rounded-2xl border border-pink-100/60"></div>
+
+                    <!-- 指定回覆引用預覽列 -->
+                    <div id="chatReplyPreviewBar" class="hidden mt-2.5 px-3 py-2 rounded-xl bg-pink-50/95 border border-pink-200 flex items-center justify-between gap-2 text-xs shadow-2xs">
+                        <div class="min-w-0 flex-1 border-l-[3px] border-[#c96a7b] pl-2.5">
+                            <div id="chatReplyPreviewSender" class="font-bold text-[#8f4452] text-[11px] truncate">回覆對象</div>
+                            <div id="chatReplyPreviewText" class="text-gray-600 text-[11px] truncate mt-0.5">原訊息內容</div>
+                        </div>
+                        <button type="button" onclick="cancelChatReplyQuote()" title="取消回覆" class="w-6 h-6 rounded-full bg-white border border-pink-200 text-gray-400 hover:text-rose-600 flex items-center justify-center text-xs shrink-0 transition">✕</button>
+                    </div>
 
                     <form id="chatSendForm" onclick="handleLockedChatClick()" class="mt-3 flex items-center gap-1.5 sm:gap-2">
                         <button type="button" id="randomTopicBtn" onclick="openRandomTopicModal()" title="選擇「感情」或「生活」互動題目並發送至對話窗（發送後冷卻 5 秒）" class="px-2.5 sm:px-3 py-2.5 rounded-xl bg-pink-50 border border-pink-300 text-[#8f4452] hover:bg-pink-100 disabled:opacity-50 disabled:cursor-not-allowed text-xs sm:text-sm font-bold shrink-0 transition whitespace-nowrap">
@@ -1149,13 +1168,13 @@
     <script src="shared/schedule.js?v=20261129agerange"></script>
     <script src="shared/schema.js?v=20261129agerange"></script>
     <script src="shared/auth.js?v=20261129agerange"></script>
-    <script src="shared/cloud-store.js?v=20261129agerange"></script>
+    <script src="shared/cloud-store.js?v=20261129igreply"></script>
     <!-- 前台功能模組 -->
     <script src="frontend/forum.js?v=20261129agerange"></script>
   <script src="frontend/state.js?v=20261129agerange"></script>
     <script src="frontend/profile.js?v=20261129agerange"></script>
     <script src="frontend/activities.js?v=20261129agerange"></script>
-    <script src="frontend/friends-chat.js?v=20261129agerange"></script>
+    <script src="frontend/friends-chat.js?v=20261129profilecollapse"></script>
     <script src="frontend/wishes.js?v=20261129agerange"></script>
 </body>
 </html>

@@ -740,6 +740,28 @@ function selectFriend(friendId) {
 }
 
 let lastRenderedUnlockedSignature = '';
+let isPartnerProfileCardExpanded = false;
+
+function syncPartnerProfileCardCollapseUI() {
+    const bodyEl = document.getElementById('partnerCardCollapsibleBody');
+    const hintEl = document.getElementById('partnerCardToggleHint');
+    const btnEl = document.getElementById('partnerCardToggleBtn');
+    if (bodyEl) {
+        bodyEl.classList.toggle('hidden', !isPartnerProfileCardExpanded);
+    }
+    if (hintEl) {
+        hintEl.textContent = isPartnerProfileCardExpanded ? '▴ 點擊收合檔案' : '▾ 點擊展開檔案';
+    }
+    if (btnEl) {
+        btnEl.setAttribute('aria-expanded', isPartnerProfileCardExpanded ? 'true' : 'false');
+    }
+}
+
+function togglePartnerProfileCard() {
+    isPartnerProfileCardExpanded = !isPartnerProfileCardExpanded;
+    syncPartnerProfileCardCollapseUI();
+}
+window.togglePartnerProfileCard = togglePartnerProfileCard;
 
 function deterministicSortPartnerFields(items, seedStr) {
     let h = 2166136261 >>> 0;
@@ -842,7 +864,239 @@ function getWishWallQaSummaryForFriend(friend) {
     return lines.join('\n');
 }
 
-function renderSingleChatBubbleHtml(m, friend) {
+let activeChatReplyQuote = null;
+let chatLongPressTimer = null;
+let chatLongPressStartPos = null;
+let chatReplyPopoverMsgId = '';
+
+function buildChatMessageDomKey(m, idx = 0) {
+    if (m && m.id) return String(m.id);
+    if (m && m.ts) return `TS_${m.ts}_${idx}`;
+    return `IDX_${idx}`;
+}
+
+function getCurrentActiveFriendMessages() {
+    if (!appState || !Array.isArray(appState.friends)) return [];
+    const friend = appState.friends.find(f => String(f.id) === String(appState.activeFriendId));
+    return friend && Array.isArray(friend.messages) ? friend.messages : [];
+}
+
+function hideChatReplyActionPopover() {
+    chatReplyPopoverMsgId = '';
+    const existing = document.getElementById('igStyleChatReplyPopover');
+    if (existing) existing.remove();
+    document.querySelectorAll('[data-chat-reply-active="1"]').forEach(el => {
+        el.removeAttribute('data-chat-reply-active');
+        el.classList.remove('scale-[0.97]', 'ring-2', 'ring-[#c96a7b]/50');
+    });
+}
+
+function showIgStyleChatReplyPopover(bubbleEl, msgKey) {
+    hideChatReplyActionPopover();
+    if (!bubbleEl || !msgKey) return;
+    if (appState && appState.isChatBanned) return;
+    const friend = (appState && Array.isArray(appState.friends))
+        ? appState.friends.find(f => String(f.id) === String(appState.activeFriendId))
+        : null;
+    if (friend && typeof calcRemainingDays === 'function' && calcRemainingDays(friend.matchedAt, Date.now()) === 0) return;
+
+    chatReplyPopoverMsgId = msgKey;
+    bubbleEl.setAttribute('data-chat-reply-active', '1');
+    bubbleEl.classList.add('scale-[0.97]', 'ring-2', 'ring-[#c96a7b]/50');
+    if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
+        try { navigator.vibrate(25); } catch (e) {}
+    }
+
+    const rect = bubbleEl.getBoundingClientRect();
+    const pop = document.createElement('div');
+    pop.id = 'igStyleChatReplyPopover';
+    pop.className = 'fixed z-[110] flex flex-col items-center select-none animate-fadeIn';
+    pop.onclick = (ev) => ev.stopPropagation();
+
+    const safeKey = String(msgKey).replace(/\\/g, '\\\\').replace(/'/g, "\\'");
+    pop.innerHTML = `
+        <button type="button" onclick="confirmSelectChatReplyTarget('${safeKey}')"
+            class="w-7 h-7 rounded-full bg-pink-50 hover:bg-pink-100 border border-pink-300 text-[#8f4452] shadow-sm flex items-center justify-center transition active:scale-95"
+            title="指定回覆這則訊息">
+            <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+                <polyline points="9 14 4 9 9 4"></polyline>
+                <path d="M20 20v-7a4 4 0 0 0-4-4H4"></path>
+            </svg>
+        </button>
+        <div class="relative mt-1">
+            <div class="w-2 h-2 bg-[#8f4452] rotate-45 mx-auto -mb-1"></div>
+            <button type="button" onclick="confirmSelectChatReplyTarget('${safeKey}')"
+                class="relative px-2.5 py-1 rounded-lg bg-gradient-to-r from-[#c96a7b] to-[#8f4452] hover:opacity-95 text-white text-[11px] font-bold tracking-wide shadow-md border border-pink-200/70 transition active:scale-95 whitespace-nowrap">
+                回覆
+            </button>
+        </div>
+    `;
+
+    document.body.appendChild(pop);
+    const popRect = pop.getBoundingClientRect();
+    const centerX = rect.left + rect.width / 2;
+    const clampedLeft = Math.max(12, Math.min(window.innerWidth - popRect.width - 12, centerX - popRect.width / 2));
+    const preferTop = rect.top - popRect.height - 8;
+    const finalTop = preferTop >= 64 ? preferTop : Math.min(window.innerHeight - popRect.height - 16, rect.bottom + 8);
+    pop.style.left = `${Math.round(clampedLeft)}px`;
+    pop.style.top = `${Math.round(finalTop)}px`;
+}
+
+function confirmSelectChatReplyTarget(msgKey) {
+    const msgs = getCurrentActiveFriendMessages();
+    let foundMsg = null;
+    msgs.forEach((item, i) => {
+        if (!foundMsg && buildChatMessageDomKey(item, i) === String(msgKey)) {
+            foundMsg = item;
+        }
+    });
+    hideChatReplyActionPopover();
+    if (!foundMsg) return;
+
+    const friend = (appState && Array.isArray(appState.friends))
+        ? appState.friends.find(f => String(f.id) === String(appState.activeFriendId))
+        : null;
+    const isMe = foundMsg.senderId
+        ? (String(foundMsg.senderId) === String(appState.playerId))
+        : (foundMsg.sender === 'me');
+    const senderLabel = isMe
+        ? (appState.profile && appState.profile.nickname ? appState.profile.nickname : '我')
+        : (foundMsg.senderName || (friend ? friend.nickname : '對方'));
+    const hasImg = Boolean(String(foundMsg.imageData || '').trim().startsWith('data:image/'));
+    const previewSnippet = hasImg ? '📷 [圖片]' : String(foundMsg.text || '').trim();
+
+    activeChatReplyQuote = {
+        id: String(msgKey),
+        senderId: String(foundMsg.senderId || (isMe ? (appState.playerId || 'me') : 'partner')),
+        senderName: senderLabel,
+        text: previewSnippet.slice(0, 120),
+        isImage: hasImg
+    };
+
+    renderChatReplyPreviewBar();
+    const inputEl = document.getElementById('chatInput');
+    if (inputEl && !inputEl.disabled) {
+        inputEl.focus();
+    }
+}
+
+function renderChatReplyPreviewBar() {
+    const bar = document.getElementById('chatReplyPreviewBar');
+    if (!bar) return;
+    if (!activeChatReplyQuote) {
+        bar.classList.add('hidden');
+        return;
+    }
+    const senderEl = document.getElementById('chatReplyPreviewSender');
+    const textEl = document.getElementById('chatReplyPreviewText');
+    if (senderEl) senderEl.textContent = `↩ 回覆 ${activeChatReplyQuote.senderName}`;
+    if (textEl) textEl.textContent = activeChatReplyQuote.text || '（原訊息）';
+    bar.classList.remove('hidden');
+}
+
+function cancelChatReplyQuote() {
+    activeChatReplyQuote = null;
+    renderChatReplyPreviewBar();
+}
+
+function scrollToQuotedChatMessage(targetId) {
+    const cleanId = String(targetId || '').trim();
+    if (!cleanId) return;
+    const targetEl = document.querySelector(`[data-chat-bubble-key="${CSS.escape(cleanId)}"]`);
+    if (!targetEl) {
+        if (typeof showMiniNotice === 'function') {
+            showMiniNotice('💬 提示', '該則歷史訊息已不在目前顯示範圍內。');
+        }
+        return;
+    }
+    targetEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    targetEl.classList.add('ring-2', 'ring-amber-400', 'scale-[1.02]');
+    setTimeout(() => {
+        targetEl.classList.remove('ring-2', 'ring-amber-400', 'scale-[1.02]');
+    }, 1300);
+}
+
+function bindChatBubbleLongPressHandlers(chatBox) {
+    if (!chatBox || chatBox.dataset.longPressBound === '1') return;
+    chatBox.dataset.longPressBound = '1';
+
+    const clearPressTimer = () => {
+        if (chatLongPressTimer) {
+            clearTimeout(chatLongPressTimer);
+            chatLongPressTimer = null;
+        }
+        chatLongPressStartPos = null;
+    };
+
+    chatBox.addEventListener('pointerdown', (e) => {
+        if (e.button !== undefined && e.button !== 0) return;
+        const bubble = e.target.closest('[data-chat-bubble-key]');
+        if (!bubble) return;
+        const msgKey = bubble.getAttribute('data-chat-bubble-key');
+        if (!msgKey) return;
+        clearPressTimer();
+        chatLongPressStartPos = { x: e.clientX, y: e.clientY };
+        chatLongPressTimer = setTimeout(() => {
+            chatLongPressTimer = null;
+            showIgStyleChatReplyPopover(bubble, msgKey);
+        }, 320);
+    });
+
+    chatBox.addEventListener('pointermove', (e) => {
+        if (!chatLongPressTimer || !chatLongPressStartPos) return;
+        if (Math.abs(e.clientX - chatLongPressStartPos.x) > 10 || Math.abs(e.clientY - chatLongPressStartPos.y) > 10) {
+            clearPressTimer();
+        }
+    });
+
+    ['pointerup', 'pointercancel', 'pointerleave'].forEach(evtName => {
+        chatBox.addEventListener(evtName, clearPressTimer);
+    });
+
+    chatBox.addEventListener('scroll', () => {
+        clearPressTimer();
+        hideChatReplyActionPopover();
+    }, { passive: true });
+
+    chatBox.addEventListener('contextmenu', (e) => {
+        const bubble = e.target.closest('[data-chat-bubble-key]');
+        if (!bubble) return;
+        e.preventDefault();
+        const msgKey = bubble.getAttribute('data-chat-bubble-key');
+        if (msgKey) showIgStyleChatReplyPopover(bubble, msgKey);
+    });
+
+    document.addEventListener('pointerdown', (e) => {
+        if (!chatReplyPopoverMsgId) return;
+        if (e.target.closest('#igStyleChatReplyPopover')) return;
+        if (e.target.closest('[data-chat-bubble-key]')) return;
+        hideChatReplyActionPopover();
+    });
+}
+
+window.confirmSelectChatReplyTarget = confirmSelectChatReplyTarget;
+window.cancelChatReplyQuote = cancelChatReplyQuote;
+window.scrollToQuotedChatMessage = scrollToQuotedChatMessage;
+
+function renderChatQuoteHeaderHtml(replyTo, isMe) {
+    if (!replyTo || typeof replyTo !== 'object' || !replyTo.text) return '';
+    const safeTargetId = String(replyTo.id || '').replace(/\\/g, '\\\\').replace(/'/g, "\\'");
+    const qSender = yuelaoEscapeHtml(replyTo.senderName || '訊息');
+    const qText = yuelaoEscapeHtml(replyTo.text || '');
+    const boxCls = isMe
+        ? 'bg-black/15 border-white/75 text-white/95 hover:bg-black/20'
+        : 'bg-pink-50/90 border-[#c96a7b] text-[#6e3a43] hover:bg-pink-100/80';
+    return `
+        <div onclick="event.stopPropagation(); scrollToQuotedChatMessage('${safeTargetId}')"
+            title="點擊查看原訊息"
+            class="mb-1.5 px-2.5 py-1.5 rounded-xl border-l-[3px] text-[11px] leading-snug cursor-pointer transition ${boxCls}">
+            <div class="font-bold opacity-90 truncate">↩ ${qSender}</div>
+            <div class="opacity-85 truncate mt-0.5">${qText}</div>
+        </div>
+    `;
+}
+
+function renderSingleChatBubbleHtml(m, friend, idx = 0) {
     if (m.senderId === 'system' || m.sender === 'system') {
         const rawText = String(m.text || '');
         const isMultiLineCard = rawText.includes('\n') || rawText.includes('【紅線祈願牆・默契問答紀錄】');
@@ -866,13 +1120,16 @@ function renderSingleChatBubbleHtml(m, friend) {
     const isMe = m.senderId
         ? (String(m.senderId) === String(appState.playerId))
         : (m.sender === 'me');
+    const msgDomKey = yuelaoEscapeHtml(buildChatMessageDomKey(m, idx));
+    const quoteHtml = renderChatQuoteHeaderHtml(m.replyTo, isMe);
     const rawImg = String(m.imageData || '').trim();
     const hasValidImg = rawImg.startsWith('data:image/');
     if (hasValidImg) {
         return `
             <div class="flex flex-col ${isMe ? 'items-end' : 'items-start'}">
                 ${!isMe ? `<span class="text-[10px] text-[#c96a7b] font-semibold mb-0.5 px-1">${yuelaoEscapeHtml(friend.nickname)}</span>` : ''}
-                <div class="max-w-[78%] p-1.5 rounded-2xl shadow-2xs ${isMe ? 'bg-gradient-to-r from-[#e598a6] to-[#c96a7b] rounded-br-xs' : 'bg-white border border-pink-200 rounded-bl-xs'}">
+                <div data-chat-bubble-key="${msgDomKey}" title="長按即可指定回覆此訊息" class="max-w-[78%] p-1.5 rounded-2xl shadow-2xs transition-transform duration-150 select-none ${isMe ? 'bg-gradient-to-r from-[#e598a6] to-[#c96a7b] rounded-br-xs' : 'bg-white border border-pink-200 rounded-bl-xs'}">
+                    ${quoteHtml}
                     <img src="${rawImg}" alt="聊天圖片" loading="lazy" onclick="openImageLightbox(this.src)" title="點擊放大檢視圖片" class="max-w-[210px] sm:max-w-[240px] max-h-[240px] rounded-xl object-cover cursor-zoom-in bg-white">
                 </div>
                 <span class="text-[10px] text-gray-400 mt-1 px-1">${m.time || ''}</span>
@@ -882,8 +1139,9 @@ function renderSingleChatBubbleHtml(m, friend) {
     return `
         <div class="flex flex-col ${isMe ? 'items-end' : 'items-start'}">
             ${!isMe ? `<span class="text-[10px] text-[#c96a7b] font-semibold mb-0.5 px-1">${yuelaoEscapeHtml(friend.nickname)}</span>` : ''}
-            <div class="max-w-[80%] px-3.5 py-2.5 rounded-2xl text-xs leading-relaxed shadow-2xs ${isMe ? 'bg-gradient-to-r from-[#e598a6] to-[#c96a7b] text-white rounded-br-xs' : 'bg-white border border-pink-100 text-gray-700 rounded-bl-xs'}">
-                ${yuelaoEscapeHtml(m.text)}
+            <div data-chat-bubble-key="${msgDomKey}" title="長按即可指定回覆此訊息" class="max-w-[80%] px-3.5 py-2.5 rounded-2xl text-xs leading-relaxed shadow-2xs transition-transform duration-150 select-none break-words ${isMe ? 'bg-gradient-to-r from-[#e598a6] to-[#c96a7b] text-white rounded-br-xs' : 'bg-white border border-pink-100 text-gray-700 rounded-bl-xs'}">
+                ${quoteHtml}
+                <div>${yuelaoEscapeHtml(m.text)}</div>
             </div>
             <span class="text-[10px] text-gray-400 mt-1 px-1">${m.time || ''}</span>
         </div>
@@ -1000,6 +1258,7 @@ function renderActiveFriendWorkspace() {
     if (!friend) return;
 
     document.getElementById('partnerCardName').textContent = `🌸 ${friend.nickname} 的開放檔案`;
+    syncPartnerProfileCardCollapseUI();
     document.getElementById('chatHeaderTitle').textContent = `與 ${friend.nickname} 的戀愛對話窗`;
 
     const remainDays = calcRemainingDays(friend.matchedAt, Date.now());
@@ -1160,6 +1419,7 @@ function renderActiveFriendWorkspace() {
 
     const chatBox = document.getElementById('chatMessagesBox');
     ensureChatBoxScrollPagination(chatBox);
+    bindChatBubbleLongPressHandlers(chatBox);
     const friendsTabEl = document.getElementById('tab-friends');
     const isFriendsTabVisible = Boolean(friendsTabEl && !friendsTabEl.classList.contains('hidden'));
 
@@ -1171,6 +1431,11 @@ function renderActiveFriendWorkspace() {
         chatVisibleBatchLimit = CHAT_BATCH_STEP;
         lastObservedChatTotalCount = totalMsgCount;
         shouldScrollChatToLatest = true;
+        activeChatReplyQuote = null;
+        isPartnerProfileCardExpanded = false;
+        syncPartnerProfileCardCollapseUI();
+        hideChatReplyActionPopover();
+        renderChatReplyPreviewBar();
     } else if (isFriendsTabVisible && !wasFriendsTabVisibleLastRender) {
         // 重新切回好友分頁時，恢復只顯示最新近 30 則訊息
         chatVisibleBatchLimit = CHAT_BATCH_STEP;
@@ -1225,7 +1490,7 @@ function renderActiveFriendWorkspace() {
         };
 
         if (canAppendSingleBubble) {
-            chatBox.insertAdjacentHTML('beforeend', renderSingleChatBubbleHtml(lastMsgObj, friend));
+            chatBox.insertAdjacentHTML('beforeend', renderSingleChatBubbleHtml(lastMsgObj, friend, friend.messages.length - 1));
         } else {
             const curWeightedUnits = (typeof ChatStore !== 'undefined' && typeof ChatStore.getTotalWeightedCount === 'function')
                 ? ChatStore.getTotalWeightedCount(friend.messages)
@@ -1282,7 +1547,7 @@ function renderActiveFriendWorkspace() {
                 }
             }
 
-            const bubblesHtml = visibleMessages.map(m => renderSingleChatBubbleHtml(m, friend)).join('');
+            const bubblesHtml = visibleMessages.map((m, i) => renderSingleChatBubbleHtml(m, friend, (totalMsgCount - visibleMessages.length) + i)).join('');
             chatBox.innerHTML = topStatusHtml + wishQaBannerHtml + bubblesHtml;
         }
 
@@ -1667,23 +1932,30 @@ document.getElementById('chatSendForm').addEventListener('submit', function(e) {
 
     const nowStr = new Date().toLocaleTimeString('zh-TW', { hour: '2-digit', minute: '2-digit' });
     const hasLoggedPlayer = Boolean(appState && appState.playerId);
+    const quotePayload = activeChatReplyQuote ? { ...activeChatReplyQuote } : null;
 
     if (hasLoggedPlayer) {
-        const updatedMsgs = ChatStore.appendMessage(appState.playerId, friend.id, {
+        const msgPayload = {
             senderId: String(appState.playerId),
             senderName: appState.profile.nickname || String(appState.playerId),
             text,
             time: nowStr
-        });
+        };
+        if (quotePayload) msgPayload.replyTo = quotePayload;
+        const updatedMsgs = ChatStore.appendMessage(appState.playerId, friend.id, msgPayload);
         lastChatsSnapshot = localStorage.getItem(CHATS_KEY) || '';
         friend.messages = updatedMsgs;
         input.value = '';
+        cancelChatReplyQuote();
         shouldScrollChatToLatest = true;
         Store.save(appState, false, true); // 優化：發送訊息與個資儲存解耦，不推雲端
         renderActiveFriendWorkspace();
     } else {
-        friend.messages.push({ sender: 'me', text, time: nowStr });
+        const localMsg = { sender: 'me', text, time: nowStr };
+        if (quotePayload) localMsg.replyTo = quotePayload;
+        friend.messages.push(localMsg);
         input.value = '';
+        cancelChatReplyQuote();
         shouldScrollChatToLatest = true;
         Store.save(appState);
         renderActiveFriendWorkspace();

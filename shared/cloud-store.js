@@ -4544,6 +4544,15 @@ const ChatStore = {
         if (hasImage) {
             savedMsg.imageData = String(msg.imageData);
         }
+        if (msg.replyTo && typeof msg.replyTo === 'object' && msg.replyTo.id) {
+            savedMsg.replyTo = {
+                id: String(msg.replyTo.id),
+                senderId: String(msg.replyTo.senderId || ''),
+                senderName: String(msg.replyTo.senderName || ''),
+                text: String(msg.replyTo.text || '').slice(0, 120),
+                isImage: Boolean(msg.replyTo.isImage)
+            };
+        }
         all[key].push(savedMsg);
         
         // 每個聊天室最多保留最近 250 則訊息（1 張圖片 = 10 則訊息），超過即刪除不紀錄
