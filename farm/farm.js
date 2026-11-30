@@ -1,0 +1,2568 @@
+/* farm/farm.js - 月老御花園（2026 日系唯美庭園、多人澆水縮短5%、6種花種子、留言板釘選、陌生人100次澆水結緣加好友） */
+
+function getSeedPouchSvg(seedId, size = 46) {
+    const themes = {
+        sakura: { bagTop: '#f8d79c', bagBody: '#fce8c0', ribbon: '#e85d75', flower: '#ff9eb5', center: '#ffe066' },
+        strawberry: { bagTop: '#f5cfa0', bagBody: '#fae4c6', ribbon: '#d94848', flower: '#ff595e', center: '#ffe066' },
+        sunflower: { bagTop: '#f7dc88', bagBody: '#fff0bd', ribbon: '#e08e26', flower: '#ffc93c', center: '#6b4430' },
+        rose: { bagTop: '#f3c69f', bagBody: '#f9dec4', ribbon: '#b53858', flower: '#e0486d', center: '#ffccd5' },
+        wisteria: { bagTop: '#dfd0f5', bagBody: '#efe6fc', ribbon: '#7e5bef', flower: '#b388eb', center: '#ffe066' },
+        clover: { bagTop: '#e3d59b', bagBody: '#f3e9be', ribbon: '#5c9e47', flower: '#7cc957', center: '#fff08a' }
+    };
+    const t = themes[seedId] || themes.sakura;
+    return `
+        <svg width="${size}" height="${size}" viewBox="0 0 52 52">
+            <ellipse cx="26" cy="46" rx="14" ry="3.5" fill="rgba(89,58,40,0.2)"/>
+            <path d="M17 14 L13 7 L26 11 L39 7 L35 14 Z" fill="${t.bagTop}" stroke="#593a28" stroke-width="2.5" stroke-linejoin="round"/>
+            <path d="M12 16 C8 25, 9 39, 18 43 H34 C43 39, 44 25, 40 16 Z" fill="${t.bagBody}" stroke="#593a28" stroke-width="2.6" stroke-linejoin="round"/>
+            <path d="M15 17 Q26 21 37 17" fill="none" stroke="${t.ribbon}" stroke-width="3.2" stroke-linecap="round"/>
+            <circle cx="26" cy="29" r="7.5" fill="${t.flower}" stroke="#593a28" stroke-width="2.1"/>
+            <circle cx="26" cy="29" r="2.6" fill="${t.center}"/>
+            <circle cx="23.5" cy="26.5" r="1.2" fill="#fff" opacity="0.85"/>
+        </svg>
+    `;
+}
+
+function getLockedPotSvg() {
+    return `
+        <svg viewBox="0 0 136 106" class="w-full max-w-[144px] h-auto block mx-auto overflow-visible opacity-85">
+            <ellipse cx="68" cy="95" rx="54" ry="8" fill="rgba(55, 80, 28, 0.24)"/>
+            <rect x="12" y="54" width="112" height="42" rx="16" fill="#8b7d70" stroke="#593a28" stroke-width="3"/>
+            <rect x="12" y="48" width="112" height="42" rx="16" fill="#b3a698" stroke="#593a28" stroke-width="3"/>
+            <rect x="20" y="54" width="96" height="30" rx="11" fill="#8d8175" stroke="#593a28" stroke-width="2.4"/>
+            <g transform="translate(52, 24)">
+                <path d="M8 16 V10 C8 4, 24 4, 24 10 V16" fill="none" stroke="#593a28" stroke-width="3.5" stroke-linecap="round"/>
+                <rect x="4" y="15" width="24" height="20" rx="5" fill="#ffd24c" stroke="#593a28" stroke-width="2.6"/>
+                <circle cx="16" cy="24" r="2.5" fill="#593a28"/>
+                <line x1="16" y1="26" x2="16" y2="30" stroke="#593a28" stroke-width="2.4" stroke-linecap="round"/>
+            </g>
+        </svg>
+    `;
+}
+
+function getPlotIllustrationSvg(seedId, stage, pct, isWet) {
+    const soilMain = isWet ? '#784e2a' : '#b37d4c';
+    const soilDeep = isWet ? '#54351b' : '#8c5d33';
+    const soilHighlight = isWet ? '#96653b' : '#cfa072';
+    const frameWood = '#d8a66c';
+    const frameShade = '#a67440';
+
+    let plantArt = '';
+    if (stage === 'growing') {
+        if (pct < 50) {
+            plantArt = `
+                <g class="anim-float">
+                    <path d="M68 72 Q68 56 68 48" stroke="#4f772d" stroke-width="3.8" stroke-linecap="round"/>
+                    <path d="M68 56 C52 44, 44 54, 65 61 Z" fill="#8fd158" stroke="#593a28" stroke-width="2.4" stroke-linejoin="round"/>
+                    <path d="M68 51 C84 39, 92 49, 71 56 Z" fill="#a8e46e" stroke="#593a28" stroke-width="2.4" stroke-linejoin="round"/>
+                    <circle cx="57" cy="51" r="1.6" fill="#fff" opacity="0.8"/>
+                </g>
+            `;
+        } else {
+            plantArt = `
+                <g class="anim-float">
+                    <path d="M68 74 Q66 52 68 33" stroke="#4f772d" stroke-width="4" stroke-linecap="round"/>
+                    <path d="M67 58 C46 46, 40 58, 64 65 Z" fill="#7bc246" stroke="#593a28" stroke-width="2.4" stroke-linejoin="round"/>
+                    <path d="M68 48 C89 36, 95 48, 71 55 Z" fill="#99db5e" stroke="#593a28" stroke-width="2.4" stroke-linejoin="round"/>
+                    <circle cx="68" cy="29" r="9.5" fill="#ffb3c6" stroke="#593a28" stroke-width="2.5"/>
+                    <circle cx="65" cy="26" r="2.5" fill="#fff" opacity="0.85"/>
+                </g>
+            `;
+        }
+    } else if (stage === 'mature') {
+        if (seedId === 'sakura') {
+            plantArt = `
+                <g class="anim-float">
+                    <path d="M68 74 V46 M68 58 L50 44 M68 54 L86 40" stroke="#6b4430" stroke-width="4.2" stroke-linecap="round"/>
+                    <g transform="translate(46, 36)">
+                        <circle cx="0" cy="-7" r="7" fill="#ffd6e0" stroke="#593a28" stroke-width="2.1"/>
+                        <circle cx="7" cy="0" r="7" fill="#ffd6e0" stroke="#593a28" stroke-width="2.1"/>
+                        <circle cx="-7" cy="0" r="7" fill="#ffd6e0" stroke="#593a28" stroke-width="2.1"/>
+                        <circle cx="0" cy="7" r="7" fill="#ffd6e0" stroke="#593a28" stroke-width="2.1"/>
+                        <circle cx="0" cy="0" r="4" fill="#ffd24c" stroke="#593a28" stroke-width="1.6"/>
+                    </g>
+                    <g transform="translate(90, 34)">
+                        <circle cx="0" cy="-7" r="7" fill="#fff0f3" stroke="#593a28" stroke-width="2.1"/>
+                        <circle cx="7" cy="0" r="7" fill="#fff0f3" stroke="#593a28" stroke-width="2.1"/>
+                        <circle cx="-7" cy="0" r="7" fill="#fff0f3" stroke="#593a28" stroke-width="2.1"/>
+                        <circle cx="0" cy="7" r="7" fill="#fff0f3" stroke="#593a28" stroke-width="2.1"/>
+                        <circle cx="0" cy="0" r="4" fill="#ffd24c" stroke="#593a28" stroke-width="1.6"/>
+                    </g>
+                    <g transform="translate(68, 22)">
+                        <circle cx="0" cy="-8.5" r="8.5" fill="#ff9eb5" stroke="#593a28" stroke-width="2.3"/>
+                        <circle cx="8.5" cy="0" r="8.5" fill="#ff9eb5" stroke="#593a28" stroke-width="2.3"/>
+                        <circle cx="-8.5" cy="0" r="8.5" fill="#ff9eb5" stroke="#593a28" stroke-width="2.3"/>
+                        <circle cx="0" cy="8.5" r="8.5" fill="#ff9eb5" stroke="#593a28" stroke-width="2.3"/>
+                        <circle cx="0" cy="0" r="4.8" fill="#ffd24c" stroke="#593a28" stroke-width="1.8"/>
+                        <circle cx="-2" cy="-2" r="1.5" fill="#fff"/>
+                    </g>
+                </g>
+            `;
+        } else if (seedId === 'strawberry') {
+            plantArt = `
+                <g class="anim-float">
+                    <path d="M38 68 Q52 42 68 60 Q84 42 98 68 Z" fill="#7bc246" stroke="#593a28" stroke-width="2.6" stroke-linejoin="round"/>
+                    <path d="M46 44 C38 44, 37 58, 47 63 C57 58, 56 44, 46 44 Z" fill="#ff595e" stroke="#593a28" stroke-width="2.4"/>
+                    <path d="M88 44 C80 44, 79 58, 89 63 C99 58, 98 44, 88 44 Z" fill="#ff595e" stroke="#593a28" stroke-width="2.4"/>
+                    <path d="M68 28 C58 28, 56 47, 68 54 C80 47, 78 28, 68 28 Z" fill="#ff424e" stroke="#593a28" stroke-width="2.6"/>
+                    <path d="M60 29 L68 34 L76 29 L72 25 L64 25 Z" fill="#8fd158" stroke="#593a28" stroke-width="1.8"/>
+                    <circle cx="65" cy="38" r="1.3" fill="#ffe066"/>
+                    <circle cx="71" cy="41" r="1.3" fill="#ffe066"/>
+                    <circle cx="67" cy="46" r="1.3" fill="#ffe066"/>
+                </g>
+            `;
+        } else if (seedId === 'sunflower') {
+            plantArt = `
+                <g class="anim-float">
+                    <path d="M68 74 V38 M68 58 L52 48 M68 54 L84 44" stroke="#4f772d" stroke-width="4.2" stroke-linecap="round"/>
+                    <path d="M52 48 C42 44, 42 54, 54 54 Z" fill="#8fd158" stroke="#593a28" stroke-width="2.1"/>
+                    <path d="M84 44 C94 40, 94 50, 82 50 Z" fill="#8fd158" stroke="#593a28" stroke-width="2.1"/>
+                    <g transform="translate(68, 28)">
+                        <circle cx="0" cy="-13" r="6" fill="#ffd24c" stroke="#593a28" stroke-width="2"/>
+                        <circle cx="11" cy="-7" r="6" fill="#ffd24c" stroke="#593a28" stroke-width="2"/>
+                        <circle cx="11" cy="7" r="6" fill="#ffd24c" stroke="#593a28" stroke-width="2"/>
+                        <circle cx="0" cy="13" r="6" fill="#ffd24c" stroke="#593a28" stroke-width="2"/>
+                        <circle cx="-11" cy="7" r="6" fill="#ffd24c" stroke="#593a28" stroke-width="2"/>
+                        <circle cx="-11" cy="-7" r="6" fill="#ffd24c" stroke="#593a28" stroke-width="2"/>
+                        <circle cx="0" cy="0" r="8.5" fill="#7a4c2e" stroke="#593a28" stroke-width="2.3"/>
+                        <circle cx="-2.5" cy="-2" r="1.3" fill="#ffe066"/>
+                        <circle cx="2.5" cy="1.5" r="1.3" fill="#ffe066"/>
+                    </g>
+                </g>
+            `;
+        } else if (seedId === 'rose') {
+            plantArt = `
+                <g class="anim-float">
+                    <path d="M40 70 Q68 46 96 70 Z" fill="#67ab3b" stroke="#593a28" stroke-width="2.6"/>
+                    <circle cx="48" cy="49" r="11.5" fill="#e0486d" stroke="#593a28" stroke-width="2.5"/>
+                    <path d="M43 49 Q48 43 53 49 Q48 54 44 50" fill="none" stroke="#fff0f3" stroke-width="2"/>
+                    <circle cx="88" cy="49" r="11.5" fill="#e0486d" stroke="#593a28" stroke-width="2.5"/>
+                    <path d="M83 49 Q88 43 93 49 Q88 54 84 50" fill="none" stroke="#fff0f3" stroke-width="2"/>
+                    <circle cx="68" cy="33" r="14" fill="#f25c78" stroke="#593a28" stroke-width="2.7"/>
+                    <path d="M62 33 Q68 25 74 33 Q68 40 63 34" fill="none" stroke="#fff0f3" stroke-width="2.3"/>
+                </g>
+            `;
+        } else if (seedId === 'wisteria') {
+            plantArt = `
+                <g class="anim-float">
+                    <path d="M68 74 V32 M68 38 Q50 30 44 40 M68 38 Q86 30 92 40" stroke="#6b4430" stroke-width="4" stroke-linecap="round" fill="none"/>
+                    <g transform="translate(46, 44)">
+                        <circle cx="0" cy="0" r="6.5" fill="#c8a2f8" stroke="#593a28" stroke-width="2"/>
+                        <circle cx="-4" cy="7" r="5.5" fill="#b388eb" stroke="#593a28" stroke-width="1.9"/>
+                        <circle cx="4" cy="7" r="5.5" fill="#dfd0f5" stroke="#593a28" stroke-width="1.9"/>
+                        <circle cx="0" cy="14" r="4.8" fill="#9d6be0" stroke="#593a28" stroke-width="1.8"/>
+                    </g>
+                    <g transform="translate(90, 44)">
+                        <circle cx="0" cy="0" r="6.5" fill="#c8a2f8" stroke="#593a28" stroke-width="2"/>
+                        <circle cx="-4" cy="7" r="5.5" fill="#dfd0f5" stroke="#593a28" stroke-width="1.9"/>
+                        <circle cx="4" cy="7" r="5.5" fill="#b388eb" stroke="#593a28" stroke-width="1.9"/>
+                        <circle cx="0" cy="14" r="4.8" fill="#9d6be0" stroke="#593a28" stroke-width="1.8"/>
+                    </g>
+                    <g transform="translate(68, 26)">
+                        <circle cx="0" cy="0" r="8" fill="#dfd0f5" stroke="#593a28" stroke-width="2.2"/>
+                        <circle cx="-5" cy="8" r="6.5" fill="#b388eb" stroke="#593a28" stroke-width="2"/>
+                        <circle cx="5" cy="8" r="6.5" fill="#c8a2f8" stroke="#593a28" stroke-width="2"/>
+                        <circle cx="0" cy="16" r="5.5" fill="#9d6be0" stroke="#593a28" stroke-width="1.9"/>
+                    </g>
+                </g>
+            `;
+        } else {
+            plantArt = `
+                <g class="anim-float">
+                    <g transform="translate(48, 49)">
+                        <circle cx="-5.5" cy="-5.5" r="6.8" fill="#8fd158" stroke="#593a28" stroke-width="2.2"/>
+                        <circle cx="5.5" cy="-5.5" r="6.8" fill="#8fd158" stroke="#593a28" stroke-width="2.2"/>
+                        <circle cx="-5.5" cy="5.5" r="6.8" fill="#8fd158" stroke="#593a28" stroke-width="2.2"/>
+                        <circle cx="5.5" cy="5.5" r="6.8" fill="#8fd158" stroke="#593a28" stroke-width="2.2"/>
+                    </g>
+                    <g transform="translate(88, 49)">
+                        <circle cx="-5.5" cy="-5.5" r="6.8" fill="#9ee067" stroke="#593a28" stroke-width="2.2"/>
+                        <circle cx="5.5" cy="-5.5" r="6.8" fill="#9ee067" stroke="#593a28" stroke-width="2.2"/>
+                        <circle cx="-5.5" cy="5.5" r="6.8" fill="#9ee067" stroke="#593a28" stroke-width="2.2"/>
+                        <circle cx="5.5" cy="5.5" r="6.8" fill="#9ee067" stroke="#593a28" stroke-width="2.2"/>
+                    </g>
+                    <g transform="translate(68, 31)">
+                        <circle cx="-7" cy="-7" r="8" fill="#aee874" stroke="#593a28" stroke-width="2.4"/>
+                        <circle cx="7" cy="-7" r="8" fill="#aee874" stroke="#593a28" stroke-width="2.4"/>
+                        <circle cx="-7" cy="7" r="8" fill="#aee874" stroke="#593a28" stroke-width="2.4"/>
+                        <circle cx="7" cy="7" r="8" fill="#aee874" stroke="#593a28" stroke-width="2.4"/>
+                        <circle cx="0" cy="0" r="3.6" fill="#ffd24c" stroke="#593a28" stroke-width="1.6"/>
+                    </g>
+                </g>
+            `;
+        }
+    }
+
+    return `
+        <svg viewBox="0 0 136 106" class="w-full max-w-[144px] h-auto block mx-auto overflow-visible">
+            <ellipse cx="68" cy="95" rx="54" ry="8" fill="rgba(55, 80, 28, 0.28)"/>
+            <rect x="12" y="54" width="112" height="42" rx="16" fill="${frameShade}" stroke="#593a28" stroke-width="3"/>
+            <rect x="12" y="48" width="112" height="42" rx="16" fill="${frameWood}" stroke="#593a28" stroke-width="3"/>
+            <rect x="20" y="54" width="96" height="30" rx="11" fill="${soilMain}" stroke="#593a28" stroke-width="2.4"/>
+            <path d="M22 60 Q68 55 114 60" fill="none" stroke="${soilHighlight}" stroke-width="2.2" stroke-linecap="round"/>
+            <ellipse cx="42" cy="70" rx="6" ry="2.6" fill="${soilDeep}"/>
+            <ellipse cx="92" cy="73" rx="6.5" ry="2.8" fill="${soilDeep}"/>
+            <ellipse cx="66" cy="76" rx="5" ry="2.2" fill="${soilDeep}"/>
+            ${plantArt}
+        </svg>
+    `;
+}
+
+const FARM_FIREBASE_DB_URL = 'https://moon1-cb403-default-rtdb.asia-southeast1.firebasedatabase.app';
+const FARM_ROOT_NODE = 'yuelao_farm';
+const FARM_INDEX_NODE = 'yuelao_farm_index';
+const MAIN_USERS_NODE = 'yuelao_users';
+const MAIN_USER_INDEX_NODE = 'yuelao_user_index';
+const MAIN_PAIR_PROFILES_NODE = 'yuelao_pair_profiles';
+const MAIN_CHATS_NODE = 'yuelao_chats';
+const MAIN_CHAT_META_NODE = 'yuelao_chat_meta';
+const MAIN_FRONTEND_STATE_KEY = 'yuelao_romance_app_v2';
+const MAIN_TAB_PLAYER_ID_KEY = 'yuelao_tab_player_id';
+const FARM_SESSION_KEY = 'yuelao_farm_player_session_v1';
+
+// 6. 種子共 6 種（第 6 個調整為 24 小時 = 86400 秒，拉長耐玩培養週期）
+const FARM_SEEDS = [
+    { id: 'sakura', name: '櫻花樹', icon: '🌸', cost: 15, reward: 24, growSec: 60, desc: '1分鐘成熟・收成 24 金幣' },
+    { id: 'strawberry', name: '戀愛草莓', icon: '🍓', cost: 45, reward: 72, growSec: 300, desc: '5分鐘成熟・收成 72 金幣' },
+    { id: 'sunflower', name: '暖陽向日葵', icon: '🌻', cost: 90, reward: 150, growSec: 900, desc: '15分鐘成熟・收成 150 金幣' },
+    { id: 'rose', name: '紅線玫瑰', icon: '🌹', cost: 160, reward: 270, growSec: 1800, desc: '30分鐘成熟・收成 270 金幣' },
+    { id: 'wisteria', name: '紫藤花瀑', icon: '🍇', cost: 300, reward: 520, growSec: 3600, desc: '1小時成熟・收成 520 金幣' },
+    { id: 'clover', name: '四葉幸運草', icon: '🍀', cost: 600, reward: 1280, growSec: 86400, desc: '24小時成熟・收成 1280 金幣' }
+];
+
+// 花盆 1, 2, 3 預設開放；花盆 4, 5, 6 解鎖等級調整為 5, 10, 15（若擴充第 7 格則為 20）
+const PLOT_UNLOCK_RULES = {
+    0: { reqLevel: 1, reqCoins: 0 },
+    1: { reqLevel: 1, reqCoins: 0 },
+    2: { reqLevel: 1, reqCoins: 0 },
+    3: { reqLevel: 5, reqCoins: 300 },
+    4: { reqLevel: 10, reqCoins: 800 },
+    5: { reqLevel: 15, reqCoins: 1800 },
+    6: { reqLevel: 20, reqCoins: 3500 }
+};
+
+// 神社景觀建築解鎖規則（只有中央朱紅鳥居預設解鎖，其餘 4 個依等級/金幣解鎖並提供永久微幅效益）
+const SHRINE_SCENERY_ITEMS = [
+    { id: 'torii', name: '朱紅鳥居神社', defaultUnlocked: true, reqLevel: 1, reqCoins: 0, coinBonusPct: 0, timeReducePct: 0, desc: '御花園核心神社（預設已解鎖）' },
+    { id: 'sakuraBig', name: '八重櫻大樹', defaultUnlocked: false, reqLevel: 5, reqCoins: 300, coinBonusPct: 1, timeReducePct: 0, desc: '永久效益：採花金幣 +1%' },
+    { id: 'lantern', name: '祈願石燈籠', defaultUnlocked: false, reqLevel: 10, reqCoins: 800, coinBonusPct: 0, timeReducePct: 1, desc: '永久效益：開花時間 -1%' },
+    { id: 'emaRack', name: '結緣繪馬架', defaultUnlocked: false, reqLevel: 15, reqCoins: 1800, coinBonusPct: 2, timeReducePct: 0, desc: '永久效益：採花金幣 +2%' },
+    { id: 'sakuraBush', name: '緋櫻花叢', defaultUnlocked: false, reqLevel: 20, reqCoins: 3500, coinBonusPct: 0, timeReducePct: 2, desc: '永久效益：開花時間 -2%' }
+];
+
+const RANDOM_VISIT_COOLDOWN_MS = 1000;  // 隨機拜訪冷卻 1 秒（無每日次數上限）
+
+const FARM_PLOTS_COUNT = 6;
+const SHORT_CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+const STRANGER_WATER_FRIEND_THRESHOLD = 100; // 陌生人幫澆水累積 100 次觸發結緣加好友
+
+let farmState = {
+    playerId: '',
+    nickname: '',
+    backupCode: '',
+    gender: '',
+    friends: [],
+    selectedSeedId: 'sakura',
+    activeTool: 'harvest', // 'harvest' (預設採花) | 'plant' | 'water'
+    viewingOwnerId: '',
+    viewingIsFriend: true,
+    myFarm: null,
+    viewingFarm: null,
+    activeOfferRequesterId: '',
+    isReadOnlyGuest: false,
+    isActionBusy: false,
+    lastRandomVisitAt: 0,
+    tickerTimer: null
+};
+
+function escapeHtml(str) {
+    return String(str ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+}
+
+function showFarmToast(title, body) {
+    const box = document.getElementById('farmToastBox');
+    const tEl = document.getElementById('farmToastTitle');
+    const bEl = document.getElementById('farmToastBody');
+    if (!box || !tEl || !bEl) return;
+    tEl.textContent = title;
+    bEl.textContent = body;
+    box.classList.remove('hidden');
+    clearTimeout(window._farmToastTimer);
+    window._farmToastTimer = setTimeout(() => {
+        box.classList.add('hidden');
+    }, 4400);
+}
+
+function closeFarmToast() {
+    const box = document.getElementById('farmToastBox');
+    if (box) box.classList.add('hidden');
+}
+
+
+function getTodayDateStr() {
+    const d = new Date();
+    const y = d.getFullYear();
+    const m = String(d.getMonth() + 1).padStart(2, '0');
+    const day = String(d.getDate()).padStart(2, '0');
+    return `${y}-${m}-${day}`;
+}
+
+function getFarmSceneryBonuses(farmDoc) {
+    const unlockedMap = (farmDoc && farmDoc.unlockedScenery && typeof farmDoc.unlockedScenery === 'object')
+        ? farmDoc.unlockedScenery
+        : { torii: true };
+    let coinBonusPct = 0;
+    let timeReducePct = 0;
+    let unlockedCount = 0;
+    SHRINE_SCENERY_ITEMS.forEach(item => {
+        if (item.defaultUnlocked || unlockedMap[item.id]) {
+            unlockedCount += 1;
+            coinBonusPct += Number(item.coinBonusPct || 0);
+            timeReducePct += Number(item.timeReducePct || 0);
+        }
+    });
+    return { coinBonusPct, timeReducePct, unlockedCount, unlockedMap };
+}
+
+function renderSceneryVisualsAndModal() {
+    const isVisiting = Boolean(farmState.viewingOwnerId && farmState.viewingOwnerId !== farmState.playerId);
+    const activeFarm = isVisiting ? farmState.viewingFarm : farmState.myFarm;
+    if (!activeFarm) return;
+
+    const bonuses = getFarmSceneryBonuses(activeFarm);
+    const coinTag = document.getElementById('gardenBonusCoinTag');
+    const timeTag = document.getElementById('gardenBonusTimeTag');
+    const countTag = document.getElementById('sceneryUnlockedCountTag');
+    if (coinTag) coinTag.textContent = `金幣 +${bonuses.coinBonusPct}%`;
+    if (timeTag) timeTag.textContent = `時間 -${bonuses.timeReducePct}%`;
+    if (countTag) countTag.textContent = String(bonuses.unlockedCount);
+
+    ['sakuraBig', 'lantern', 'emaRack', 'sakuraBush'].forEach(id => {
+        const nodeEl = document.getElementById(`sceneryNode_${id}`);
+        const lockEl = document.getElementById(`sceneryLock_${id}`);
+        const isUnlocked = Boolean(bonuses.unlockedMap[id]);
+        if (nodeEl) {
+            nodeEl.style.opacity = isUnlocked ? '1' : '0.42';
+            nodeEl.style.filter = isUnlocked ? 'none' : 'grayscale(0.85)';
+        }
+        if (lockEl) {
+            lockEl.style.display = isUnlocked ? 'none' : 'block';
+        }
+    });
+
+    const listEl = document.getElementById('sceneryUnlockList');
+    if (!listEl || !farmState.myFarm) return;
+    const myBonuses = getFarmSceneryBonuses(farmState.myFarm);
+    const myLevel = getPlayerLevel(farmState.myFarm.exp);
+    const myCoins = Number(farmState.myFarm.coins || 0);
+
+    listEl.innerHTML = SHRINE_SCENERY_ITEMS.map(item => {
+        const unlocked = Boolean(item.defaultUnlocked || myBonuses.unlockedMap[item.id]);
+        const canUnlock = !unlocked && myLevel >= item.reqLevel && myCoins >= item.reqCoins;
+        let btnHtml = '';
+        if (unlocked) {
+            btnHtml = `<span class="px-3 py-1 rounded-full bg-[#e4f3d4] border-2 border-[#593a28] text-[#35521c] text-xs font-black shrink-0">✓ 已解鎖</span>`;
+        } else {
+            btnHtml = `<button type="button" onclick="unlockSceneryItem('${item.id}')"
+                class="px-3 py-1.5 rounded-xl border-2 border-[#593a28] text-xs font-black shrink-0 ${canUnlock
+                    ? 'bg-[#ffe27a] hover:bg-[#ffeb9e] text-[#4a3228]'
+                    : 'bg-[#ebe2d3] text-[#785c46]'}">
+                Lv.${item.reqLevel} & ${item.reqCoins}金幣解鎖
+            </button>`;
+        }
+        return `
+            <div class="p-3 rounded-2xl border-2.5 ${unlocked ? 'border-[#6b4430] bg-white' : 'border-[#a68a72] bg-[#f7efe0]'} flex items-center justify-between gap-2">
+                <div class="min-w-0">
+                    <div class="font-black text-xs sm:text-sm text-[#4a3228]">${escapeHtml(item.name)}</div>
+                    <div class="text-[11px] font-bold text-[#785c46] mt-0.5">${escapeHtml(item.desc)}</div>
+                </div>
+                ${btnHtml}
+            </div>
+        `;
+    }).join('');
+}
+
+function onSceneryItemClick(sceneryId) {
+    if (farmState.isReadOnlyGuest) {
+        const item = SHRINE_SCENERY_ITEMS.find(s => s.id === sceneryId);
+        if (item) showFarmToast(`🏯 ${item.name}`, `${item.desc}（純訪客僅供觀賞）`);
+        return;
+    }
+    const isVisiting = Boolean(farmState.viewingOwnerId && farmState.viewingOwnerId !== farmState.playerId);
+    const item = SHRINE_SCENERY_ITEMS.find(s => s.id === sceneryId);
+    if (!item) return;
+
+    if (isVisiting) {
+        const unlocked = Boolean(farmState.viewingFarm && farmState.viewingFarm.unlockedScenery && farmState.viewingFarm.unlockedScenery[sceneryId]);
+        showFarmToast(
+            `🏯 ${item.name}`,
+            unlocked ? `對方已解鎖「${item.name}」（${item.desc}）` : `對方尚未解鎖「${item.name}」（需 Lv.${item.reqLevel} 與 ${item.reqCoins} 金幣）`
+        );
+        return;
+    }
+
+    const unlocked = Boolean(farmState.myFarm && farmState.myFarm.unlockedScenery && farmState.myFarm.unlockedScenery[sceneryId]);
+    if (unlocked) {
+        showFarmToast(`🏯 ${item.name}（已解鎖）`, `已生效：${item.desc}`);
+    } else {
+        renderSceneryVisualsAndModal();
+        openModalPanel('sceneryUnlockModal');
+    }
+}
+
+async function unlockSceneryItem(sceneryId) {
+    if (farmState.viewingOwnerId && farmState.viewingOwnerId !== farmState.playerId) return;
+    const item = SHRINE_SCENERY_ITEMS.find(s => s.id === sceneryId);
+    if (!item || item.defaultUnlocked) return;
+
+    const curLevel = getPlayerLevel(farmState.myFarm.exp);
+    const curCoins = Number(farmState.myFarm.coins || 0);
+    if (curLevel < item.reqLevel || curCoins < item.reqCoins) {
+        showFarmToast(
+            `🔒 ${item.name} 尚未達解鎖條件`,
+            `解鎖「${item.name}」需要：
+・等級達到 Lv.${item.reqLevel}（目前 Lv.${curLevel}）
+・花費 ${item.reqCoins} 金幣（目前 ${curCoins} 金幣）`
+        );
+        return;
+    }
+
+    const nextCoins = curCoins - item.reqCoins;
+    const nowTs = Date.now();
+    const timeStr = new Date(nowTs).toLocaleTimeString('zh-TW', { hour: '2-digit', minute: '2-digit' });
+    farmState.myFarm.coins = nextCoins;
+    farmState.myFarm.unlockedScenery[sceneryId] = true;
+    farmState.viewingFarm = farmState.myFarm;
+
+    renderAllFarmUI();
+    await fbPatch(`${FARM_ROOT_NODE}/${farmState.playerId}`, {
+        coins: nextCoins,
+        [`unlockedScenery/${sceneryId}`]: true,
+        updatedAt: nowTs
+    });
+
+    showFarmToast('🎉 景觀建築解鎖成功！', `已解鎖「${item.name}」並獲得 ${item.desc}！`);
+}
+
+function openModalPanel(id) {
+    if (farmState.isReadOnlyGuest) {
+        showFarmToast('👀 純訪客瀏覽模式', '訪客僅供觀賞庭園，回主頁完成個人建檔即可解鎖完整互動功能！');
+        return;
+    }
+    if (id === 'sceneryUnlockModal') renderSceneryVisualsAndModal();
+    if (id === 'friendsVisitModal') updateRandomVisitBtnUi();
+    const el = document.getElementById(id);
+    if (el) {
+        el.classList.remove('hidden');
+        if (id === 'guestbookModal') renderGuestbookModal();
+    }
+}
+
+function closeModalPanel(id) {
+    const el = document.getElementById(id);
+    if (el) el.classList.add('hidden');
+}
+
+function deriveFixedBackupCode(playerId) {
+    const s = String(playerId || '').trim();
+    if (!s) return '';
+    const MASK = 0x1FFFFFF;
+    let x = 0;
+    if (/^\d+$/.test(s)) {
+        x = (parseInt(s, 10) + 135791) & MASK;
+    } else {
+        let h = 2166136261 >>> 0;
+        for (let i = 0; i < s.length; i++) {
+            h ^= s.charCodeAt(i);
+            h = Math.imul(h, 16777619) >>> 0;
+        }
+        x = h & MASK;
+    }
+    x = (Math.imul(x, 22695477) + 1234567) & MASK;
+    x ^= (x >>> 13);
+    x = (Math.imul(x, 1103515245) + 7654321) & MASK;
+    x ^= (x >>> 11);
+    x = (Math.imul(x, 134775813) + 9876543) & MASK;
+    x ^= (x >>> 12);
+
+    let code = '';
+    let temp = x >>> 0;
+    for (let i = 0; i < 5; i++) {
+        code += SHORT_CODE_CHARS[temp & 31];
+        temp >>>= 5;
+    }
+    return code;
+}
+
+function encodeFbPath(path) {
+    return String(path || '').split('/').filter(Boolean).map(seg => encodeURIComponent(seg)).join('/');
+}
+
+async function ensureFarmFirebaseAuth(forceRefresh = false) {
+    if (typeof yuelaoAuth === 'undefined' || !yuelaoAuth) return '';
+    try {
+        if (!forceRefresh && typeof yuelaoAuth.getIdTokenSync === 'function') {
+            const existing = yuelaoAuth.getIdTokenSync();
+            if (existing) return existing;
+        }
+        if (!forceRefresh && typeof yuelaoAuth.init === 'function') {
+            await yuelaoAuth.init();
+            const afterInit = yuelaoAuth.getIdTokenSync();
+            if (afterInit) return afterInit;
+        }
+        if (typeof yuelaoAuth.refreshSession === 'function') {
+            try {
+                const refreshed = await yuelaoAuth.refreshSession();
+                if (refreshed && refreshed.idToken) return refreshed.idToken;
+            } catch (e) {}
+        }
+        if (typeof yuelaoAuth.signInAnonymously === 'function') {
+            const anon = await yuelaoAuth.signInAnonymously();
+            if (anon && anon.idToken) return anon.idToken;
+        }
+    } catch (e) {
+        console.warn('Firebase 匿名驗證取得 token 失敗:', e);
+    }
+    return '';
+}
+
+function buildFbAuthUrl(path, token) {
+    const base = `${FARM_FIREBASE_DB_URL}/${encodeFbPath(path)}.json`;
+    return token ? `${base}?auth=${encodeURIComponent(token)}` : base;
+}
+
+async function fbFetchWithAuth(path, initFactory) {
+    let token = await ensureFarmFirebaseAuth(false);
+    let res = await fetch(buildFbAuthUrl(path, token), initFactory());
+    if (res.status === 401 || res.status === 403) {
+        token = await ensureFarmFirebaseAuth(true);
+        res = await fetch(buildFbAuthUrl(path, token), initFactory());
+    }
+    if (!res.ok) {
+        throw new Error(`HTTP ${res.status}`);
+    }
+    return await res.json();
+}
+
+async function fbGet(path) {
+    return await fbFetchWithAuth(path, () => ({ method: 'GET', cache: 'no-store' }));
+}
+
+async function fbPut(path, data) {
+    return await fbFetchWithAuth(path, () => ({
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(data)
+    }));
+}
+
+async function fbPatch(path, data) {
+    return await fbFetchWithAuth(path, () => ({
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(data)
+    }));
+}
+
+async function fbDelete(path) {
+    return await fbFetchWithAuth(path, () => ({ method: 'DELETE' }));
+}
+
+
+let _lastSyncedIndexLevel = -1;
+let _indexExpChangeCounter = 0;
+
+async function syncFarmLightIndex(ownerId, ownerName, expVal, forceSync = false) {
+    const oid = String(ownerId || '').trim();
+    if (!oid || oid === '__GUEST_VIEWER__') return;
+    const exp = Math.max(0, Number(expVal || 0));
+    const level = getPlayerLevel(exp);
+    _indexExpChangeCounter += 1;
+    const levelUp = (_lastSyncedIndexLevel > 0 && level !== _lastSyncedIndexLevel);
+    if (!forceSync && !levelUp && _lastSyncedIndexLevel !== -1 && (_indexExpChangeCounter % 5 !== 0)) {
+        return;
+    }
+    _lastSyncedIndexLevel = level;
+    try {
+        await fbPatch(`${FARM_INDEX_NODE}/${oid}`, {
+            id: oid,
+            name: String(ownerName || `玩家_${oid}`),
+            level,
+            exp,
+            updatedAt: Date.now()
+        });
+    } catch (e) {}
+}
+
+function hideFarmInitLoadingMask() {
+    const mask = document.getElementById('farmInitLoadingMask');
+    if (mask) mask.classList.add('hidden');
+}
+
+function getSeedConfig(seedId) {
+    return FARM_SEEDS.find(s => s.id === seedId) || FARM_SEEDS[0];
+}
+
+function getPlayerLevel(expVal) {
+    return Math.floor(Math.max(0, Number(expVal || 0)) / 100) + 1;
+}
+
+function createDefaultFarmProfile(playerId, nickname) {
+    const plots = {};
+    for (let i = 0; i < FARM_PLOTS_COUNT; i++) {
+        plots[`p${i}`] = {
+            index: i,
+            unlocked: i < 3,
+            seedId: '',
+            plantedAt: 0,
+            waterCount: 0,
+            wateredBy: {},
+            stolenBy: {}
+        };
+    }
+    return {
+        ownerId: String(playerId),
+        ownerName: nickname || `玩家_${playerId}`,
+        coins: 50,
+        exp: 0,
+        harvestCount: 0,
+        plots,
+        unlockedScenery: { torii: true },
+        dailyRandomVisit: { date: '', count: 0 },
+        guestbook: [],
+        strangerWaterCounts: {}, // { [visitorId]: count }
+        pendingFriendOffers: {}, // { [visitorId]: { visitorId, visitorName, count, createdAt } }
+        logs: [],
+        updatedAt: Date.now()
+    };
+}
+
+const VISITOR_LOGS_EXPIRE_MS = 2 * 24 * 60 * 60 * 1000; // 超過 2 天自動刪除
+
+function sanitizeVisitorLogsList(list, nowTs = Date.now()) {
+    const arr = Array.isArray(list) ? list : (list && typeof list === 'object' ? Object.values(list) : []);
+    return arr
+        .filter(item => {
+            if (!item || typeof item !== 'object' || !item.text) return false;
+            const ts = Number(item.ts || 0);
+            if (ts > 0 && (nowTs - ts) > VISITOR_LOGS_EXPIRE_MS) return false;
+            return true;
+        })
+        .sort((a, b) => Number(b.ts || 0) - Number(a.ts || 0))
+        .slice(0, 10);
+}
+
+function normalizeFarmDoc(rawDoc, playerId, nickname) {
+    const base = createDefaultFarmProfile(playerId, nickname);
+    if (!rawDoc || typeof rawDoc !== 'object') return base;
+    const normalizedPlots = {};
+    for (let i = 0; i < FARM_PLOTS_COUNT; i++) {
+        const key = `p${i}`;
+        const src = (rawDoc.plots && rawDoc.plots[key]) ? rawDoc.plots[key] : {};
+        const isUnlocked = i < 3 ? true : Boolean(src.unlocked);
+        const wateredByObj = (src.wateredBy && typeof src.wateredBy === 'object') ? src.wateredBy : {};
+        const derivedWaterCount = Math.max(Number(src.waterCount || 0), Object.keys(wateredByObj).length);
+        normalizedPlots[key] = {
+            index: i,
+            unlocked: isUnlocked,
+            seedId: String(src.seedId || ''),
+            plantedAt: Number(src.plantedAt || 0),
+            waterCount: derivedWaterCount,
+            wateredBy: wateredByObj,
+            stolenBy: (src.stolenBy && typeof src.stolenBy === 'object') ? src.stolenBy : {}
+        };
+    }
+    const rawLogs = Array.isArray(rawDoc.logs)
+        ? rawDoc.logs
+        : (rawDoc.logs && typeof rawDoc.logs === 'object' ? Object.values(rawDoc.logs) : base.logs);
+    const cleanedLogs = sanitizeVisitorLogsList(rawLogs);
+
+    // 4. 留言板：保留最多 3 則釘選（永不刪除）＋ 近 10 則普通留言
+    const rawGuestbook = Array.isArray(rawDoc.guestbook)
+        ? rawDoc.guestbook
+        : (rawDoc.guestbook && typeof rawDoc.guestbook === 'object' ? Object.values(rawDoc.guestbook) : []);
+    const normalizedGb = sanitizeGuestbookList(rawGuestbook);
+
+    return {
+        ownerId: String(playerId),
+        ownerName: String(rawDoc.ownerName || nickname || `玩家_${playerId}`),
+        coins: typeof rawDoc.coins === 'number' ? rawDoc.coins : 50,
+        exp: typeof rawDoc.exp === 'number' ? rawDoc.exp : 0,
+        harvestCount: typeof rawDoc.harvestCount === 'number' ? rawDoc.harvestCount : 0,
+        plots: normalizedPlots,
+        unlockedScenery: { torii: true, ...((rawDoc.unlockedScenery && typeof rawDoc.unlockedScenery === 'object') ? rawDoc.unlockedScenery : {}) },
+        dailyRandomVisit: (rawDoc.dailyRandomVisit && typeof rawDoc.dailyRandomVisit === 'object') ? rawDoc.dailyRandomVisit : { date: '', count: 0 },
+        guestbook: normalizedGb,
+        strangerWaterCounts: (rawDoc.strangerWaterCounts && typeof rawDoc.strangerWaterCounts === 'object') ? rawDoc.strangerWaterCounts : {},
+        pendingFriendOffers: (rawDoc.pendingFriendOffers && typeof rawDoc.pendingFriendOffers === 'object') ? rawDoc.pendingFriendOffers : {},
+        logs: cleanedLogs,
+        updatedAt: Number(rawDoc.updatedAt || Date.now())
+    };
+}
+
+// 4. 留言板規則：釘選最多 3 則永不刪除，普通留言保留近 10 則，超過自動刪除
+function sanitizeGuestbookList(list) {
+    const arr = Array.isArray(list) ? list.filter(item => item && typeof item === 'object' && item.text) : [];
+    const pinned = arr.filter(m => Boolean(m.pinned))
+        .sort((a, b) => Number(b.pinnedAt || b.ts || 0) - Number(a.pinnedAt || a.ts || 0))
+        .slice(0, 3);
+    const pinnedIds = new Set(pinned.map(m => String(m.id)));
+    const normal = arr.filter(m => !pinnedIds.has(String(m.id)))
+        .map(m => ({ ...m, pinned: false }))
+        .sort((a, b) => Number(b.ts || 0) - Number(a.ts || 0))
+        .slice(0, 10);
+    return [...pinned, ...normal];
+}
+
+function detectMainSiteLoggedInPlayerId() {
+    try {
+        if (window.name && window.name.startsWith('{')) {
+            const wn = JSON.parse(window.name);
+            if (wn && wn.yuelao_farm_handoff_pid && (Date.now() - Number(wn.ts || 0)) < 600000) {
+                return String(wn.yuelao_farm_handoff_pid).trim();
+            }
+        }
+    } catch (e) {}
+
+    try {
+        const tabPid = sessionStorage.getItem(MAIN_TAB_PLAYER_ID_KEY);
+        if (tabPid && String(tabPid).trim()) return String(tabPid).trim();
+    } catch (e) {}
+
+    try {
+        const rawMain = localStorage.getItem(MAIN_FRONTEND_STATE_KEY);
+        if (rawMain) {
+            const parsed = JSON.parse(rawMain);
+            if (parsed && parsed.playerId) return String(parsed.playerId).trim();
+        }
+    } catch (e) {}
+
+    try {
+        const rawFarmSess = localStorage.getItem(FARM_SESSION_KEY);
+        if (rawFarmSess) {
+            const parsed = JSON.parse(rawFarmSess);
+            if (parsed && parsed.playerId) return String(parsed.playerId).trim();
+        }
+    } catch (e) {}
+
+    return '';
+}
+
+function extractActiveFriendsFromMainUser(userDoc) {
+    if (!userDoc || typeof userDoc !== 'object') return [];
+    const list = [];
+    const seen = new Set();
+    const rawHist = Array.isArray(userDoc.matchedHistory)
+        ? userDoc.matchedHistory
+        : (userDoc.matchedHistory && typeof userDoc.matchedHistory === 'object' ? Object.values(userDoc.matchedHistory) : []);
+
+    rawHist.forEach(h => {
+        if (!h || !h.partnerId) return;
+        const pid = String(h.partnerId).trim();
+        if (!pid || pid === String(userDoc.id) || seen.has(pid)) return;
+        seen.add(pid);
+        list.push({
+            id: pid,
+            nickname: String(h.partnerName || `好友_${pid}`),
+            sessionLabel: String(h.session || '七日紅線好友')
+        });
+    });
+
+    if (userDoc.matchedWithId) {
+        const mid = String(userDoc.matchedWithId).trim();
+        if (mid && mid !== String(userDoc.id) && !seen.has(mid)) {
+            seen.add(mid);
+            list.push({
+                id: mid,
+                nickname: String(userDoc.matchedWithName || `好友_${mid}`),
+                sessionLabel: String(userDoc.matchedSession || '七日紅線好友')
+            });
+        }
+    }
+    return list;
+}
+
+async function resolvePlayerFromMainDb(codeOrId) {
+    const cleaned = String(codeOrId || '').trim().toUpperCase();
+    if (!cleaned) return null;
+
+    if (/^\d+$/.test(cleaned)) {
+        const directUser = await fbGet(`${MAIN_USERS_NODE}/${cleaned}`);
+        if (directUser && directUser.id) return directUser;
+    }
+
+    if (/^[A-Z0-9]{5}$/.test(cleaned)) {
+        const idxMap = await fbGet(MAIN_USER_INDEX_NODE);
+        if (idxMap && typeof idxMap === 'object') {
+            for (const key of Object.keys(idxMap)) {
+                const candidateId = String((idxMap[key] && idxMap[key].id) || key).trim();
+                if (deriveFixedBackupCode(candidateId) === cleaned) {
+                    const userDoc = await fbGet(`${MAIN_USERS_NODE}/${candidateId}`);
+                    if (userDoc && userDoc.id) return userDoc;
+                }
+            }
+        }
+    }
+    return null;
+}
+
+async function enterFarmAsPlayer(playerId) {
+    const userDoc = await fbGet(`${MAIN_USERS_NODE}/${playerId}`);
+    if (!userDoc || !userDoc.id) {
+        throw new Error('找不到對應的玩家資料，請先在月老主站完成建檔！');
+    }
+
+    const pid = String(userDoc.id).trim();
+    const nickname = String(userDoc.nickname || `玩家_${pid}`);
+    const friends = extractActiveFriendsFromMainUser(userDoc);
+
+    let rawFarm = await fbGet(`${FARM_ROOT_NODE}/${pid}`);
+    const normalizedFarm = normalizeFarmDoc(rawFarm, pid, nickname);
+    if (!rawFarm) {
+        await fbPut(`${FARM_ROOT_NODE}/${pid}`, normalizedFarm);
+    } else {
+        const prevRawLogsCount = Array.isArray(rawFarm.logs)
+            ? rawFarm.logs.length
+            : (rawFarm.logs && typeof rawFarm.logs === 'object' ? Object.keys(rawFarm.logs).length : 0);
+        if (prevRawLogsCount !== normalizedFarm.logs.length) {
+            fbPatch(`${FARM_ROOT_NODE}/${pid}`, { logs: normalizedFarm.logs }).catch(() => {});
+        }
+    }
+    syncFarmLightIndex(pid, nickname, normalizedFarm.exp, true);
+
+    farmState.playerId = pid;
+    farmState.nickname = nickname;
+    farmState.backupCode = deriveFixedBackupCode(pid);
+    farmState.gender = String(userDoc.gender || '');
+    farmState.friends = friends;
+    farmState.myFarm = normalizedFarm;
+    farmState.viewingOwnerId = '';
+    farmState.viewingIsFriend = true;
+    farmState.viewingFarm = normalizedFarm;
+
+    try {
+        localStorage.setItem(FARM_SESSION_KEY, JSON.stringify({ playerId: pid, ts: Date.now() }));
+    } catch (e) {}
+
+    document.getElementById('farmLoginSection').classList.add('hidden');
+    document.getElementById('farmMainSection').classList.remove('hidden');
+    document.getElementById('farmBottomDock').classList.remove('hidden');
+
+    renderAllFarmUI();
+    startFarmGrowthTicker();
+    checkAndPromptStrangerFriendOffers(true);
+}
+
+async function loginFarmByCodeOrId() {
+    const inp = document.getElementById('farmLoginCodeInput');
+    const errEl = document.getElementById('farmLoginErrorMsg');
+    const btn = document.getElementById('farmLoginSubmitBtn');
+    const raw = inp ? inp.value.trim() : '';
+    if (!raw) {
+        if (errEl) {
+            errEl.textContent = '⚠️ 請輸入 5 碼專屬通行碼或玩家 ID！';
+            errEl.classList.remove('hidden');
+        }
+        return;
+    }
+
+    if (errEl) errEl.classList.add('hidden');
+    if (btn) {
+        btn.disabled = true;
+        btn.textContent = '⏳ 驗證通行碼中...';
+    }
+
+    try {
+        const userDoc = await resolvePlayerFromMainDb(raw);
+        if (!userDoc || !userDoc.id) {
+            throw new Error('查無此通行碼或玩家 ID，請確認是否輸入正確（需先於月老主站保存個人資料）。');
+        }
+        await enterFarmAsPlayer(String(userDoc.id));
+        showFarmToast('🌸 歡迎來到御花園', `喵嗚～${farmState.nickname}，歡迎回到你的日系庭園！`);
+    } catch (err) {
+        if (errEl) {
+            errEl.textContent = `🚫 ${err.message || '登入失敗，請稍後再試'}`;
+            errEl.classList.remove('hidden');
+        }
+    } finally {
+        if (btn) {
+            btn.disabled = false;
+            btn.textContent = '🌸 推開朱紅鳥居進入庭園';
+        }
+    }
+}
+
+// 4. 種花跟採花合併在一起：點擊「種花/採集」開啟選單（預設採花，選種子即變種花）
+function onPlantHarvestToolClick() {
+    const isVisiting = Boolean(farmState.viewingOwnerId && farmState.viewingOwnerId !== farmState.playerId);
+    if (isVisiting) {
+        selectFarmTool('harvest');
+        showFarmToast('🧺 採花模式', '點擊對方已開花的花盆即可採（偷）花喔！');
+        return;
+    }
+    renderSeedShop();
+    openModalPanel('seedShopModal');
+}
+
+function chooseHarvestModeFromMenu() {
+    selectFarmTool('harvest');
+    renderSeedShop();
+    renderFarmPlots();
+    closeModalPanel('seedShopModal');
+    showFarmToast('🧺 已切換為採花模式', '點擊已開花的花盆即可採收自家花朵或拜訪摘花！');
+}
+
+function selectFarmTool(toolName) {
+    farmState.activeTool = toolName;
+    const phBtn = document.getElementById('toolBtn_plantHarvest');
+    const waterBtn = document.getElementById('toolBtn_water');
+    if (phBtn) phBtn.classList.toggle('active-tool', toolName === 'plant' || toolName === 'harvest');
+    if (waterBtn) waterBtn.classList.toggle('active-tool', toolName === 'water');
+
+    const isVisiting = Boolean(farmState.viewingOwnerId && farmState.viewingOwnerId !== farmState.playerId);
+    if (isVisiting && toolName === 'plant') {
+        toolName = 'harvest';
+        farmState.activeTool = 'harvest';
+    }
+    const phLabel = document.getElementById('plantHarvestToolLabel');
+    const seed = getSeedConfig(farmState.selectedSeedId);
+    if (phLabel) {
+        phLabel.textContent = (!isVisiting && toolName === 'plant') ? `種${seed.name}` : '採花';
+    }
+
+    const bubble = document.getElementById('catMeowBubble');
+    if (bubble) {
+        if (toolName === 'plant') {
+            bubble.textContent = `喵嗚～目前已選「${seed.name}」種花模式，點擊空花盆即可播種！`;
+        } else if (toolName === 'water') {
+            bubble.textContent = '喵～已拿起水壺「澆水」，每 1 位玩家可對同一朵花澆水 1 次、縮短 5% 時間喔！';
+        } else {
+            bubble.textContent = '喵！目前為預設「採花」模式，點擊已開花的花盆即可採收（點左下按鈕可選種子種花）！';
+        }
+    }
+}
+
+function selectSeed(seedId) {
+    farmState.selectedSeedId = seedId;
+    selectFarmTool('plant');
+    renderSeedShop();
+    renderFarmPlots();
+    closeModalPanel('seedShopModal');
+    const seed = getSeedConfig(seedId);
+    showFarmToast('🌱 已切換為種花模式', `目前選中「${seed.name}」（${seed.desc}），點擊空花盆即可種花！`);
+}
+
+function petGuardCat() {
+    const lines = [
+        '喵嗚～同一朵花每位玩家只能澆水 1 次，越多朋友來澆水就越快開花（每人縮短 5%）！',
+        '呼嚕呼嚕～陌生人幫你澆水累積滿 100 次，就會跳出結緣加好友邀請喔！',
+        '喵！等級提升並存夠金幣，就能解鎖第 4、5、6 號花盆啦！',
+        '喵～留言板最多可釘選 3 則重要留言永久保留喔！'
+    ];
+    const bubble = document.getElementById('catMeowBubble');
+    if (bubble) {
+        bubble.textContent = lines[Math.floor(Math.random() * lines.length)];
+    }
+}
+
+function formatJpRemainTime(sec) {
+    const s = Math.max(0, Math.floor(Number(sec) || 0));
+    const h = Math.floor(s / 3600);
+    const m = Math.floor((s % 3600) / 60);
+    const rem = s % 60;
+    if (h > 0) return `${h}時${String(m).padStart(2, '0')}分${String(rem).padStart(2, '0')}秒`;
+    if (m > 0) return `${m}分${String(rem).padStart(2, '0')}秒`;
+    return `${rem}秒`;
+}
+
+function renderSeedShop() {
+    const grid = document.getElementById('seedShopGrid');
+    const hint = document.getElementById('selectedSeedHint');
+    const dockLabel = document.getElementById('plantHarvestToolLabel');
+    const harvestBtn = document.getElementById('selectHarvestModeBtn');
+    const harvestTag = document.getElementById('harvestModeActiveTag');
+    if (!grid) return;
+
+    const isPlantMode = farmState.activeTool === 'plant';
+    const activeSeed = getSeedConfig(farmState.selectedSeedId);
+
+    if (harvestBtn && harvestTag) {
+        if (!isPlantMode && farmState.activeTool === 'harvest') {
+            harvestBtn.className = 'w-full p-3 rounded-2xl border-2.5 border-[#6b4430] bg-[#ffe27a] hover:bg-[#ffeb9e] shadow-[0_3px_0_#4d2f20] flex items-center justify-between gap-2 text-left transition';
+            harvestTag.classList.remove('hidden');
+        } else {
+            harvestBtn.className = 'w-full p-3 rounded-2xl border-2.5 border-[#6b4430] bg-[#fffdf8] hover:bg-[#fff4d4] shadow-[0_3px_0_#4d2f20] flex items-center justify-between gap-2 text-left transition';
+            harvestTag.classList.add('hidden');
+        }
+    }
+
+    if (hint) {
+        hint.textContent = isPlantMode
+            ? `目前為種花模式（已選：${activeSeed.name}），也可點選其他花種：`
+            : '選擇下方任一花種袋子，即可切換為「種花模式」：';
+    }
+    const isVisiting = Boolean(farmState.viewingOwnerId && farmState.viewingOwnerId !== farmState.playerId);
+    if (dockLabel) {
+        dockLabel.textContent = (!isVisiting && isPlantMode) ? `種${activeSeed.name}` : '採花';
+    }
+
+    grid.innerHTML = FARM_SEEDS.map(s => {
+        const isSel = isPlantMode && (s.id === farmState.selectedSeedId);
+        return `
+            <button type="button" onclick="selectSeed('${s.id}')"
+                class="shrine-pouch-btn p-3 text-left ${isSel ? 'selected' : ''}">
+                <div class="flex items-center justify-between">
+                    <div class="w-12 h-12 rounded-2xl bg-[#fdf9ed] border-2.5 border-[#5e4332] flex items-center justify-center">
+                        ${getSeedPouchSvg(s.id, 38)}
+                    </div>
+                    <span class="text-[11px] font-black text-[#5a3e2b] bg-[#fdf9ed] border-2 border-[#5e4332] px-2.5 py-0.5 rounded-full">
+                        -${s.cost} 金幣
+                    </span>
+                </div>
+                <div class="font-black text-xs sm:text-sm text-[#5a3e2b] mt-2">${s.name}</div>
+                <div class="text-[10px] text-[#785c46] font-extrabold mt-0.5">收成 +${s.reward} 金幣（${formatJpRemainTime(s.growSec)}）</div>
+            </button>
+        `;
+    }).join('');
+}
+
+// 1 & 2. 1 朵花 1 個玩家只能澆水 1 次，N 個玩家可澆水 N 次，每次縮短 5%（上限 80%）並正確計算縮短後的時間
+function computePlotProgress(plot, nowTs = Date.now(), ownerFarmDoc = null) {
+    if (!plot || !plot.seedId || !plot.plantedAt) {
+        return { state: 'empty', pct: 0, remainSec: 0, seed: null, waterersCount: 0, reductionPct: 0 };
+    }
+    const seed = getSeedConfig(plot.seedId);
+    const wateredByObj = (plot.wateredBy && typeof plot.wateredBy === 'object') ? plot.wateredBy : {};
+    const waterersCount = Math.max(Number(plot.waterCount || 0), Object.keys(wateredByObj).length);
+    const sceneryBonus = ownerFarmDoc ? getFarmSceneryBonuses(ownerFarmDoc).timeReducePct / 100 : 0;
+    const speedBonus = Math.min(0.85, waterersCount * 0.05 + sceneryBonus);
+    const reductionPct = Math.round(speedBonus * 100);
+    const effectiveGrowMs = Math.max(3000, Math.round(seed.growSec * 1000 * (1 - speedBonus)));
+    const elapsedMs = Math.max(0, nowTs - Number(plot.plantedAt));
+    const pct = Math.min(100, Math.floor((elapsedMs / effectiveGrowMs) * 100));
+    const remainSec = Math.max(0, Math.ceil((effectiveGrowMs - elapsedMs) / 1000));
+    return {
+        state: elapsedMs >= effectiveGrowMs ? 'mature' : 'growing',
+        pct,
+        remainSec,
+        seed,
+        waterersCount,
+        reductionPct
+    };
+}
+
+// 解鎖第 4, 5, 6 號花盆
+async function unlockPlotSlot(plotIdx) {
+    if (farmState.viewingOwnerId && farmState.viewingOwnerId !== farmState.playerId) return;
+    const rule = PLOT_UNLOCK_RULES[plotIdx];
+    if (!rule) return;
+
+    const curLevel = getPlayerLevel(farmState.myFarm.exp);
+    const curCoins = Number(farmState.myFarm.coins || 0);
+
+    if (curLevel < rule.reqLevel || curCoins < rule.reqCoins) {
+        showFarmToast(
+            `🔒 花盆 #${plotIdx + 1} 尚未達解鎖條件`,
+            `解鎖第 ${plotIdx + 1} 個花盆需要：
+・等級達到 Lv.${rule.reqLevel}（目前 Lv.${curLevel}）
+・花費 ${rule.reqCoins} 金幣（目前 ${curCoins} 金幣）`
+        );
+        return;
+    }
+
+    const plotKey = `p${plotIdx}`;
+    const nextCoins = curCoins - rule.reqCoins;
+    const nowTs = Date.now();
+    const timeStr = new Date(nowTs).toLocaleTimeString('zh-TW', { hour: '2-digit', minute: '2-digit' });
+    farmState.myFarm.coins = nextCoins;
+    farmState.myFarm.plots[plotKey].unlocked = true;
+    farmState.viewingFarm = farmState.myFarm;
+
+    renderAllFarmUI();
+    await fbPatch(`${FARM_ROOT_NODE}/${farmState.playerId}`, {
+        coins: nextCoins,
+        [`plots/${plotKey}/unlocked`]: true,
+        updatedAt: nowTs
+    });
+
+    showFarmToast('🎉 花盆解鎖成功！', `已開啟第 ${plotIdx + 1} 個花盆（消耗 ${rule.reqCoins} 金幣），快種下喜歡的花吧！`);
+}
+
+// 點擊花盆
+async function handlePlotTileClick(plotIdx) {
+    if (farmState.isReadOnlyGuest) {
+        showFarmToast('👀 純訪客瀏覽模式', '訪客僅供觀賞排行榜前 5 名庭園，回主頁填寫資料建檔後即可擁有自己的花園喔！');
+        return;
+    }
+    if (farmState.isActionBusy) return;
+    farmState.isActionBusy = true;
+    try {
+        await executePlotTileClickInternal(plotIdx);
+    } finally {
+        farmState.isActionBusy = false;
+    }
+}
+
+async function executePlotTileClickInternal(plotIdx) {
+    const isVisiting = Boolean(farmState.viewingOwnerId && farmState.viewingOwnerId !== farmState.playerId);
+    const targetFarm = isVisiting ? farmState.viewingFarm : farmState.myFarm;
+    if (!targetFarm) return;
+    const plot = targetFarm.plots[`p${plotIdx}`] || { index: plotIdx, unlocked: plotIdx < 3, seedId: '', plantedAt: 0, waterCount: 0, wateredBy: {}, stolenBy: {} };
+
+    if (!plot.unlocked) {
+        if (isVisiting) {
+            showFarmToast('🔒 尚未解鎖', `對方還沒解鎖第 ${plotIdx + 1} 個花盆喔！`);
+        } else {
+            await unlockPlotSlot(plotIdx);
+        }
+        return;
+    }
+
+    const prog = computePlotProgress(plot, Date.now(), targetFarm);
+    const tool = farmState.activeTool;
+
+    if (tool === 'water') {
+        if (prog.state === 'growing') {
+            await waterPlot(plotIdx);
+        } else if (prog.state === 'mature') {
+            showFarmToast('✨ 已經開花囉', '這盆花已經完全盛開，切換到「採花」即可收成！');
+        } else {
+            showFarmToast('🪴 還是空花盆', '先用「袋子種花」播下種子後再澆水喔！');
+        }
+        return;
+    }
+
+    if (tool === 'harvest') {
+        if (prog.state === 'mature') {
+            if (isVisiting) {
+                await stealFriendPlot(plotIdx);
+            } else {
+                await harvestMyPlot(plotIdx);
+            }
+        } else if (prog.state === 'empty') {
+            if (!isVisiting) {
+                showFarmToast('🪴 目前為採花模式', '點左下角「採花」開啟選單選擇花種袋子，即可切換為種花模式喔！');
+            } else {
+                showFarmToast('🪴 對方空花盆', '對方這個花盆目前還沒種花，可以去留言板提醒他喔！');
+            }
+        } else {
+            showFarmToast('🌱 還沒開花', '花朵還在成長中，等時間倒數結束後再來採花吧！');
+        }
+        return;
+    }
+
+    // 「種花」模式（已從選單選出花種）
+    if (prog.state === 'empty') {
+        if (!isVisiting) {
+            await plantSeedOnPlot(plotIdx);
+        } else {
+            showFarmToast('🪴 對方空花盆', '對方這個花盆目前還沒種花，可以去留言板提醒他喔！');
+        }
+    } else if (prog.state === 'growing') {
+        await waterPlot(plotIdx);
+    } else {
+        if (isVisiting) {
+            await stealFriendPlot(plotIdx);
+        } else {
+            await harvestMyPlot(plotIdx);
+        }
+    }
+}
+
+function renderFarmPlots() {
+    const grid = document.getElementById('farmPlotsGrid');
+    const titleEl = document.getElementById('farmBoardTitle');
+    const backBtn = document.getElementById('backToMyFarmBtn');
+    const visitBanner = document.getElementById('visitingFriendBanner');
+    const visitText = document.getElementById('visitingFriendText');
+    const gbCountTag = document.getElementById('guestbookCountTag');
+    if (!grid) return;
+
+    const isVisiting = Boolean(farmState.viewingOwnerId && farmState.viewingOwnerId !== farmState.playerId);
+    const targetFarm = isVisiting ? farmState.viewingFarm : farmState.myFarm;
+    if (!targetFarm) return;
+
+    if (titleEl) {
+        if (isVisiting) {
+            const relationTag = farmState.viewingIsFriend ? '好友' : '訪客串門';
+            titleEl.textContent = `${targetFarm.ownerName} 的御花園（${relationTag}）`;
+        } else {
+            titleEl.textContent = `${farmState.nickname} 的御花園`;
+        }
+    }
+    if (backBtn) {
+        backBtn.classList.toggle('hidden', !isVisiting);
+    }
+    if (visitBanner && visitText) {
+        visitBanner.classList.toggle('hidden', !isVisiting);
+        if (isVisiting) {
+            const myCountToOwner = Number((targetFarm.strangerWaterCounts && targetFarm.strangerWaterCounts[farmState.playerId]) || 0);
+            visitText.textContent = farmState.viewingIsFriend
+                ? `正在拜訪好友「${targetFarm.ownerName}」`
+                : `串門中（已幫澆水 ${myCountToOwner}/${STRANGER_WATER_FRIEND_THRESHOLD} 次）`;
+        }
+    }
+    if (gbCountTag) {
+        gbCountTag.textContent = String((targetFarm.guestbook || []).length);
+    }
+
+    const myLevel = getPlayerLevel(farmState.myFarm.exp);
+    const myCoins = Number(farmState.myFarm.coins || 0);
+    const nowTs = Date.now();
+    const tilesHtml = [];
+
+    for (let i = 0; i < FARM_PLOTS_COUNT; i++) {
+        const key = `p${i}`;
+        const plot = targetFarm.plots[key] || { index: i, unlocked: i < 3, seedId: '', plantedAt: 0, waterCount: 0, wateredBy: {}, stolenBy: {} };
+
+        if (!plot.unlocked) {
+            const rule = PLOT_UNLOCK_RULES[i] || { reqLevel: 2, reqCoins: 100 };
+            const canUnlock = !isVisiting && myLevel >= rule.reqLevel && myCoins >= rule.reqCoins;
+            tilesHtml.push(`
+                <div onclick="handlePlotTileClick(${i})" class="garden-plot-card">
+                    <span class="glass-time-tag">🔒 花盆 #${i + 1}</span>
+                    ${getLockedPotSvg()}
+                    <span class="-mt-1 px-2.5 py-0.5 rounded-full border-2 text-[10px] font-black shadow-[0_2px_0_#5e4332] ${canUnlock
+                        ? 'bg-[#ffe27a] text-[#4a3228] border-[#5e4332] animate-bounce'
+                        : 'bg-[#ebe2d3] text-[#785c46] border-[#6b4430]'}">
+                        ${isVisiting ? '未解鎖' : `Lv.${rule.reqLevel} & ${rule.reqCoins}金幣解鎖`}
+                    </span>
+                </div>
+            `);
+            continue;
+        }
+
+        const prog = computePlotProgress(plot, nowTs, targetFarm);
+        const stolenCount = plot.stolenBy ? Object.keys(plot.stolenBy).length : 0;
+        const alreadyStolenByMe = Boolean(plot.stolenBy && plot.stolenBy[farmState.playerId]);
+        const alreadyWateredByMe = Boolean(plot.wateredBy && plot.wateredBy[farmState.playerId]);
+        const isWet = Boolean(prog.waterersCount > 0 && prog.state !== 'empty');
+
+        if (prog.state === 'empty') {
+            tilesHtml.push(`
+                <div onclick="handlePlotTileClick(${i})" class="garden-plot-card">
+                    <span class="glass-time-tag">花盆 #${i + 1}</span>
+                    ${getPlotIllustrationSvg('', 'empty', 0, false)}
+                    ${isVisiting
+                        ? `<span class="-mt-1 text-[11px] font-extrabold text-[#5a3e2b]/80">尚未種花</span>`
+                        : `<span class="-mt-1 px-3 py-0.5 rounded-full bg-[#fdf9ed] border-2.5 border-[#5e4332] text-[#5a3e2b] text-[11px] font-black shadow-[0_2px_0_#5e4332]">
+                               + 種${getSeedConfig(farmState.selectedSeedId).name}
+                           </span>`
+                    }
+                </div>
+            `);
+        } else if (prog.state === 'growing') {
+            const waterTag = prog.waterersCount > 0
+                ? `・${prog.waterersCount}人澆水(-${prog.reductionPct}%)`
+                : '';
+            const myWaterBadge = alreadyWateredByMe ? '✓已澆' : '💧可澆水';
+            tilesHtml.push(`
+                <div onclick="handlePlotTileClick(${i})" class="garden-plot-card">
+                    <span class="glass-time-tag">${formatJpRemainTime(prog.remainSec)}</span>
+                    ${getPlotIllustrationSvg(plot.seedId, 'growing', prog.pct, isWet)}
+                    <span class="-mt-1 px-2.5 py-0.5 rounded-full bg-[#fdf9ed]/95 border-2 border-[#5e4332] text-[#5a3e2b] text-[10px] font-extrabold">
+                        ${prog.seed.name}${waterTag} (${myWaterBadge})
+                    </span>
+                </div>
+            `);
+        } else {
+            const perStealCoins = Math.max(1, Math.floor(prog.seed.reward * 0.1));
+            const maxStealCap = Math.floor(prog.seed.reward * 0.5);
+            const stolenVals = plot.stolenBy ? Object.values(plot.stolenBy) : [];
+            const totalStolenCoins = stolenVals.reduce((acc, v) => acc + (typeof v === 'object' && typeof v.amount === 'number' ? v.amount : perStealCoins), 0);
+            const reachHalfCap = (totalStolenCoins + perStealCoins) > maxStealCap || maxStealCap <= 0;
+
+            const ownerRemainBase = Math.max(0, prog.seed.reward - totalStolenCoins);
+            const ownerBonusPct = getFarmSceneryBonuses(targetFarm).coinBonusPct;
+            const ownerFinalCoins = Math.floor(ownerRemainBase * (1 + ownerBonusPct / 100));
+
+            let badgeText = isVisiting
+                ? (alreadyStolenByMe ? '已偷過啦' : (reachHalfCap ? '已達偷取上限' : `偷花 (+${perStealCoins}金幣)`))
+                : `採花 (+${ownerFinalCoins}金幣)`;
+            let badgeStyle = isVisiting
+                ? (alreadyStolenByMe || reachHalfCap
+                    ? 'bg-[#e5d4b7] text-[#785c46] border-[#5e4332]'
+                    : 'bg-[#fce38a] text-[#5a3e2b] border-[#5e4332] animate-bounce')
+                : 'bg-[#ffd6e0] text-[#8f4452] border-[#5e4332] animate-bounce';
+
+            tilesHtml.push(`
+                <div onclick="handlePlotTileClick(${i})" class="garden-plot-card">
+                    <span class="glass-time-tag">已開花${totalStolenCoins > 0 ? `・已被偷${totalStolenCoins}/${maxStealCap}金幣` : ''}</span>
+                    ${getPlotIllustrationSvg(plot.seedId, 'mature', 100, isWet)}
+                    <span class="-mt-1 px-3 py-0.5 rounded-full border-2.5 text-[11px] font-black shadow-[0_2px_0_#5e4332] ${badgeStyle}">
+                        ${badgeText}
+                    </span>
+                </div>
+            `);
+        }
+    }
+
+    grid.innerHTML = tilesHtml.join('');
+}
+
+// 4. 留言板：保留近 10 則普通留言（超過刪除）＋ 園主可釘選最多 3 則永不刪除
+function renderGuestbookModal() {
+    const isVisiting = Boolean(farmState.viewingOwnerId && farmState.viewingOwnerId !== farmState.playerId);
+    const targetFarm = isVisiting ? farmState.viewingFarm : farmState.myFarm;
+    if (!targetFarm) return;
+
+    const titleEl = document.getElementById('guestbookModalTitle');
+    if (titleEl) {
+        titleEl.textContent = `💬 ${targetFarm.ownerName} 的庭園留言板`;
+    }
+
+    const listEl = document.getElementById('guestbookMessagesList');
+    if (!listEl) return;
+
+    const msgs = sanitizeGuestbookList(targetFarm.guestbook || []);
+    const pinnedCount = msgs.filter(m => m.pinned).length;
+
+    if (msgs.length === 0) {
+        listEl.innerHTML = `
+            <div class="p-4 rounded-2xl bg-[#f5e7cc]/60 border-2 border-dashed border-[#6b4430]/40 text-center text-xs text-[#785c46] font-bold">
+                目前還沒有訪客留言，快留下第一句暖心祝福吧 🌸
+            </div>
+        `;
+        return;
+    }
+
+    listEl.innerHTML = msgs.map(m => {
+        const isPinned = Boolean(m.pinned);
+        const pinBtnHtml = !isVisiting
+            ? `<button type="button" onclick="toggleGuestbookPin('${escapeHtml(m.id)}')"
+                   class="px-2 py-0.5 rounded-full border text-[10px] font-black transition ${isPinned
+                       ? 'bg-[#ffe27a] border-[#593a28] text-[#4a3228]'
+                       : 'bg-[#f5e7cc] hover:bg-[#ffe27a] border-[#6b4430] text-[#5a3e2b]'}">
+                   ${isPinned ? '📌 已釘選 (取消)' : `📌 釘選 (${pinnedCount}/3)`}
+               </button>
+               <button type="button" onclick="deleteOwnerGuestbookMsg('${escapeHtml(m.id)}')"
+                   class="px-2 py-0.5 rounded-full border border-[#6b4430] bg-[#ffe4e6] hover:bg-[#fecdd3] text-[#be123c] text-[10px] font-black transition"
+                   title="刪除此則留言">
+                   🗑️ 刪除
+               </button>`
+            : '';
+
+        const hasReply = Boolean(m.ownerReply && m.ownerReply.text);
+        let replySectionHtml = '';
+        if (hasReply) {
+            replySectionHtml = `
+                <div class="mt-1.5 pl-2.5 py-1.5 pr-2 rounded-xl bg-[#fff5f7] border-l-3 border-[#e06883] text-[11px]">
+                    <div class="flex items-center justify-between gap-1 text-[#8f4452] font-black">
+                        <span>🏡 園主回覆</span>
+                        <span class="text-[9px] text-[#8c6d53] font-mono">${escapeHtml(m.ownerReply.time || '')}</span>
+                    </div>
+                    <p class="text-[#4a3228] font-bold mt-0.5 break-words">${escapeHtml(m.ownerReply.text)}</p>
+                </div>
+            `;
+        } else if (!isVisiting) {
+            replySectionHtml = `
+                <div class="mt-1.5 flex items-center gap-1.5">
+                    <input type="text" id="gbReplyInput_${escapeHtml(m.id)}" maxlength="50" placeholder="園主回覆（限回覆 1 次，上限50字）..."
+                        class="flex-1 min-w-0 px-2.5 py-1 rounded-lg border border-[#6b4430] bg-[#fdf9ed] text-[11px] font-bold text-[#4a3228] outline-none">
+                    <button type="button" onclick="submitGuestbookOwnerReply('${escapeHtml(m.id)}')"
+                        class="px-2.5 py-1 rounded-lg bg-[#ffd6e0] hover:bg-[#ffc2d1] border border-[#593a28] text-[10px] font-black text-[#8f4452] shrink-0">
+                        回覆
+                    </button>
+                </div>
+            `;
+        }
+
+        return `
+            <div class="p-3 rounded-2xl border-2 ${isPinned ? 'border-[#d97706] bg-[#fffbeb]' : 'border-[#6b4430] bg-white'} space-y-1">
+                <div class="flex items-center justify-between gap-2">
+                    <div class="flex items-center gap-1.5 min-w-0">
+                        ${isPinned ? '<span class="text-[10px] px-1.5 py-0.2 rounded-full bg-amber-400 border border-[#593a28] text-[#4a3228] font-black shrink-0">📌 釘選</span>' : ''}
+                        <span class="font-black text-xs text-[#8f4452] truncate">
+                            ${escapeHtml(m.authorName || '訪客')}
+                        </span>
+                        ${m.isFriend === false ? '<span class="text-[10px] px-1.5 py-0.2 rounded-full bg-amber-100 border border-amber-500 text-amber-900 shrink-0">隨機訪客</span>' : ''}
+                    </div>
+                    <div class="flex items-center gap-1.5 shrink-0">
+                        ${pinBtnHtml}
+                        <span class="text-[10px] text-[#8c6d53] font-mono">${escapeHtml(m.time || '')}</span>
+                    </div>
+                </div>
+                <p class="text-xs text-[#4a3228] font-bold leading-relaxed break-words">${escapeHtml(m.text || '')}</p>
+                ${replySectionHtml}
+            </div>
+        `;
+    }).join('');
+}
+
+
+async function submitGuestbookOwnerReply(msgId) {
+    if (farmState.viewingOwnerId && farmState.viewingOwnerId !== farmState.playerId) return;
+    if (!farmState.myFarm) return;
+    const inp = document.getElementById(`gbReplyInput_${msgId}`);
+    const replyText = inp ? inp.value.trim() : '';
+    if (!replyText) {
+        showFarmToast('⚠️ 請輸入回覆內容', '回覆內容不能為空喔！');
+        return;
+    }
+
+    const freshMy = normalizeFarmDoc(await fbGet(`${FARM_ROOT_NODE}/${farmState.playerId}`), farmState.playerId, farmState.nickname);
+    const list = Array.isArray(freshMy.guestbook) ? [...freshMy.guestbook] : [];
+    const targetIdx = list.findIndex(m => m && String(m.id) === String(msgId));
+    if (targetIdx === -1) return;
+
+    if (list[targetIdx].ownerReply && list[targetIdx].ownerReply.text) {
+        showFarmToast('💬 已經回覆過囉', '每則留言園主只能回覆 1 次喔！');
+        return;
+    }
+
+    const nowTs = Date.now();
+    const timeStr = new Date(nowTs).toLocaleTimeString('zh-TW', { hour: '2-digit', minute: '2-digit' });
+    list[targetIdx].ownerReply = {
+        text: replyText,
+        time: timeStr,
+        ts: nowTs
+    };
+
+    const sanitized = sanitizeGuestbookList(list);
+    await fbPatch(`${FARM_ROOT_NODE}/${farmState.playerId}`, {
+        guestbook: sanitized,
+        updatedAt: nowTs
+    });
+
+    farmState.myFarm.guestbook = sanitized;
+    farmState.viewingFarm = farmState.myFarm;
+    renderGuestbookModal();
+    showFarmToast('💬 回覆已送出', '已成功回覆該則留言！');
+}
+
+async function deleteOwnerGuestbookMsg(msgId) {
+    if (farmState.viewingOwnerId && farmState.viewingOwnerId !== farmState.playerId) return;
+    if (!farmState.myFarm || !msgId) return;
+    if (!confirm('確定要刪除這則庭園留言嗎？刪除後將無法復原。')) return;
+
+    const freshMy = normalizeFarmDoc(await fbGet(`${FARM_ROOT_NODE}/${farmState.playerId}`), farmState.playerId, farmState.nickname);
+    const list = Array.isArray(freshMy.guestbook) ? [...freshMy.guestbook] : [];
+    const nextList = sanitizeGuestbookList(list.filter(m => m && String(m.id) !== String(msgId)));
+
+    await fbPatch(`${FARM_ROOT_NODE}/${farmState.playerId}`, {
+        guestbook: nextList,
+        updatedAt: Date.now()
+    });
+
+    farmState.myFarm.guestbook = nextList;
+    farmState.viewingFarm = farmState.myFarm;
+    renderGuestbookModal();
+    renderFarmPlots();
+    showFarmToast('🗑️ 留言已刪除', '已從你的庭園留言板移除該則留言！');
+}
+
+async function toggleGuestbookPin(msgId) {
+    if (farmState.viewingOwnerId && farmState.viewingOwnerId !== farmState.playerId) return;
+    if (!farmState.myFarm) return;
+
+    const freshMy = normalizeFarmDoc(await fbGet(`${FARM_ROOT_NODE}/${farmState.playerId}`), farmState.playerId, farmState.nickname);
+    const list = Array.isArray(freshMy.guestbook) ? [...freshMy.guestbook] : [];
+    const targetIdx = list.findIndex(m => m && String(m.id) === String(msgId));
+    if (targetIdx === -1) return;
+
+    const targetItem = list[targetIdx];
+    if (targetItem.pinned) {
+        targetItem.pinned = false;
+        delete targetItem.pinnedAt;
+    } else {
+        const currentPinned = list.filter(m => m && m.pinned).length;
+        if (currentPinned >= 3) {
+            showFarmToast('📌 釘選已達上限（3 則）', '最多只能釘選 3 則永不刪除的留言喔！請先取消其中一則釘選再設定。');
+            return;
+        }
+        targetItem.pinned = true;
+        targetItem.pinnedAt = Date.now();
+    }
+
+    const sanitized = sanitizeGuestbookList(list);
+    await fbPatch(`${FARM_ROOT_NODE}/${farmState.playerId}`, {
+        guestbook: sanitized,
+        updatedAt: Date.now()
+    });
+
+    farmState.myFarm.guestbook = sanitized;
+    farmState.viewingFarm = farmState.myFarm;
+    renderGuestbookModal();
+    renderFarmPlots();
+}
+
+async function submitGardenGuestbook(e) {
+    if (e) e.preventDefault();
+    if (farmState.isReadOnlyGuest) {
+        showFarmToast('👀 純訪客瀏覽模式', '訪客僅供觀賞留言板，無法發送留言喔！');
+        return;
+    }
+    const inp = document.getElementById('guestbookInput');
+    const btn = document.getElementById('guestbookSubmitBtn');
+    const text = inp ? inp.value.trim() : '';
+    if (!text || !farmState.playerId) return;
+
+    const isVisiting = Boolean(farmState.viewingOwnerId && farmState.viewingOwnerId !== farmState.playerId);
+    const ownerId = isVisiting ? farmState.viewingOwnerId : farmState.playerId;
+    const targetFarm = isVisiting ? farmState.viewingFarm : farmState.myFarm;
+    if (!targetFarm) return;
+
+    if (btn) btn.disabled = true;
+    try {
+        const freshTarget = normalizeFarmDoc(await fbGet(`${FARM_ROOT_NODE}/${ownerId}`), ownerId, targetFarm.ownerName);
+        const nowTs = Date.now();
+        const timeStr = new Date(nowTs).toLocaleTimeString('zh-TW', { hour: '2-digit', minute: '2-digit' });
+        const newEntry = {
+            id: `GB_${nowTs}_${Math.random().toString(36).slice(2, 5)}`,
+            authorId: farmState.playerId,
+            authorName: farmState.nickname,
+            isFriend: !isVisiting ? true : farmState.viewingIsFriend,
+            pinned: false,
+            text,
+            time: timeStr,
+            ts: nowTs
+        };
+
+        const nextGuestbook = sanitizeGuestbookList([newEntry, ...(freshTarget.guestbook || [])]);
+        const nextLogs = (isVisiting && !farmState.viewingIsFriend)
+            ? sanitizeVisitorLogsList([{ id: `LOG_${nowTs}_GB`, text: `💬 陌生訪客「${farmState.nickname}」在你的庭園留言板寫下：「${text}」`, time: timeStr, ts: nowTs }, ...(freshTarget.logs || [])], nowTs)
+            : freshTarget.logs;
+
+        await fbPatch(`${FARM_ROOT_NODE}/${ownerId}`, {
+            guestbook: nextGuestbook,
+            logs: nextLogs,
+            updatedAt: nowTs
+        });
+
+        targetFarm.guestbook = nextGuestbook;
+        targetFarm.logs = nextLogs;
+        if (!isVisiting) {
+            farmState.myFarm.guestbook = nextGuestbook;
+        }
+        if (inp) inp.value = '';
+        renderGuestbookModal();
+        renderFarmPlots();
+        showFarmToast('💬 留言已送出', `已成功在「${targetFarm.ownerName}」的庭園留言板留下足跡！`);
+    } catch (err) {
+        showFarmToast('⚠️ 留言失敗', '網路連線不穩定，請稍後再試！');
+    } finally {
+        if (btn) btn.disabled = false;
+    }
+}
+
+function getTodayRandomVisitCount() {
+    if (!farmState.myFarm || !farmState.myFarm.dailyRandomVisit) return 0;
+    const today = getTodayDateStr();
+    if (farmState.myFarm.dailyRandomVisit.date !== today) return 0;
+    return Math.max(0, Number(farmState.myFarm.dailyRandomVisit.count || 0));
+}
+
+function updateRandomVisitBtnUi() {
+    const btn = document.getElementById('randomStrangerVisitBtn');
+    if (!btn) return;
+
+    const remainCdMs = Math.max(0, (farmState.lastRandomVisitAt + RANDOM_VISIT_COOLDOWN_MS) - Date.now());
+    if (remainCdMs > 0) {
+        btn.disabled = true;
+        btn.textContent = `冷卻 ${Math.ceil(remainCdMs / 1000)} 秒`;
+    } else {
+        btn.disabled = false;
+        btn.textContent = '🎲 隨機拜訪';
+    }
+}
+
+// 隨機訪問非好友的其他玩家（冷卻 5 秒、無次數上限）
+async function visitRandomStrangerGarden() {
+    const usedToday = getTodayRandomVisitCount();
+    const remainCdMs = Math.max(0, (farmState.lastRandomVisitAt + RANDOM_VISIT_COOLDOWN_MS) - Date.now());
+    if (remainCdMs > 0) {
+        showFarmToast('⏳ 隨機拜訪冷卻中', `請稍候 ${Math.ceil(remainCdMs / 1000)} 秒後再進行下一次隨機拜訪！`);
+        updateRandomVisitBtnUi();
+        return;
+    }
+
+    const btn = document.getElementById('randomStrangerVisitBtn');
+    if (btn) {
+        btn.disabled = true;
+        btn.textContent = '🎲 尋找中...';
+    }
+    try {
+        const friendIdSet = new Set(farmState.friends.map(f => String(f.id)));
+        friendIdSet.add(String(farmState.playerId));
+        friendIdSet.add('__GUEST_VIEWER__');
+
+        // 1. 僅讀取輕量索引 yuelao_farm_index（每位玩家僅 ~70 Bytes），不下載完整 yuelao_farm / yuelao_users 大節點
+        const activeExpMap = new Map();
+        const allFarmIdxMap = new Map();
+        try {
+            const farmIdxMap = await fbGet(FARM_INDEX_NODE);
+            if (farmIdxMap && typeof farmIdxMap === 'object') {
+                Object.keys(farmIdxMap).forEach(k => {
+                    const item = farmIdxMap[k];
+                    if (!item || typeof item !== 'object') return;
+                    const uid = String(item.id || k).trim();
+                    if (!uid || friendIdSet.has(uid)) return;
+                    const exp = Number(item.exp || 0);
+                    const entry = {
+                        id: uid,
+                        nickname: String(item.name || `神祕園丁_${uid}`),
+                        exp
+                    };
+                    allFarmIdxMap.set(uid, entry);
+                    if (exp > 1) {
+                        activeExpMap.set(uid, entry);
+                    }
+                });
+            }
+        } catch (e0) {}
+
+        let candidates = Array.from(activeExpMap.values());
+        if (candidates.length === 0 && allFarmIdxMap.size > 0) {
+            candidates = Array.from(allFarmIdxMap.values());
+        }
+
+        if (candidates.length === 0) {
+            showFarmToast('🍃 暫無非好友玩家', '目前找不到其他可串門子的非好友庭園喔！');
+            return;
+        }
+
+        const picked = candidates[Math.floor(Math.random() * candidates.length)];
+        const today = getTodayDateStr();
+        const nextDailyCount = usedToday + 1;
+        farmState.lastRandomVisitAt = Date.now();
+        farmState.myFarm.dailyRandomVisit = { date: today, count: nextDailyCount };
+
+        await Promise.all([
+            fbPatch(`${FARM_ROOT_NODE}/${farmState.playerId}`, {
+                dailyRandomVisit: { date: today, count: nextDailyCount }
+            }),
+            visitFriendFarm(picked.id, picked.nickname, false)
+        ]);
+
+        showFarmToast('🎲 隨機串門', `已來到「${picked.nickname}」的御花園`);
+    } catch (err) {
+        showFarmToast('⚠️ 隨機拜訪異常', `請稍後再試（${(err && err.message) || '連線錯誤'}）`);
+    } finally {
+        updateRandomVisitBtnUi();
+    }
+}
+
+function renderFarmFriendsAndLogs() {
+    const fListEl = document.getElementById('farmFriendsList');
+    const fBadge = document.getElementById('farmFriendCountBadge');
+    const logsEl = document.getElementById('farmLogsList');
+
+    if (fBadge) fBadge.textContent = String(farmState.friends.length);
+    if (fListEl) {
+        if (farmState.friends.length === 0) {
+            fListEl.innerHTML = `
+                <div class="p-4 rounded-2xl bg-[#f5e7cc]/70 border-2 border-[#6b4430] text-center text-xs text-[#5a3e2b] space-y-1">
+                    <p class="font-black">目前還沒有配對中的七日好友喔！</p>
+                    <p class="text-[11px] text-[#785c46]">可以先點上方「🎲 隨機拜訪」去其他玩家庭園澆水結緣 🌸</p>
+                </div>
+            `;
+        } else {
+            fListEl.innerHTML = farmState.friends.map(f => {
+                const isActive = farmState.viewingOwnerId === f.id;
+                return `
+                    <div class="p-3 rounded-2xl border-2.5 ${isActive ? 'border-[#d64550] bg-[#ffe6ec]' : 'border-[#6b4430] bg-white'} flex items-center justify-between gap-2">
+                        <div class="min-w-0">
+                            <div class="font-black text-xs sm:text-sm text-[#4a3228] truncate">💌 ${escapeHtml(f.nickname)}</div>
+                            <div class="text-[10px] text-[#785c46] font-bold truncate">${escapeHtml(f.sessionLabel)}</div>
+                        </div>
+                        <button type="button" onclick="visitFriendFarm('${escapeHtml(f.id)}', '${escapeHtml(f.nickname)}', true)"
+                            class="px-3 py-1.5 rounded-xl text-xs font-black shrink-0 border-2 border-[#593a28] transition ${isActive
+                                ? 'bg-[#d64550] text-white'
+                                : 'bg-[#ffe27a] hover:bg-[#ffeb9e] text-[#4a3228]'}">
+                            ${isActive ? '拜訪中' : '去串門子'}
+                        </button>
+                    </div>
+                `;
+            }).join('');
+        }
+    }
+
+    const activeFarm = (farmState.viewingOwnerId && farmState.viewingFarm) ? farmState.viewingFarm : farmState.myFarm;
+    if (logsEl && activeFarm) {
+        const logs = sanitizeVisitorLogsList(activeFarm.logs || []);
+        if (logs.length === 0) {
+            logsEl.innerHTML = '<p class="text-[#8c6d53] text-center py-4">目前還沒有陌生訪客來過庭園喔 🌸</p>';
+        } else {
+            logsEl.innerHTML = logs.map(item => `
+                <div class="p-2.5 rounded-xl bg-white border-2 border-[#6b4430] flex items-start justify-between gap-2">
+                    <span class="text-[#4a3228] leading-relaxed">${escapeHtml(item.text)}</span>
+                    <span class="text-[10px] text-[#8c6d53] font-mono shrink-0">${escapeHtml(item.time || '')}</span>
+                </div>
+            `).join('');
+        }
+    }
+}
+
+function updatePendingRequestsBadge() {
+    const btn = document.getElementById('pendingFriendRequestsBtn');
+    const tag = document.getElementById('pendingReqCountTag');
+    if (!btn || !tag || !farmState.myFarm) return;
+    const offers = (farmState.myFarm.pendingFriendOffers && typeof farmState.myFarm.pendingFriendOffers === 'object')
+        ? Object.values(farmState.myFarm.pendingFriendOffers).filter(o => o && o.visitorId)
+        : [];
+    tag.textContent = String(offers.length);
+    btn.classList.toggle('hidden', offers.length === 0);
+}
+
+function renderAllFarmUI() {
+    if (!farmState.myFarm) return;
+    const exp = Number(farmState.myFarm.exp || 0);
+    const level = getPlayerLevel(exp);
+    const remExp = exp % 100;
+
+    const pNameEl = document.getElementById('farmPlayerName');
+    if (pNameEl) pNameEl.textContent = farmState.nickname;
+    const pIdEl = document.getElementById('farmPlayerIdBadge');
+    if (pIdEl) pIdEl.textContent = `ID: ${farmState.playerId}`;
+    const lvlEl = document.getElementById('farmLevelBadge');
+    if (lvlEl) lvlEl.textContent = `Lv.${level}`;
+    const expBarEl = document.getElementById('farmExpBar');
+    if (expBarEl) expBarEl.style.width = `${remExp}%`;
+    const expTxtEl = document.getElementById('farmExpText');
+    if (expTxtEl) expTxtEl.textContent = `${remExp}/100`;
+    const coinsEl = document.getElementById('farmCoinsText');
+    if (coinsEl) coinsEl.textContent = String(farmState.myFarm.coins);
+
+    updatePendingRequestsBadge();
+    renderSceneryVisualsAndModal();
+    updateRandomVisitBtnUi();
+    renderSeedShop();
+    renderFarmPlots();
+    renderFarmFriendsAndLogs();
+}
+
+function startFarmGrowthTicker() {
+    if (farmState.tickerTimer) clearInterval(farmState.tickerTimer);
+    farmState.tickerTimer = setInterval(() => {
+        if (farmState.playerId) {
+            renderFarmPlots();
+            updateRandomVisitBtnUi();
+        }
+    }, 1000);
+}
+
+async function plantSeedOnPlot(plotIdx) {
+    if (farmState.viewingOwnerId && farmState.viewingOwnerId !== farmState.playerId) return;
+    const seed = getSeedConfig(farmState.selectedSeedId);
+    if (farmState.myFarm.coins < seed.cost) {
+        showFarmToast('🪙 金幣不足', `種植「${seed.name}」需要 ${seed.cost} 金幣，目前僅有 ${farmState.myFarm.coins} 金幣！`);
+        return;
+    }
+
+    const plotKey = `p${plotIdx}`;
+    const nowTs = Date.now();
+    const nextPlot = {
+        index: plotIdx,
+        unlocked: true,
+        seedId: seed.id,
+        plantedAt: nowTs,
+        waterCount: 0,
+        wateredBy: {},
+        stolenBy: {}
+    };
+    const nextCoins = farmState.myFarm.coins - seed.cost;
+    const nextExp = Number(farmState.myFarm.exp || 0) + 1;
+    const timeStr = new Date(nowTs).toLocaleTimeString('zh-TW', { hour: '2-digit', minute: '2-digit' });
+    farmState.myFarm.coins = nextCoins;
+    farmState.myFarm.exp = nextExp;
+    farmState.myFarm.plots[plotKey] = nextPlot;
+    farmState.viewingFarm = farmState.myFarm;
+    renderAllFarmUI();
+
+    await Promise.all([
+        fbPatch(`${FARM_ROOT_NODE}/${farmState.playerId}`, {
+            coins: nextCoins,
+            exp: nextExp,
+            [`plots/${plotKey}`]: nextPlot,
+            updatedAt: nowTs
+        }),
+        syncFarmLightIndex(farmState.playerId, farmState.nickname, nextExp)
+    ]);
+}
+
+// 1 & 2 & 5. 1 朵成長中的花，1 個玩家只能澆水 1 次；N 個玩家可澆水 N 次，每人縮短 5% 時間；陌生人累積 100 次觸發主人加好友視窗
+async function waterPlot(plotIdx) {
+    const isVisiting = Boolean(farmState.viewingOwnerId && farmState.viewingOwnerId !== farmState.playerId);
+    const ownerId = isVisiting ? farmState.viewingOwnerId : farmState.playerId;
+    const targetFarm = isVisiting ? farmState.viewingFarm : farmState.myFarm;
+    const plotKey = `p${plotIdx}`;
+
+    // 拜訪他人時單次讀取 yuelao_farm/{ownerId} 同時取得花盆與日誌（省去重複下載）；自家澆水僅讀單一花盆
+    let freshOwnerFarm = null;
+    let freshPlotRaw = null;
+    if (isVisiting) {
+        freshOwnerFarm = normalizeFarmDoc(await fbGet(`${FARM_ROOT_NODE}/${ownerId}`), ownerId, targetFarm.ownerName);
+        freshPlotRaw = freshOwnerFarm.plots[plotKey];
+    } else {
+        freshPlotRaw = await fbGet(`${FARM_ROOT_NODE}/${ownerId}/plots/${plotKey}`);
+    }
+
+    if (!freshPlotRaw || !freshPlotRaw.seedId) {
+        showFarmToast('🪴 花盆狀態已更新', '這盆花已經採收或尚未種植囉！');
+        await refreshCurrentFarmBoard(false);
+        return;
+    }
+
+    const wateredByMap = (freshPlotRaw.wateredBy && typeof freshPlotRaw.wateredBy === 'object') ? { ...freshPlotRaw.wateredBy } : {};
+    if (wateredByMap[farmState.playerId]) {
+        showFarmToast('💧 這朵花你已經澆過水囉', '每 1 朵成長中的花，每位玩家只能澆水 1 次；邀請其他好友一起來澆水，每人都能再縮短 5% 時間！');
+        return;
+    }
+
+    const progBefore = computePlotProgress({ ...freshPlotRaw, wateredBy: wateredByMap }, Date.now(), freshOwnerFarm || targetFarm);
+    if (progBefore.state === 'mature') {
+        showFarmToast('✨ 已經開花囉', '這盆花已經完全盛開，可以直接採花囉！');
+        await refreshCurrentFarmBoard(false);
+        return;
+    }
+
+    const nowTs = Date.now();
+    const timeStr = new Date(nowTs).toLocaleTimeString('zh-TW', { hour: '2-digit', minute: '2-digit' });
+    wateredByMap[farmState.playerId] = {
+        uid: farmState.playerId,
+        name: farmState.nickname,
+        ts: nowTs
+    };
+    const nextWaterCount = Object.keys(wateredByMap).length;
+    const nextReductionPct = Math.min(80, nextWaterCount * 5);
+
+    // 更新本地記憶體讓倒數計時立即縮短 5%
+    targetFarm.plots[plotKey].wateredBy = wateredByMap;
+    targetFarm.plots[plotKey].waterCount = nextWaterCount;
+
+    if (isVisiting) {
+        const waterExpGain = farmState.viewingIsFriend ? 1 : 2;
+        farmState.myFarm.coins += 5;
+        farmState.myFarm.exp = Number(farmState.myFarm.exp || 0) + waterExpGain;
+        const ownerLogs = !farmState.viewingIsFriend
+            ? sanitizeVisitorLogsList([
+                { id: `LOG_${nowTs}`, text: `💧 陌生訪客「${farmState.nickname}」幫你的第 ${plotIdx + 1} 號花盆澆了水！`, time: timeStr, ts: nowTs },
+                ...(freshOwnerFarm.logs || [])
+              ], nowTs)
+            : sanitizeVisitorLogsList(freshOwnerFarm.logs || [], nowTs);
+        freshOwnerFarm.logs = ownerLogs;
+
+        // 5. 若為非好友（陌生人），累計幫此園主澆水次數，滿 100 次觸發主人端加好友邀請視窗
+        let strangerWaterCountDisplay = '';
+        const patchOwnerPayload = {
+            [`plots/${plotKey}/wateredBy`]: wateredByMap,
+            [`plots/${plotKey}/waterCount`]: nextWaterCount,
+            logs: ownerLogs,
+            updatedAt: nowTs
+        };
+
+        if (!farmState.viewingIsFriend) {
+            const countsMap = { ...(freshOwnerFarm.strangerWaterCounts || {}) };
+            const nextStrangerTotal = Number(countsMap[farmState.playerId] || 0) + 1;
+            countsMap[farmState.playerId] = nextStrangerTotal;
+            freshOwnerFarm.strangerWaterCounts = countsMap;
+            patchOwnerPayload[`strangerWaterCounts/${farmState.playerId}`] = nextStrangerTotal;
+            strangerWaterCountDisplay = `
+💖 你已累積幫「${freshOwnerFarm.ownerName}」澆水 ${nextStrangerTotal} / ${STRANGER_WATER_FRIEND_THRESHOLD} 次！`;
+
+            if (nextStrangerTotal >= STRANGER_WATER_FRIEND_THRESHOLD) {
+                const offerObj = {
+                    visitorId: farmState.playerId,
+                    visitorName: farmState.nickname,
+                    count: nextStrangerTotal,
+                    createdAt: nowTs
+                };
+                patchOwnerPayload[`pendingFriendOffers/${farmState.playerId}`] = offerObj;
+                strangerWaterCountDisplay += `
+🎉 已達成 ${STRANGER_WATER_FRIEND_THRESHOLD} 次結緣門檻！已向「${freshOwnerFarm.ownerName}」發送加好友視窗通知！`;
+            }
+        }
+
+        farmState.viewingFarm = freshOwnerFarm;
+        farmState.viewingFarm.plots[plotKey].wateredBy = wateredByMap;
+        farmState.viewingFarm.plots[plotKey].waterCount = nextWaterCount;
+
+        renderAllFarmUI();
+        await Promise.all([
+            fbPatch(`${FARM_ROOT_NODE}/${ownerId}`, patchOwnerPayload),
+            fbPatch(`${FARM_ROOT_NODE}/${farmState.playerId}`, {
+                coins: farmState.myFarm.coins,
+                exp: farmState.myFarm.exp,
+                updatedAt: nowTs
+            }),
+            syncFarmLightIndex(farmState.playerId, farmState.nickname, farmState.myFarm.exp)
+        ]);
+        showFarmToast(
+            '💧 澆水加速成功（縮短 5%）',
+            `幫「${freshOwnerFarm.ownerName}」澆水成功（共 ${nextWaterCount} 人澆水，已縮短 ${nextReductionPct}% 時間），獲得 +5 金幣與 +${waterExpGain} EXP！${strangerWaterCountDisplay}`
+        );
+    } else {
+        farmState.myFarm.exp = Number(farmState.myFarm.exp || 0) + 1;
+        renderAllFarmUI();
+        await fbPatch(`${FARM_ROOT_NODE}/${ownerId}`, {
+            [`plots/${plotKey}/wateredBy`]: wateredByMap,
+            [`plots/${plotKey}/waterCount`]: nextWaterCount,
+            exp: farmState.myFarm.exp,
+            updatedAt: nowTs
+        });
+        showFarmToast('🚿 澆水加速（縮短 5%）', `已為第 ${plotIdx + 1} 號花盆澆水（目前 ${nextWaterCount} 人澆水，共縮短 ${nextReductionPct}% 生長時間，+1 EXP）！`);
+    }
+}
+
+async function harvestMyPlot(plotIdx) {
+    if (farmState.viewingOwnerId && farmState.viewingOwnerId !== farmState.playerId) return;
+    const plotKey = `p${plotIdx}`;
+    const plot = farmState.myFarm.plots[plotKey];
+    if (!plot || !plot.seedId) return;
+
+    const seed = getSeedConfig(plot.seedId);
+    const stolenValues = plot.stolenBy ? Object.values(plot.stolenBy) : [];
+    const perStealCoins = Math.max(1, Math.floor(seed.reward * 0.1));
+    const totalStolenCoins = stolenValues.reduce((acc, v) => acc + (typeof v === 'object' && typeof v.amount === 'number' ? v.amount : perStealCoins), 0);
+    const baseRemainCoins = Math.max(0, seed.reward - totalStolenCoins);
+    const myCoinBonusPct = getFarmSceneryBonuses(farmState.myFarm).coinBonusPct;
+    const gainCoins = Math.floor(baseRemainCoins * (1 + myCoinBonusPct / 100));
+    const nowTs = Date.now();
+    const timeStr = new Date(nowTs).toLocaleTimeString('zh-TW', { hour: '2-digit', minute: '2-digit' });
+
+    const emptyPlot = { index: plotIdx, unlocked: true, seedId: '', plantedAt: 0, waterCount: 0, wateredBy: {}, stolenBy: {} };
+    farmState.myFarm.coins += gainCoins;
+    farmState.myFarm.exp = Number(farmState.myFarm.exp || 0) + 2;
+    farmState.myFarm.harvestCount += 1;
+    farmState.myFarm.plots[plotKey] = emptyPlot;
+    farmState.viewingFarm = farmState.myFarm;
+
+    renderAllFarmUI();
+    await Promise.all([
+        fbPatch(`${FARM_ROOT_NODE}/${farmState.playerId}`, {
+            coins: farmState.myFarm.coins,
+            exp: farmState.myFarm.exp,
+            harvestCount: farmState.myFarm.harvestCount,
+            [`plots/${plotKey}`]: emptyPlot,
+            updatedAt: nowTs
+        }),
+        syncFarmLightIndex(farmState.playerId, farmState.nickname, farmState.myFarm.exp)
+    ]);
+    showFarmToast('🧺 採花豐收！', `採收「${seed.name}」，獲得 +${gainCoins} 金幣與 +2 EXP！`);
+}
+
+async function notifyMainSiteChatOnSteal(friendId, friendName, seed) {
+    if (!farmState.viewingIsFriend) return;
+    const idA = String(farmState.playerId).trim();
+    const idB = String(friendId).trim();
+    if (!idA || !idB) return;
+
+    const pairKey = [idA, idB].sort().join('__');
+    const nowTs = Date.now();
+    const dtObj = new Date(nowTs);
+    const timeStr = dtObj.toLocaleTimeString('zh-TW', { hour: '2-digit', minute: '2-digit' });
+    const mm = String(dtObj.getMonth() + 1).padStart(2, '0');
+    const dd = String(dtObj.getDate()).padStart(2, '0');
+    const dateTimeStr = `${mm}/${dd} ${timeStr}`;
+    const msgId = `FARM_STEAL_${nowTs}_${Math.random().toString(36).slice(2, 6)}`;
+
+    const sysMsg = {
+        id: msgId,
+        senderId: 'system',
+        senderName: '',
+        text: `🌸【月老御花園快報】「${farmState.nickname}」剛去「${friendName}」的庭園串門子，偷偷摘走了一朵「${seed.name}」！快去庭園回訪或留言吧～`,
+        time: timeStr,
+        dateTime: dateTimeStr,
+        ts: nowTs,
+        weight: 1
+    };
+
+    try {
+        await fbPut(`${MAIN_CHATS_NODE}/${pairKey}/${msgId}`, sysMsg);
+        await fbPatch(`${MAIN_CHAT_META_NODE}/${pairKey}`, {
+            lastMsg: sysMsg,
+            lastTs: nowTs
+        });
+    } catch (e) {
+        console.warn('同步主站聊天室通知失敗:', e);
+    }
+}
+
+async function stealFriendPlot(plotIdx) {
+    const friendId = farmState.viewingOwnerId;
+    if (!friendId || friendId === farmState.playerId) return;
+
+    const plotKey = `p${plotIdx}`;
+    const friendFarmLatest = normalizeFarmDoc(await fbGet(`${FARM_ROOT_NODE}/${friendId}`), friendId, farmState.viewingFarm.ownerName);
+    const freshPlot = friendFarmLatest.plots[plotKey];
+    if (!freshPlot || !freshPlot.seedId) {
+        showFarmToast('🍃 慢了一步', '主人剛剛已經把這盆花採收走囉！');
+        farmState.viewingFarm = friendFarmLatest;
+        renderAllFarmUI();
+        return;
+    }
+
+    const stolenMap = (freshPlot.stolenBy && typeof freshPlot.stolenBy === 'object') ? freshPlot.stolenBy : {};
+    if (stolenMap[farmState.playerId]) {
+        showFarmToast('⚠️ 已經偷過囉', '同一盆開花的盆栽每人只能偷 1 次喔！');
+        return;
+    }
+
+    const seed = getSeedConfig(freshPlot.seedId);
+    const stealGain = Math.max(1, Math.floor(seed.reward * 0.1)); // 10% 無條件捨去
+    const maxStealCap = Math.floor(seed.reward * 0.5);             // 最多被偷到 50%
+    const currentStolenTotal = Object.values(stolenMap).reduce((acc, v) => acc + (typeof v === 'object' && typeof v.amount === 'number' ? v.amount : stealGain), 0);
+
+    if (maxStealCap <= 0 || currentStolenTotal + stealGain > maxStealCap) {
+        showFarmToast('🍃 已達被偷上限（50%）', `這盆「${seed.name}」最多只能被偷走 ${maxStealCap} 金幣（已達 50% 上限），不能再偷囉！`);
+        farmState.viewingFarm = friendFarmLatest;
+        renderAllFarmUI();
+        return;
+    }
+
+    const nowTs = Date.now();
+    const timeStr = new Date(nowTs).toLocaleTimeString('zh-TW', { hour: '2-digit', minute: '2-digit' });
+    const stealRecord = {
+        thiefId: farmState.playerId,
+        thiefName: farmState.nickname,
+        amount: stealGain,
+        ts: nowTs
+    };
+    friendFarmLatest.plots[plotKey].stolenBy = { ...stolenMap, [farmState.playerId]: stealRecord };
+
+    await fbPut(`${FARM_ROOT_NODE}/${friendId}/plots/${plotKey}/stolenBy/${farmState.playerId}`, stealRecord);
+    const nextFriendLogs = !farmState.viewingIsFriend
+        ? sanitizeVisitorLogsList([
+            { id: `LOG_${nowTs}_F`, text: `🌸 陌生訪客「${farmState.nickname}」偷偷摘走了你第 ${plotIdx + 1} 號花盆的「${seed.name}」（-${stealGain} 金幣）！`, time: timeStr, ts: nowTs },
+            ...(friendFarmLatest.logs || [])
+          ], nowTs)
+        : sanitizeVisitorLogsList(friendFarmLatest.logs || [], nowTs);
+    friendFarmLatest.logs = nextFriendLogs;
+
+    farmState.myFarm.coins += stealGain;
+    farmState.myFarm.exp = Number(farmState.myFarm.exp || 0) + 1;
+    farmState.viewingFarm = friendFarmLatest;
+
+    renderAllFarmUI();
+
+    await Promise.all([
+        fbPatch(`${FARM_ROOT_NODE}/${friendId}`, { logs: nextFriendLogs, updatedAt: nowTs }),
+        fbPatch(`${FARM_ROOT_NODE}/${farmState.playerId}`, { coins: farmState.myFarm.coins, exp: farmState.myFarm.exp, updatedAt: nowTs }),
+        notifyMainSiteChatOnSteal(friendId, friendFarmLatest.ownerName, seed),
+        syncFarmLightIndex(farmState.playerId, farmState.nickname, farmState.myFarm.exp)
+    ]);
+
+    const chatNote = farmState.viewingIsFriend
+        ? '\n💬 系統已自動發送快報到你們在主站的聊天室！'
+        : '\n💬 也可以點「寫庭園留言」在對方庭園留下足跡喔！';
+
+    showFarmToast(
+        '🌸 採花成功！',
+        `從「${friendFarmLatest.ownerName}」的庭園摘走一朵「${seed.name}」（+${stealGain} 金幣）！${chatNote}`
+    );
+}
+
+// 5. 庭園主人檢查並處理「陌生人澆水滿 100 次加好友」彈窗與主站雙向好友＋聊天室連動
+function checkAndPromptStrangerFriendOffers(autoPopup = true) {
+    if (!farmState.myFarm || !farmState.myFarm.pendingFriendOffers) return;
+    const friendIdSet = new Set(farmState.friends.map(f => String(f.id)));
+    const offers = Object.values(farmState.myFarm.pendingFriendOffers)
+        .filter(o => o && o.visitorId && !friendIdSet.has(String(o.visitorId)));
+
+    updatePendingRequestsBadge();
+    if (offers.length === 0) return;
+
+    if (autoPopup) {
+        const firstOffer = offers[0];
+        farmState.activeOfferRequesterId = String(firstOffer.visitorId);
+        const textEl = document.getElementById('strangerOfferText');
+        if (textEl) {
+            textEl.textContent = `訪客「${firstOffer.visitorName}（ID: ${firstOffer.visitorId}）」已經默默幫你的庭園澆水累積達 ${firstOffer.count || 100} 次啦！
+請問你願意與他成為正式好友嗎？`;
+        }
+        openModalPanel('strangerFriendOfferModal');
+    }
+}
+
+function openPendingFriendRequestsModal() {
+    checkAndPromptStrangerFriendOffers(true);
+}
+
+async function linkMainSiteFriendshipAndChat(userAId, userBId) {
+    const idA = String(userAId).trim();
+    const idB = String(userBId).trim();
+    if (!idA || !idB || idA === idB) return;
+
+    const [docA, docB] = await Promise.all([
+        fbGet(`${MAIN_USERS_NODE}/${idA}`),
+        fbGet(`${MAIN_USERS_NODE}/${idB}`)
+    ]);
+    if (!docA || !docB) return;
+
+    const nowTs = Date.now();
+    const sessionLabel = '🌸 御花園澆水結緣';
+
+    const appendHistory = (ownerDoc, partnerDoc) => {
+        const hist = Array.isArray(ownerDoc.matchedHistory)
+            ? [...ownerDoc.matchedHistory]
+            : (ownerDoc.matchedHistory && typeof ownerDoc.matchedHistory === 'object' ? Object.values(ownerDoc.matchedHistory) : []);
+        const filtered = hist.filter(h => h && String(h.partnerId) !== String(partnerDoc.id));
+        filtered.unshift({
+            partnerId: String(partnerDoc.id),
+            partnerName: String(partnerDoc.nickname || `玩家_${partnerDoc.id}`),
+            session: sessionLabel,
+            matchedAt: nowTs,
+            myContinue: false,
+            partnerContinue: false
+        });
+        return filtered;
+    };
+
+    const nextHistA = appendHistory(docA, docB);
+    const nextHistB = appendHistory(docB, docA);
+
+    const pairKey = [idA, idB].sort().join('__');
+    const dtObj = new Date(nowTs);
+    const timeStr = dtObj.toLocaleTimeString('zh-TW', { hour: '2-digit', minute: '2-digit' });
+    const mm = String(dtObj.getMonth() + 1).padStart(2, '0');
+    const dd = String(dtObj.getDate()).padStart(2, '0');
+    const dateTimeStr = `${mm}/${dd} ${timeStr}`;
+    const welcomeMsgId = `FARM_FRIEND_${nowTs}_${Math.random().toString(36).slice(2, 6)}`;
+    const welcomeMsg = {
+        id: welcomeMsgId,
+        senderId: 'system',
+        senderName: '',
+        text: `🌸【月老御花園結緣成功】「${docA.nickname || idA}」與「${docB.nickname || idB}」透過 100 次暖心澆水成為七日紅線好友啦！快打聲招呼吧～`,
+        time: timeStr,
+        dateTime: dateTimeStr,
+        ts: nowTs,
+        weight: 1
+    };
+
+    // 同步建構雙方配對資料快照（供主頁好友卡片正常展開顯示對方公開資料）
+    const buildSafeCard = (u) => {
+        const priv = (u.privacy && typeof u.privacy === 'object') ? u.privacy : {};
+        const card = { id: String(u.id), nickname: u.nickname || '', privacy: priv };
+        ['gender', 'age', 'zodiac', 'region', 'city', 'mbti', 'mbtiGroup', 'hobbies', 'hobbiesOther', 'oneSentence', 'bio', 'icebreakerQuestion', 'hasPet', 'lookingFor', 'relationshipStatus'].forEach(k => {
+            if (u[k] !== undefined && u[k] !== null && u[k] !== '') {
+                card[k] = u[k];
+            }
+        });
+        return card;
+    };
+
+    await Promise.all([
+        fbPatch(`${MAIN_USERS_NODE}/${idA}`, {
+            matchedWithId: idB,
+            matchedWithName: String(docB.nickname || `玩家_${idB}`),
+            matchedSession: sessionLabel,
+            matchedAt: nowTs,
+            matchedHistory: nextHistA,
+            updatedAt: new Date(nowTs).toISOString()
+        }),
+        fbPatch(`${MAIN_USERS_NODE}/${idB}`, {
+            matchedWithId: idA,
+            matchedWithName: String(docA.nickname || `玩家_${idA}`),
+            matchedSession: sessionLabel,
+            matchedAt: nowTs,
+            matchedHistory: nextHistB,
+            updatedAt: new Date(nowTs).toISOString()
+        }),
+        fbPut(`${MAIN_PAIR_PROFILES_NODE}/${pairKey}/${idA}`, buildSafeCard(docA)),
+        fbPut(`${MAIN_PAIR_PROFILES_NODE}/${pairKey}/${idB}`, buildSafeCard(docB)),
+        fbPut(`${MAIN_CHATS_NODE}/${pairKey}/${welcomeMsgId}`, welcomeMsg),
+        fbPatch(`${MAIN_CHAT_META_NODE}/${pairKey}`, {
+            lastMsg: welcomeMsg,
+            lastTs: nowTs,
+            msgCount: 1
+        })
+    ]);
+}
+
+async function respondStrangerFriendOffer(accept) {
+    const visitorId = String(farmState.activeOfferRequesterId || '').trim();
+    closeModalPanel('strangerFriendOfferModal');
+    if (!visitorId || !farmState.myFarm) return;
+
+    const offer = (farmState.myFarm.pendingFriendOffers && farmState.myFarm.pendingFriendOffers[visitorId]) || { visitorId, visitorName: `訪客_${visitorId}` };
+    const visitorName = String(offer.visitorName || `訪客_${visitorId}`);
+
+    // 移除該待處理邀請
+    await fbDelete(`${FARM_ROOT_NODE}/${farmState.playerId}/pendingFriendOffers/${visitorId}`);
+    if (farmState.myFarm.pendingFriendOffers) {
+        delete farmState.myFarm.pendingFriendOffers[visitorId];
+    }
+
+    if (!accept) {
+        updatePendingRequestsBadge();
+        showFarmToast('🍃 已婉拒邀請', `已婉拒「${visitorName}」的加好友邀請。`);
+        return;
+    }
+
+    const acceptBtn = document.getElementById('acceptStrangerFriendBtn');
+    if (acceptBtn) acceptBtn.disabled = true;
+
+    try {
+        await linkMainSiteFriendshipAndChat(farmState.playerId, visitorId);
+
+        const nowTs = Date.now();
+        await fbPatch(`${FARM_ROOT_NODE}/${farmState.playerId}`, { updatedAt: nowTs });
+
+        // 重新讀取最新主站好友清單
+        const updatedUser = await fbGet(`${MAIN_USERS_NODE}/${farmState.playerId}`);
+        if (updatedUser) {
+            farmState.friends = extractActiveFriendsFromMainUser(updatedUser);
+        }
+        if (farmState.viewingOwnerId === visitorId) {
+            farmState.viewingIsFriend = true;
+        }
+        renderAllFarmUI();
+        showFarmToast(
+            '💖 結緣加好友成功！',
+            `你與「${visitorName}」已成為正式好友！
+主頁「好友清單」與「專屬聊天室」皆已同步開啟！`
+        );
+    } catch (err) {
+        showFarmToast('⚠️ 加好友同步異常', '寫入好友資料時發生網路錯誤，請稍後再試！');
+    } finally {
+        if (acceptBtn) acceptBtn.disabled = false;
+    }
+}
+
+async function visitFriendFarm(friendId, friendName, isFriend = true) {
+    closeModalPanel('friendsVisitModal');
+    const fid = String(friendId || '').trim();
+    if (!fid) return;
+    let rawFriendFarm = await fbGet(`${FARM_ROOT_NODE}/${fid}`);
+    const normFriendFarm = normalizeFarmDoc(rawFriendFarm, fid, friendName);
+    if (!rawFriendFarm) {
+        await fbPut(`${FARM_ROOT_NODE}/${fid}`, normFriendFarm);
+    }
+    farmState.viewingOwnerId = fid;
+    farmState.viewingIsFriend = Boolean(isFriend);
+    farmState.viewingFarm = normFriendFarm;
+    selectFarmTool('harvest');
+    renderAllFarmUI();
+}
+
+async function switchToMyFarm() {
+    if (farmState.isReadOnlyGuest) return;
+    farmState.viewingOwnerId = '';
+    farmState.viewingIsFriend = true;
+    const freshMy = normalizeFarmDoc(await fbGet(`${FARM_ROOT_NODE}/${farmState.playerId}`), farmState.playerId, farmState.nickname);
+    farmState.myFarm = freshMy;
+    farmState.viewingFarm = freshMy;
+    renderAllFarmUI();
+    checkAndPromptStrangerFriendOffers(true);
+}
+
+async function refreshCurrentFarmBoard(showNotice = false, lightCheckOnly = false) {
+    if (!farmState.playerId || farmState.isReadOnlyGuest) return;
+    const isVisiting = Boolean(farmState.viewingOwnerId && farmState.viewingOwnerId !== farmState.playerId);
+
+    // 輕量背景檢查：先讀取約 15 Bytes 的 updatedAt 時間戳，若無變更則不下載完整庭園資料
+    if (lightCheckOnly && !showNotice) {
+        try {
+            const targetIdToCheck = isVisiting ? farmState.viewingOwnerId : farmState.playerId;
+            const localRefFarm = isVisiting ? farmState.viewingFarm : farmState.myFarm;
+            const remoteUpdatedAt = await fbGet(`${FARM_ROOT_NODE}/${targetIdToCheck}/updatedAt`);
+            const localUpdatedAt = Number((localRefFarm && localRefFarm.updatedAt) || 0);
+            if (typeof remoteUpdatedAt === 'number' && remoteUpdatedAt > 0 && remoteUpdatedAt === localUpdatedAt) {
+                return;
+            }
+        } catch (e) {}
+    }
+
+    if (showNotice) {
+        const userDoc = await fbGet(`${MAIN_USERS_NODE}/${farmState.playerId}`);
+        if (userDoc) {
+            farmState.friends = extractActiveFriendsFromMainUser(userDoc);
+        }
+    }
+
+    const freshMy = normalizeFarmDoc(await fbGet(`${FARM_ROOT_NODE}/${farmState.playerId}`), farmState.playerId, farmState.nickname);
+    farmState.myFarm = freshMy;
+
+    if (isVisiting) {
+        const freshFriend = normalizeFarmDoc(await fbGet(`${FARM_ROOT_NODE}/${farmState.viewingOwnerId}`), farmState.viewingOwnerId, farmState.viewingFarm.ownerName);
+        farmState.viewingFarm = freshFriend;
+    } else {
+        farmState.viewingFarm = freshMy;
+    }
+    renderAllFarmUI();
+    checkAndPromptStrangerFriendOffers(true);
+    if (showNotice) {
+        showFarmToast('🔄 同步完成', '已取得最新庭園與留言板狀態！');
+    }
+}
+
+
+async function fetchTop5LeaderboardPlayersFromCloud() {
+    // 1. 優先讀取首頁正在顯示的雲端 Top5 快照（yuelao_farm_leaderboard_8h），確保純訪客點擊首頁第 1～5 名時 100% 對應同一份名單
+    try {
+        const snap = await fbGet('yuelao_farm_leaderboard_8h');
+        if (snap && Array.isArray(snap.top5) && snap.top5.length > 0) {
+            const snapList = snap.top5
+                .filter(p => p && p.id && String(p.id).trim() !== '__GUEST_VIEWER__')
+                .slice(0, 5)
+                .map(p => ({
+                    id: String(p.id).trim(),
+                    nickname: String(p.name || p.nickname || `玩家_${p.id}`),
+                    level: Math.max(1, Number(p.level || 1)),
+                    exp: Math.max(0, Number(p.exp || 0)),
+                    rawFarm: null
+                }));
+            if (snapList.length > 0) return snapList;
+        }
+    } catch (e0) {}
+
+    const rankMap = new Map();
+
+    // 2. 次之讀取輕量索引 yuelao_farm_index（極省流量）
+    try {
+        const idxMap = await fbGet(FARM_INDEX_NODE);
+        if (idxMap && typeof idxMap === 'object') {
+            Object.keys(idxMap).forEach(k => {
+                const item = idxMap[k];
+                if (!item || typeof item !== 'object') return;
+                const uid = String(item.id || k).trim();
+                if (!uid || uid === '__GUEST_VIEWER__') return;
+                const exp = Math.max(0, Number(item.exp || 0));
+                const level = Math.max(1, Number(item.level || (Math.floor(exp / 100) + 1)));
+                rankMap.set(uid, {
+                    id: uid,
+                    nickname: String(item.name || `玩家_${uid}`),
+                    level,
+                    exp,
+                    rawFarm: null
+                });
+            });
+        }
+    } catch (e1) {}
+
+    // 3. 若輕量索引尚未建立，退回讀取 yuelao_farm 並順便補建輕量索引
+    if (rankMap.size === 0) {
+        try {
+            const farmMap = await fbGet(FARM_ROOT_NODE);
+            if (farmMap && typeof farmMap === 'object') {
+                const indexPatch = {};
+                Object.keys(farmMap).forEach(k => {
+                    const item = farmMap[k];
+                    if (!item || typeof item !== 'object') return;
+                    const uid = String(item.ownerId || k).trim();
+                    if (!uid || uid === '__GUEST_VIEWER__') return;
+                    const exp = Math.max(0, Number(item.exp || 0));
+                    const level = Math.floor(exp / 100) + 1;
+                    const name = String(item.ownerName || `玩家_${uid}`);
+                    rankMap.set(uid, { id: uid, nickname: name, level, exp, rawFarm: item });
+                    indexPatch[uid] = { id: uid, name, level, exp, updatedAt: Date.now() };
+                });
+                if (Object.keys(indexPatch).length > 0) {
+                    fbPatch(FARM_INDEX_NODE, indexPatch).catch(() => {});
+                }
+            }
+        } catch (e2) {}
+    }
+
+    const sorted = Array.from(rankMap.values())
+        .sort((a, b) => (b.level - a.level) || (b.exp - a.exp));
+    return sorted.slice(0, 5);
+}
+
+// 限制陌生訪客（純訪客）只能訪問「排行榜前 5 位玩家」的家園（點擊首頁第 1～5 名任何一位「參觀 →」皆可直接精準進入）
+async function visitRandomGardenAsGuest(specificOwnerId = '', specificOwnerName = '') {
+    farmState.isReadOnlyGuest = true;
+    farmState.playerId = '__GUEST_VIEWER__';
+    farmState.nickname = '純訪客';
+    farmState.friends = [];
+    farmState.myFarm = createDefaultFarmProfile('__GUEST_VIEWER__', '純訪客');
+
+    const top5Players = await fetchTop5LeaderboardPlayersFromCloud();
+    const requestedId = String(specificOwnerId || '').trim();
+    const requestedName = String(specificOwnerName || '').trim();
+
+    if (top5Players.length === 0 && !requestedId) {
+        showFarmToast('🍃 暫無可參觀庭園', '目前站內還沒有排行榜玩家庭園喔！');
+        return;
+    }
+
+    let chosen = requestedId ? top5Players.find(p => String(p.id) === requestedId) : null;
+    let rankPos = chosen ? (top5Players.findIndex(p => String(p.id) === String(chosen.id)) + 1) : 0;
+
+    // 若訪客是從首頁剛更新前的 Top5 快照點擊第 1～5 名進入，直接允許進入該指定玩家庭園
+    if (!chosen && requestedId && requestedId !== '__GUEST_VIEWER__') {
+        chosen = {
+            id: requestedId,
+            nickname: requestedName || `玩家_${requestedId}`,
+            level: 1,
+            exp: 0,
+            rawFarm: null
+        };
+        rankPos = 5;
+    }
+
+    if (!chosen) {
+        // 從排行榜前 5 位玩家中隨機挑 1 位（若目前正在看其中一位，優先換看其他幾位）
+        const othersInTop5 = farmState.viewingOwnerId
+            ? top5Players.filter(p => String(p.id) !== String(farmState.viewingOwnerId))
+            : top5Players;
+        const pool = othersInTop5.length > 0 ? othersInTop5 : top5Players;
+        chosen = pool[Math.floor(Math.random() * pool.length)];
+        rankPos = top5Players.findIndex(p => String(p.id) === String(chosen.id)) + 1;
+    }
+    const targetId = chosen.id;
+    const rawFarm = chosen.rawFarm || await fbGet(`${FARM_ROOT_NODE}/${targetId}`);
+    const targetName = (rawFarm && rawFarm.ownerName) ? String(rawFarm.ownerName) : chosen.nickname;
+
+    const normTarget = normalizeFarmDoc(rawFarm, targetId, targetName || `玩家_${targetId}`);
+    farmState.viewingOwnerId = targetId;
+    farmState.viewingIsFriend = false;
+    farmState.viewingFarm = normTarget;
+
+    document.getElementById('farmLoginSection').classList.add('hidden');
+    document.getElementById('farmMainSection').classList.remove('hidden');
+    document.getElementById('farmBottomDock').classList.add('hidden');
+    const guestDock = document.getElementById('farmGuestReadOnlyDock');
+    if (guestDock) guestDock.classList.remove('hidden');
+
+    // 隱藏頂部個人金幣與等級（訪客不帶任何數據）
+    const coinsEl = document.getElementById('farmCoinsText');
+    if (coinsEl) coinsEl.textContent = '訪客';
+    const lvlEl = document.getElementById('farmLevelBadge');
+    if (lvlEl) lvlEl.textContent = '觀賞';
+    const expTxtEl = document.getElementById('farmExpText');
+    if (expTxtEl) expTxtEl.textContent = '僅供觀看';
+    const expBarEl = document.getElementById('farmExpBar');
+    if (expBarEl) expBarEl.style.width = '100%';
+
+    renderSceneryVisualsAndModal();
+    renderFarmPlots();
+
+    const titleEl = document.getElementById('farmBoardTitle');
+    if (titleEl) titleEl.textContent = `🏆 排行榜第 ${rankPos} 名「${normTarget.ownerName}」的御花園（純訪客觀賞）`;
+    const backBtn = document.getElementById('backToMyFarmBtn');
+    if (backBtn) {
+        backBtn.classList.add('hidden');
+        backBtn.disabled = true;
+    }
+    const gbOpenBtn = document.getElementById('openGuestbookModalBtn');
+    if (gbOpenBtn) {
+        gbOpenBtn.classList.add('hidden');
+        gbOpenBtn.disabled = true;
+    }
+    const pendingReqBtn = document.getElementById('pendingFriendRequestsBtn');
+    if (pendingReqBtn) pendingReqBtn.classList.add('hidden');
+    const visitBanner = document.getElementById('visitingFriendBanner');
+    const visitText = document.getElementById('visitingFriendText');
+    if (visitBanner && visitText) {
+        visitBanner.classList.remove('hidden');
+        visitText.textContent = '純訪客模式・僅供觀賞';
+    }
+    const bubble = document.getElementById('catMeowBubble');
+    if (bubble) bubble.textContent = `喵嗚～歡迎光臨「${normTarget.ownerName}」的御花園！純訪客模式僅供觀賞，回主頁填寫資料即可擁有自己的花園喔！`;
+}
+
+async function enterFarmAsReadOnlyGuest() {
+    await visitRandomGardenAsGuest();
+    startFarmGrowthTicker();
+}
+
+function consumeFarmHandoffPayload() {
+    let payload = null;
+    try {
+        if (window.name && window.name.startsWith('{')) {
+            const parsed = JSON.parse(window.name);
+            if (parsed && (Date.now() - Number(parsed.ts || 0)) < 600000) {
+                payload = parsed;
+            }
+            window.name = '';
+        }
+    } catch (e) {}
+
+    if (!payload) {
+        try {
+            const rawSess = sessionStorage.getItem('yuelao_farm_handoff_payload');
+            if (rawSess) {
+                const parsed = JSON.parse(rawSess);
+                if (parsed && (Date.now() - Number(parsed.ts || 0)) < 600000) {
+                    payload = parsed;
+                }
+            }
+        } catch (e) {}
+    }
+
+    try {
+        sessionStorage.removeItem('yuelao_farm_handoff_payload');
+    } catch (e) {}
+    return payload;
+}
+
+document.addEventListener('DOMContentLoaded', async () => {
+    await ensureFarmFirebaseAuth(false);
+    const urlParams = new URLSearchParams(window.location.search);
+    const paramCode = (urlParams.get('code') || '').trim().toUpperCase();
+    const paramPid = (urlParams.get('pid') || '').trim();
+    const paramVisitId = (urlParams.get('visitId') || '').trim();
+    const paramVisitName = (urlParams.get('visitName') || '').trim();
+    const paramGuest = urlParams.get('guest') === '1';
+
+    const handoff = consumeFarmHandoffPayload();
+    const visitId = paramVisitId || String((handoff && handoff.yuelao_farm_visit_id) || '').trim();
+    const visitName = paramVisitName || String((handoff && handoff.yuelao_farm_visit_name) || '').trim();
+    const isGuestParam = paramGuest || Boolean(handoff && handoff.yuelao_farm_guest === '1');
+
+    // 立即清除網址列上的所有查詢參數（code / pid / visitId / visitName / guest），確保網址列保持乾淨
+    if (paramCode || paramPid || paramVisitId || paramVisitName || paramGuest) {
+        try {
+            ['code', 'pid', 'visitId', 'visitName', 'guest'].forEach(k => urlParams.delete(k));
+            const cleanQs = urlParams.toString();
+            const cleanUrl = window.location.pathname + (cleanQs ? '?' + cleanQs : '');
+            window.history.replaceState({}, document.title, cleanUrl);
+        } catch (e) {}
+    }
+
+    let resolvedPid = '';
+    if (paramPid) {
+        resolvedPid = paramPid;
+    } else if (handoff && handoff.yuelao_farm_handoff_pid) {
+        resolvedPid = String(handoff.yuelao_farm_handoff_pid).trim();
+    } else if (paramCode) {
+        try {
+            const uDoc = await resolvePlayerFromMainDb(paramCode);
+            if (uDoc && uDoc.id) resolvedPid = String(uDoc.id).trim();
+        } catch (e) {}
+    }
+
+    if (!resolvedPid && !isGuestParam) {
+        resolvedPid = detectMainSiteLoggedInPlayerId();
+    }
+
+    // 背景每 50 秒自動輕量同步（分頁隱藏時暫停，且先比對 updatedAt 時間戳有變動才下載）
+    setInterval(() => {
+        if (document.hidden) return;
+        if (farmState.playerId && !farmState.isReadOnlyGuest && !farmState.isActionBusy) {
+            refreshCurrentFarmBoard(false, true).catch(() => {});
+        }
+    }, 50000);
+
+    if (resolvedPid && !isGuestParam) {
+        try {
+            await enterFarmAsPlayer(resolvedPid);
+            // 若是從首頁御花園排行榜點擊某位玩家進入，直接開啟該玩家花園（不計入每日隨機串門子次數）
+            if (visitId && visitId !== String(farmState.playerId)) {
+                const isAlreadyFriend = farmState.friends.some(f => String(f.id) === String(visitId));
+                await visitFriendFarm(visitId, visitName || `玩家_${visitId}`, isAlreadyFriend);
+                showFarmToast('⛩️ 排行榜參觀', `已來到「${farmState.viewingFarm.ownerName}」的御花園`);
+            }
+            hideFarmInitLoadingMask();
+            return;
+        } catch (e) {
+            console.warn('自動帶入主站帳號失敗，改以純訪客模式進入:', e);
+        }
+    }
+
+    // 訪客進到御花園時不帶任何數據，限制只能隨機抓排行榜前 5 位玩家的家園觀看
+    try {
+        await visitRandomGardenAsGuest(visitId, visitName);
+        startFarmGrowthTicker();
+    } catch (e) {
+        document.getElementById('farmLoginSection').classList.remove('hidden');
+    } finally {
+        hideFarmInitLoadingMask();
+    }
+});

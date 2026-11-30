@@ -500,7 +500,117 @@
             </div>
         </div>
 
+        
+        <!-- ==================== 10. 🌱 御花園（yuelao_farm）管理與留言審核 ==================== -->
+        <div id="adminShrineGardenSection" class="card-jp p-6 rounded-2xl border-2 border-pink-200 space-y-4">
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-pink-200 pb-3">
+                <div>
+                    <h2 class="text-lg font-bold font-serif-jp text-[#8f4452]">10. 🌱 御花園（yuelao_farm）管理與留言審核</h2>
+                    <p class="text-xs text-gray-500 mt-0.5">
+                        檢視御花園參與人數與等級排行榜、搜尋調整特定玩家金幣／經驗值，並可直接審核或刪除各庭園留言板不當留言
+                    </p>
+                </div>
+                <div class="flex flex-wrap items-center gap-2 shrink-0">
+                    <span id="adminShrineStatsBadge" class="text-[11px] px-3 py-1 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-800 font-bold">
+                        開通 0 人
+                    </span>
+                    <button type="button" id="adminRefreshFrontendRankBtn" onclick="forceRefreshFrontendLeaderboard()"
+                        class="px-3.5 py-1.5 rounded-xl bg-amber-500 hover:bg-amber-600 text-white text-xs font-bold shadow-2xs transition">
+                        🏆 刷新前台排行榜
+                    </button>
+                    <button type="button" onclick="loadAdminShrineGardenData(true)"
+                        class="px-3.5 py-1.5 rounded-xl bg-gradient-to-r from-[#e79aa8] to-[#c96a7b] text-white text-xs font-bold shadow-2xs hover:opacity-95 transition">
+                        🔄 讀取御花園資料
+                    </button>
+                </div>
             </div>
+
+            <!-- 子區塊 A：等級排行榜 TOP 10 與玩家搜尋微調 -->
+            <div class="grid grid-cols-1 lg:grid-cols-12 gap-4">
+                <!-- 左側：等級 TOP 10 排行榜 -->
+                <div class="lg:col-span-6 admin-field-box space-y-2.5">
+                    <div class="flex items-center justify-between">
+                        <span class="text-xs font-bold text-[#8f4452]">🏆 御花園等級排行榜（前 5 名）</span>
+                        <span class="text-[10px] text-gray-400">點擊玩家可帶入右側調整數值</span>
+                    </div>
+                    <div id="adminShrineTopRankList" class="space-y-1.5 max-h-60 overflow-y-auto pr-0.5 text-xs">
+                        <div class="p-3 rounded-xl bg-white border border-pink-100 text-center text-gray-400">
+                            點擊右上「🔄 讀取御花園資料」載入最新庭園數據
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 右側：搜尋玩家並調整金幣 / 經驗值 / 解鎖花盆 -->
+                <div class="lg:col-span-6 admin-field-box space-y-2.5">
+                    <span class="text-xs font-bold text-[#8f4452] block">🛠️ 玩家庭園數值查詢與微調</span>
+                    <div class="flex gap-1.5">
+                        <input type="text" id="adminShrineSearchInput" placeholder="輸入玩家 ID（例：10001）或暱稱..."
+                            class="flex-1 min-w-0 p-2 admin-input-box text-xs">
+                        <button type="button" onclick="searchAdminShrinePlayer()"
+                            class="px-3.5 py-2 rounded-xl bg-white border border-pink-300 text-[#8f4452] hover:bg-pink-50 text-xs font-bold shrink-0">
+                            🔍 查詢
+                        </button>
+                    </div>
+
+                    <div id="adminShrinePlayerEditorBox" class="hidden p-3 rounded-xl bg-white border border-pink-200 space-y-2.5 text-xs">
+                        <div class="flex items-center justify-between border-b border-pink-100 pb-1.5">
+                            <span id="adminShrineEditTargetTitle" class="font-bold text-[#8f4452]">玩家：-</span>
+                            <span id="adminShrineEditTargetMeta" class="text-[11px] text-gray-500 font-mono">Lv.1</span>
+                        </div>
+                        <input type="hidden" id="adminShrineEditOwnerId" value="">
+                        <div class="grid grid-cols-2 gap-2">
+                            <div>
+                                <label class="block text-[11px] text-gray-500 mb-1">🪙 金幣數量</label>
+                                <input type="number" id="adminShrineEditCoinsInput" min="0" class="w-full p-2 admin-input-box text-xs font-mono">
+                            </div>
+                            <div>
+                                <label class="block text-[11px] text-gray-500 mb-1">✨ 總經驗值（每 100 升 1 級）</label>
+                                <input type="number" id="adminShrineEditExpInput" min="0" class="w-full p-2 admin-input-box text-xs font-mono">
+                            </div>
+                        </div>
+                        <div class="flex justify-end gap-2 pt-1">
+                            <button type="button" onclick="saveAdminShrinePlayerEdit()"
+                                class="px-4 py-1.5 rounded-xl bg-gradient-to-r from-[#e79aa8] to-[#c96a7b] text-white text-xs font-bold shadow-2xs hover:opacity-95">
+                                💾 保存數值修改
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 子區塊 B：全站庭園留言板審核與刪除（預設不載入，支援輸入玩家 ID 或 全站查詢 ＋ 分頁控制） -->
+            <div class="admin-field-box space-y-3">
+                <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-2">
+                    <div class="flex flex-wrap items-center gap-2">
+                        <span class="text-xs font-bold text-[#8f4452]">💬 全站庭園留言板最新留言審核（可直接刪除違規留言）</span>
+                        <span id="adminShrineGbCountBadge" class="text-[11px] px-2.5 py-0.5 rounded-full bg-pink-100 text-[#8f4452] font-bold">尚未載入</span>
+                    </div>
+                    <div class="flex flex-wrap items-center gap-1.5 text-xs">
+                        <input type="text" id="adminShrineGbSearchInput" onkeydown="if(event.key==='Enter'){event.preventDefault();searchAdminShrineGuestbook();}"
+                            placeholder="輸入園主/留言者玩家 ID 或 ALL（全站）"
+                            class="w-52 sm:w-60 p-2 admin-input-box text-xs font-mono">
+                        <button type="button" onclick="searchAdminShrineGuestbook()"
+                            class="px-3 py-2 rounded-xl bg-gradient-to-r from-[#e79aa8] to-[#c96a7b] text-white text-xs font-bold shadow-2xs hover:opacity-95 transition shrink-0">
+                            🔍 查詢
+                        </button>
+                        <button type="button" onclick="searchAdminShrineGuestbook('ALL')"
+                            class="px-3 py-2 rounded-xl bg-white border border-pink-300 text-[#8f4452] hover:bg-pink-50 text-xs font-bold shrink-0 transition">
+                            🌐 全站
+                        </button>
+                    </div>
+                </div>
+
+                <div id="adminShrineGuestbookList" class="space-y-2 text-xs">
+                    <div class="p-3 rounded-xl bg-amber-50/70 border border-amber-200 text-xs text-amber-900 font-medium text-center">
+                        💡 預設不載入全站留言以節省雲端流量；請輸入「玩家 ID」查詢單一庭園，或點擊「🌐 全站」載入最新留言
+                    </div>
+                </div>
+
+                <div id="adminShrineGbPaginationBar" class="hidden pt-2.5 border-t border-pink-200 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs"></div>
+            </div>
+        </div>
+
+    </div>
 
     <!-- 💬 管理員回覆玩家問題 Modal -->
     <div id="replyReportModal" class="hidden fixed inset-0 bg-black/50 backdrop-blur-sm z-50 flex items-center justify-center p-4">
@@ -638,6 +748,7 @@
     <script src="backend/state.js?v=20261129agerange"></script>
     <script src="backend/matching.js?v=20261130profileopt"></script>
     <script src="backend/ops.js?v=20261129agerange"></script>
+    <script src="backend/admin-shrine.js?v=20261130jp39"></script>
     <!-- 渲染左側選單與登入驗證 -->
     <script src="backend/layout.js?v=20261129agerange"></script>
 </body>

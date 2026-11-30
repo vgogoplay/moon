@@ -165,7 +165,7 @@ function renderHomeFateWall(forceRender = false) {
 }
 
 // ==================== 前台首頁：即時統計下拉切換（預設僅讀取男／女人數統計；切換時按需讀取 MBTI 與 北中南東地區分布） ====================
-const HOME_STATS_COOLDOWN_MS = 30000;
+const HOME_STATS_COOLDOWN_MS = 180000;
 let lastHomeStatsRenderTs = 0;
 let currentHomeStatsDimension = 'gender';
 const homeStatsCategoryCache = {
@@ -216,10 +216,20 @@ async function onHomeStatsDimensionChange(dimension) {
 window.onHomeStatsDimensionChange = onHomeStatsDimensionChange;
 
 function getResolvedPublicStatBucket(category) {
-    // 1. 優先讀取記憶體快取或 CloudSync.tree[PUBLIC_STATS_KEY][category]
+    // 1. 優先讀取記憶體快取或 sessionStorage 短期快取
     if (homeStatsCategoryCache[category] && typeof homeStatsCategoryCache[category] === 'object') {
         return homeStatsCategoryCache[category];
     }
+    try {
+        const rawSessStat = sessionStorage.getItem(`yuelao_public_stat_cache_${category}`);
+        if (rawSessStat) {
+            const parsedSess = JSON.parse(rawSessStat);
+            if (parsedSess && parsedSess.data && (Date.now() - Number(parsedSess.ts || 0)) < HOME_STATS_COOLDOWN_MS) {
+                homeStatsCategoryCache[category] = parsedSess.data;
+                return parsedSess.data;
+            }
+        }
+    } catch (e) {}
     if (typeof CloudSync !== 'undefined' && CloudSync.tree && typeof PUBLIC_STATS_KEY !== 'undefined' &&
         CloudSync.tree[PUBLIC_STATS_KEY] && CloudSync.tree[PUBLIC_STATS_KEY][category]) {
         homeStatsCategoryCache[category] = CloudSync.tree[PUBLIC_STATS_KEY][category];
@@ -279,6 +289,9 @@ function renderHomeStatsCharts(forceRender = false) {
         CloudSync.fetchPublicStatsCategory('gender').then(fetched => {
             if (fetched && typeof fetched === 'object') {
                 homeStatsCategoryCache.gender = fetched;
+                try {
+                    sessionStorage.setItem('yuelao_public_stat_cache_gender', JSON.stringify({ data: fetched, ts: Date.now() }));
+                } catch (e) {}
                 renderHomeStatsCharts(true);
             }
         }).catch(() => {}).finally(() => {
@@ -1977,8 +1990,15 @@ function refreshAllUI() {
             customAlertBox.innerHTML = '';
         } else {
             if (customSectionBox) customSectionBox.classList.remove('hidden');
-            const allUsersForActCheck = JSON.parse(localStorage.getItem(USERS_LOCAL_KEY) || '[]');
-            const meUserRec = appState.playerId ? allUsersForActCheck.find(u => String(u.id) === String(appState.playerId)) : null;
+            let meUserRec = null;
+            if (appState.playerId) {
+                const pidStr = String(appState.playerId);
+                if (typeof CloudSync !== 'undefined' && CloudSync.tree && CloudSync.tree[USERS_KEY] && CloudSync.tree[USERS_KEY][pidStr]) {
+                    meUserRec = CloudSync.tree[USERS_KEY][pidStr];
+                } else if (typeof Store !== 'undefined' && typeof Store.getUsersArray === 'function') {
+                    meUserRec = Store.getUsersArray().find(u => u && String(u.id) === pidStr) || null;
+                }
+            }
 
             customBtnBox.classList.remove('hidden');
             customBtnBox.innerHTML = openCustomActs.map(act => {
@@ -2074,12 +2094,19 @@ function refreshAllUI() {
     } else {
         document.getElementById('navFriendDot').classList.toggle('hidden', appState.friends.length === 0);
     }
-    if (typeof renderHomeFateWall === 'function') {
-        renderHomeFateWall();
+    const homeTabEl = document.getElementById('tab-home');
+    const isHomeVisible = !homeTabEl || !homeTabEl.classList.contains('hidden');
+    if (isHomeVisible) {
+        if (typeof syncEnterMyGardenButtonState === 'function') {
+            syncEnterMyGardenButtonState();
+        }
+        if (typeof renderHomeFateWall === 'function') {
+            renderHomeFateWall();
+        }
+        renderHomeStatsCharts();
+        if (typeof renderDailyFortuneCard === 'function') renderDailyFortuneCard();
+        if (typeof renderDailyLovePollCard === 'function') renderDailyLovePollCard();
     }
-    renderHomeStatsCharts();
-    if (typeof renderDailyFortuneCard === 'function') renderDailyFortuneCard();
-    if (typeof renderDailyLovePollCard === 'function') renderDailyLovePollCard();
     renderFriendsSection();
 }
 
@@ -2179,34 +2206,317 @@ const YUELAO_DAILY_LOVE_POLLS = [
 let currentHomeDailyInteractiveMode = 'poll'; // 預設顯示 'poll'（💘 每日戀愛2選1 題目），點擊右側「🎋 月老籤」按鈕切換至 'fortune'
 
 function switchHomeDailyInteractiveMode(mode) {
-    const nextMode = (mode === 'fortune') ? 'fortune' : 'poll';
+    const nextMode = (mode === 'fortune' || mode === 'garden') ? mode : 'poll';
     currentHomeDailyInteractiveMode = nextMode;
 
+    const gardenPanel = document.getElementById('dailyShrineGardenPanel');
     const pollPanel = document.getElementById('dailyLovePollPanel');
     const fortunePanel = document.getElementById('dailyFortunePanel');
+    const gardenSubBadge = document.getElementById('dailyGardenRankBadge');
     const pollSubBadge = document.getElementById('dailyPollBadge');
     const fortuneSubBadge = document.getElementById('dailyFortuneDateBadge');
+    const btnGarden = document.getElementById('dailySwitchBtn_garden');
     const btnPoll = document.getElementById('dailySwitchBtn_poll');
     const btnFortune = document.getElementById('dailySwitchBtn_fortune');
 
+    const isGarden = (nextMode === 'garden');
     const isPoll = (nextMode === 'poll');
-    if (pollPanel) pollPanel.classList.toggle('hidden', !isPoll);
-    if (fortunePanel) fortunePanel.classList.toggle('hidden', isPoll);
+    const isFortune = (nextMode === 'fortune');
 
+    if (gardenPanel) gardenPanel.classList.toggle('hidden', !isGarden);
+    if (pollPanel) pollPanel.classList.toggle('hidden', !isPoll);
+    if (fortunePanel) fortunePanel.classList.toggle('hidden', !isFortune);
+
+    if (gardenSubBadge) gardenSubBadge.classList.toggle('hidden', !isGarden);
     if (pollSubBadge) pollSubBadge.classList.toggle('hidden', !isPoll);
-    if (fortuneSubBadge) fortuneSubBadge.classList.toggle('hidden', isPoll);
+    if (fortuneSubBadge) fortuneSubBadge.classList.toggle('hidden', !isFortune);
 
     const activeBtnCls = 'text-xs px-2.5 sm:px-3 py-1 rounded-full bg-[#c96a7b] text-white border border-[#c96a7b] font-bold shadow-2xs transition cursor-pointer whitespace-nowrap';
     const inactiveBtnCls = 'text-xs px-2.5 sm:px-3 py-1 rounded-full bg-white text-[#8f4452] border border-pink-200 font-bold hover:bg-pink-50 transition cursor-pointer whitespace-nowrap';
+    if (btnGarden) btnGarden.className = isGarden ? activeBtnCls : inactiveBtnCls;
     if (btnPoll) btnPoll.className = isPoll ? activeBtnCls : inactiveBtnCls;
-    if (btnFortune) btnFortune.className = !isPoll ? activeBtnCls : inactiveBtnCls;
+    if (btnFortune) btnFortune.className = isFortune ? activeBtnCls : inactiveBtnCls;
 
-    if (isPoll && typeof renderDailyLovePollCard === 'function') {
+    if (isGarden) {
+        syncEnterMyGardenButtonState();
+        renderHomeShrineGardenLeaderboard();
+    } else if (isPoll && typeof renderDailyLovePollCard === 'function') {
         renderDailyLovePollCard(true);
-    } else if (!isPoll && typeof renderDailyFortuneCard === 'function') {
+    } else if (isFortune && typeof renderDailyFortuneCard === 'function') {
         renderDailyFortuneCard(true);
     }
 }
+
+function syncEnterMyGardenButtonState() {
+    const btn = document.getElementById('enterMyShrineGardenBtn');
+    if (!btn) return;
+    const myPid = (typeof appState !== 'undefined' && appState && appState.playerId) ? String(appState.playerId).trim() : '';
+    if (!myPid) {
+        btn.setAttribute('aria-disabled', 'true');
+        btn.className = 'w-full py-2.5 px-4 rounded-xl bg-gray-100 border border-gray-300 text-gray-500 text-xs font-bold shadow-2xs flex items-center justify-center gap-1.5 cursor-not-allowed';
+        btn.innerHTML = '<span>🔒 進入我的御花園（請先完成註冊建檔）</span>';
+    } else {
+        btn.removeAttribute('aria-disabled');
+        btn.className = 'w-full py-2.5 px-4 rounded-xl btn-sakura text-xs font-bold shadow-2xs flex items-center justify-center gap-1.5';
+        btn.innerHTML = '<span>🌱 進入我的御花園</span>';
+    }
+}
+window.syncEnterMyGardenButtonState = syncEnterMyGardenButtonState;
+
+// 跳轉至御花園：訪客若點擊「進入我的御花園」（未帶參觀對象 ID）則禁止進入並引導去註冊建檔；點擊排行榜「參觀 →」則允許純訪客觀賞
+function openShrineGardenPortal(targetVisitOwnerId = '', targetVisitOwnerName = '') {
+    const myPid = (typeof appState !== 'undefined' && appState && appState.playerId) ? String(appState.playerId).trim() : '';
+    const vId = String(targetVisitOwnerId || '').trim();
+    const vName = String(targetVisitOwnerName || '').trim();
+
+    if (!myPid && !vId) {
+        if (typeof switchTab === 'function') {
+            switchTab('profile');
+        }
+        if (typeof showMiniNotice === 'function') {
+            showMiniNotice(
+                '🌱 請先完成註冊建檔',
+                '訪客尚未擁有自己的御花園喔！\n請先填寫個人基本資料並按下「保存」產生專屬通行碼後，即可開啟並進入你的御花園 🌸'
+            );
+        }
+        return;
+    }
+
+    const handoffPayload = {
+        yuelao_farm_handoff_pid: myPid,
+        yuelao_farm_guest: myPid ? '' : '1',
+        yuelao_farm_visit_id: vId,
+        yuelao_farm_visit_name: vName,
+        ts: Date.now()
+    };
+
+    try {
+        if (myPid) {
+            sessionStorage.setItem('yuelao_tab_player_id', myPid);
+        } else {
+            sessionStorage.removeItem('yuelao_tab_player_id');
+        }
+        sessionStorage.setItem('yuelao_farm_handoff_payload', JSON.stringify(handoffPayload));
+    } catch (e) {}
+
+    try {
+        window.name = JSON.stringify(handoffPayload);
+    } catch (e) {}
+
+    window.location.href = 'farm/index.html';
+}
+window.openShrineGardenPortal = openShrineGardenPortal;
+
+const SHRINE_LEADERBOARD_8H_CACHE_KEY = 'yuelao_shrine_leaderboard_8h_v1';
+const SHRINE_LEADERBOARD_CLOUD_NODE = 'yuelao_farm_leaderboard_8h';
+
+// 取得台灣時間（UTC+8）每 8 小時時段識別碼（00:00 / 08:00 / 16:00 更新）
+function getTaipei8HourSlotInfo() {
+    const taipeiMs = Date.now() + 8 * 3600 * 1000;
+    const d = new Date(taipeiMs);
+    const y = d.getUTCFullYear();
+    const m = String(d.getUTCMonth() + 1).padStart(2, '0');
+    const day = String(d.getUTCDate()).padStart(2, '0');
+    const hour = d.getUTCHours();
+    const slotIndex = Math.floor(hour / 8); // 0: 00~07, 1: 08~15, 2: 16~23
+    const slotStartHour = String(slotIndex * 8).padStart(2, '0');
+    const nextHour = slotIndex === 2 ? '00' : String((slotIndex + 1) * 8).padStart(2, '0');
+    return {
+        slotKey: `${y}-${m}-${day}_S${slotIndex}`,
+        slotStartLabel: `${slotStartHour}:00`,
+        nextUpdateLabel: `${nextHour}:00`
+    };
+}
+
+if (typeof window !== 'undefined' && typeof window.escapeHtml !== 'function') {
+    window.escapeHtml = escapeFateWallHtml;
+}
+
+function renderShrineTop5ItemsHtml(top5, slotInfo) {
+    const medals = ['🥇', '🥈', '🥉', '4️⃣', '5️⃣'];
+    const rowsHtml = top5.map((item, idx) => `
+        <button type="button" onclick="openShrineGardenPortal('${escapeFateWallHtml(item.id)}', '${escapeFateWallHtml(item.name)}')"
+            class="w-full p-2.5 rounded-2xl bg-white hover:bg-pink-50/80 border border-pink-200 flex items-center justify-between gap-2 text-left transition shadow-2xs">
+            <div class="flex items-center gap-2 min-w-0">
+                <span class="text-base shrink-0">${medals[idx] || `#${idx + 1}`}</span>
+                <span class="font-bold text-xs sm:text-sm text-[#8f4452] truncate">${escapeFateWallHtml(item.name)}</span>
+            </div>
+            <div class="flex items-center gap-1.5 shrink-0">
+                <span class="text-[11px] px-2 py-0.5 rounded-full bg-amber-50 border border-amber-200 text-amber-800 font-mono font-bold">
+                    Lv.${item.level}
+                </span>
+                <span class="text-[11px] text-[#c96a7b] font-bold">參觀 →</span>
+            </div>
+        </button>
+    `).join('');
+
+    const footerHint = slotInfo
+        ? `<div class="text-[10px] text-gray-400 text-right pt-0.5">🕒 每 8 小時更新</div>`
+        : '';
+    return rowsHtml + footerHint;
+}
+
+async function ensureShrineLeaderboardAuthToken(forceRefresh = false) {
+    if (typeof yuelaoAuth === 'undefined' || !yuelaoAuth) return '';
+    try {
+        if (!forceRefresh && typeof yuelaoAuth.getIdTokenSync === 'function') {
+            const existing = yuelaoAuth.getIdTokenSync();
+            if (existing) return existing;
+        }
+        if (!forceRefresh && typeof yuelaoAuth.init === 'function') {
+            await yuelaoAuth.init().catch(() => {});
+            const afterInit = yuelaoAuth.getIdTokenSync();
+            if (afterInit) return afterInit;
+        }
+        if (typeof yuelaoAuth.refreshSession === 'function') {
+            try {
+                const refreshed = await yuelaoAuth.refreshSession();
+                if (refreshed && refreshed.idToken) return refreshed.idToken;
+            } catch (e) {}
+        }
+        if (typeof yuelaoAuth.signInAnonymously === 'function') {
+            const anon = await yuelaoAuth.signInAnonymously();
+            if (anon && anon.idToken) return anon.idToken;
+        }
+    } catch (e) {}
+    return '';
+}
+
+async function fetchShrineLeaderboardNodeWithAuth(nodePath, method = 'GET', bodyObj = null) {
+    const dbBase = 'https://moon1-cb403-default-rtdb.asia-southeast1.firebasedatabase.app';
+    let token = await ensureShrineLeaderboardAuthToken(false);
+    if (!token) return null;
+
+    const buildReq = (tk) => {
+        const url = `${dbBase}/${nodePath}.json?auth=${encodeURIComponent(tk)}`;
+        const init = { method, cache: 'no-store' };
+        if (bodyObj !== null) {
+            init.headers = { 'Content-Type': 'application/json' };
+            init.body = JSON.stringify(bodyObj);
+        }
+        return fetch(url, init);
+    };
+
+    let res = await buildReq(token);
+    if (res.status === 401 || res.status === 403) {
+        token = await ensureShrineLeaderboardAuthToken(true);
+        if (!token) return null;
+        res = await buildReq(token);
+    }
+    if (!res.ok) return null;
+    return await res.json();
+}
+
+// 讀取並渲染御花園等級前 5 名排行榜（每 8 小時自動更新一次：00:00 / 08:00 / 16:00）
+async function renderHomeShrineGardenLeaderboard() {
+    const bodyEl = document.getElementById('dailyShrineGardenRankBody');
+    const badgeEl = document.getElementById('dailyGardenRankBadge');
+    if (!bodyEl) return;
+
+    const slotInfo = getTaipei8HourSlotInfo();
+    if (badgeEl) {
+        badgeEl.textContent = '';
+    }
+
+    // 1. 先以本地快取秒速墊底顯示（避免網路讀取瞬間空白），同時立刻向雲端核對僅 ~300 Bytes 的 Top5 快照
+    let localCacheObj = null;
+    try {
+        const rawLocal = localStorage.getItem(SHRINE_LEADERBOARD_8H_CACHE_KEY);
+        if (rawLocal) {
+            const parsed = JSON.parse(rawLocal);
+            if (parsed && parsed.slotKey === slotInfo.slotKey && Array.isArray(parsed.top5) && parsed.top5.length > 0) {
+                localCacheObj = parsed;
+                bodyEl.innerHTML = renderShrineTop5ItemsHtml(parsed.top5, slotInfo);
+            }
+        }
+    } catch (e) {}
+
+    try {
+        // 2. 讀取僅約 300 Bytes 的雲端快照節點（不下載全站資料，且管理員按「🏆 刷新前台排行榜」後能立刻同步）
+        const cloudSnap = await fetchShrineLeaderboardNodeWithAuth(SHRINE_LEADERBOARD_CLOUD_NODE, 'GET');
+
+        if (cloudSnap && cloudSnap.slotKey === slotInfo.slotKey && Array.isArray(cloudSnap.top5) && cloudSnap.top5.length > 0) {
+            try {
+                localStorage.setItem(SHRINE_LEADERBOARD_8H_CACHE_KEY, JSON.stringify({
+                    slotKey: slotInfo.slotKey,
+                    top5: cloudSnap.top5,
+                    updatedAt: Number(cloudSnap.updatedAt || Date.now()),
+                    cachedAt: Date.now()
+                }));
+            } catch (e) {}
+            bodyEl.innerHTML = renderShrineTop5ItemsHtml(cloudSnap.top5, slotInfo);
+            return;
+        }
+
+        // 3. 跨入新的 8 小時時段時，優先讀取輕量索引 yuelao_farm_index 計算前 5 名
+        let indexMap = await fetchShrineLeaderboardNodeWithAuth('yuelao_farm_index', 'GET');
+
+        const list = [];
+        if (indexMap && typeof indexMap === 'object') {
+            Object.keys(indexMap).forEach(k => {
+                const doc = indexMap[k];
+                if (!doc || typeof doc !== 'object') return;
+                const oid = String(doc.id || doc.ownerId || k).trim();
+                if (!oid || oid === '__GUEST_VIEWER__') return;
+                const exp = Math.max(0, Number(doc.exp || 0));
+                const level = Math.max(1, Number(doc.level || (Math.floor(exp / 100) + 1)));
+                const name = String(doc.name || doc.ownerName || `玩家_${oid}`);
+                list.push({ id: oid, name, level, exp });
+            });
+        }
+
+        if (list.length === 0) {
+            const farmMap = await fetchShrineLeaderboardNodeWithAuth('yuelao_farm', 'GET');
+            if (farmMap && typeof farmMap === 'object') {
+                Object.keys(farmMap).forEach(k => {
+                    const doc = farmMap[k];
+                    if (!doc || typeof doc !== 'object') return;
+                    const oid = String(doc.ownerId || k).trim();
+                    if (!oid || oid === '__GUEST_VIEWER__') return;
+                    const exp = Math.max(0, Number(doc.exp || 0));
+                    const level = Math.floor(exp / 100) + 1;
+                    const name = String(doc.ownerName || `玩家_${oid}`);
+                    list.push({ id: oid, name, level, exp });
+                });
+            }
+        }
+
+        list.sort((a, b) => (b.level - a.level) || (b.exp - a.exp));
+        const top5 = list.slice(0, 5);
+
+        if (top5.length === 0) {
+            bodyEl.innerHTML = `
+                <div class="p-3 rounded-2xl bg-pink-50/70 border border-pink-100 text-center text-xs text-gray-500">
+                    目前還沒有庭園紀錄，快成為第一位御花園園丁吧 🌸
+                </div>
+            `;
+            return;
+        }
+
+        try {
+            localStorage.setItem(SHRINE_LEADERBOARD_8H_CACHE_KEY, JSON.stringify({
+                slotKey: slotInfo.slotKey,
+                top5,
+                cachedAt: Date.now()
+            }));
+        } catch (e) {}
+
+        fetchShrineLeaderboardNodeWithAuth(SHRINE_LEADERBOARD_CLOUD_NODE, 'PUT', {
+            slotKey: slotInfo.slotKey,
+            top5,
+            updatedAt: Date.now()
+        }).catch(() => {});
+
+        bodyEl.innerHTML = renderShrineTop5ItemsHtml(top5, slotInfo);
+    } catch (e) {
+        bodyEl.innerHTML = `
+            <div class="p-3 rounded-2xl bg-pink-50/70 border border-pink-100 text-center text-xs text-gray-500">
+                暫時無法取得排行榜，點擊下方按鈕直接進入御花園 🌸
+            </div>
+        `;
+    }
+}
+window.renderHomeShrineGardenLeaderboard = renderHomeShrineGardenLeaderboard;
 window.switchHomeDailyInteractiveMode = switchHomeDailyInteractiveMode;
 
 let dailyLovePollTestOffset = 0;
@@ -2467,22 +2777,14 @@ async function fetchDailyPollCloudCounts(dateStr, pollId, forceRefresh = false) 
     if (dailyPollInFlightKeys.has(statKey)) {
         return dailyPollCloudCountsCache[statKey] || null;
     }
-    if (typeof CloudSync === 'undefined' || CloudSync.isLocalSandboxMode() || !CloudSync.dbUrl) {
+    if (typeof CloudSync !== 'undefined' && CloudSync.isLocalSandboxMode()) {
         return dailyPollCloudCountsCache[statKey] || null;
     }
 
     dailyPollInFlightKeys.add(statKey);
     try {
-        if (!CloudSync.initialized && typeof yuelaoAuth !== 'undefined' && typeof yuelaoAuth.init === 'function') {
-            await yuelaoAuth.init().catch(() => {});
-        }
-        const encodedPath = CloudSync.encodePath(`${DAILY_POLL_CLOUD_BASE_PATH}/${statKey}`);
-        const res = await fetch(`${CloudSync.dbUrl}/${encodedPath}.json${CloudSync.authQuery()}`, {
-            method: 'GET',
-            cache: 'no-store'
-        });
-        if (!res.ok) return dailyPollCloudCountsCache[statKey] || null;
-        const data = await res.json();
+        const data = await fetchShrineLeaderboardNodeWithAuth(`${DAILY_POLL_CLOUD_BASE_PATH}/${statKey}`, 'GET');
+        if (data === null) return dailyPollCloudCountsCache[statKey] || null;
         const normalized = normalizePollCounts(data);
         dailyPollCloudCountsCache[statKey] = normalized;
         return normalized;
@@ -2502,26 +2804,17 @@ async function incrementDailyPollCloudVote(dateStr, pollId, gender, choice) {
     prevLocal[fieldName] = prevLocal[fieldName] + 1;
     dailyPollCloudCountsCache[statKey] = prevLocal;
 
-    if (typeof CloudSync === 'undefined' || CloudSync.isLocalSandboxMode() || !CloudSync.dbUrl) {
+    if (typeof CloudSync !== 'undefined' && CloudSync.isLocalSandboxMode()) {
         return prevLocal;
     }
 
     try {
-        if (!CloudSync.initialized && typeof yuelaoAuth !== 'undefined' && typeof yuelaoAuth.init === 'function') {
-            await yuelaoAuth.init().catch(() => {});
-        }
-        const encodedPath = CloudSync.encodePath(`${DAILY_POLL_CLOUD_BASE_PATH}/${statKey}`);
         const patchPayload = {
             [fieldName]: { '.sv': { increment: 1 } },
             updatedAt: Date.now()
         };
-        const res = await fetch(`${CloudSync.dbUrl}/${encodedPath}.json${CloudSync.authQuery()}`, {
-            method: 'PATCH',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify(patchPayload)
-        });
-        if (res.ok) {
-            // 寫入成功後讀取最新全站票數（僅 ~45 Bytes），確保畫面顯示全站最新總票數
+        const resData = await fetchShrineLeaderboardNodeWithAuth(`${DAILY_POLL_CLOUD_BASE_PATH}/${statKey}`, 'PATCH', patchPayload);
+        if (resData !== null) {
             const freshCounts = await fetchDailyPollCloudCounts(dateStr, pollId, true);
             if (freshCounts) {
                 renderDailyLovePollCard(true);
@@ -2614,8 +2907,8 @@ function renderDailyLovePollCard(forceRender = false) {
     const statKey = makeDailyPollStatKey(dateStr, poll.id);
     const cachedCounts = dailyPollCloudCountsCache[statKey] || null;
 
-    // 若今天已投過票但記憶體尚未載入雲端總票數，背景讀取一次（僅 ~45 Bytes）
-    if (!cachedCounts && !dailyPollInFlightKeys.has(statKey)) {
+    // 僅在玩家今日已完成投票後，才向雲端讀取最新統計票數（未投票前不預先發起請求）
+    if (savedVote && !cachedCounts && !dailyPollInFlightKeys.has(statKey)) {
         fetchDailyPollCloudCounts(dateStr, poll.id, false).then(fetched => {
             if (fetched) renderDailyLovePollCard(true);
         });

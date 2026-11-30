@@ -12,8 +12,8 @@
     <link rel="stylesheet" href="style.css?v=20261123fontopt">
 </head>
 <body class="pb-28 md:pb-28">
-    <!-- 櫻花飄落背景容器 -->
-    <div id="sakuraContainer" class="sakura-bg" aria-hidden="true"></div>
+    <!-- 已停止櫻花飄落動畫 -->
+    <style>#sakuraContainer, .sakura-petal, .sakura-bg { display: none !important; animation: none !important; }</style>
 
     <!-- 頂部品牌與狀態列 -->
     <header class="sticky top-0 z-30 glass-header px-3 py-2">
@@ -94,20 +94,38 @@
             <!-- 🌸 每日緣分小互動（合併為同一格卡片：預設顯示 💘 每日戀愛2選1，右上角按鈕可切換至 🎋 月老籤） -->
             <div id="homeDailyInteractiveGrid" class="glass-card rounded-3xl p-5 md:p-6 border border-pink-200/90 flex flex-col justify-between space-y-4 relative overflow-hidden">
                 <div class="flex items-center justify-between gap-2 border-b border-pink-100/90 pb-3">
-                    <div class="inline-flex items-center gap-1.5 shrink-0" role="group" aria-label="切換每日互動功能">
+                    <div class="inline-flex items-center gap-1 sm:gap-1.5 shrink-0 flex-wrap" role="group" aria-label="切換每日互動功能">
+                        <button type="button" id="dailySwitchBtn_garden" onclick="switchHomeDailyInteractiveMode('garden')"
+                            class="text-xs px-2.5 sm:px-3 py-1 rounded-full bg-white text-[#8f4452] border border-pink-200 font-bold hover:bg-pink-50 transition cursor-pointer whitespace-nowrap">
+                            🌱 御花園
+                        </button>
                         <button type="button" id="dailySwitchBtn_poll" onclick="switchHomeDailyInteractiveMode('poll')"
                             class="text-xs px-2.5 sm:px-3 py-1 rounded-full bg-[#c96a7b] text-white border border-[#c96a7b] font-bold shadow-2xs transition cursor-pointer whitespace-nowrap">
                             💘每日題目
                         </button>
                         <button type="button" id="dailySwitchBtn_fortune" onclick="switchHomeDailyInteractiveMode('fortune')"
                             class="text-xs px-2.5 sm:px-3 py-1 rounded-full bg-white text-[#8f4452] border border-pink-200 font-bold hover:bg-pink-50 transition cursor-pointer whitespace-nowrap">
-                            🎋 每日月老籤
+                            🎋 每日詩籤
                         </button>
                     </div>
                     <div class="ml-auto flex items-center justify-end gap-1.5 text-right shrink-0">
+                        <span id="dailyGardenRankBadge" class="hidden text-[11px] text-[#c96a7b] font-bold whitespace-nowrap"></span>
                         <span id="dailyPollBadge" class="text-[11px] text-[#c96a7b] font-bold whitespace-nowrap"></span>
                         <span id="dailyFortuneDateBadge" class="hidden text-[11px] text-gray-400 font-medium whitespace-nowrap"></span>
                     </div>
+                </div>
+
+                <!-- 切換分頁：🌱 御花園等級排行榜（前 3 名） -->
+                <div id="dailyShrineGardenPanel" class="hidden flex-1 flex flex-col justify-between space-y-2.5 pt-1">
+                    <div id="dailyShrineGardenRankBody" class="space-y-2">
+                        <div class="p-3 rounded-2xl bg-pink-50/70 border border-pink-100 text-center text-xs text-gray-500">
+                            ⏳ 讀取御花園等級排行榜中...
+                        </div>
+                    </div>
+                    <button type="button" id="enterMyShrineGardenBtn" onclick="openShrineGardenPortal()"
+                        class="w-full py-2.5 px-4 rounded-xl btn-sakura text-xs font-bold shadow-2xs flex items-center justify-center gap-1.5">
+                        <span>🌱 進入我的御花園</span>
+                    </button>
                 </div>
 
                 <!-- 預設分頁：💘 每日戀愛2選1（題目） -->
@@ -610,29 +628,33 @@
 
     <!-- 底部導航列 -->
     <nav class="fixed bottom-0 inset-x-0 z-30 glass-header border-t border-pink-200/80 px-2 sm:px-4 py-2">
-        <div class="max-w-xl mx-auto grid grid-cols-5 gap-1 sm:gap-2">
+        <div class="max-w-2xl mx-auto grid grid-cols-6 gap-0.5 sm:gap-1.5">
             <button type="button" onclick="switchTab('home')" data-tab-btn="home" class="nav-btn active">
                 <span class="text-base sm:text-lg">🌸</span>
-                <span class="text-[10px] sm:text-xs font-medium leading-tight mt-0.5">緣分首頁</span>
+                <span class="text-[9px] xs:text-[10px] sm:text-xs font-medium leading-tight mt-0.5 tracking-tighter sm:tracking-normal">緣分首頁</span>
+            </button>
+            <button type="button" onclick="openShrineGardenPortal()" class="nav-btn relative" title="前往月老御花園">
+                <span class="text-base sm:text-lg">🌱</span>
+                <span class="text-[9px] xs:text-[10px] sm:text-xs font-medium leading-tight mt-0.5 tracking-tighter sm:tracking-normal">御花園</span>
             </button>
             <button type="button" onclick="switchTab('forum')" data-tab-btn="forum" class="nav-btn relative">
                 <span class="text-base sm:text-lg">📋</span>
-                <span class="text-[10px] sm:text-xs font-medium leading-tight mt-0.5">討論區</span>
+                <span class="text-[9px] xs:text-[10px] sm:text-xs font-medium leading-tight mt-0.5 tracking-tighter sm:tracking-normal">討論區</span>
                 <span id="navForumDot" class="hidden absolute top-1.5 right-3 sm:right-5 w-2 h-2 rounded-full bg-rose-500"></span>
             </button>
             <button type="button" onclick="switchTab('wishes')" data-tab-btn="wishes" class="nav-btn relative">
                 <span class="text-base sm:text-lg">🏮</span>
-                <span class="text-[10px] sm:text-xs font-medium leading-tight mt-0.5">祈願牆</span>
+                <span class="text-[9px] xs:text-[10px] sm:text-xs font-medium leading-tight mt-0.5 tracking-tighter sm:tracking-normal">祈願牆</span>
                 <span id="navWishDot" class="hidden absolute top-1.5 right-3 sm:right-5 w-2 h-2 rounded-full bg-rose-500"></span>
             </button>
             <button type="button" onclick="switchTab('friends')" data-tab-btn="friends" class="nav-btn relative">
                 <span class="text-base sm:text-lg">💌</span>
-                <span class="text-[10px] sm:text-xs font-medium leading-tight mt-0.5">好友清單</span>
+                <span class="text-[9px] xs:text-[10px] sm:text-xs font-medium leading-tight mt-0.5 tracking-tighter sm:tracking-normal">好友清單</span>
                 <span id="navFriendDot" class="hidden absolute top-1.5 right-3 sm:right-5 w-2 h-2 rounded-full bg-rose-500"></span>
             </button>
             <button type="button" onclick="switchTab('profile')" data-tab-btn="profile" class="nav-btn">
                 <span class="text-base sm:text-lg">🔐</span>
-                <span class="text-[10px] sm:text-xs font-medium leading-tight mt-0.5">個人設定</span>
+                <span class="text-[9px] xs:text-[10px] sm:text-xs font-medium leading-tight mt-0.5 tracking-tighter sm:tracking-normal">個人設定</span>
             </button>
         </div>
     </nav>
@@ -1173,7 +1195,7 @@
     <script src="frontend/forum.js?v=20261129agerange"></script>
   <script src="frontend/state.js?v=20261129agerange"></script>
     <script src="frontend/profile.js?v=20261130reqtag"></script>
-    <script src="frontend/activities.js?v=20261130malefriendhint"></script>
+    <script src="frontend/activities.js?v=20261130jp41"></script>
     <script src="frontend/friends-chat.js?v=20261129sakurapink"></script>
     <script src="frontend/wishes.js?v=20261129agerange"></script>
 </body>
