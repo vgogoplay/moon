@@ -1100,7 +1100,7 @@ const CloudSync = {
             LocalJsonCache.invalidate(SESSION_MATCH_RESULTS_KEY);
         }
 
-        // 2. 聊天紀錄（P1：後台改用記憶體快取與 yuelao_chat_meta 摘要，不寫入 localStorage 避免 5MB 容量爆滿；前台維持精簡本地快取）
+        // 2. 聊天紀錄（P1：後台改用記憶體快取與 yuelao_chat_meta 摘要，不寫入 localStorage 避免 5MB 容量爆滿；前台維持精簡本地快取＋摘要快取）
         if (this.isBackendContext()) {
             if (t[CHAT_META_KEY] !== undefined || t[CHATS_KEY] !== undefined) {
                 this.chatsTreeVersion++;
@@ -1108,6 +1108,18 @@ const CloudSync = {
         } else {
             const scopedChatsJson = JSON.stringify(this.chatsMapToLocal(t[CHATS_KEY]));
             this.writeLocalIfChanged(CHATS_KEY, scopedChatsJson);
+            if (t[CHAT_META_KEY] && typeof t[CHAT_META_KEY] === 'object') {
+                const me = this.getActiveFrontendPlayerId();
+                const scopedMeta = {};
+                if (me) {
+                    Object.keys(t[CHAT_META_KEY]).forEach(pk => {
+                        if (String(pk).split('__').includes(me) && t[CHAT_META_KEY][pk]) {
+                            scopedMeta[pk] = t[CHAT_META_KEY][pk];
+                        }
+                    });
+                }
+                this.writeLocalIfChanged(CHAT_META_KEY, JSON.stringify(scopedMeta));
+            }
         }
 
         // 3. 系統開關與期數設定
@@ -1746,6 +1758,9 @@ const CloudSync = {
         if (hydrateObjectDirect('yuelao_forum_index', 'yuelao_forum_index')) {
             this.fetchedTopNodes.add('yuelao_forum_index');
         }
+        if (hydrateObjectDirect(CHAT_META_KEY, CHAT_META_KEY)) {
+            this.fetchedTopNodes.add(CHAT_META_KEY);
+        }
     },
 
     hasLocalCacheForPath(path) {
@@ -1988,6 +2003,21 @@ const CloudSync = {
         return paths;
     },
 
+    async fetchSingleFriendCard(partnerId) {
+        const me = this.playerSelfId();
+        const pid = String(partnerId || '').trim();
+        if (!me || !pid || this.isLocalSandboxMode() || !this.initialized) return false;
+        const pk = this.pairKeyOf(me, pid);
+        const paths = [
+            `${PAIR_PROFILES_KEY}/${pk}/${pid}`,
+            `${PAIR_IG_KEY}/${pk}/${pid}`
+        ];
+        await this.fetchPlayerPaths(paths);
+        this.composePlayerUsers();
+        this.applyTreeToLocalStorage();
+        return true;
+    },
+
     // 玩家端完整動態節點（初次載入與手動刷新時使用）
     playerDynamicPaths() {
         const me = this.playerSelfId();
@@ -2192,7 +2222,12 @@ const CloudSync = {
     pollPlayerHot() {
         const me = this.playerSelfId();
         const mePath = me ? `${USERS_KEY}/${me}` : null;
-        const dyn = this.playerHotDynamicPaths(false).filter(p => p !== this.activeRoomPath);
+        const isFriendsTabOpen = (typeof document !== 'undefined')
+            ? Boolean(document.getElementById('tab-friends') && !document.getElementById('tab-friends').classList.contains('hidden'))
+            : false;
+        const dyn = isFriendsTabOpen
+            ? this.playerHotDynamicPaths(true).filter(p => p !== this.activeRoomPath)
+            : [CHAT_META_KEY];
         const hotNodes = mePath ? [...this.PLAYER_HOT_NODES, mePath] : this.PLAYER_HOT_NODES;
         return this.pollPlayerNodes([...hotNodes, ...dyn]);
     },
@@ -2200,8 +2235,7 @@ const CloudSync = {
     pollPlayerCold() {
         const coldDyn = [
             `${PUBLIC_STATS_KEY}/gender`,
-            ...this.playerColdDynamicPaths(),
-            ...this.playerHotDynamicPaths(true).filter(p => p.startsWith(`${CHATS_KEY}/`) && p !== this.activeRoomPath)
+            CHAT_META_KEY
         ];
         return this.pollPlayerNodes([...this.PLAYER_COLD_NODES, ...coldDyn]);
     },
@@ -2354,9 +2388,9 @@ const CloudSync = {
             await new Promise(r => setTimeout(r, 500));
             await this.fetchPlayerPaths([CUSTOM_ACTIVITIES_KEY]);
         }
-        // 第二階段：其餘熱門節點與聊天室（排除第一階段已抓過的本人節點，首頁僅檢查最新 1 則以顯示未讀紅點）
-        const secondStagePaths = [...this.PLAYER_HOT_NODES, ...this.playerDynamicPaths(), ...this.getFriendCardPaths()].filter(p => !earlyNodes.includes(p));
-        await this.fetchPlayerPaths(secondStagePaths, { chatLimit: 1 });
+        // 第二階段（極速省連線）：僅抓熱門節點與 CHAT_META_KEY（用 1 次輕量摘要請求取代 N 間聊天室紅點查詢，延後載入好友卡片與聊天內容）
+        const secondStagePaths = [...this.PLAYER_HOT_NODES, CHAT_META_KEY].filter(p => !earlyNodes.includes(p));
+        await this.fetchPlayerPaths(secondStagePaths);
         this.composePlayerUsers();
         this.hasLoadedFullTree = true;
         this.initialized = true;

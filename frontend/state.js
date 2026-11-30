@@ -593,7 +593,8 @@ function syncFromSharedStorage() {
                 stateChanged = true;
             }
         });
-        if (needFetchMissingPartnerProfiles && typeof CloudSync !== 'undefined' && CloudSync.initialized && !CloudSync.isLocalSandboxMode() && !CloudSync._fetchingMissingFriendProfiles) {
+        const isFriendsTabVisibleNow = Boolean(typeof document !== 'undefined' && document.getElementById('tab-friends') && !document.getElementById('tab-friends').classList.contains('hidden'));
+        if (isFriendsTabVisibleNow && needFetchMissingPartnerProfiles && typeof CloudSync !== 'undefined' && CloudSync.initialized && !CloudSync.isLocalSandboxMode() && !CloudSync._fetchingMissingFriendProfiles) {
             CloudSync._fetchingMissingFriendProfiles = true;
             const cardPaths = (typeof CloudSync.getFriendCardPaths === 'function') ? CloudSync.getFriendCardPaths() : [];
             const chatPaths = (typeof CloudSync.playerHotDynamicPaths === 'function') ? CloudSync.playerHotDynamicPaths(true) : [];
@@ -1001,8 +1002,12 @@ function switchTab(tabName) {
         shouldScrollChatToLatest = true;
         renderFriendsSection();
         if (typeof CloudSync !== 'undefined' && CloudSync.initialized && !CloudSync.isLocalSandboxMode()) {
-            if (typeof CloudSync.pollPlayerHot === 'function') {
-                CloudSync.pollPlayerHot();
+            const activeFid = (typeof appState !== 'undefined' && appState && appState.activeFriendId) ? String(appState.activeFriendId).trim() : '';
+            if (activeFid && !activeFid.startsWith('MOCK_FRIEND_') && typeof CloudSync.fetchSingleFriendCard === 'function') {
+                CloudSync.fetchSingleFriendCard(activeFid).then(() => {
+                    syncFromSharedStorage();
+                    renderFriendsSection();
+                }).catch(() => {});
             }
             if (typeof CloudSync.getFriendCardPaths === 'function' && typeof CloudSync.fetchPlayerPaths === 'function') {
                 const chatPaths = (typeof CloudSync.playerHotDynamicPaths === 'function') ? CloudSync.playerHotDynamicPaths(true) : [];
@@ -1011,7 +1016,7 @@ function switchTab(tabName) {
                     CloudSync.applyTreeToLocalStorage();
                     syncFromSharedStorage();
                     renderFriendsSection();
-                });
+                }).catch(() => {});
             }
         }
         if (isEveningConfessionPending()) {

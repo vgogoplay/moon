@@ -488,6 +488,41 @@ function getFriendLatestActivityReceiptKey(friend) {
         return m.sender !== 'me';
     });
     const lastIncoming = incomingOrSysMsgs[incomingOrSysMsgs.length - 1];
+
+    // 同步比對 yuelao_chat_meta 摘要節點（首頁無需逐間下載聊天室即可偵測對方最新訊息紅點）
+    let metaLastMsg = null;
+    if (isRealFriend) {
+        const pk = [myPid, fid].sort().join('__');
+        if (typeof CloudSync !== 'undefined' && CloudSync.tree && typeof CHAT_META_KEY !== 'undefined' &&
+            CloudSync.tree[CHAT_META_KEY] && CloudSync.tree[CHAT_META_KEY][pk] && CloudSync.tree[CHAT_META_KEY][pk].lastMsg) {
+            metaLastMsg = CloudSync.tree[CHAT_META_KEY][pk].lastMsg;
+        } else {
+            try {
+                const rawMeta = localStorage.getItem(typeof CHAT_META_KEY !== 'undefined' ? CHAT_META_KEY : 'yuelao_chat_meta');
+                if (rawMeta) {
+                    const parsedMeta = JSON.parse(rawMeta);
+                    if (parsedMeta && parsedMeta[pk] && parsedMeta[pk].lastMsg) {
+                        metaLastMsg = parsedMeta[pk].lastMsg;
+                    }
+                }
+            } catch (e) {}
+        }
+    }
+
+    const isMetaIncoming = Boolean(
+        metaLastMsg && typeof metaLastMsg === 'object' &&
+        (metaLastMsg.senderId === 'system' || metaLastMsg.sender === 'system' ||
+         (metaLastMsg.senderId && String(metaLastMsg.senderId).trim() !== myPid))
+    );
+
+    if (isMetaIncoming) {
+        const metaTs = Number(metaLastMsg.ts || 0);
+        const localTs = lastIncoming ? Number(lastIncoming.ts || 0) : 0;
+        if (!lastIncoming || metaTs >= localTs) {
+            return `meta_${metaLastMsg.id || metaTs || ''}_${friend.matchedAt || 0}`;
+        }
+    }
+
     if (lastIncoming) {
         return `in_${incomingOrSysMsgs.length}_${lastIncoming.id || lastIncoming.ts || lastIncoming.text || ''}_${friend.matchedAt || 0}`;
     }
@@ -729,10 +764,18 @@ function confirmManualUnfriend() {
 }
 
 function selectFriend(friendId) {
-    appState.activeFriendId = String(friendId);
+    const fid = String(friendId);
+    appState.activeFriendId = fid;
     resetChatVisibleBatch(true);
     Store.save(appState, false, true); // 優化：切換好友純本地化，不推雲端
     renderFriendsSection();
+
+    if (!fid.startsWith('MOCK_FRIEND_') && typeof CloudSync !== 'undefined' && typeof CloudSync.fetchSingleFriendCard === 'function') {
+        CloudSync.fetchSingleFriendCard(fid).then(() => {
+            if (typeof syncFromSharedStorage === 'function') syncFromSharedStorage();
+            renderFriendsSection();
+        }).catch(() => {});
+    }
 
     if (isEveningConfessionPending()) {
         openEveningConfessionModal();
