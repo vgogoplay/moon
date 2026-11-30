@@ -42,7 +42,27 @@ function encodeAdminShrinePath(path) {
     return String(path || '').split('/').filter(Boolean).map(seg => encodeURIComponent(seg)).join('/');
 }
 
+function isAdminShrineLocalSandbox() {
+    try {
+        if (typeof CloudSync !== 'undefined' && CloudSync && typeof CloudSync.isLocalSandboxMode === 'function') {
+            return Boolean(CloudSync.isLocalSandboxMode());
+        }
+        const proto = String(window.location.protocol || '').toLowerCase();
+        const host = String(window.location.hostname || '').toLowerCase();
+        if (proto === 'file:' || !host) return true;
+        if (host === 'localhost' || host === '127.0.0.1' || host === '0.0.0.0' || host === '::1') return true;
+        if (/^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/.test(host)) return true;
+    } catch (e) {}
+    return false;
+}
+
 async function adminShrineRequest(path, method = 'GET', payload = null) {
+    if (isAdminShrineLocalSandbox()) {
+        if (method !== 'GET') {
+            throw new Error('地端測試環境已隔離，禁止寫入正式服資料庫');
+        }
+        return null;
+    }
     const dbBase = (typeof CloudSync !== 'undefined' && CloudSync && CloudSync.dbUrl) ? CloudSync.dbUrl : ADMIN_SHRINE_DB_URL;
     const encoded = encodeAdminShrinePath(path);
     let token = await ensureAdminShrineAuthToken(false);
@@ -69,6 +89,7 @@ async function adminShrineRequest(path, method = 'GET', payload = null) {
 }
 
 async function fetchAdminShrineFarmMap(limitLast = 0) {
+    if (isAdminShrineLocalSandbox()) return {};
     if (limitLast > 0) {
         try {
             const dbBase = (typeof CloudSync !== 'undefined' && CloudSync && CloudSync.dbUrl) ? CloudSync.dbUrl : ADMIN_SHRINE_DB_URL;
@@ -650,6 +671,72 @@ async function forceRefreshFrontendLeaderboard() {
         alert(`🏆 已立即更新雲端前台 Top5 排行榜！\n\n目前最新前 5 名：\n${summaryLines}`);
     } catch (err) {
         alert(`⚠️ 刷新前台排行榜失敗：${(err && err.message) || '連線錯誤'}`);
+    } finally {
+        if (btn) {
+            btn.disabled = false;
+            btn.textContent = origText;
+        }
+    }
+}
+
+async function deleteAdminShrineNode(path) {
+    await adminShrineRequest(path, 'DELETE');
+}
+
+async function resetAllShrineGardenData() {
+    const firstCheck = confirm('⚠️ 確定要清空全站御花園的所有測試資料嗎？\n\n此操作將會把雲端資料庫的：\n1. 所有玩家庭園紀錄（yuelao_farm）\n2. 御花園等級索引（yuelao_farm_index）\n3. 前台排行榜快照（yuelao_farm_leaderboard_8h）\n\n全部歸零清空（不影響主站會員帳號與好友聊天紀錄），讓正式服玩家重新開通起算！');
+    if (!firstCheck) return;
+
+    const secondCheck = prompt('請輸入「RESET」確認執行清空御花園資料：');
+    if (String(secondCheck || '').trim().toUpperCase() !== 'RESET') {
+        alert('已取消清空操作。');
+        return;
+    }
+
+    const btn = document.getElementById('adminResetAllShrineBtn');
+    const origText = btn ? btn.textContent : '🧹 清空御花園測試資料';
+    if (btn) {
+        btn.disabled = true;
+        btn.textContent = '⏳ 清空中...';
+    }
+
+    try {
+        await Promise.all([
+            deleteAdminShrineNode('yuelao_farm'),
+            deleteAdminShrineNode('yuelao_farm_index'),
+            deleteAdminShrineNode('yuelao_farm_leaderboard_8h')
+        ]);
+
+        adminShrineFarmMapCache = {};
+        adminShrineGbState = {
+            loaded: false,
+            query: '',
+            messages: [],
+            page: 1,
+            pageSize: 5
+        };
+
+        try {
+            localStorage.removeItem('yuelao_shrine_leaderboard_8h_v1');
+            localStorage.removeItem('yuelao_farm_player_session_v1');
+        } catch (e) {}
+
+        const badgeEl = document.getElementById('adminShrineStatsBadge');
+        if (badgeEl) badgeEl.textContent = '開通 0 人';
+        const rankListEl = document.getElementById('adminShrineTopRankList');
+        if (rankListEl) {
+            rankListEl.innerHTML = '<div class="p-3 rounded-xl bg-white border border-pink-100 text-center text-gray-400">已清空所有測試資料，等待線上玩家重新開通 🌸</div>';
+        }
+        const editorBox = document.getElementById('adminShrinePlayerEditorBox');
+        if (editorBox) editorBox.classList.add('hidden');
+        renderAdminShrineGuestbookPaginated();
+
+        if (typeof showAdminToast === 'function') {
+            showAdminToast('🧹 已清空全站御花園測試資料，正式服已歸零重新開始！');
+        }
+        alert('✅ 已成功清空所有御花園測試資料！\n\n現在雲端御花園已完全歸零，線上正式玩家進入御花園時將從頭開通並重新累計排行榜。');
+    } catch (err) {
+        alert(`⚠️ 清空失敗：${(err && err.message) || '連線錯誤'}`);
     } finally {
         if (btn) {
             btn.disabled = false;

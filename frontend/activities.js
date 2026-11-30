@@ -2382,7 +2382,24 @@ async function ensureShrineLeaderboardAuthToken(forceRefresh = false) {
     return '';
 }
 
+function isActivitiesLocalSandboxEnv() {
+    try {
+        if (typeof CloudSync !== 'undefined' && CloudSync && typeof CloudSync.isLocalSandboxMode === 'function') {
+            return Boolean(CloudSync.isLocalSandboxMode());
+        }
+        const proto = String(window.location.protocol || '').toLowerCase();
+        const host = String(window.location.hostname || '').toLowerCase();
+        if (proto === 'file:' || !host) return true;
+        if (host === 'localhost' || host === '127.0.0.1' || host === '0.0.0.0' || host === '::1') return true;
+        if (/^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/.test(host)) return true;
+    } catch (e) {}
+    return false;
+}
+
 async function fetchShrineLeaderboardNodeWithAuth(nodePath, method = 'GET', bodyObj = null) {
+    if (isActivitiesLocalSandboxEnv()) {
+        return null;
+    }
     const dbBase = 'https://moon1-cb403-default-rtdb.asia-southeast1.firebasedatabase.app';
     let token = await ensureShrineLeaderboardAuthToken(false);
     if (!token) return null;

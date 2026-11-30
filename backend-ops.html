@@ -514,6 +514,10 @@
                     <span id="adminShrineStatsBadge" class="text-[11px] px-3 py-1 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-800 font-bold">
                         開通 0 人
                     </span>
+                    <button type="button" id="adminResetAllShrineBtn" onclick="resetAllShrineGardenData()"
+                        class="px-3.5 py-1.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold shadow-2xs transition">
+                        🧹 清空御花園測試資料
+                    </button>
                     <button type="button" id="adminRefreshFrontendRankBtn" onclick="forceRefreshFrontendLeaderboard()"
                         class="px-3.5 py-1.5 rounded-xl bg-amber-500 hover:bg-amber-600 text-white text-xs font-bold shadow-2xs transition">
                         🏆 刷新前台排行榜
@@ -748,7 +752,7 @@
     <script src="backend/state.js?v=20261129agerange"></script>
     <script src="backend/matching.js?v=20261130profileopt"></script>
     <script src="backend/ops.js?v=20261129agerange"></script>
-    <script src="backend/admin-shrine.js?v=20261130jp39"></script>
+    <script src="backend/admin-shrine.js?v=20261130jp46"></script>
     <!-- 渲染左側選單與登入驗證 -->
     <script src="backend/layout.js?v=20261129agerange"></script>
 </body>

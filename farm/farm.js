@@ -504,6 +504,7 @@ function encodeFbPath(path) {
 }
 
 async function ensureFarmFirebaseAuth(forceRefresh = false) {
+    if (isFarmLocalSandboxMode()) return '';
     if (typeof yuelaoAuth === 'undefined' || !yuelaoAuth) return '';
     try {
         if (!forceRefresh && typeof yuelaoAuth.getIdTokenSync === 'function') {
@@ -549,11 +550,121 @@ async function fbFetchWithAuth(path, initFactory) {
     return await res.json();
 }
 
+function isFarmLocalSandboxMode() {
+    try {
+        if (typeof CloudSync !== 'undefined' && CloudSync && typeof CloudSync.isLocalSandboxMode === 'function') {
+            return Boolean(CloudSync.isLocalSandboxMode());
+        }
+        const proto = String(window.location.protocol || '').toLowerCase();
+        const host = String(window.location.hostname || '').toLowerCase();
+        if (proto === 'file:' || !host) return true;
+        if (host === 'localhost' || host === '127.0.0.1' || host === '0.0.0.0' || host === '::1') return true;
+        if (/^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/.test(host)) return true;
+    } catch (e) {}
+    return false;
+}
+
+const LOCAL_SANDBOX_FARM_STORE_KEY = 'yuelao_local_sandbox_farm_tree_v1';
+
+function getLocalSandboxFarmTree() {
+    try {
+        const raw = localStorage.getItem(LOCAL_SANDBOX_FARM_STORE_KEY);
+        const parsed = raw ? JSON.parse(raw) : {};
+        return (parsed && typeof parsed === 'object') ? parsed : {};
+    } catch (e) {
+        return {};
+    }
+}
+
+function saveLocalSandboxFarmTree(tree) {
+    try {
+        localStorage.setItem(LOCAL_SANDBOX_FARM_STORE_KEY, JSON.stringify(tree || {}));
+    } catch (e) {}
+}
+
+function readLocalSandboxPath(tree, path) {
+    const segs = String(path || '').split('/').filter(Boolean);
+    let cur = tree;
+    for (const s of segs) {
+        if (!cur || typeof cur !== 'object') return null;
+        cur = cur[s];
+    }
+    return cur === undefined ? null : JSON.parse(JSON.stringify(cur));
+}
+
+function writeLocalSandboxPath(tree, path, value, mode = 'PUT') {
+    const segs = String(path || '').split('/').filter(Boolean);
+    if (segs.length === 0) return value;
+    let cur = tree;
+    for (let i = 0; i < segs.length - 1; i++) {
+        const s = segs[i];
+        if (!cur[s] || typeof cur[s] !== 'object') cur[s] = {};
+        cur = cur[s];
+    }
+    const last = segs[segs.length - 1];
+    if (mode === 'DELETE') {
+        delete cur[last];
+        return null;
+    }
+    if (mode === 'PATCH' && value && typeof value === 'object' && !Array.isArray(value)) {
+        if (!cur[last] || typeof cur[last] !== 'object') cur[last] = {};
+        Object.keys(value).forEach(k => {
+            if (k.includes('/')) {
+                writeLocalSandboxPath(cur[last], k, value[k], value[k] === null ? 'DELETE' : 'PUT');
+            } else if (value[k] === null) {
+                delete cur[last][k];
+            } else {
+                cur[last][k] = value[k];
+            }
+        });
+        return cur[last];
+    }
+    if (value === null) {
+        delete cur[last];
+        return null;
+    }
+    cur[last] = value;
+    return cur[last];
+}
+
 async function fbGet(path) {
+    if (isFarmLocalSandboxMode()) {
+        const tree = getLocalSandboxFarmTree();
+        const localHit = readLocalSandboxPath(tree, path);
+        if (localHit !== null) return localHit;
+        // 若地端查詢主站測試會員資料，改從地端 localStorage 讀取，絕不連向正式 Firebase
+        const segs = String(path || '').split('/').filter(Boolean);
+        if (segs[0] === MAIN_USERS_NODE && segs[1]) {
+            try {
+                const rawMain = localStorage.getItem(MAIN_FRONTEND_STATE_KEY);
+                if (rawMain) {
+                    const parsed = JSON.parse(rawMain);
+                    if (parsed && String(parsed.playerId) === String(segs[1])) {
+                        return { id: String(parsed.playerId), ...(parsed.profile || {}), matchedHistory: parsed.friends || [] };
+                    }
+                }
+                const rawUsers = localStorage.getItem('yuelao_users_v1');
+                if (rawUsers) {
+                    const arr = JSON.parse(rawUsers);
+                    if (Array.isArray(arr)) {
+                        const found = arr.find(u => u && String(u.id) === String(segs[1]));
+                        if (found) return found;
+                    }
+                }
+            } catch (e) {}
+        }
+        return null;
+    }
     return await fbFetchWithAuth(path, () => ({ method: 'GET', cache: 'no-store' }));
 }
 
 async function fbPut(path, data) {
+    if (isFarmLocalSandboxMode()) {
+        const tree = getLocalSandboxFarmTree();
+        const res = writeLocalSandboxPath(tree, path, data, 'PUT');
+        saveLocalSandboxFarmTree(tree);
+        return res;
+    }
     return await fbFetchWithAuth(path, () => ({
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
@@ -562,6 +673,12 @@ async function fbPut(path, data) {
 }
 
 async function fbPatch(path, data) {
+    if (isFarmLocalSandboxMode()) {
+        const tree = getLocalSandboxFarmTree();
+        const res = writeLocalSandboxPath(tree, path, data, 'PATCH');
+        saveLocalSandboxFarmTree(tree);
+        return res;
+    }
     return await fbFetchWithAuth(path, () => ({
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
@@ -570,6 +687,12 @@ async function fbPatch(path, data) {
 }
 
 async function fbDelete(path) {
+    if (isFarmLocalSandboxMode()) {
+        const tree = getLocalSandboxFarmTree();
+        writeLocalSandboxPath(tree, path, null, 'DELETE');
+        saveLocalSandboxFarmTree(tree);
+        return null;
+    }
     return await fbFetchWithAuth(path, () => ({ method: 'DELETE' }));
 }
 
