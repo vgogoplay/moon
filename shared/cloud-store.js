@@ -345,8 +345,8 @@ const CloudSync = {
         const cleanedB = buildCleanedUser(remoteB, userB, pidB, pidA);
 
         const tasks = [];
-        if (cleanedA) tasks.push(this.upsertUser(cleanedA, true, { isMatchMutation: true }));
-        if (cleanedB) tasks.push(this.upsertUser(cleanedB, true, { isMatchMutation: true }));
+        if (cleanedA) tasks.push(this.upsertUser(cleanedA, true, { isMatchMutation: true }).catch(() => {}));
+        if (cleanedB) tasks.push(this.upsertUser(cleanedB, true, { isMatchMutation: true }).catch(() => {}));
         if (tasks.length > 0) {
             await Promise.all(tasks);
         }
@@ -354,8 +354,8 @@ const CloudSync = {
         // 3. 清除配對快照與雙方聊天紀錄節點
         const pk = this.pairKeyOf(pidA, pidB);
         await Promise.all([
-            this.deleteNode(`${PAIR_PROFILES_KEY}/${pk}`),
-            this.deleteNode(`${PAIR_IG_KEY}/${pk}`)
+            this.deleteNode(`${PAIR_PROFILES_KEY}/${pk}`).catch(() => {}),
+            this.deleteNode(`${PAIR_IG_KEY}/${pk}`).catch(() => {})
         ]);
         if (typeof ChatStore !== 'undefined' && typeof ChatStore.clearChat === 'function') {
             ChatStore.clearChat(pidA, pidB);
@@ -1512,7 +1512,7 @@ const CloudSync = {
 
     // ===================== 方案 C：前後台省流混合同步（閒置降頻 + 跨頁 ETag 快取 + 後台按頁讀取） =====================
     PLAYER_SYNC_ENABLED: true,
-    PLAYER_HOT_NODES: ['yuelao_system_batch', 'yuelao_custom_activities'],
+    PLAYER_HOT_NODES: ['yuelao_system_batch', 'yuelao_custom_activities', UNMATCHED_PAIRS_CLOUD_NODE],
     PLAYER_COLD_NODES: ['yuelao_wish_wall', 'yuelao_mailbox', 'yuelao_reports', 'yuelao_forum_index'],
     PLAYER_HOT_INTERVAL_MS: 75000,   // P2：熱門節點每 75 秒 + 隨機抖動檢查一次
     PLAYER_COLD_INTERVAL_MS: 240000, // 冷門節點每 4 分鐘檢查一次（3~5 分鐘區間）
@@ -2024,6 +2024,21 @@ const CloudSync = {
         const me = this.playerSelfId();
         const rec = me && this.tree && this.tree[USERS_KEY] ? this.tree[USERS_KEY][me] : null;
         if (!rec) return 0;
+
+        // 若雲端自己節點仍殘留「對方已手動解除配對（存在於 yuelao_unmatched_pairs 墓碑）」的紀錄，立即在自己節點自動清除並寫回雲端
+        const rawHist = this.normalizeMatchedHistoryList(rec.matchedHistory);
+        const cleanedHist = rawHist.filter(h => !this.isPairRecentlyUnmatched(me, h.partnerId));
+        const directBlocked = Boolean(rec.matchedWithId && this.isPairRecentlyUnmatched(me, rec.matchedWithId));
+        if (cleanedHist.length !== rawHist.length || directBlocked) {
+            rec.matchedHistory = cleanedHist;
+            const lastH = cleanedHist[cleanedHist.length - 1] || null;
+            rec.matchedSession = lastH ? (lastH.session || null) : null;
+            rec.matchedWithId = lastH ? (lastH.partnerId || null) : null;
+            rec.matchedWithName = lastH ? (lastH.partnerName || null) : null;
+            rec.matchedAt = lastH ? (lastH.matchedAt || null) : null;
+            await this.upsertUser(rec, true, { isMatchMutation: true }).catch(() => {});
+        }
+
         return this.syncDerivedNodesFor(me, rec, { bothSides: false });
     },
 
@@ -2327,7 +2342,7 @@ const CloudSync = {
         this.loadPersistedEtags();
         const me = this.playerSelfId();
         // 第一階段：輕量男女統計摘要、系統設定、祈願牆、專屬活動、本人私有記錄（首頁進來只讀取男/女人數統計，不下載整包會員索引）
-        const earlyNodes = [`${PUBLIC_STATS_KEY}/gender`, 'yuelao_system_batch', WISH_WALL_KEY, CUSTOM_ACTIVITIES_KEY];
+        const earlyNodes = [`${PUBLIC_STATS_KEY}/gender`, 'yuelao_system_batch', WISH_WALL_KEY, CUSTOM_ACTIVITIES_KEY, UNMATCHED_PAIRS_CLOUD_NODE];
         if (me) earlyNodes.push(`${USERS_KEY}/${me}`);
         await this.fetchPlayerPaths(earlyNodes);
         const initialGenderStat = this.tree[PUBLIC_STATS_KEY] && this.tree[PUBLIC_STATS_KEY].gender;
@@ -4308,7 +4323,17 @@ const Store = {
             else users.push(usersCacheCopy);
             localStorage.setItem(USERS_LOCAL_KEY, JSON.stringify(users));
             if (!skipCloudPush && typeof CloudSync !== 'undefined') {
-                const pushPromise = CloudSync.upsertUser(record, forceCloudPush, upsertOptions);
+                const isExplicitMatchSave = Boolean(upsertOptions && upsertOptions.isMatchMutation);
+                const payloadForCloud = isExplicitMatchSave ? record : (() => {
+                    const safeCopy = { ...record };
+                    delete safeCopy.matchedHistory;
+                    delete safeCopy.matchedWithId;
+                    delete safeCopy.matchedWithName;
+                    delete safeCopy.matchedSession;
+                    delete safeCopy.matchedAt;
+                    return safeCopy;
+                })();
+                const pushPromise = CloudSync.upsertUser(payloadForCloud, forceCloudPush, upsertOptions);
                 if (state.playerId) {
                     sessionStorage.setItem(TAB_PLAYER_ID_KEY, String(state.playerId));
                     writeStateSafely(PLAYER_STATE_PREFIX + String(state.playerId), state);

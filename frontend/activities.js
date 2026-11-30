@@ -490,9 +490,10 @@ function checkExceededFriendsLimitForRegistration(sysConfig) {
 
     if (currentFriendsCount > maxFriendsLimit) {
         const limitDesc = isCustomApplied ? `上限 ${maxFriendsLimit} 人` : `${genderLabel}上限 ${maxFriendsLimit} 人`;
+        const maleSponsorNote = isMale ? '（・🔒贊助 可增加好友上限）' : '';
         showMiniNotice(
             '🚫 好友名單人數超過上限 禁止報名',
-            `目前你的好友名單共有 ${currentFriendsCount} 人（超過${limitDesc}），禁止報名新活動！請先整理好友名單後再試。`
+            `目前你的好友名單共有 ${currentFriendsCount} 人（超過${limitDesc}），禁止報名新活動！請先整理好友名單後再試。${maleSponsorNote}`
         );
         return true;
     }

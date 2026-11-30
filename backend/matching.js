@@ -81,6 +81,7 @@ function collectMatchAndChatDiscrepancies() {
     });
 
     const discrepancies = [];
+    const autoPurgeUnmatchedUsers = new Set();
     Array.from(allPairKeys).sort().forEach(pk => {
         const [idA, idB] = pk.split('__');
         const userA = userMap.get(idA) || null;
@@ -92,6 +93,44 @@ function collectMatchAndChatDiscrepancies() {
         const bHasA = Boolean(userB && setB.has(idA));
         const chatInfo = chatInfoByPair.get(pk) || null;
         const hasChat = Boolean(chatInfo && chatInfo.msgCount > 0);
+
+        const isTombstoneUnmatched = Boolean(
+            typeof CloudSync !== 'undefined' &&
+            typeof CloudSync.isPairRecentlyUnmatched === 'function' &&
+            CloudSync.isPairRecentlyUnmatched(idA, idB)
+        );
+        if (isTombstoneUnmatched && (aHasB || bHasA || hasChat)) {
+            if (userA && aHasB) {
+                if (Array.isArray(userA.matchedHistory)) {
+                    userA.matchedHistory = userA.matchedHistory.filter(h => String(h.partnerId).trim() !== idB);
+                }
+                if (String(userA.matchedWithId || '').trim() === idB) {
+                    const lastA = (userA.matchedHistory || [])[userA.matchedHistory.length - 1] || null;
+                    userA.matchedSession = lastA ? (lastA.session || null) : null;
+                    userA.matchedWithId = lastA ? (lastA.partnerId || null) : null;
+                    userA.matchedWithName = lastA ? (lastA.partnerName || null) : null;
+                    userA.matchedAt = lastA ? (lastA.matchedAt || null) : null;
+                }
+                autoPurgeUnmatchedUsers.add(userA);
+            }
+            if (userB && bHasA) {
+                if (Array.isArray(userB.matchedHistory)) {
+                    userB.matchedHistory = userB.matchedHistory.filter(h => String(h.partnerId).trim() !== idA);
+                }
+                if (String(userB.matchedWithId || '').trim() === idA) {
+                    const lastB = (userB.matchedHistory || [])[userB.matchedHistory.length - 1] || null;
+                    userB.matchedSession = lastB ? (lastB.session || null) : null;
+                    userB.matchedWithId = lastB ? (lastB.partnerId || null) : null;
+                    userB.matchedWithName = lastB ? (lastB.partnerName || null) : null;
+                    userB.matchedAt = lastB ? (lastB.matchedAt || null) : null;
+                }
+                autoPurgeUnmatchedUsers.add(userB);
+            }
+            if (hasChat && typeof ChatStore !== 'undefined' && typeof ChatStore.clearChat === 'function') {
+                ChatStore.clearChat(idA, idB);
+            }
+            return;
+        }
 
         // 正常狀態：雙方名單皆有對方，就算尚無聊天紀錄（因未登入前台）也視為正常待開聊配對
         const isConsistent = Boolean(userA && userB && aHasB && bHasA);
@@ -147,6 +186,11 @@ function collectMatchAndChatDiscrepancies() {
         });
     });
 
+    if (autoPurgeUnmatchedUsers.size > 0 && typeof CloudSync !== 'undefined') {
+        autoPurgeUnmatchedUsers.forEach(uObj => {
+            CloudSync.upsertUser(uObj, true, { isMatchMutation: true }).catch(() => {});
+        });
+    }
     return discrepancies;
 }
 
@@ -438,6 +482,18 @@ function syncSingleDiscrepancyPairToUsers(users, idA, idB, nowTs = Date.now()) {
         uB.backupCode = generatePlayerBackupCode(uB, users);
     }
 
+    if (typeof ChatStore !== 'undefined' && typeof ChatStore.ensureThread === 'function') {
+        const timeStr = new Date(sharedMatchedAt).toLocaleTimeString('zh-TW', { hour: '2-digit', minute: '2-digit' });
+        ChatStore.ensureThread(pidA, pidB, [
+            {
+                senderId: 'system',
+                text: `🌸【${sharedSession.replace(/・強制補齊/g, '')}】月老牽線成功！好友名單將保留 7 天（每天 20:00 倒數），現在可以開始聊天囉！`,
+                time: timeStr,
+                ts: sharedMatchedAt
+            }
+        ]);
+    }
+
     return { uA, uB, pidA, pidB, clearUnmatchedPromise };
 }
 
@@ -687,8 +743,6 @@ function adminFillPlayerFullData() {
         job: '產品設計 / 行銷企劃',
         height: isFemale ? '163' : '178',
         minHeight: isFemale ? '170' : '155',
-        bmi: '18.5~24(正常區間)',
-        targetBmi: '都可以',
         hasPetStatus: '有養寵物',
         hasPet: '貓',
         smoking: '不會',
