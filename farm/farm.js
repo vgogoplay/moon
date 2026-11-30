@@ -1445,8 +1445,8 @@ function renderFarmPlots() {
                 </div>
             `);
         } else {
-            const perStealCoins = Math.max(1, Math.floor(prog.seed.reward * 0.1));
-            const maxStealCap = Math.floor(prog.seed.reward * 0.5);
+            const perStealCoins = Math.max(1, Math.floor(prog.seed.reward * 0.01));
+            const maxStealCap = Math.floor(prog.seed.reward * 0.1);
             const stolenVals = plot.stolenBy ? Object.values(plot.stolenBy) : [];
             const totalStolenCoins = stolenVals.reduce((acc, v) => acc + (typeof v === 'object' && typeof v.amount === 'number' ? v.amount : perStealCoins), 0);
             const reachHalfCap = (totalStolenCoins + perStealCoins) > maxStealCap || maxStealCap <= 0;
@@ -2092,7 +2092,7 @@ async function harvestMyPlot(plotIdx) {
 
     const seed = getSeedConfig(plot.seedId);
     const stolenValues = plot.stolenBy ? Object.values(plot.stolenBy) : [];
-    const perStealCoins = Math.max(1, Math.floor(seed.reward * 0.1));
+    const perStealCoins = Math.max(1, Math.floor(seed.reward * 0.01));
     const totalStolenCoins = stolenValues.reduce((acc, v) => acc + (typeof v === 'object' && typeof v.amount === 'number' ? v.amount : perStealCoins), 0);
     const baseRemainCoins = Math.max(0, seed.reward - totalStolenCoins);
     const myCoinBonusPct = getFarmSceneryBonuses(farmState.myFarm).coinBonusPct;
@@ -2179,12 +2179,12 @@ async function stealFriendPlot(plotIdx) {
     }
 
     const seed = getSeedConfig(freshPlot.seedId);
-    const stealGain = Math.max(1, Math.floor(seed.reward * 0.1)); // 10% 無條件捨去
-    const maxStealCap = Math.floor(seed.reward * 0.5);             // 最多被偷到 50%
+    const stealGain = Math.max(1, Math.floor(seed.reward * 0.01)); // 1% 無條件捨去（最低 1 金幣）
+    const maxStealCap = Math.floor(seed.reward * 0.1);              // 最多被偷到 10%
     const currentStolenTotal = Object.values(stolenMap).reduce((acc, v) => acc + (typeof v === 'object' && typeof v.amount === 'number' ? v.amount : stealGain), 0);
 
     if (maxStealCap <= 0 || currentStolenTotal + stealGain > maxStealCap) {
-        showFarmToast('🍃 已達被偷上限（50%）', `這盆「${seed.name}」最多只能被偷走 ${maxStealCap} 金幣（已達 50% 上限），不能再偷囉！`);
+        showFarmToast('🍃 已達被偷上限（10%）', `這盆「${seed.name}」最多只能被偷走 ${maxStealCap} 金幣（已達 10% 上限），不能再偷囉！`);
         farmState.viewingFarm = friendFarmLatest;
         renderAllFarmUI();
         return;
