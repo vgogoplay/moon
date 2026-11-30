@@ -632,8 +632,23 @@ async function fbGet(path) {
         const tree = getLocalSandboxFarmTree();
         const localHit = readLocalSandboxPath(tree, path);
         if (localHit !== null) return localHit;
-        // 若地端查詢主站測試會員資料，改從地端 localStorage 讀取，絕不連向正式 Firebase
+        // 若地端查詢主站測試會員資料，改從地端 localStorage（含單次同步正式庫快照）讀取，絕不連向正式 Firebase
         const segs = String(path || '').split('/').filter(Boolean);
+        if (segs[0] === MAIN_USER_INDEX_NODE) {
+            try {
+                const rawUsers = localStorage.getItem('yuelao_users_v1') || localStorage.getItem('yuelao_users');
+                if (rawUsers) {
+                    const arr = JSON.parse(rawUsers);
+                    const idxOut = {};
+                    if (Array.isArray(arr)) {
+                        arr.forEach(u => { if (u && u.id) idxOut[String(u.id)] = { id: String(u.id), nickname: u.nickname || '' }; });
+                    } else if (arr && typeof arr === 'object') {
+                        Object.keys(arr).forEach(k => { const u = arr[k]; if (u && u.id) idxOut[String(u.id)] = { id: String(u.id), nickname: u.nickname || '' }; });
+                    }
+                    return idxOut;
+                }
+            } catch (e) {}
+        }
         if (segs[0] === MAIN_USERS_NODE && segs[1]) {
             try {
                 const rawMain = localStorage.getItem(MAIN_FRONTEND_STATE_KEY);
@@ -643,12 +658,14 @@ async function fbGet(path) {
                         return { id: String(parsed.playerId), ...(parsed.profile || {}), matchedHistory: parsed.friends || [] };
                     }
                 }
-                const rawUsers = localStorage.getItem('yuelao_users_v1');
+                const rawUsers = localStorage.getItem('yuelao_users_v1') || localStorage.getItem('yuelao_users');
                 if (rawUsers) {
                     const arr = JSON.parse(rawUsers);
                     if (Array.isArray(arr)) {
                         const found = arr.find(u => u && String(u.id) === String(segs[1]));
                         if (found) return found;
+                    } else if (arr && typeof arr === 'object' && arr[segs[1]]) {
+                        return arr[segs[1]];
                     }
                 }
             } catch (e) {}
@@ -731,8 +748,42 @@ function getSeedConfig(seedId) {
     return FARM_SEEDS.find(s => s.id === seedId) || FARM_SEEDS[0];
 }
 
+// 經驗值升等規則：
+// Lv.1 -> Lv.2: 100 EXP（累計 100）
+// Lv.2 -> Lv.3: 100 EXP（累計 200）
+// Lv.3 -> Lv.4: 100 EXP（累計 300）
+// Lv.4 -> Lv.5: 100 EXP（累計 400）
+// Lv.5 -> Lv.6: 100 EXP（累計 500）
+// Lv.6 -> Lv.7: 130 EXP（累計 630）
+// Lv.7 -> Lv.8: 160 EXP（累計 790）
+// Lv.8 -> Lv.9: 190 EXP（累計 980），之後每升 1 等需求再 +30 EXP（即 Lv.n 升 Lv.n+1 需 100 + (n - 5) * 30）
+function getLevelStepExp(level) {
+    const lv = Math.max(1, Math.floor(Number(level) || 1));
+    if (lv <= 5) return 100;
+    return 100 + (lv - 5) * 30;
+}
+
+function getLevelProgressInfo(expVal) {
+    const totalExp = Math.max(0, Math.floor(Number(expVal) || 0));
+    let level = 1;
+    let spentExp = 0;
+    while (true) {
+        const stepNeed = getLevelStepExp(level);
+        if (totalExp < spentExp + stepNeed) {
+            return {
+                level,
+                currentExp: totalExp - spentExp,
+                nextNeedExp: stepNeed,
+                totalExp
+            };
+        }
+        spentExp += stepNeed;
+        level += 1;
+    }
+}
+
 function getPlayerLevel(expVal) {
-    return Math.floor(Math.max(0, Number(expVal || 0)) / 100) + 1;
+    return getLevelProgressInfo(expVal).level;
 }
 
 function createDefaultFarmProfile(playerId, nickname) {
@@ -1835,8 +1886,9 @@ function updatePendingRequestsBadge() {
 function renderAllFarmUI() {
     if (!farmState.myFarm) return;
     const exp = Number(farmState.myFarm.exp || 0);
-    const level = getPlayerLevel(exp);
-    const remExp = exp % 100;
+    const lvInfo = getLevelProgressInfo(exp);
+    const level = lvInfo.level;
+    const pct = lvInfo.nextNeedExp > 0 ? Math.min(100, Math.floor((lvInfo.currentExp / lvInfo.nextNeedExp) * 100)) : 0;
 
     const pNameEl = document.getElementById('farmPlayerName');
     if (pNameEl) pNameEl.textContent = farmState.nickname;
@@ -1845,9 +1897,9 @@ function renderAllFarmUI() {
     const lvlEl = document.getElementById('farmLevelBadge');
     if (lvlEl) lvlEl.textContent = `Lv.${level}`;
     const expBarEl = document.getElementById('farmExpBar');
-    if (expBarEl) expBarEl.style.width = `${remExp}%`;
+    if (expBarEl) expBarEl.style.width = `${pct}%`;
     const expTxtEl = document.getElementById('farmExpText');
-    if (expTxtEl) expTxtEl.textContent = `${remExp}/100`;
+    if (expTxtEl) expTxtEl.textContent = `${lvInfo.currentExp}/${lvInfo.nextNeedExp}`;
     const coinsEl = document.getElementById('farmCoinsText');
     if (coinsEl) coinsEl.textContent = String(farmState.myFarm.coins);
 
@@ -2446,7 +2498,7 @@ async function fetchTop5LeaderboardPlayersFromCloud() {
                 const uid = String(item.id || k).trim();
                 if (!uid || uid === '__GUEST_VIEWER__') return;
                 const exp = Math.max(0, Number(item.exp || 0));
-                const level = Math.max(1, Number(item.level || (Math.floor(exp / 100) + 1)));
+                const level = getPlayerLevel(exp);
                 rankMap.set(uid, {
                     id: uid,
                     nickname: String(item.name || `玩家_${uid}`),
@@ -2470,7 +2522,7 @@ async function fetchTop5LeaderboardPlayersFromCloud() {
                     const uid = String(item.ownerId || k).trim();
                     if (!uid || uid === '__GUEST_VIEWER__') return;
                     const exp = Math.max(0, Number(item.exp || 0));
-                    const level = Math.floor(exp / 100) + 1;
+                    const level = getPlayerLevel(exp);
                     const name = String(item.ownerName || `玩家_${uid}`);
                     rankMap.set(uid, { id: uid, nickname: name, level, exp, rawFarm: item });
                     indexPatch[uid] = { id: uid, name, level, exp, updatedAt: Date.now() };

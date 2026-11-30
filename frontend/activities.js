@@ -2332,14 +2332,33 @@ if (typeof window !== 'undefined' && typeof window.escapeHtml !== 'function') {
     window.escapeHtml = escapeFateWallHtml;
 }
 
+const SHRINE_TOP5_RANK_TITLES = [
+    '種花比脫單還認真',
+    '沒對象只好先種田',
+    '用澆水代替談戀愛',
+    '邊種花邊等紅線',
+    '剛進花園找緣分'
+];
+
 function renderShrineTop5ItemsHtml(top5, slotInfo) {
     const medals = ['🥇', '🥈', '🥉', '4️⃣', '5️⃣'];
-    const rowsHtml = top5.map((item, idx) => `
+    const titleBadges = [
+        'bg-amber-100 border-amber-300 text-amber-900',
+        'bg-rose-50 border-rose-200 text-[#8f4452]',
+        'bg-pink-50 border-pink-200 text-[#a84a5c]',
+        'bg-orange-50 border-orange-200 text-orange-800',
+        'bg-emerald-50 border-emerald-200 text-emerald-800'
+    ];
+    const rowsHtml = top5.map((item, idx) => {
+        const rankTitle = SHRINE_TOP5_RANK_TITLES[idx] || '';
+        const badgeCls = titleBadges[idx] || 'bg-pink-50 border-pink-200 text-[#8f4452]';
+        return `
         <button type="button" onclick="openShrineGardenPortal('${escapeFateWallHtml(item.id)}', '${escapeFateWallHtml(item.name)}')"
             class="w-full p-2.5 rounded-2xl bg-white hover:bg-pink-50/80 border border-pink-200 flex items-center justify-between gap-2 text-left transition shadow-2xs">
-            <div class="flex items-center gap-2 min-w-0">
+            <div class="flex items-center gap-1.5 sm:gap-2 min-w-0 flex-1">
                 <span class="text-base shrink-0">${medals[idx] || `#${idx + 1}`}</span>
-                <span class="font-bold text-xs sm:text-sm text-[#8f4452] truncate">${escapeFateWallHtml(item.name)}</span>
+                <span class="font-bold text-xs sm:text-sm text-[#8f4452] truncate shrink">${escapeFateWallHtml(item.name)}</span>
+                ${rankTitle ? `<span class="text-[10px] sm:text-[11px] px-2 py-0.5 rounded-full border ${badgeCls} font-bold shrink-0 whitespace-nowrap">${escapeFateWallHtml(rankTitle)}</span>` : ''}
             </div>
             <div class="flex items-center gap-1.5 shrink-0">
                 <span class="text-[11px] px-2 py-0.5 rounded-full bg-amber-50 border border-amber-200 text-amber-800 font-mono font-bold">
@@ -2348,7 +2367,8 @@ function renderShrineTop5ItemsHtml(top5, slotInfo) {
                 <span class="text-[11px] text-[#c96a7b] font-bold">參觀 →</span>
             </div>
         </button>
-    `).join('');
+    `;
+    }).join('');
 
     const footerHint = slotInfo
         ? `<div class="text-[10px] text-gray-400 text-right pt-0.5">🕒 每 8 小時更新</div>`
@@ -2398,6 +2418,21 @@ function isActivitiesLocalSandboxEnv() {
 
 async function fetchShrineLeaderboardNodeWithAuth(nodePath, method = 'GET', bodyObj = null) {
     if (isActivitiesLocalSandboxEnv()) {
+        if (method === 'GET') {
+            try {
+                const raw = localStorage.getItem('yuelao_local_sandbox_farm_tree_v1');
+                if (!raw) return null;
+                let cur = JSON.parse(raw);
+                const segs = String(nodePath || '').split('/').filter(Boolean);
+                for (const s of segs) {
+                    if (!cur || typeof cur !== 'object') return null;
+                    cur = cur[s];
+                }
+                return cur === undefined ? null : cur;
+            } catch (e) {
+                return null;
+            }
+        }
         return null;
     }
     const dbBase = 'https://moon1-cb403-default-rtdb.asia-southeast1.firebasedatabase.app';
@@ -2422,6 +2457,18 @@ async function fetchShrineLeaderboardNodeWithAuth(nodePath, method = 'GET', body
     }
     if (!res.ok) return null;
     return await res.json();
+}
+
+function computeShrineGardenLevelFromExp(expVal) {
+    const totalExp = Math.max(0, Math.floor(Number(expVal) || 0));
+    let level = 1;
+    let spentExp = 0;
+    while (true) {
+        const stepNeed = level <= 5 ? 100 : (100 + (level - 5) * 30);
+        if (totalExp < spentExp + stepNeed) return level;
+        spentExp += stepNeed;
+        level += 1;
+    }
 }
 
 // 讀取並渲染御花園等級前 5 名排行榜（每 8 小時自動更新一次：00:00 / 08:00 / 16:00）
@@ -2476,7 +2523,7 @@ async function renderHomeShrineGardenLeaderboard() {
                 const oid = String(doc.id || doc.ownerId || k).trim();
                 if (!oid || oid === '__GUEST_VIEWER__') return;
                 const exp = Math.max(0, Number(doc.exp || 0));
-                const level = Math.max(1, Number(doc.level || (Math.floor(exp / 100) + 1)));
+                const level = computeShrineGardenLevelFromExp(exp);
                 const name = String(doc.name || doc.ownerName || `玩家_${oid}`);
                 list.push({ id: oid, name, level, exp });
             });
@@ -2491,7 +2538,7 @@ async function renderHomeShrineGardenLeaderboard() {
                     const oid = String(doc.ownerId || k).trim();
                     if (!oid || oid === '__GUEST_VIEWER__') return;
                     const exp = Math.max(0, Number(doc.exp || 0));
-                    const level = Math.floor(exp / 100) + 1;
+                    const level = computeShrineGardenLevelFromExp(exp);
                     const name = String(doc.ownerName || `玩家_${oid}`);
                     list.push({ id: oid, name, level, exp });
                 });

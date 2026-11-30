@@ -1,6 +1,20 @@
 /* backend/admin-shrine.js - 後台御花園（yuelao_farm）數據檢視、玩家數值調整與留言板審核刪除 */
 
 const ADMIN_SHRINE_DB_URL = 'https://moon1-cb403-default-rtdb.asia-southeast1.firebasedatabase.app';
+
+function computeAdminShrineLevelFromExp(expVal) {
+    const totalExp = Math.max(0, Math.floor(Number(expVal) || 0));
+    let level = 1;
+    let spentExp = 0;
+    while (true) {
+        const stepNeed = level <= 5 ? 100 : (100 + (level - 5) * 30);
+        if (totalExp < spentExp + stepNeed) return level;
+        spentExp += stepNeed;
+        level += 1;
+    }
+}
+
+
 let adminShrineFarmMapCache = {};
 
 function escapeShrineAdminHtml(str) {
@@ -56,12 +70,60 @@ function isAdminShrineLocalSandbox() {
     return false;
 }
 
+function readAdminShrineLocalSandboxPath(path) {
+    try {
+        const raw = localStorage.getItem('yuelao_local_sandbox_farm_tree_v1');
+        if (!raw) return null;
+        let cur = JSON.parse(raw);
+        const segs = String(path || '').split('/').filter(Boolean);
+        for (const s of segs) {
+            if (!cur || typeof cur !== 'object') return null;
+            cur = cur[s];
+        }
+        return cur === undefined ? null : JSON.parse(JSON.stringify(cur));
+    } catch (e) {
+        return null;
+    }
+}
+
+function writeAdminShrineLocalSandboxPath(path, payload, method = 'PATCH') {
+    try {
+        const raw = localStorage.getItem('yuelao_local_sandbox_farm_tree_v1');
+        const tree = raw ? JSON.parse(raw) : {};
+        const segs = String(path || '').split('/').filter(Boolean);
+        if (segs.length === 0) return null;
+        let cur = tree;
+        for (let i = 0; i < segs.length - 1; i++) {
+            const s = segs[i];
+            if (!cur[s] || typeof cur[s] !== 'object') cur[s] = {};
+            cur = cur[s];
+        }
+        const last = segs[segs.length - 1];
+        if (method === 'DELETE' || payload === null) {
+            delete cur[last];
+        } else if (method === 'PATCH' && payload && typeof payload === 'object' && !Array.isArray(payload)) {
+            if (!cur[last] || typeof cur[last] !== 'object') cur[last] = {};
+            Object.keys(payload).forEach(k => {
+                if (payload[k] === null) delete cur[last][k];
+                else cur[last][k] = payload[k];
+            });
+        } else {
+            cur[last] = payload;
+        }
+        localStorage.setItem('yuelao_local_sandbox_farm_tree_v1', JSON.stringify(tree));
+        return true;
+    } catch (e) {
+        return false;
+    }
+}
+
 async function adminShrineRequest(path, method = 'GET', payload = null) {
     if (isAdminShrineLocalSandbox()) {
-        if (method !== 'GET') {
-            throw new Error('地端測試環境已隔離，禁止寫入正式服資料庫');
+        if (method === 'GET') {
+            return readAdminShrineLocalSandboxPath(path);
         }
-        return null;
+        writeAdminShrineLocalSandboxPath(path, payload, method);
+        return payload;
     }
     const dbBase = (typeof CloudSync !== 'undefined' && CloudSync && CloudSync.dbUrl) ? CloudSync.dbUrl : ADMIN_SHRINE_DB_URL;
     const encoded = encodeAdminShrinePath(path);
@@ -89,7 +151,10 @@ async function adminShrineRequest(path, method = 'GET', payload = null) {
 }
 
 async function fetchAdminShrineFarmMap(limitLast = 0) {
-    if (isAdminShrineLocalSandbox()) return {};
+    if (isAdminShrineLocalSandbox()) {
+        const localMap = readAdminShrineLocalSandboxPath('yuelao_farm');
+        return (localMap && typeof localMap === 'object') ? localMap : {};
+    }
     if (limitLast > 0) {
         try {
             const dbBase = (typeof CloudSync !== 'undefined' && CloudSync && CloudSync.dbUrl) ? CloudSync.dbUrl : ADMIN_SHRINE_DB_URL;
@@ -361,7 +426,7 @@ async function loadAdminShrineGardenData(showAlert = false) {
                 if (!oid || oid === '__GUEST_VIEWER__') return;
                 const ownerName = String(item.name || `玩家_${oid}`);
                 const exp = Math.max(0, Number(item.exp || 0));
-                const level = Math.max(1, Number(item.level || (Math.floor(exp / 100) + 1)));
+                const level = computeAdminShrineLevelFromExp(exp);
                 const cachedDoc = adminShrineFarmMapCache[oid];
                 const coins = cachedDoc ? Math.max(0, Number(cachedDoc.coins || 0)) : null;
                 const plotsObj = (cachedDoc && cachedDoc.plots && typeof cachedDoc.plots === 'object') ? cachedDoc.plots : null;
@@ -398,7 +463,7 @@ async function loadAdminShrineGardenData(showAlert = false) {
                 const ownerName = String(doc.ownerName || `玩家_${oid}`);
                 const coins = Math.max(0, Number(doc.coins || 0));
                 const exp = Math.max(0, Number(doc.exp || 0));
-                const level = Math.floor(exp / 100) + 1;
+                const level = computeAdminShrineLevelFromExp(exp);
                 const plotsObj = (doc.plots && typeof doc.plots === 'object') ? doc.plots : {};
                 const unlockedPots = Object.values(plotsObj).filter(p => p && p.unlocked).length || 3;
                 const sceneryObj = (doc.unlockedScenery && typeof doc.unlockedScenery === 'object') ? doc.unlockedScenery : { torii: true };
@@ -415,12 +480,14 @@ async function loadAdminShrineGardenData(showAlert = false) {
                 rankListEl.innerHTML = '<div class="p-3 rounded-xl bg-white border border-pink-100 text-center text-gray-400">目前尚無玩家開通御花園</div>';
             } else {
                 const medals = ['🥇', '🥈', '🥉', '4️⃣', '5️⃣'];
+                const rankTitles = ['種花比脫單還認真', '沒對象只好先種田', '用澆水代替談戀愛', '邊種花邊等紅線', '剛進花園找緣分'];
                 rankListEl.innerHTML = players.slice(0, 5).map((p, idx) => `
                     <div onclick="selectAdminShrinePlayer('${escapeShrineAdminHtml(p.id)}')"
                         class="p-2.5 rounded-xl bg-white hover:bg-pink-50 border border-pink-200 flex items-center justify-between gap-2 cursor-pointer transition">
                         <div class="min-w-0">
-                            <div class="font-bold text-[#8f4452] truncate">
-                                ${medals[idx] || `#${idx + 1}`} ${escapeShrineAdminHtml(p.name)}
+                            <div class="font-bold text-[#8f4452] truncate flex flex-wrap items-center gap-1">
+                                <span>${medals[idx] || `#${idx + 1}`} ${escapeShrineAdminHtml(p.name)}</span>
+                                <span class="text-[10px] px-1.5 py-0.2 rounded-full bg-pink-50 border border-pink-200 text-[#a84a5c] font-bold">${rankTitles[idx] || ''}</span>
                                 <span class="text-[10px] text-gray-400 font-mono">(ID: ${escapeShrineAdminHtml(p.id)})</span>
                             </div>
                             <div class="text-[10px] text-gray-500 mt-0.5">
@@ -479,7 +546,7 @@ async function selectAdminShrinePlayer(ownerId) {
 
     const coins = Math.max(0, Number(doc.coins || 0));
     const exp = Math.max(0, Number(doc.exp || 0));
-    const level = Math.floor(exp / 100) + 1;
+    const level = computeAdminShrineLevelFromExp(exp);
 
     if (idInp) idInp.value = oid;
     if (titleEl) titleEl.textContent = `玩家：${doc.ownerName || oid}（ID: ${oid}）`;
@@ -537,7 +604,7 @@ async function saveAdminShrinePlayerEdit() {
     const nextCoins = Math.max(0, Math.floor(Number(document.getElementById('adminShrineEditCoinsInput')?.value || 0)));
     const nextExp = Math.max(0, Math.floor(Number(document.getElementById('adminShrineEditExpInput')?.value || 0)));
 
-    const nextLevel = Math.floor(nextExp / 100) + 1;
+    const nextLevel = computeAdminShrineLevelFromExp(nextExp);
     const ownerName = String(adminShrineFarmMapCache[oid].ownerName || `玩家_${oid}`);
     await Promise.all([
         patchAdminShrineNode(`yuelao_farm/${oid}`, {
@@ -628,7 +695,7 @@ async function forceRefreshFrontendLeaderboard() {
             const oid = String(doc.ownerId || k).trim();
             if (!oid || oid === '__GUEST_VIEWER__') return;
             const exp = Math.max(0, Number(doc.exp || 0));
-            const level = Math.floor(exp / 100) + 1;
+            const level = computeAdminShrineLevelFromExp(exp);
             const name = String(doc.ownerName || `玩家_${oid}`);
             list.push({ id: oid, name, level, exp });
             indexPatch[oid] = {

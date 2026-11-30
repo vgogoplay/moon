@@ -2564,15 +2564,159 @@ const CloudSync = {
         }
     },
 
-    // 單次唯讀拉取正式庫快照至地端 localStorage（僅執行一次 GET，絕不寫入正式庫，完成後維持純本地測試模式）
-    async pullLiveSnapshotToLocalSandbox() {
+    // 單次唯讀拉取正式庫快照至地端 localStorage（支援勾選要抓取的資料類型，僅執行一次 GET，絕不寫入正式庫，完成後維持純本地測試模式）
+    SANDBOX_SNAPSHOT_CATEGORIES: [
+        {
+            key: 'members',
+            label: '👥 會員資料、配對與系統設定',
+            desc: '含會員主檔、公開索引、人數統計、場次配對紀錄、系統開關與強制配對',
+            nodes: [USERS_KEY, USER_INDEX_KEY, PUBLIC_STATS_KEY, PAIR_PROFILES_KEY, PAIR_IG_KEY, SYSTEM_STATE_KEY, ID_COUNTER_KEY, FORCE_KEY, UNMATCHED_PAIRS_CLOUD_NODE, SESSION_MATCH_RESULTS_KEY, REG_HISTORY_KEY, AUTO_RUN_LOG_KEY]
+        },
+        {
+            key: 'farm',
+            label: '🌱 御花園（庭園、花盆與排行榜）',
+            desc: '含玩家御花園庭園、等級索引與 8 小時 Top5 排行榜',
+            nodes: ['yuelao_farm', 'yuelao_farm_index', 'yuelao_farm_leaderboard_8h']
+        },
+        {
+            key: 'chats',
+            label: '💬 配對聊天室紀錄',
+            desc: '含前後台配對聊天對話與聊天室摘要索引',
+            nodes: [CHATS_KEY, CHAT_META_KEY]
+        },
+        {
+            key: 'forum',
+            label: '📋 討論區文章與留言',
+            desc: '含討論區文章列表索引與完整內文／推文',
+            nodes: ['yuelao_forum_index', 'yuelao_forum_posts']
+        },
+        {
+            key: 'activities',
+            label: '🎪 專屬活動與紅線祈願牆',
+            desc: '含後台自定義專屬活動與紅線祈願牆題目／回覆',
+            nodes: [CUSTOM_ACTIVITIES_KEY, 'yuelao_custom_act_locks', WISH_WALL_KEY]
+        },
+        {
+            key: 'ops_logs',
+            label: '✉️ 信箱、回報、動態牆與日誌',
+            desc: '含管理員信箱、問題回報、即時緣分動態牆、禁止字眼與操作防護日誌',
+            nodes: [MAILBOX_KEY, REPORTS_KEY, FATE_WALL_KEY, BANNED_RULES_KEY, MATCH_LOGS_KEY, PLAYER_OP_LOGS_KEY, 'yuelao_admin_login_logs']
+        }
+    ],
+
+    openLocalSandboxSnapshotModal() {
         if (!this.isLocalSandboxMode()) {
             alert('目前已在正式連線模式，無需執行此操作。');
             return false;
         }
-        if (!confirm('確定要從正式 Firebase 資料庫「單次下載」最新資料覆蓋地端測試資料嗎？\n\n・僅執行單向唯讀下載，絕不會修改正式庫\n・下載完成後會立即斷開並維持「🧪 本地測試模式」，不會再自動更新')) {
+        let modal = document.getElementById('localSandboxSnapshotPickerModal');
+        if (!modal) {
+            modal = document.createElement('div');
+            modal.id = 'localSandboxSnapshotPickerModal';
+            modal.className = 'fixed inset-0 bg-black/50 backdrop-blur-xs z-[120] flex items-center justify-center p-4';
+            modal.onclick = (e) => {
+                if (e.target === modal && !modal.dataset.busy) modal.classList.add('hidden');
+            };
+            const itemsHtml = this.SANDBOX_SNAPSHOT_CATEGORIES.map(cat => `
+                <label class="flex items-start gap-2.5 p-3 rounded-2xl border border-teal-200 bg-white hover:bg-teal-50/50 cursor-pointer transition select-none">
+                    <input type="checkbox" name="sandboxSnapCatCheck" value="${cat.key}" checked class="mt-0.5 w-4 h-4 accent-teal-600 rounded shrink-0">
+                    <div class="min-w-0">
+                        <div class="text-xs font-bold text-teal-950">${cat.label}</div>
+                        <div class="text-[11px] text-gray-500 mt-0.5 leading-relaxed">${cat.desc}</div>
+                    </div>
+                </label>
+            `).join('');
+
+            modal.innerHTML = `
+                <div class="bg-white rounded-3xl max-w-lg w-full max-h-[88vh] overflow-y-auto p-5 md:p-6 shadow-2xl border-2 border-teal-300 space-y-4" onclick="event.stopPropagation()">
+                    <div class="flex items-start justify-between gap-2 border-b border-teal-100 pb-3">
+                        <div>
+                            <h3 class="text-base md:text-lg font-bold font-serif-jp text-teal-900">📥 單次同步正式庫快照（選擇資料類型）</h3>
+                            <p class="text-[11px] text-teal-700 mt-0.5">僅執行單向唯讀下載，絕不會修改正式庫；完成後維持「🧪 本地測試模式」</p>
+                        </div>
+                        <button type="button" id="sandboxSnapModalCloseX" onclick="document.getElementById('localSandboxSnapshotPickerModal').classList.add('hidden')" class="text-gray-400 hover:text-gray-700 text-xl leading-none">✕</button>
+                    </div>
+
+                    <div class="flex items-center justify-between gap-2 bg-teal-50/70 px-3 py-2 rounded-xl border border-teal-200 text-xs">
+                        <span class="font-bold text-teal-900">請勾選要從正式庫下載的資料類型：</span>
+                        <div class="flex items-center gap-1.5">
+                            <button type="button" onclick="document.querySelectorAll('input[name=sandboxSnapCatCheck]').forEach(c=>c.checked=true)" class="px-2.5 py-1 rounded-lg bg-white border border-teal-300 text-teal-800 font-bold hover:bg-teal-100 transition">全選</button>
+                            <button type="button" onclick="document.querySelectorAll('input[name=sandboxSnapCatCheck]').forEach(c=>c.checked=false)" class="px-2.5 py-1 rounded-lg bg-white border border-gray-300 text-gray-600 font-bold hover:bg-gray-100 transition">全不選</button>
+                        </div>
+                    </div>
+
+                    <div class="space-y-2">
+                        ${itemsHtml}
+                    </div>
+
+                    <div class="flex justify-end gap-2 pt-2 border-t border-teal-100">
+                        <button type="button" id="sandboxSnapModalCancelBtn" onclick="document.getElementById('localSandboxSnapshotPickerModal').classList.add('hidden')" class="px-4 py-2 rounded-xl border border-gray-200 text-xs text-gray-600 font-semibold hover:bg-gray-50">
+                            取消
+                        </button>
+                        <button type="button" id="sandboxSnapModalConfirmBtn" onclick="CloudSync.executeSelectedSandboxSnapshot()" class="px-5 py-2 rounded-xl bg-teal-600 hover:bg-teal-700 text-white text-xs font-bold shadow transition">
+                            📥 開始下載勾選資料
+                        </button>
+                    </div>
+                </div>
+            `;
+            document.body.appendChild(modal);
+        }
+        modal.classList.remove('hidden');
+        return true;
+    },
+
+    async executeSelectedSandboxSnapshot() {
+        const checkedBoxes = Array.from(document.querySelectorAll('input[name="sandboxSnapCatCheck"]:checked'));
+        if (checkedBoxes.length === 0) {
+            alert('⚠️ 請至少勾選一項要同步的資料類型！');
             return false;
         }
+        const selectedKeys = checkedBoxes.map(cb => cb.value);
+        const modal = document.getElementById('localSandboxSnapshotPickerModal');
+        const confirmBtn = document.getElementById('sandboxSnapModalConfirmBtn');
+        const cancelBtn = document.getElementById('sandboxSnapModalCancelBtn');
+        const closeX = document.getElementById('sandboxSnapModalCloseX');
+        if (modal) modal.dataset.busy = '1';
+        if (confirmBtn) {
+            confirmBtn.disabled = true;
+            confirmBtn.dataset.origText = confirmBtn.textContent;
+            confirmBtn.textContent = '⏳ 正在下載勾選快照...';
+        }
+        if (cancelBtn) cancelBtn.disabled = true;
+        if (closeX) closeX.disabled = true;
+
+        try {
+            const ok = await this.pullLiveSnapshotToLocalSandbox(selectedKeys);
+            if (ok && modal) modal.classList.add('hidden');
+            return ok;
+        } finally {
+            if (modal) delete modal.dataset.busy;
+            if (confirmBtn) {
+                confirmBtn.disabled = false;
+                if (confirmBtn.dataset.origText) confirmBtn.textContent = confirmBtn.dataset.origText;
+            }
+            if (cancelBtn) cancelBtn.disabled = false;
+            if (closeX) closeX.disabled = false;
+        }
+    },
+
+    async pullLiveSnapshotToLocalSandbox(selectedCategoryKeys = null) {
+        if (!this.isLocalSandboxMode()) {
+            alert('目前已在正式連線模式，無需執行此操作。');
+            return false;
+        }
+
+        if (!Array.isArray(selectedCategoryKeys)) {
+            return this.openLocalSandboxSnapshotModal();
+        }
+
+        const chosenCats = this.SANDBOX_SNAPSHOT_CATEGORIES.filter(c => selectedCategoryKeys.includes(c.key));
+        if (chosenCats.length === 0) {
+            alert('⚠️ 請至少勾選一項要同步的資料類型！');
+            return false;
+        }
+        const chosenSet = new Set(chosenCats.map(c => c.key));
+        const isAllSelected = chosenCats.length === this.SANDBOX_SNAPSHOT_CATEGORIES.length;
 
         const btns = document.querySelectorAll('[data-sandbox-pull-btn]');
         btns.forEach(b => {
@@ -2601,80 +2745,154 @@ const CloudSync = {
             }
 
             const q = token ? `?auth=${encodeURIComponent(token)}` : '';
-            const controller = new AbortController();
-            const timer = setTimeout(() => controller.abort(), 20000);
-            const res = await fetch(`${this.dbUrl}/.json${q}`, {
-                method: 'GET',
-                cache: 'no-store',
-                signal: controller.signal
-            });
-            clearTimeout(timer);
+            let fetchedData = {};
 
-            if (!res.ok) {
-                throw new Error(`HTTP ${res.status}`);
-            }
-
-            const data = await res.json();
-            if (!data || typeof data !== 'object') {
-                throw new Error('正式庫回傳資料為空');
-            }
-
-            // 清除舊的本地沙盒殘留鎖定與快取，避免舊資料覆蓋剛拉取的最新快照
-            this.pendingUsers = {};
-            this.deletedUsers = {};
-            this.unmatchedPairs = {};
-            this.etagCache = {};
-            const keysToRemove = [
-                PENDING_USERS_SYNC_KEY,
-                DELETED_USERS_SYNC_KEY,
-                UNMATCHED_PAIRS_SYNC_KEY,
-                this.ETAG_STORAGE_KEY,
-                'yuelao_player_users_cache'
-            ];
-            try {
-                for (let i = localStorage.length - 1; i >= 0; i--) {
-                    const k = localStorage.key(i);
-                    if (k && k.startsWith(PLAYER_STATE_PREFIX)) {
-                        keysToRemove.push(k);
+            if (isAllSelected) {
+                const controller = new AbortController();
+                const timer = setTimeout(() => controller.abort(), 20000);
+                const res = await fetch(`${this.dbUrl}/.json${q}`, {
+                    method: 'GET',
+                    cache: 'no-store',
+                    signal: controller.signal
+                });
+                clearTimeout(timer);
+                if (!res.ok) throw new Error(`HTTP ${res.status}`);
+                const fullData = await res.json();
+                if (!fullData || typeof fullData !== 'object') throw new Error('正式庫回傳資料為空');
+                fetchedData = fullData;
+            } else {
+                const nodesToFetch = Array.from(new Set(chosenCats.flatMap(c => c.nodes)));
+                await Promise.all(nodesToFetch.map(async (nodeKey) => {
+                    const controller = new AbortController();
+                    const timer = setTimeout(() => controller.abort(), 20000);
+                    try {
+                        const res = await fetch(`${this.dbUrl}/${this.encodePath(nodeKey)}.json${q}`, {
+                            method: 'GET',
+                            cache: 'no-store',
+                            signal: controller.signal
+                        });
+                        clearTimeout(timer);
+                        if (!res.ok) throw new Error(`${nodeKey} HTTP ${res.status}`);
+                        const val = await res.json();
+                        fetchedData[nodeKey] = (val && typeof val === 'object') ? val : {};
+                    } finally {
+                        clearTimeout(timer);
                     }
-                }
-                keysToRemove.forEach(k => localStorage.removeItem(k));
-            } catch (e) {}
+                }));
+            }
 
-            this.tree = data;
+            if (!this.tree || typeof this.tree !== 'object') {
+                this.tree = {};
+            }
+            this.hydrateTreeFromLocalStorage();
+
+            // 僅清除本次有勾選類型的舊本地快取，保留未勾選類型的既有地端資料
+            this.etagCache = {};
+            const keysToRemove = [this.ETAG_STORAGE_KEY];
+            if (chosenSet.has('members')) {
+                this.pendingUsers = {};
+                this.deletedUsers = {};
+                this.unmatchedPairs = {};
+                keysToRemove.push(
+                    PENDING_USERS_SYNC_KEY,
+                    DELETED_USERS_SYNC_KEY,
+                    UNMATCHED_PAIRS_SYNC_KEY,
+                    'yuelao_player_users_cache'
+                );
+                try {
+                    for (let i = localStorage.length - 1; i >= 0; i--) {
+                        const k = localStorage.key(i);
+                        if (k && k.startsWith(PLAYER_STATE_PREFIX)) keysToRemove.push(k);
+                    }
+                } catch (e) {}
+            }
+            try { keysToRemove.forEach(k => localStorage.removeItem(k)); } catch (e) {}
+
+            // 將本次下載的節點合併寫入 this.tree
+            chosenCats.forEach(cat => {
+                cat.nodes.forEach(nodeKey => {
+                    this.tree[nodeKey] = (fetchedData[nodeKey] && typeof fetchedData[nodeKey] === 'object')
+                        ? fetchedData[nodeKey]
+                        : {};
+                });
+            });
+            if (isAllSelected) {
+                this.tree = fetchedData;
+            }
             this.hasLoadedFullTree = true;
             this.chatsTreeVersion++;
             this.applyTreeToLocalStorage();
 
-            // 確保前後台聊天室快取皆同步取得完整對話紀錄
-            const rawChats = (data[CHATS_KEY] && typeof data[CHATS_KEY] === 'object') ? data[CHATS_KEY] : {};
-            const allChatsLocal = {};
-            Object.keys(rawChats).forEach(pk => {
-                const msgs = this.mapToArray(rawChats[pk]);
-                msgs.sort((a, b) => Number(a.ts || 0) - Number(b.ts || 0));
-                allChatsLocal[pk] = msgs.slice(-200);
-            });
-            const chatsJson = JSON.stringify(allChatsLocal);
-            this.writeLocalIfChanged(ADMIN_CHATS_KEY, chatsJson);
-            this.writeLocalIfChanged(CHATS_KEY, chatsJson);
+            const summaryLines = [];
 
-            // 確保前後台討論區索引與內文快取皆同步寫入本地
-            const forumIdxObj = (data['yuelao_forum_index'] && typeof data['yuelao_forum_index'] === 'object') ? data['yuelao_forum_index'] : {};
-            const forumPostsObj = (data['yuelao_forum_posts'] && typeof data['yuelao_forum_posts'] === 'object') ? data['yuelao_forum_posts'] : {};
-            this.writeLocalIfChanged('yuelao_forum_index', JSON.stringify(forumIdxObj));
-            this.writeLocalIfChanged('yuelao_forum_posts', JSON.stringify(forumPostsObj));
-
-            // 若本地前台存有已登入玩家 ID，從最新 yuelao_users 重新載入其最新資料
-            try {
-                const curFrontRaw = localStorage.getItem(STORAGE_KEY);
-                if (curFrontRaw && typeof Store !== 'undefined' && typeof Store.loadByPlayerId === 'function') {
-                    const curFront = JSON.parse(curFrontRaw);
-                    if (curFront && curFront.playerId) {
-                        const refreshedFront = Store.loadByPlayerId(String(curFront.playerId));
-                        localStorage.setItem(STORAGE_KEY, JSON.stringify(refreshedFront));
+            if (chosenSet.has('members')) {
+                const userCount = Object.keys(this.tree[USERS_KEY] || {}).length;
+                summaryLines.push(`・會員資料：${userCount} 筆（含配對與系統設定）`);
+                try {
+                    const curFrontRaw = localStorage.getItem(STORAGE_KEY);
+                    if (curFrontRaw && typeof Store !== 'undefined' && typeof Store.loadByPlayerId === 'function') {
+                        const curFront = JSON.parse(curFrontRaw);
+                        if (curFront && curFront.playerId) {
+                            const refreshedFront = Store.loadByPlayerId(String(curFront.playerId));
+                            localStorage.setItem(STORAGE_KEY, JSON.stringify(refreshedFront));
+                        }
                     }
+                } catch (e) {}
+            }
+
+            if (chosenSet.has('farm')) {
+                const farmObj = (this.tree['yuelao_farm'] && typeof this.tree['yuelao_farm'] === 'object') ? this.tree['yuelao_farm'] : {};
+                const farmIdxObj = (this.tree['yuelao_farm_index'] && typeof this.tree['yuelao_farm_index'] === 'object') ? this.tree['yuelao_farm_index'] : {};
+                const farmLbObj = (this.tree['yuelao_farm_leaderboard_8h'] && typeof this.tree['yuelao_farm_leaderboard_8h'] === 'object') ? this.tree['yuelao_farm_leaderboard_8h'] : null;
+                const localFarmSandboxTree = {
+                    yuelao_farm: farmObj,
+                    yuelao_farm_index: farmIdxObj
+                };
+                if (farmLbObj) {
+                    localFarmSandboxTree.yuelao_farm_leaderboard_8h = farmLbObj;
                 }
-            } catch (e) {}
+                try {
+                    localStorage.setItem('yuelao_local_sandbox_farm_tree_v1', JSON.stringify(localFarmSandboxTree));
+                    localStorage.removeItem('yuelao_shrine_leaderboard_8h_v1');
+                } catch (e) {}
+                const farmCount = Object.keys(farmObj).filter(k => k && k !== '__GUEST_VIEWER__').length;
+                summaryLines.push(`・御花園庭園：${farmCount} 座`);
+            }
+
+            if (chosenSet.has('chats')) {
+                const rawChats = (this.tree[CHATS_KEY] && typeof this.tree[CHATS_KEY] === 'object') ? this.tree[CHATS_KEY] : {};
+                const allChatsLocal = {};
+                Object.keys(rawChats).forEach(pk => {
+                    const msgs = this.mapToArray(rawChats[pk]);
+                    msgs.sort((a, b) => Number(a.ts || 0) - Number(b.ts || 0));
+                    allChatsLocal[pk] = msgs.slice(-200);
+                });
+                const chatsJson = JSON.stringify(allChatsLocal);
+                this.writeLocalIfChanged(ADMIN_CHATS_KEY, chatsJson);
+                this.writeLocalIfChanged(CHATS_KEY, chatsJson);
+                summaryLines.push(`・配對聊天室：${Object.keys(allChatsLocal).length} 間`);
+            }
+
+            if (chosenSet.has('forum')) {
+                const forumIdxObj = (this.tree['yuelao_forum_index'] && typeof this.tree['yuelao_forum_index'] === 'object') ? this.tree['yuelao_forum_index'] : {};
+                const forumPostsObj = (this.tree['yuelao_forum_posts'] && typeof this.tree['yuelao_forum_posts'] === 'object') ? this.tree['yuelao_forum_posts'] : {};
+                this.writeLocalIfChanged('yuelao_forum_index', JSON.stringify(forumIdxObj));
+                this.writeLocalIfChanged('yuelao_forum_posts', JSON.stringify(forumPostsObj));
+                summaryLines.push(`・討論區文章：${Object.keys(forumIdxObj).length} 篇`);
+            }
+
+            if (chosenSet.has('activities')) {
+                const actCount = this.mapToArray(this.tree[CUSTOM_ACTIVITIES_KEY]).length;
+                const wishCount = this.mapToArray(this.tree[WISH_WALL_KEY]).length;
+                summaryLines.push(`・專屬活動：${actCount} 項 ／ 祈願牆：${wishCount} 則`);
+            }
+
+            if (chosenSet.has('ops_logs')) {
+                const mailCount = this.mapToArray(this.tree[MAILBOX_KEY]).length;
+                const repCount = this.mapToArray(this.tree[REPORTS_KEY]).length;
+                const fateCount = this.mapToArray(this.tree[FATE_WALL_KEY]).length;
+                summaryLines.push(`・信箱：${mailCount} 封 ／ 回報：${repCount} 則 ／ 動態牆：${fateCount} 則`);
+            }
 
             if (typeof LocalJsonCache !== 'undefined') LocalJsonCache.invalidate();
             if (typeof AdminMemoryCache !== 'undefined') AdminMemoryCache.invalidate();
@@ -2685,12 +2903,12 @@ const CloudSync = {
             this.refreshCloudBadge();
 
             if (typeof renderAdminAll === 'function') renderAdminAll(true);
-            if (typeof refreshAdminForumIndex === 'function') refreshAdminForumIndex(false);
+            if (chosenSet.has('forum') && typeof refreshAdminForumIndex === 'function') refreshAdminForumIndex(false);
+            if (chosenSet.has('farm') && typeof loadAdminShrineGardenData === 'function') {
+                loadAdminShrineGardenData(false).catch(() => {});
+            }
 
-            const userCount = Object.keys(data[USERS_KEY] || {}).length;
-            const forumCount = Object.keys(forumIdxObj).length;
-            const chatCount = Object.keys(allChatsLocal).length;
-            alert(`✅ 已成功從正式庫單次下載最新快照（${snapTimeStr}）！\n\n・會員資料：${userCount} 筆\n・討論區文章：${forumCount} 篇\n・配對聊天室：${chatCount} 間\n\n目前已自動斷開並維持「🧪 本地測試模式（不影響正式庫）」，後續操作皆僅留在地端，不會再自動連線更新。`);
+            alert(`✅ 已成功從正式庫單次下載所選快照（${snapTimeStr}）！\n\n${summaryLines.join('\n')}\n\n目前已自動斷開並維持「🧪 本地測試模式（不影響正式庫）」，後續操作皆僅留在地端，不會再自動連線更新。`);
             return true;
         } catch (err) {
             console.error('[sandbox-pull] 拉取正式庫快照失敗', err);
