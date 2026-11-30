@@ -200,8 +200,12 @@ async function runRepairMatchesFromChats(silentWhenClean = false) {
 
     if (typeof CloudSync !== 'undefined' && typeof CloudSync.ensureBackendNodes === 'function') {
         resultEl.classList.remove('hidden');
-        resultEl.innerHTML = `<div class="text-[11px] text-amber-800 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2 font-semibold">⏳ 正在比對會員名單與聊天紀錄...</div>`;
-        await CloudSync.ensureBackendNodes([USERS_KEY, CHATS_KEY, UNMATCHED_PAIRS_CLOUD_NODE]);
+        resultEl.innerHTML = `<div class="text-[11px] text-amber-800 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2 font-semibold">⏳ 正在從雲端同步最新會員名單與聊天紀錄進行比對...</div>`;
+        if (typeof AdminMemoryCache !== 'undefined' && typeof AdminMemoryCache.invalidate === 'function') {
+            AdminMemoryCache.invalidate('users');
+            AdminMemoryCache.invalidate('chats');
+        }
+        await CloudSync.ensureBackendNodes([USERS_KEY, CHATS_KEY, CHAT_META_KEY, UNMATCHED_PAIRS_CLOUD_NODE]);
     }
     const discrepancies = collectMatchAndChatDiscrepancies();
     resultEl.classList.remove('hidden');
@@ -215,19 +219,39 @@ async function runRepairMatchesFromChats(silentWhenClean = false) {
         return;
     }
 
-    const cardsHtml = discrepancies.map((item, idx) => {
-        const isUnmatchedPair = Boolean(
-            typeof CloudSync !== 'undefined' &&
-            typeof CloudSync.isPairRecentlyUnmatched === 'function' &&
-            CloudSync.isPairRecentlyUnmatched(item.idA, item.idB)
-        );
+    const isItemUnmatchedTombstone = (item) => Boolean(
+        typeof CloudSync !== 'undefined' &&
+        typeof CloudSync.isPairRecentlyUnmatched === 'function' &&
+        CloudSync.isPairRecentlyUnmatched(item.idA, item.idB)
+    );
+
+    const singleSideMissingList = discrepancies.filter(item =>
+        item.userAExists &&
+        item.userBExists &&
+        !isItemUnmatchedTombstone(item) &&
+        (item.aHasB !== item.bHasA)
+    );
+
+    const residualEmptyChatList = discrepancies.filter(item =>
+        !item.aHasB && !item.bHasA && item.hasChat
+    );
+
+    const renderDiscrepancyCard = (item, idx) => {
+        const isUnmatchedPair = isItemUnmatchedTombstone(item);
         const canRepairBoth = item.userAExists && item.userBExists && !isUnmatchedPair;
+        const isSingleSide = Boolean(item.aHasB !== item.bHasA);
+        const cardBorderBg = isSingleSide
+            ? 'bg-amber-50/75 border-amber-300'
+            : 'bg-rose-50/65 border-rose-200';
+        const badgeCls = isSingleSide
+            ? 'bg-amber-100 border-amber-300 text-amber-900'
+            : 'bg-rose-100 border-rose-300 text-rose-800';
         return `
-            <div class="p-3 rounded-xl bg-rose-50/65 border border-rose-200 flex flex-col lg:flex-row lg:items-center justify-between gap-2.5 text-xs">
+            <div class="p-3 rounded-xl ${cardBorderBg} border flex flex-col lg:flex-row lg:items-center justify-between gap-2.5 text-xs">
                 <div class="min-w-0 flex-1 space-y-1">
                     <div class="flex flex-wrap items-center gap-1.5">
                         <span class="text-[10px] font-mono text-gray-500">#${idx + 1}</span>
-                        <span class="px-2 py-0.5 rounded-full bg-rose-100 border border-rose-300 text-rose-800 text-[11px] font-bold">
+                        <span class="px-2 py-0.5 rounded-full ${badgeCls} border text-[11px] font-bold">
                             ${escapeMaintenanceHtml(item.reasonBadge)}
                         </span>
                     </div>
@@ -242,42 +266,60 @@ async function runRepairMatchesFromChats(silentWhenClean = false) {
                     </div>
                 </div>
                 <div class="flex flex-wrap items-center gap-2 shrink-0">
+                    ${canRepairBoth && isSingleSide ? `
+                        <button type="button" onclick="manualResolveSyncPair('${escapeMaintenanceHtml(item.idA)}', '${escapeMaintenanceHtml(item.idB)}', this)"
+                            class="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-bold shadow-2xs transition">
+                            🔄 補齊雙向配對與聊天室
+                        </button>
+                    ` : ''}
                     <button type="button" onclick="manualResolveUnmatchPair('${escapeMaintenanceHtml(item.idA)}', '${escapeMaintenanceHtml(item.idB)}')"
                         class="px-3 py-1.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-[11px] font-bold shadow-2xs transition">
                         💔 解除配對（同步移除）
                     </button>
-                    ${canRepairBoth ? `
+                    ${canRepairBoth && !isSingleSide ? `
                         <button type="button" onclick="manualResolveSyncPair('${escapeMaintenanceHtml(item.idA)}', '${escapeMaintenanceHtml(item.idB)}', this)"
                             class="px-3 py-1.5 rounded-xl bg-white border border-amber-300 text-amber-900 hover:bg-amber-50 text-[11px] font-semibold transition">
-                            🔄 補齊雙向配對與聊天室
+                            🔄 強制復活並補齊雙方
                         </button>
                     ` : ''}
                 </div>
             </div>
         `;
-    }).join('');
+    };
 
-    const repairableDiscrepancies = discrepancies.filter(item =>
-        item.userAExists &&
-        item.userBExists &&
-        !(typeof CloudSync !== 'undefined' && typeof CloudSync.isPairRecentlyUnmatched === 'function' && CloudSync.isPairRecentlyUnmatched(item.idA, item.idB))
-    );
+    const sortedDisplayList = [
+        ...singleSideMissingList,
+        ...discrepancies.filter(d => !singleSideMissingList.includes(d))
+    ];
+    const cardsHtml = sortedDisplayList.map((item, idx) => renderDiscrepancyCard(item, idx)).join('');
+
     resultEl.innerHTML = `
         <div class="p-3 rounded-xl bg-amber-50 border border-amber-300 space-y-2.5">
             <div class="flex flex-wrap items-center justify-between gap-2">
-                <span class="text-xs font-bold text-amber-900">
-                    ⚠️ 共檢查出 ${discrepancies.length} 組「會員列表」與「聊天紀錄」數據不一致的配對，請手動選擇處理方式：
-                </span>
+                <div class="space-y-0.5">
+                    <span class="text-xs font-bold text-amber-900 block">
+                        ⚠️ 共檢查出 ${discrepancies.length} 組數據不一致（其中「單方遺漏配對」${singleSideMissingList.length} 組、「雙方皆無配對的殘留舊聊天室」${residualEmptyChatList.length} 組）：
+                    </span>
+                    <span class="text-[11px] text-amber-800 block">
+                        💡 建議先點「僅一鍵補齊 單方遺漏配對」，再點「僅清理 殘留舊聊天室」，避免把已過期解除的舊好友復活！
+                    </span>
+                </div>
                 <div class="flex flex-wrap items-center gap-2">
-                    ${repairableDiscrepancies.length > 0 ? `
-                        <button type="button" onclick="manualBatchSyncAllDiscrepancies(this)"
+                    ${singleSideMissingList.length > 0 ? `
+                        <button type="button" onclick="manualBatchSyncSingleSideDiscrepancies(this)"
                             class="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-bold shadow-2xs transition">
-                            🔄 一鍵補齊 雙方好友名單 (${repairableDiscrepancies.length} 組)
+                            🔄 僅一鍵補齊 單方遺漏配對 (${singleSideMissingList.length} 組)
+                        </button>
+                    ` : ''}
+                    ${residualEmptyChatList.length > 0 ? `
+                        <button type="button" onclick="manualBatchCleanResidualChats()"
+                            class="px-3 py-1.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-[11px] font-bold shadow-2xs transition">
+                            🧹 僅清理 殘留舊聊天室 (${residualEmptyChatList.length} 組)
                         </button>
                     ` : ''}
                     ${discrepancies.length > 1 ? `
                         <button type="button" onclick="manualBatchUnmatchAllDiscrepancies()"
-                            class="px-3 py-1.5 rounded-xl bg-rose-700 hover:bg-rose-800 text-white text-[11px] font-bold shadow-2xs transition">
+                            class="px-3 py-1.5 rounded-xl bg-rose-800 hover:bg-rose-900 text-white text-[11px] font-bold shadow-2xs transition">
                             💔 一鍵全部解除異常配對 (${discrepancies.length} 組)
                         </button>
                     ` : ''}
@@ -628,12 +670,126 @@ async function manualResolveSyncPair(idA, idB, btnEl = null) {
     }
 }
 
+function manualBatchCleanResidualChats() {
+    const discrepancies = collectMatchAndChatDiscrepancies();
+    const residualList = discrepancies.filter(item => !item.aHasB && !item.bHasA && item.hasChat);
+    if (residualList.length === 0) {
+        alert('✅ 目前沒有雙方皆無配對的殘留舊聊天室！');
+        return;
+    }
+
+    if (!confirm(`確定要清理這 ${residualList.length} 組「雙方名單皆無對方」的殘留舊聊天室嗎？\n清理後將同步移除殘留聊天室紀錄（不會影響目前正常的配對好友）。`)) {
+        return;
+    }
+
+    const users = getUsers();
+    residualList.forEach(item => {
+        applyUnmatchPairToUsersList(users, item.idA, item.idB);
+    });
+
+    if (typeof AdminMemoryCache !== 'undefined' && typeof AdminMemoryCache.invalidate === 'function') {
+        AdminMemoryCache.invalidate('users');
+        AdminMemoryCache.invalidate('chats');
+    }
+    saveUsers(users, { isMatchMutation: true });
+    appendLog(`<span class="text-amber-300">[資料維護清理舊聊天室]</span> 管理員已一鍵清理 ${residualList.length} 組雙方皆無配對的殘留聊天室紀錄。`);
+    runRepairMatchesFromChats(true);
+}
+
+async function manualBatchSyncSingleSideDiscrepancies(btnEl = null) {
+    if (manualSyncDiscrepancyInFlight) return;
+    const discrepancies = collectMatchAndChatDiscrepancies();
+    const singleSideList = discrepancies.filter(item =>
+        item.userAExists &&
+        item.userBExists &&
+        (item.aHasB !== item.bHasA) &&
+        !(typeof CloudSync !== 'undefined' && typeof CloudSync.isPairRecentlyUnmatched === 'function' && CloudSync.isPairRecentlyUnmatched(item.idA, item.idB))
+    );
+    if (singleSideList.length === 0) {
+        alert('✅ 目前沒有「單方遺漏配對」需要補齊！');
+        return;
+    }
+
+    const previewLines = singleSideList.slice(0, 12).map((it, i) => `#${i + 1} ${it.nameA} (ID:${it.idA}) ⇄ ${it.nameB} (ID:${it.idB})`);
+    if (singleSideList.length > 12) {
+        previewLines.push(`...其餘 ${singleSideList.length - 12} 組`);
+    }
+
+    if (!confirm(`偵測到 ${singleSideList.length} 組「單方遺漏配對」（不會復活雙方皆已解除的舊好友）：\n\n${previewLines.join('\n')}\n\n確定要一鍵補齊這 ${singleSideList.length} 組的雙方好友名單並同步寫入雲端嗎？`)) {
+        return;
+    }
+
+    manualSyncDiscrepancyInFlight = true;
+    const origBtnText = btnEl ? btnEl.textContent : '';
+    if (btnEl) {
+        btnEl.disabled = true;
+        btnEl.textContent = '⏳ 正在寫入雲端補齊中...';
+    }
+
+    try {
+        if (typeof CloudSync !== 'undefined' && CloudSync.dbUrl && typeof CloudSync.fetchFullTree === 'function') {
+            await CloudSync.fetchFullTree({ force: true });
+        }
+        if (typeof AdminMemoryCache !== 'undefined' && typeof AdminMemoryCache.invalidate === 'function') {
+            AdminMemoryCache.invalidate('users');
+        }
+        const users = getUsers();
+        const nowTs = Date.now();
+        const affectedIds = new Set();
+        const expectedPartnerMap = new Map();
+        const clearPromises = [];
+        let syncedCount = 0;
+
+        const addExpectedPartner = (uid, pid) => {
+            if (!expectedPartnerMap.has(uid)) expectedPartnerMap.set(uid, new Set());
+            expectedPartnerMap.get(uid).add(pid);
+        };
+
+        singleSideList.forEach(item => {
+            const res = syncSingleDiscrepancyPairToUsers(users, item.idA, item.idB, nowTs);
+            if (res) {
+                affectedIds.add(res.pidA);
+                affectedIds.add(res.pidB);
+                addExpectedPartner(res.pidA, res.pidB);
+                addExpectedPartner(res.pidB, res.pidA);
+                if (res.clearUnmatchedPromise) clearPromises.push(res.clearUnmatchedPromise);
+                syncedCount++;
+            }
+        });
+
+        if (clearPromises.length > 0) {
+            await Promise.all(clearPromises);
+        }
+        await persistRepairedUsersToLocalAndCloud(users, Array.from(affectedIds), expectedPartnerMap);
+
+        appendLog(`<span class="text-emerald-300">[資料維護單方遺漏補齊]</span> 管理員已一鍵補齊 ${syncedCount} 組單方遺漏的雙方好友名單與聊天室紀錄。`);
+        runRepairMatchesFromChats(true);
+        if (typeof renderAdminAll === 'function') {
+            renderAdminAll(true);
+        }
+        alert(`✅ 已成功補齊 ${syncedCount} 組單方遺漏的雙方好友名單並確認寫入雲端！`);
+    } catch (err) {
+        console.error('單方遺漏補齊寫入雲端失敗:', err);
+        alert(`⚠️ 補齊寫入雲端時發生網路異常（${err && err.message ? err.message : '連線逾時'}），請確認網路後再點擊重試！`);
+    } finally {
+        manualSyncDiscrepancyInFlight = false;
+        if (btnEl && document.body.contains(btnEl)) {
+            btnEl.disabled = false;
+            btnEl.textContent = origBtnText;
+        }
+    }
+}
+
 async function manualBatchSyncAllDiscrepancies(btnEl = null) {
     if (manualSyncDiscrepancyInFlight) return;
+    if (typeof CloudSync !== 'undefined' && typeof CloudSync.ensureBackendNodes === 'function') {
+        await CloudSync.ensureBackendNodes([USERS_KEY, CHATS_KEY, UNMATCHED_PAIRS_CLOUD_NODE]);
+    }
     const discrepancies = collectMatchAndChatDiscrepancies();
     const repairable = discrepancies.filter(item =>
         item.userAExists &&
         item.userBExists &&
+        (item.aHasB !== item.bHasA) &&
         !(typeof CloudSync !== 'undefined' && typeof CloudSync.isPairRecentlyUnmatched === 'function' && CloudSync.isPairRecentlyUnmatched(item.idA, item.idB))
     );
     if (repairable.length === 0) {

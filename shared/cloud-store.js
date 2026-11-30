@@ -3681,7 +3681,10 @@ const CloudSync = {
                 } catch (e) {}
             }
         }
-        if (hasInput('matchedHistory')) await this.syncDerivedNodesFor(pid, cleanRecord, { bothSides: this.isBackendContext() });
+        if (hasInput('matchedHistory') || hasInput('privacy') || hasInput('nickname') || hasInput('city') || hasInput('mbti') || hasInput('bio')) {
+            const fullRecordForDerived = baseUser ? { ...baseUser, ...cleanRecord } : cleanRecord;
+            await this.syncDerivedNodesFor(pid, fullRecordForDerived, { bothSides: this.isBackendContext() });
+        }
         const cleanupTasks = [];
         if (isMatchMutation) {
             if (hasInput('matchedHistory') && (!Array.isArray(cleanRecord.matchedHistory) || cleanRecord.matchedHistory.length === 0)) {

@@ -728,7 +728,7 @@ window.setFieldPrivacy = function(key, mode) {
     if (isLockedPrivacy) return;
     syncProfileDomToDraft();
     appState.privacy[key] = mode;
-    Store.save(appState, false, Boolean(hasUnsavedProfileDraft && appState.playerId));
+    Store.save(appState, true, false);
 
     const group = document.getElementById(`priv-group-${key}`);
     if (group) {
@@ -746,13 +746,27 @@ window.setFieldPrivacy = function(key, mode) {
 };
 
 window.setAllFieldsPrivacy = function(mode) {
+    syncProfileDomToDraft();
     FIELD_SECTIONS.forEach(sec => {
         sec.fields.forEach(f => {
             if (!f.alwaysOpen && !f.autoOpenAfter7Days) {
-                setFieldPrivacy(f.key, mode);
+                appState.privacy[f.key] = mode;
+                const group = document.getElementById(`priv-group-${f.key}`);
+                if (group) {
+                    const btns = group.querySelectorAll('.privacy-pill');
+                    if (btns[0]) btns[0].className = `privacy-pill ${mode === 'closed' ? 'active-closed' : ''}`;
+                    if (btns[1]) btns[1].className = `privacy-pill ${mode === 'open' ? 'active-open' : ''}`;
+                }
+                const hint = document.getElementById(`priv-hint-${f.key}`);
+                if (hint) {
+                    hint.textContent = mode === 'open'
+                        ? '🌸 已對目前配對好友開放顯示'
+                        : '🙈 目前不開放（需點選「開放給好友」對方才看得到）';
+                }
             }
         });
     });
+    Store.save(appState, true, false);
 };
 
 // 即時同步使用者在表單輸入或下拉選取的草稿至記憶體，避免任何畫面重繪遺失已填內容
