@@ -1114,7 +1114,7 @@ function selectFarmTool(toolName) {
         if (toolName === 'plant') {
             bubble.textContent = `喵嗚～目前已選「${seed.name}」種花模式，點擊空花盆即可播種！`;
         } else if (toolName === 'water') {
-            bubble.textContent = '喵～已拿起水壺「澆水」，每 1 位玩家可對同一朵花澆水 1 次、縮短 5% 時間喔！';
+            bubble.textContent = '喵～已拿起水壺「澆水」，自己澆水縮短 1%、幫別人澆水縮短 2%（每朵花最多不同 10 人澆水）！';
         } else {
             bubble.textContent = '喵！目前為預設「採花」模式，點擊已開花的花盆即可採收（點左下按鈕可選種子種花）！';
         }
@@ -1133,7 +1133,7 @@ function selectSeed(seedId) {
 
 function petGuardCat() {
     const lines = [
-        '喵嗚～同一朵花每位玩家只能澆水 1 次，越多朋友來澆水就越快開花（每人縮短 5%）！',
+        '喵嗚～同一朵花最多不同 10 位玩家澆水（自己縮短 1%、別人縮短 2%）！',
         '呼嚕呼嚕～陌生人幫你澆水累積滿 100 次，就會跳出結緣加好友邀請喔！',
         '喵！等級提升並存夠金幣，就能解鎖第 4、5、6 號花盆啦！',
         '喵～留言板最多可釘選 3 則重要留言永久保留喔！'
@@ -1205,16 +1205,41 @@ function renderSeedShop() {
     }).join('');
 }
 
-// 1 & 2. 1 朵花 1 個玩家只能澆水 1 次，N 個玩家可澆水 N 次，每次縮短 5%（上限 80%）並正確計算縮短後的時間
+// 1 & 2. 每朵花最多不同 10 位玩家澆水（每人限 1 次）：自己澆水縮短 1%，幫別人澆水縮短 2%
+const MAX_PLOT_WATERERS = 10;
+
+function computePlotWaterReduceRatio(wateredByObj, ownerIdStr = '', fallbackWaterCount = 0) {
+    const keys = Object.keys(wateredByObj || {});
+    const oid = String(ownerIdStr || '').trim();
+    if (keys.length === 0) {
+        const capped = Math.min(MAX_PLOT_WATERERS, Math.max(0, Number(fallbackWaterCount || 0)));
+        return { waterersCount: capped, waterReduceRatio: capped * 0.02 };
+    }
+    const cappedKeys = keys.slice(0, MAX_PLOT_WATERERS);
+    let totalRatio = 0;
+    cappedKeys.forEach(uid => {
+        const entry = wateredByObj[uid];
+        if (entry && typeof entry.reducePct === 'number') {
+            totalRatio += Number(entry.reducePct) / 100;
+        } else if (oid && String(uid).trim() === oid) {
+            totalRatio += 0.01;
+        } else {
+            totalRatio += 0.02;
+        }
+    });
+    return { waterersCount: cappedKeys.length, waterReduceRatio: totalRatio };
+}
+
 function computePlotProgress(plot, nowTs = Date.now(), ownerFarmDoc = null) {
     if (!plot || !plot.seedId || !plot.plantedAt) {
         return { state: 'empty', pct: 0, remainSec: 0, seed: null, waterersCount: 0, reductionPct: 0 };
     }
     const seed = getSeedConfig(plot.seedId);
     const wateredByObj = (plot.wateredBy && typeof plot.wateredBy === 'object') ? plot.wateredBy : {};
-    const waterersCount = Math.max(Number(plot.waterCount || 0), Object.keys(wateredByObj).length);
+    const ownerIdStr = ownerFarmDoc ? String(ownerFarmDoc.ownerId || '').trim() : '';
+    const { waterersCount, waterReduceRatio } = computePlotWaterReduceRatio(wateredByObj, ownerIdStr, plot.waterCount);
     const sceneryBonus = ownerFarmDoc ? getFarmSceneryBonuses(ownerFarmDoc).timeReducePct / 100 : 0;
-    const speedBonus = Math.min(0.85, waterersCount * 0.05 + sceneryBonus);
+    const speedBonus = Math.min(0.85, waterReduceRatio + sceneryBonus);
     const reductionPct = Math.round(speedBonus * 100);
     const effectiveGrowMs = Math.max(3000, Math.round(seed.growSec * 1000 * (1 - speedBonus)));
     const elapsedMs = Math.max(0, nowTs - Number(plot.plantedAt));
@@ -1366,7 +1391,7 @@ function renderFarmPlots() {
             const relationTag = farmState.viewingIsFriend ? '好友' : '訪客串門';
             titleEl.textContent = `${targetFarm.ownerName} 的御花園（${relationTag}）`;
         } else {
-            titleEl.textContent = `${farmState.nickname} 的御花園`;
+            titleEl.innerHTML = `<span class="px-2 py-0.5 rounded-full bg-[#e4f3d4] border border-[#6b4430] text-[#35521c] text-[11px] font-black align-middle mr-1">🏡自己</span><span class="align-middle">${escapeHtml(farmState.nickname)} 的御花園</span>`;
         }
     }
     if (backBtn) {
@@ -1432,9 +1457,10 @@ function renderFarmPlots() {
             `);
         } else if (prog.state === 'growing') {
             const waterTag = prog.waterersCount > 0
-                ? `・${prog.waterersCount}人澆水(-${prog.reductionPct}%)`
+                ? `・${prog.waterersCount}/${MAX_PLOT_WATERERS}人澆水(-${prog.reductionPct}%)`
                 : '';
-            const myWaterBadge = alreadyWateredByMe ? '✓已澆' : '💧可澆水';
+            const isWaterCapFull = prog.waterersCount >= MAX_PLOT_WATERERS;
+            const myWaterBadge = alreadyWateredByMe ? '✓已澆' : (isWaterCapFull ? '已滿10人' : '💧可澆水');
             tilesHtml.push(`
                 <div onclick="handlePlotTileClick(${i})" class="garden-plot-card">
                     <span class="glass-time-tag">${formatJpRemainTime(prog.remainSec)}</span>
@@ -1960,7 +1986,7 @@ async function plantSeedOnPlot(plotIdx) {
     ]);
 }
 
-// 1 & 2 & 5. 1 朵成長中的花，1 個玩家只能澆水 1 次；N 個玩家可澆水 N 次，每人縮短 5% 時間；陌生人累積 100 次觸發主人加好友視窗
+// 1 & 2 & 5. 每朵成長中的花最多只能被不同 10 人澆水（每人限 1 次）：自己澆水縮短 1%、幫別人澆水縮短 2%（+1 金幣）；陌生人累積 100 次觸發主人加好友視窗
 async function waterPlot(plotIdx) {
     const isVisiting = Boolean(farmState.viewingOwnerId && farmState.viewingOwnerId !== farmState.playerId);
     const ownerId = isVisiting ? farmState.viewingOwnerId : farmState.playerId;
@@ -1985,7 +2011,13 @@ async function waterPlot(plotIdx) {
 
     const wateredByMap = (freshPlotRaw.wateredBy && typeof freshPlotRaw.wateredBy === 'object') ? { ...freshPlotRaw.wateredBy } : {};
     if (wateredByMap[farmState.playerId]) {
-        showFarmToast('💧 這朵花你已經澆過水囉', '每 1 朵成長中的花，每位玩家只能澆水 1 次；邀請其他好友一起來澆水，每人都能再縮短 5% 時間！');
+        showFarmToast('💧 這朵花你已經澆過水囉', '每 1 朵成長中的花，每位玩家只能澆水 1 次（最多不同 10 位玩家澆水）！');
+        return;
+    }
+
+    if (Object.keys(wateredByMap).length >= MAX_PLOT_WATERERS) {
+        showFarmToast(`💧 已達澆水上限（${MAX_PLOT_WATERERS} 人）`, `這朵花已經有不同 ${MAX_PLOT_WATERERS} 位玩家澆過水囉，無法再重複澆水！`);
+        await refreshCurrentFarmBoard(false);
         return;
     }
 
@@ -1998,21 +2030,25 @@ async function waterPlot(plotIdx) {
 
     const nowTs = Date.now();
     const timeStr = new Date(nowTs).toLocaleTimeString('zh-TW', { hour: '2-digit', minute: '2-digit' });
+    const selfReducePct = isVisiting ? 2 : 1;
     wateredByMap[farmState.playerId] = {
         uid: farmState.playerId,
         name: farmState.nickname,
+        reducePct: selfReducePct,
         ts: nowTs
     };
     const nextWaterCount = Object.keys(wateredByMap).length;
-    const nextReductionPct = Math.min(80, nextWaterCount * 5);
+    const { waterReduceRatio } = computePlotWaterReduceRatio(wateredByMap, ownerId, nextWaterCount);
+    const sceneryBonusRatio = getFarmSceneryBonuses(freshOwnerFarm || targetFarm).timeReducePct / 100;
+    const nextReductionPct = Math.round(Math.min(0.85, waterReduceRatio + sceneryBonusRatio) * 100);
 
-    // 更新本地記憶體讓倒數計時立即縮短 5%
+    // 更新本地記憶體讓倒數計時立即縮短
     targetFarm.plots[plotKey].wateredBy = wateredByMap;
     targetFarm.plots[plotKey].waterCount = nextWaterCount;
 
     if (isVisiting) {
         const waterExpGain = farmState.viewingIsFriend ? 1 : 2;
-        farmState.myFarm.coins += 5;
+        farmState.myFarm.coins += 1;
         farmState.myFarm.exp = Number(farmState.myFarm.exp || 0) + waterExpGain;
         const ownerLogs = !farmState.viewingIsFriend
             ? sanitizeVisitorLogsList([
@@ -2068,8 +2104,8 @@ async function waterPlot(plotIdx) {
             syncFarmLightIndex(farmState.playerId, farmState.nickname, farmState.myFarm.exp)
         ]);
         showFarmToast(
-            '💧 澆水加速成功（縮短 5%）',
-            `幫「${freshOwnerFarm.ownerName}」澆水成功（共 ${nextWaterCount} 人澆水，已縮短 ${nextReductionPct}% 時間），獲得 +5 金幣與 +${waterExpGain} EXP！${strangerWaterCountDisplay}`
+            '💧 澆水加速成功（縮短 2%）',
+            `幫「${freshOwnerFarm.ownerName}」澆水成功（${nextWaterCount}/${MAX_PLOT_WATERERS} 人澆水，累計縮短 ${nextReductionPct}% 時間），獲得 +1 金幣與 +${waterExpGain} EXP！${strangerWaterCountDisplay}`
         );
     } else {
         farmState.myFarm.exp = Number(farmState.myFarm.exp || 0) + 1;
@@ -2080,7 +2116,7 @@ async function waterPlot(plotIdx) {
             exp: farmState.myFarm.exp,
             updatedAt: nowTs
         });
-        showFarmToast('🚿 澆水加速（縮短 5%）', `已為第 ${plotIdx + 1} 號花盆澆水（目前 ${nextWaterCount} 人澆水，共縮短 ${nextReductionPct}% 生長時間，+1 EXP）！`);
+        showFarmToast('🚿 澆水加速（縮短 1%）', `已為第 ${plotIdx + 1} 號花盆澆水（${nextWaterCount}/${MAX_PLOT_WATERERS} 人澆水，累計縮短 ${nextReductionPct}% 生長時間，+1 EXP）！`);
     }
 }
 
