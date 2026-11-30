@@ -476,7 +476,7 @@ function renderSingleFieldCard(field, sectionDefaultPriv, isProfileLocked, quota
             <div class="flex flex-wrap items-center justify-between gap-2">
                 <div>
                     <label class="text-sm md:text-base font-bold leading-snug ${isFieldSelfLocked ? 'text-gray-400' : 'text-[#5e464a]'}">
-                        ${field.label} ${isFieldRequired(field) ? '<span class="text-rose-500">*</span>' : ''}
+                        ${isFieldRequired(field) ? '<span class="text-rose-500 font-extrabold">(必填)</span> ' : ''}${field.label}
                         ${isNicknameLocked ? '<span class="ml-1.5 text-[11px] px-2 py-0.5 rounded-full bg-rose-100 text-rose-700 font-bold">🔒 禁止前台修改</span>' : ''}
                     </label>
                     ${field.subtitle ? `<p class="text-[11px] text-gray-400">${field.subtitle}</p>` : ''}
@@ -717,7 +717,7 @@ window.onMultiSelectOtherInput = function(key) {
 
 // 個人隱私開放或隱藏不受資料鎖定限制
 window.setFieldPrivacy = function(key, mode) {
-    let isLockedPrivacy = (key === 'gender' || key === 'icebreakerQuestion' || key === 'ig');
+    let isLockedPrivacy = (key === 'nickname' || key === 'gender' || key === 'icebreakerQuestion' || key === 'ig');
     FIELD_SECTIONS.forEach(sec => {
         sec.fields.forEach(f => {
             if (f.key === key && (f.alwaysOpen || f.autoOpenAfter7Days)) {

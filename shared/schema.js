@@ -181,7 +181,7 @@ const FIELD_SECTIONS = [
         title: 'A. 基本資料',
         defaultPrivacy: 'closed',
         fields: [
-            { key: 'nickname', label: '暱稱（好友名單顯示名稱）', type: 'text', required: true, placeholder: '希望對方怎麼稱呼你' },
+            { key: 'nickname', label: '暱稱（好友名單顯示名稱）', type: 'text', required: true, alwaysOpen: true, placeholder: '希望對方怎麼稱呼你' },
             { key: 'ig', label: 'IG 帳號（預設不開放，當雙方7天後成為好友時，會自動開放）', type: 'text', required: true, autoOpenAfter7Days: true, placeholder: '@your_instagram' },
             {
                 key: 'gender',
@@ -192,9 +192,9 @@ const FIELD_SECTIONS = [
                 options: ['男', '女']
             },
             { key: 'targetGender', label: '你想配對的性別', type: 'select', required: true, options: ['男生', '女生', '都可以'] },
-            { key: 'age', label: '你的年齡（實歲，22～40 歲，選填）', type: 'number', min: 22, max: 40, required: false, placeholder: '請輸入 22～40 歲（例如：25）' },
-            { key: 'minAge', label: '最小可接受年齡（至少 22 歲，選填）', type: 'number', min: 22, max: 40, required: false, placeholder: '至少 22 歲（例如：22）' },
-            { key: 'maxAge', label: '最大可接受年齡（最高 40 歲，選填）', type: 'number', min: 22, max: 40, required: false, placeholder: '最高 40 歲（例如：35）' },
+            { key: 'age', label: '你的年齡（實歲，22～40 歲）', type: 'number', min: 22, max: 40, required: false, placeholder: '請輸入 22～40 歲（例如：25）' },
+            { key: 'minAge', label: '最小可接受年齡（至少 22 歲）', type: 'number', min: 22, max: 40, required: false, placeholder: '至少 22 歲（例如：22）' },
+            { key: 'maxAge', label: '最大可接受年齡（最高 40 歲）', type: 'number', min: 22, max: 40, required: false, placeholder: '最高 40 歲（例如：35）' },
             {
                 key: 'zodiac',
                 label: '你的星座',
@@ -208,20 +208,20 @@ const FIELD_SECTIONS = [
                 type: 'regionCity',
                 required: true
             },
-            { key: 'distance', label: '可接受的距離（選填）', type: 'select', required: false, options: ['同縣市', '北中南同區', '全台都可以', '可遠距'] },
+            { key: 'distance', label: '可接受的距離', type: 'select', required: false, options: ['同縣市', '北中南同區', '全台都可以', '可遠距'] },
             {
                 key: 'status',
-                label: '目前身分（選「其他」可自行填寫，選填）',
+                label: '目前身分（選「其他」可自行填寫）',
                 type: 'select',
                 allowOther: true,
                 otherPlaceholder: '請自行填寫目前身分（例如：軍公教、家管、待業中）...',
                 required: false,
                 options: ['學生', '上班族', '自由業', '其他']
             },
-            { key: 'school', label: '學校（選填）', type: 'text', required: false, placeholder: '選填' },
-            { key: 'job', label: '科系 / 工作／產業（選填）', type: 'text', required: false, placeholder: '選填' },
-            { key: 'height', label: '你的身高（公分，選填）', type: 'number', required: false, placeholder: '只填數字，例如 168' },
-            { key: 'minHeight', label: '期望對方身高：最低（選填）', type: 'text', required: false, placeholder: '不限或填數字' }
+            { key: 'school', label: '學校', type: 'text', required: false, placeholder: '' },
+            { key: 'job', label: '科系 / 工作／產業', type: 'text', required: false, placeholder: '' },
+            { key: 'height', label: '你的身高（公分）', type: 'number', required: false, placeholder: '只填數字，例如 168' },
+            { key: 'minHeight', label: '期望對方身高：最低', type: 'text', required: false, placeholder: '不限或填數字' }
         ]
     },
     {
@@ -231,15 +231,15 @@ const FIELD_SECTIONS = [
         fields: [
             {
                 key: 'hasPet',
-                label: '是否有養動物 / 寵物（選填）',
+                label: '是否有養動物 / 寵物',
                 type: 'petTwoStep',
                 required: false,
                 options: ['沒有養寵物', ...PET_TYPE_OPTIONS]
             },
-            { key: 'smoking', label: '你抽菸嗎？（選填）', type: 'select', required: false, options: ['會', '偶爾', '不會'] },
-            { key: 'acceptSmoking', label: '可接受對方抽菸嗎？（選填）', type: 'select', required: false, options: ['可以', '偶爾可以', '不行'] },
-            { key: 'drinking', label: '你喝酒嗎？（選填）', type: 'select', required: false, options: ['常喝', '社交場合', '不喝'] },
-            { key: 'acceptDrinking', label: '可接受對方喝酒的程度（選填）', type: 'select', required: false, options: ['都可以', '社交場合就好', '不行'] },
+            { key: 'smoking', label: '你抽菸嗎？', type: 'select', required: false, options: ['會', '偶爾', '不會'] },
+            { key: 'acceptSmoking', label: '可接受對方抽菸嗎？', type: 'select', required: false, options: ['可以', '偶爾可以', '不行'] },
+            { key: 'drinking', label: '你喝酒嗎？', type: 'select', required: false, options: ['常喝', '社交場合', '不喝'] },
+            { key: 'acceptDrinking', label: '可接受對方喝酒的程度', type: 'select', required: false, options: ['都可以', '社交場合就好', '不行'] },
             { key: 'lookingFor', label: '想找關係', type: 'select', required: true, options: ['認真交往', '先當朋友', '看感覺', '純找朋友'] },
             {
                 key: 'relationshipStatus',
@@ -256,7 +256,7 @@ const FIELD_SECTIONS = [
             },
             {
                 key: 'appearancePriority',
-                label: '外表在你挑對象時有多重要？（選填）',
+                label: '外表在你挑對象時有多重要？',
                 type: 'select',
                 required: false,
                 options: [
@@ -269,7 +269,7 @@ const FIELD_SECTIONS = [
             },
             {
                 key: 'contactFrequency',
-                label: '理想的聯絡頻率（選填）',
+                label: '理想的聯絡頻率',
                 type: 'select',
                 required: false,
                 options: [
@@ -282,7 +282,7 @@ const FIELD_SECTIONS = [
             },
             {
                 key: 'connectWay',
-                label: '你偏好或可接受的認識方式（選填）',
+                label: '你偏好或可接受的認識方式',
                 type: 'select',
                 required: false,
                 options: [
@@ -297,7 +297,7 @@ const FIELD_SECTIONS = [
             },
             {
                 key: 'datingPace',
-                label: '你的交友步調（選填）',
+                label: '你的交友步調',
                 type: 'select',
                 required: false,
                 options: [
@@ -310,30 +310,30 @@ const FIELD_SECTIONS = [
             },
             {
                 key: 'loveExp',
-                label: '你的戀愛經驗（選填）',
+                label: '你的戀愛經驗',
                 type: 'select',
                 required: false,
                 options: ['沒有談過', '1～2 任', '3～4 任', '5 任以上']
             },
             {
                 key: 'targetLoveExp',
-                label: '你期望對方的戀愛經驗（選填）',
+                label: '你期望對方的戀愛經驗',
                 type: 'select',
                 required: false,
                 options: ['不介意', '最好沒談過', '最好 2 任以內', '最好 4 任以內', '至少4 任以上']
             },
             {
                 key: 'conflictStyle',
-                label: '吵架時你通常會（選填）',
+                label: '吵架時你通常會',
                 type: 'select',
                 required: false,
                 options: ['當場講清楚', '稍微緩一下再說', '看情況', '需要一段時間', '傾向迴避']
             },
-            { key: 'personalSpace', label: '你需要多少個人空間？（1很少 ~ 5很多，選填）', type: 'select', required: false, options: ['1（很少）', '2', '3（適中）', '4', '5（很多）'] },
-            { key: 'dateCost', label: '約會費用怎麼分（選填）', type: 'select', required: false, options: ['AA', '輪流請', '看情況', '一方多付'] },
+            { key: 'personalSpace', label: '你需要多少個人空間？（1很少 ~ 5很多）', type: 'select', required: false, options: ['1（很少）', '2', '3（適中）', '4', '5（很多）'] },
+            { key: 'dateCost', label: '約會費用怎麼分', type: 'select', required: false, options: ['AA', '輪流請', '看情況', '一方多付'] },
             {
                 key: 'attachmentSelf',
-                label: '你覺得自己在感情中比較像哪一種？（選填）',
+                label: '你覺得自己在感情中比較像哪一種？',
                 subtitle: '憑直覺選就好，沒有好壞之分',
                 type: 'select',
                 required: false,
@@ -347,7 +347,7 @@ const FIELD_SECTIONS = [
             },
             {
                 key: 'attachmentTarget',
-                label: '你希望對方是哪一種？（單選，選填）',
+                label: '你希望對方是哪一種？（單選）',
                 type: 'select',
                 required: false,
                 options: ['安全型', '焦慮型', '逃避型', '混亂型', '不在意']
@@ -361,7 +361,7 @@ const FIELD_SECTIONS = [
             },
             {
                 key: 'relationshipGoal',
-                label: '你／妳期待一段感情走向哪裡？（選填）',
+                label: '你／妳期待一段感情走向哪裡？',
                 type: 'select',
                 required: false,
                 options: [
@@ -382,7 +382,7 @@ const FIELD_SECTIONS = [
         fields: [
             {
                 key: 'hobbies',
-                label: '興趣嗜好（下拉複選，選好會顯示在欄位上；選「其他」可自行填寫）',
+                label: '興趣嗜好',
                 type: 'multiselect',
                 allowOther: true,
                 required: true,
@@ -400,12 +400,12 @@ const FIELD_SECTIONS = [
         title: 'D. 讓對方更認識你',
         defaultPrivacy: 'open',
         fields: [
-            { key: 'oneSentence', label: '想對未來配對對象說的一句話或一個問題（選填）', type: 'text', required: false, alwaysOpen: true, placeholder: '一句話就好，不用想太久' },
-            { key: 'bio', label: '自我介紹（推薦認真寫）', type: 'textarea', required: true, alwaysOpen: true, placeholder: '個性、平常在忙什麼、喜歡怎麼過週末' },
-            { key: 'idealPartner', label: '稍微描述一下想像中伴侶的模樣吧！（選填）', type: 'textarea', required: false, defaultPrivacy: 'closed', placeholder: '例如：希望對方也喜歡貓、不考慮遠距...' },
+            { key: 'oneSentence', label: '想對未來配對對象說的一句話或一個問題', type: 'text', required: false, alwaysOpen: true, placeholder: '一句話就好，不用想太久' },
+            { key: 'bio', label: '自我介紹', type: 'textarea', required: true, alwaysOpen: true, placeholder: '個性、平常在忙什麼、喜歡怎麼過週末' },
+            { key: 'idealPartner', label: '稍微描述一下想像中伴侶的模樣吧！', type: 'textarea', required: false, defaultPrivacy: 'closed', placeholder: '例如：希望對方也喜歡貓、不考慮遠距...' },
             {
                 key: 'icebreakerQuestion',
-                label: '破冰提問（第一句話你希望對方問你什麼？選填）',
+                label: '破冰提問（第一句話你希望對方問你什麼？）',
                 type: 'textarea',
                 required: false,
                 alwaysOpen: true,
