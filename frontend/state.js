@@ -132,12 +132,12 @@ document.addEventListener('DOMContentLoaded', async () => {
     if (typeof updateReportReplyBadge === 'function') updateReportReplyBadge();
 
     const FRONTEND_MAIN_SYNC_INTERVAL_MS = 30000;
-    // 倒數計時維持每秒更新（分頁隱藏時暫停省電）；主同步改為事件驅動＋15 秒低頻時間檢查
+    // 倒數計時改為每 60 秒更新一次（顯示到分鐘，取消每秒跳動以大幅降低手機與桌面重繪負擔）
     setInterval(() => {
         if (!document.hidden) {
             updateNextMatchCountdown();
         }
-    }, 1000);
+    }, 60000);
     setInterval(() => {
         if (!document.hidden) {
             syncFromSharedStorage();
@@ -1063,12 +1063,14 @@ function updateNextMatchCountdown() {
     const days = Math.floor(diff / (1000 * 60 * 60 * 24));
     const hours = Math.floor((diff / (1000 * 60 * 60)) % 24);
     const mins = Math.floor((diff / (1000 * 60)) % 60);
-    const secs = Math.floor((diff / 1000) % 60);
 
     const dayMap = { 2: '週二', 4: '週四', 6: '週六' };
     const dayLabel = dayMap[target.getDay()] || '週二';
-    document.getElementById('nextMatchCountdown').textContent =
-        `${dayLabel} 20:00｜${days}天 ${String(hours).padStart(2, '0')}時 ${String(mins).padStart(2, '0')}分 ${String(secs).padStart(2, '0')}秒`;
+    const nextCdText = `${dayLabel} 20:00｜${days}天 ${String(hours).padStart(2, '0')}時 ${String(mins).padStart(2, '0')}分`;
+    const cdEl = document.getElementById('nextMatchCountdown');
+    if (cdEl && cdEl.textContent !== nextCdText) {
+        cdEl.textContent = nextCdText;
+    }
 }
 
 function calcConfessionUnlockTime(baseTs = Date.now()) {

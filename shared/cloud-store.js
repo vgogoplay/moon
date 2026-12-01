@@ -1887,7 +1887,7 @@ const CloudSync = {
         // 以跨頁持久化 ETag 條件式讀取：資料未變動時 Firebase 回 304 且無內容，0 位元組下載流量
         const cache = this.loadPersistedEtags();
         const epochBefore = this.writeEpoch;
-        const headers = { 'X-Firebase-ETag': 'true' };
+        const headers = {};
         let queryParams = '';
         let etagCacheKey = path;
         let chatLimitMode = 0;
@@ -1902,7 +1902,9 @@ const CloudSync = {
                 etagCacheKey = path;
             }
         }
-        if (!options.force && cache[etagCacheKey] && this.hasLocalCacheForPath(path)) {
+        // 僅在本地已有快取且非首次冷啟動時才送出 ETag 標頭，避免初次載入觸發 7+ 次 CORS OPTIONS 預檢往返
+        if (!options.skipEtagPreflight && !options.force && cache[etagCacheKey] && this.hasLocalCacheForPath(path)) {
+            headers['X-Firebase-ETag'] = 'true';
             headers['If-None-Match'] = cache[etagCacheKey];
         }
         try {
@@ -2156,9 +2158,12 @@ const CloudSync = {
             this.lastUserIndexPolledAt = Date.now();
         }
         await Promise.all(unique.map(p => {
-            const getOpts = (p.startsWith(CHATS_KEY + '/') && !this.isBackendContext() && options.chatLimit)
-                ? { limit: Number(options.chatLimit) }
-                : {};
+            const getOpts = {
+                ...(options.skipEtagPreflight ? { skipEtagPreflight: true } : {}),
+                ...((p.startsWith(CHATS_KEY + '/') && !this.isBackendContext() && options.chatLimit)
+                    ? { limit: Number(options.chatLimit) }
+                    : {})
+            };
             return this.conditionalGetNode(p, getOpts).then(r => {
                 if (r.status === 'changed') {
                     if (p.startsWith(CHATS_KEY + '/') && !this.isBackendContext()) {
@@ -2378,7 +2383,7 @@ const CloudSync = {
         // 第一階段：輕量男女統計摘要、系統設定、祈願牆、專屬活動、本人私有記錄（首頁進來只讀取男/女人數統計，不下載整包會員索引）
         const earlyNodes = [`${PUBLIC_STATS_KEY}/gender`, 'yuelao_system_batch', WISH_WALL_KEY, CUSTOM_ACTIVITIES_KEY, UNMATCHED_PAIRS_CLOUD_NODE];
         if (me) earlyNodes.push(`${USERS_KEY}/${me}`);
-        await this.fetchPlayerPaths(earlyNodes);
+        await this.fetchPlayerPaths(earlyNodes, { skipEtagPreflight: true });
         const initialGenderStat = this.tree[PUBLIC_STATS_KEY] && this.tree[PUBLIC_STATS_KEY].gender;
         if (!initialGenderStat || typeof initialGenderStat !== 'object' || Number(initialGenderStat.updatedAt || 0) <= 0 ||
             Number(initialGenderStat.total || 0) < 50) {
@@ -2390,7 +2395,7 @@ const CloudSync = {
         }
         // 第二階段（極速省連線）：僅抓熱門節點與 CHAT_META_KEY（用 1 次輕量摘要請求取代 N 間聊天室紅點查詢，延後載入好友卡片與聊天內容）
         const secondStagePaths = [...this.PLAYER_HOT_NODES, CHAT_META_KEY].filter(p => !earlyNodes.includes(p));
-        await this.fetchPlayerPaths(secondStagePaths);
+        await this.fetchPlayerPaths(secondStagePaths, { skipEtagPreflight: true });
         this.composePlayerUsers();
         this.hasLoadedFullTree = true;
         this.initialized = true;

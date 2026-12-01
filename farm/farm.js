@@ -2743,9 +2743,38 @@ document.addEventListener('DOMContentLoaded', async () => {
         resolvedPid = detectMainSiteLoggedInPlayerId();
     }
 
-    // 背景每 50 秒自動輕量同步（分頁隱藏時暫停，且先比對 updatedAt 時間戳有變動才下載）
+    // 閒置 2 分鐘（120,000 ms）無操作自動導回主首頁（../index.html），節省背景流量
+    const FARM_IDLE_REDIRECT_MS = 2 * 60 * 1000;
+    let lastFarmActivityAt = Date.now();
+    let farmIdleRedirectTriggered = false;
+    const markFarmActivity = () => {
+        lastFarmActivityAt = Date.now();
+    };
+    ['pointerdown', 'touchstart', 'click', 'keydown', 'scroll', 'mousemove'].forEach(evtName => {
+        window.addEventListener(evtName, markFarmActivity, { passive: true, capture: true });
+    });
+
+    const checkFarmIdleRedirect = () => {
+        if (farmIdleRedirectTriggered) return true;
+        if ((Date.now() - lastFarmActivityAt) >= FARM_IDLE_REDIRECT_MS) {
+            farmIdleRedirectTriggered = true;
+            window.location.href = '../index.html';
+            return true;
+        }
+        return false;
+    };
+
+    document.addEventListener('visibilitychange', () => {
+        if (!document.hidden) {
+            checkFarmIdleRedirect();
+        }
+    });
+
+    setInterval(checkFarmIdleRedirect, 5000);
+
+    // 背景每 50 秒自動輕量同步（分頁隱藏或已閒置逾時則不請求）
     setInterval(() => {
-        if (document.hidden) return;
+        if (document.hidden || checkFarmIdleRedirect()) return;
         if (farmState.playerId && !farmState.isReadOnlyGuest && !farmState.isActionBusy) {
             refreshCurrentFarmBoard(false, true).catch(() => {});
         }

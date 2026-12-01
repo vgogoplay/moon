@@ -95,8 +95,6 @@ function renderHomeFateWall(forceRender = false) {
         posts = [];
     }
 
-    // 每次網頁刷新載入時 lastHomeFateWallContentSig 為空，會重新洗牌並隨機產生新的地區/年齡/MBTI；
-    // 同一趟瀏覽期間若後台未修改清單，則維持該趟已隨機出的內容，避免跑馬燈每秒重繪跳動
     const contentSig = JSON.stringify(
         posts
             .map(p => [String(p.id || ''), String(p.tag || ''), String(p.content || '')])
@@ -116,50 +114,27 @@ function renderHomeFateWall(forceRender = false) {
 
     if (sessionShuffledFateWallOrder.length === 0) {
         marqueeBox.innerHTML = `
-            <div class="fate-marquee-track" style="--marquee-duration: 18s;">
-                <div class="fate-marquee-group">
-                    <span class="fate-marquee-item text-xs md:text-sm text-[#6e3a43] font-medium">
-                        🌸 目前尚無最新動態，管理月老隨時會在此分享最新喜訊！
-                    </span>
-                </div>
-                <div class="fate-marquee-group" aria-hidden="true">
-                    <span class="fate-marquee-item text-xs md:text-sm text-[#6e3a43] font-medium">
-                        🌸 目前尚無最新動態，管理月老隨時會在此分享最新喜訊！
-                    </span>
-                </div>
+            <div class="flex items-center gap-1.5 min-w-0">
+                <span class="text-xs md:text-sm text-[#6e3a43] font-medium truncate">
+                    🌸 目前尚無最新動態，管理月老隨時會在此分享最新喜訊！
+                </span>
             </div>
         `;
         return;
     }
 
-    let totalChars = 0;
-    const itemsHtml = sessionShuffledFateWallOrder.map(item => {
-        const tagText = String(item.tag || '🌸 月老動態').trim();
-        const contentText = String(item.resolvedContent || item.content || '').trim();
-        totalChars += tagText.length + contentText.length + 4;
-        return `
-            <span class="fate-marquee-item">
-                <span class="px-2 py-0.5 rounded-full bg-rose-100/90 border border-pink-200 text-[#8f4452] text-[11px] font-bold">
-                    ${escapeFateWallHtml(tagText)}
-                </span>
-                <span class="text-xs md:text-sm text-[#5e343c] font-semibold">
-                    ${escapeFateWallHtml(contentText)}
-                </span>
-                <span class="text-pink-300 text-xs mx-1">✦</span>
-            </span>
-        `;
-    }).join('');
-
-    const durationSec = Math.max(12, Math.min(90, Math.round(totalChars * 0.34)));
+    const currentItem = sessionShuffledFateWallOrder[0];
+    const tagText = String(currentItem.tag || '🌸 月老動態').trim();
+    const contentText = String(currentItem.resolvedContent || currentItem.content || '').trim();
 
     marqueeBox.innerHTML = `
-        <div class="fate-marquee-track" style="--marquee-duration: ${durationSec}s;">
-            <div class="fate-marquee-group">
-                ${itemsHtml}
-            </div>
-            <div class="fate-marquee-group" aria-hidden="true">
-                ${itemsHtml}
-            </div>
+        <div class="flex items-center gap-1.5 min-w-0">
+            <span class="px-2 py-0.5 rounded-full bg-rose-100/90 border border-pink-200 text-[#8f4452] text-[11px] font-bold shrink-0">
+                ${escapeFateWallHtml(tagText)}
+            </span>
+            <span class="text-xs md:text-sm text-[#5e343c] font-semibold truncate" title="${escapeFateWallHtml(contentText)}">
+                ${escapeFateWallHtml(contentText)}
+            </span>
         </div>
     `;
 }
