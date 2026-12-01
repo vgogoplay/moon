@@ -222,12 +222,12 @@ const FARM_SESSION_KEY = 'yuelao_farm_player_session_v1';
 
 // 6. 種子共 6 種（第 6 個調整為 24 小時 = 86400 秒，拉長耐玩培養週期）
 const FARM_SEEDS = [
-    { id: 'sakura', name: '櫻花樹', icon: '🌸', cost: 15, reward: 24, growSec: 60, desc: '1分鐘成熟・收成 24 金幣' },
-    { id: 'strawberry', name: '戀愛草莓', icon: '🍓', cost: 45, reward: 72, growSec: 300, desc: '5分鐘成熟・收成 72 金幣' },
-    { id: 'sunflower', name: '暖陽向日葵', icon: '🌻', cost: 90, reward: 150, growSec: 900, desc: '15分鐘成熟・收成 150 金幣' },
-    { id: 'rose', name: '紅線玫瑰', icon: '🌹', cost: 160, reward: 270, growSec: 1800, desc: '30分鐘成熟・收成 270 金幣' },
-    { id: 'wisteria', name: '紫藤花瀑', icon: '🍇', cost: 300, reward: 520, growSec: 3600, desc: '1小時成熟・收成 520 金幣' },
-    { id: 'clover', name: '四葉幸運草', icon: '🍀', cost: 600, reward: 1280, growSec: 86400, desc: '24小時成熟・收成 1280 金幣' }
+    { id: 'sakura', name: '櫻花樹', icon: '🌸', cost: 8, reward: 13, growSec: 60, desc: '1分鐘成熟・收成 13 金幣' },
+    { id: 'strawberry', name: '戀愛草莓', icon: '🍓', cost: 22, reward: 36, growSec: 300, desc: '5分鐘成熟・收成 36 金幣' },
+    { id: 'sunflower', name: '暖陽向日葵', icon: '🌻', cost: 45, reward: 75, growSec: 900, desc: '15分鐘成熟・收成 75 金幣' },
+    { id: 'rose', name: '紅線玫瑰', icon: '🌹', cost: 80, reward: 135, growSec: 1800, desc: '30分鐘成熟・收成 135 金幣' },
+    { id: 'wisteria', name: '紫藤花瀑', icon: '🍇', cost: 150, reward: 260, growSec: 3600, desc: '1小時成熟・收成 260 金幣' },
+    { id: 'clover', name: '四葉幸運草', icon: '🍀', cost: 300, reward: 640, growSec: 86400, desc: '24小時成熟・收成 640 金幣' }
 ];
 
 // 花盆 1, 2, 3 預設開放；花盆 4, 5, 6 解鎖等級調整為 5, 10, 15（若擴充第 7 格則為 20）
