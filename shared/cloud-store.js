@@ -3071,18 +3071,42 @@ const CloudSync = {
         const url = `${this.dbUrl}/${USERS_KEY}.json?${q}${auth ? '&' + auth.slice(1) : ''}`;
         try {
             const res = await fetch(url, { cache: 'no-store' });
-            if (!res.ok) return null;
-            const data = await res.json();
-            if (!data || typeof data !== 'object') return null;
-            const key = Object.keys(data)[0];
-            const rec = data[key];
-            if (!rec || typeof rec !== 'object') return null;
-            const uid = String(rec.id || key);
-            this.applyStreamPatch(`${USERS_KEY}/${uid}`, rec);
-            return { ...rec, id: uid };
-        } catch (e) {
-            return null;
-        }
+            if (res.ok) {
+                const data = await res.json();
+                if (data && typeof data === 'object') {
+                    const key = Object.keys(data)[0];
+                    const rec = key ? data[key] : null;
+                    if (rec && typeof rec === 'object') {
+                        const uid = String(rec.id || key);
+                        this.applyStreamPatch(`${USERS_KEY}/${uid}`, rec);
+                        return { ...rec, id: uid };
+                    }
+                }
+            }
+        } catch (e) {}
+
+        // 備援查詢：若 Firebase 尚未建立 backupCode 索引（回傳 400）或舊資料未寫入 backupCode 欄位，改從公開索引反查對應 ID 後讀取完整檔案
+        try {
+            const idxMap = await this.getNodeOnce(USER_INDEX_KEY);
+            if (idxMap && typeof idxMap === 'object') {
+                this.applyStreamPatch(USER_INDEX_KEY, idxMap);
+                for (const key of Object.keys(idxMap)) {
+                    const item = idxMap[key];
+                    const candidateId = String((item && item.id) || key || '').trim();
+                    if (!candidateId) continue;
+                    const storedIdxCode = String((item && item.backupCode) || '').trim().toUpperCase();
+                    const derivedCode = (typeof deriveFixedBackupCode === 'function') ? deriveFixedBackupCode(candidateId) : '';
+                    if (storedIdxCode === c || derivedCode === c) {
+                        const fullRec = await this.getNodeOnce(`${USERS_KEY}/${candidateId}`);
+                        if (fullRec && typeof fullRec === 'object') {
+                            this.applyStreamPatch(`${USERS_KEY}/${candidateId}`, fullRec);
+                            return { ...fullRec, id: candidateId };
+                        }
+                    }
+                }
+            }
+        } catch (e) {}
+        return null;
     },
 
     // ===== 流量修復：寫入遇 401/403 或網路錯誤時，刷新權杖後自動重試一次 =====
@@ -3730,8 +3754,13 @@ const CloudSync = {
             }
         }
 
-        // 不完整的記錄（例如組合出來的配對對象）不可新建整筆節點
-        if (!baseUser && !hasInput('matchedHistory')) return;
+        // 不完整的記錄（例如僅有配對欄位卻無基本資料的殘缺物件）不可新建整筆節點；新註冊（isNewRegistration）或完整檔案則必須允許建立
+        const hasCoreProfileFields = Boolean(
+            isNewRegistration ||
+            hasInput('matchedHistory') ||
+            (hasInput('nickname') && hasInput('gender') && (cleanRecord.gender === '男' || cleanRecord.gender === '女'))
+        );
+        if (!baseUser && !hasCoreProfileFields) return;
         if (baseUser) {
             const diffPatch = this.buildRecordPatch(baseUser, cleanRecord, record);
             if (Object.prototype.hasOwnProperty.call(record, 'extraMatchCredits')) {
@@ -3950,7 +3979,7 @@ const IdAllocator = {
             candidate++;
         }
 
-        if (isLiveCloud) {
+        if (typeof CloudSync !== 'undefined' && typeof CloudSync.getNodeOnce === 'function') {
             let verifiedFree = false;
             for (let attempt = 0; attempt < 120; attempt++) {
                 const existingNode = await CloudSync.getNodeOnce(`${USERS_KEY}/${candidate}`);
@@ -4659,10 +4688,23 @@ const Store = {
                     return stripped;
                 })()
                 : record;
-            if (idx >= 0) users[idx] = usersCacheCopy;
-            else users.push(usersCacheCopy);
-            localStorage.setItem(USERS_LOCAL_KEY, JSON.stringify(users));
+            const isNewRegSave = Boolean(upsertOptions && upsertOptions.isNewRegistration);
+            if (!isNewRegSave) {
+                if (idx >= 0) users[idx] = usersCacheCopy;
+                else users.push(usersCacheCopy);
+                localStorage.setItem(USERS_LOCAL_KEY, JSON.stringify(users));
+            }
             if (!skipCloudPush && typeof CloudSync !== 'undefined') {
+                const finalizeLocalUserCache = () => {
+                    if (isNewRegSave) {
+                        const latestArr = JSON.parse(localStorage.getItem(USERS_LOCAL_KEY) || '[]');
+                        const existIdx = latestArr.findIndex(u => String(u.id) === String(state.playerId));
+                        if (existIdx >= 0) latestArr[existIdx] = usersCacheCopy;
+                        else latestArr.push(usersCacheCopy);
+                        localStorage.setItem(USERS_LOCAL_KEY, JSON.stringify(latestArr));
+                        if (typeof LocalJsonCache !== 'undefined') LocalJsonCache.invalidate(USERS_LOCAL_KEY);
+                    }
+                };
                 const isExplicitMatchSave = Boolean(upsertOptions && upsertOptions.isMatchMutation);
                 const payloadForCloud = isExplicitMatchSave ? record : (() => {
                     const safeCopy = { ...record };
@@ -4673,12 +4715,22 @@ const Store = {
                     delete safeCopy.matchedAt;
                     return safeCopy;
                 })();
-                const pushPromise = CloudSync.upsertUser(payloadForCloud, forceCloudPush, upsertOptions);
-                if (state.playerId) {
-                    sessionStorage.setItem(TAB_PLAYER_ID_KEY, String(state.playerId));
-                    writeStateSafely(PLAYER_STATE_PREFIX + String(state.playerId), state);
+                const pushPromise = Promise.resolve(CloudSync.upsertUser(payloadForCloud, forceCloudPush, upsertOptions)).then((res) => {
+                    finalizeLocalUserCache();
+                    if (state.playerId) {
+                        sessionStorage.setItem(TAB_PLAYER_ID_KEY, String(state.playerId));
+                        writeStateSafely(PLAYER_STATE_PREFIX + String(state.playerId), state);
+                    }
+                    writeStateSafely(STORAGE_KEY, state);
+                    return res;
+                });
+                if (!isNewRegSave) {
+                    if (state.playerId) {
+                        sessionStorage.setItem(TAB_PLAYER_ID_KEY, String(state.playerId));
+                        writeStateSafely(PLAYER_STATE_PREFIX + String(state.playerId), state);
+                    }
+                    writeStateSafely(STORAGE_KEY, state);
                 }
-                writeStateSafely(STORAGE_KEY, state);
                 return pushPromise;
             }
         }

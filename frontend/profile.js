@@ -1303,6 +1303,37 @@ async function restoreFromBackupCode() {
         return storedCode === cleaned || derivedCode === cleaned;
     });
 
+    // 若雲端與全域清單尚未找到，檢查本機是否曾留有該 5 碼對應的單人離線備份（yuelao_player_state_*）
+    let resolvedOfflineState = null;
+    if (!matchedUser) {
+        try {
+            for (let i = 0; i < localStorage.length; i++) {
+                const lsKey = localStorage.key(i) || '';
+                if (!lsKey.startsWith(PLAYER_STATE_PREFIX)) continue;
+                const candPid = lsKey.slice(PLAYER_STATE_PREFIX.length).trim();
+                if (!candPid) continue;
+                const derivedCand = (typeof deriveFixedBackupCode === 'function') ? deriveFixedBackupCode(candPid) : '';
+                if (derivedCand === cleaned) {
+                    const parsedSt = JSON.parse(localStorage.getItem(lsKey) || 'null');
+                    if (parsedSt && parsedSt.profile && parsedSt.profile.nickname) {
+                        resolvedOfflineState = parsedSt;
+                        matchedUser = {
+                            id: candPid,
+                            ...parsedSt.profile,
+                            privacy: parsedSt.privacy || {},
+                            backupCode: cleaned,
+                            registeredSessions: parsedSt.registeredSessions || [],
+                            exactMatchCriteria: parsedSt.exactMatchCriteria || {},
+                            mustMatchKeys: parsedSt.mustMatchKeys || [],
+                            customActivityRegs: parsedSt.customActivityRegs || {}
+                        };
+                        break;
+                    }
+                }
+            }
+        } catch (e) {}
+    }
+
     if (!matchedUser) {
         backupRestoreFailCount++;
         if (backupRestoreFailCount >= 5) {
@@ -1392,7 +1423,7 @@ async function restoreFromBackupCode() {
     }
 
     syncFromSharedStorage();
-    Store.save(appState, false, true);
+    Store.save(appState, Boolean(resolvedOfflineState), !resolvedOfflineState);
     renderProfileForm();
     refreshAllUI();
     updateMailboxBadge();
