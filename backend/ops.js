@@ -932,8 +932,23 @@ function removeMaleExtraSessionPlayer(playerId) {
 }
 
 
-// ==================== 🔢 後台每日 1~100 幸運數字投號明細（僅保留當天數據，過 20:00 自動清除） ====================
+// ==================== 🔢 後台每日 1~100 幸運數字投號明細（預設 0 請求，僅手動點擊「立即刷新」才抓雲端並快取顯示） ====================
 let lastPurgedDailyNumberRoundKey = '';
+let dailyNumberPageSize = '5';
+let currentDailyNumberPage = 1;
+
+function onDailyNumberPageSizeChange(newSize) {
+    dailyNumberPageSize = String(newSize || '5');
+    currentDailyNumberPage = 1;
+    renderAdminDailyNumberCard();
+}
+
+function goToDailyNumberPage(pageNum) {
+    const targetPage = parseInt(pageNum, 10);
+    if (Number.isNaN(targetPage) || targetPage < 1) return;
+    currentDailyNumberPage = targetPage;
+    renderAdminDailyNumberCard();
+}
 
 function getAdminTaipeiDailyNumberRoundKey(nowTs = Date.now()) {
     const taipeiMs = Number(nowTs) + (8 * 60 * 60 * 1000);
@@ -949,11 +964,7 @@ function getAdminTaipeiDailyNumberRoundKey(nowTs = Date.now()) {
     return `${y}${m}${day}`;
 }
 
-async function purgeExpiredDailyNumberIfNeeded(rawDoc, currentRoundKey) {
-    if (!rawDoc || typeof rawDoc !== 'object' || !rawDoc.roundKey) return false;
-    const oldRk = String(rawDoc.roundKey).trim();
-    if (!oldRk || oldRk === currentRoundKey) return false;
-
+function clearLocalExpiredDailyNumber(currentRoundKey) {
     const emptyResetDoc = {
         roundKey: currentRoundKey,
         status: 'open',
@@ -966,18 +977,32 @@ async function purgeExpiredDailyNumberIfNeeded(rawDoc, currentRoundKey) {
         if (typeof CloudSync !== 'undefined' && CloudSync.tree) {
             CloudSync.tree[keyName] = emptyResetDoc;
         }
+    } catch (e) {}
+    return emptyResetDoc;
+}
+
+async function purgeExpiredDailyNumberIfNeeded(rawDoc, currentRoundKey, allowCloudWrite = false) {
+    if (!rawDoc || typeof rawDoc !== 'object' || !rawDoc.roundKey) return false;
+    const oldRk = String(rawDoc.roundKey).trim();
+    if (!oldRk || oldRk === currentRoundKey) return false;
+
+    const emptyResetDoc = clearLocalExpiredDailyNumber(currentRoundKey);
+    if (allowCloudWrite) {
+        const keyName = (typeof DAILY_NUMBER_MATCH_KEY !== 'undefined') ? DAILY_NUMBER_MATCH_KEY : 'yuelao_daily_number_match';
         const purgeGuard = `${oldRk}->${currentRoundKey}`;
         if (lastPurgedDailyNumberRoundKey !== purgeGuard) {
             lastPurgedDailyNumberRoundKey = purgeGuard;
-            if (typeof CloudSync !== 'undefined' && !CloudSync.isLocalSandboxMode() && typeof CloudSync.putNode === 'function') {
-                await CloudSync.putNode(keyName, emptyResetDoc);
-            }
+            try {
+                if (typeof CloudSync !== 'undefined' && !CloudSync.isLocalSandboxMode() && typeof CloudSync.putNode === 'function') {
+                    await CloudSync.putNode(keyName, emptyResetDoc);
+                }
+            } catch (e) {}
         }
-    } catch (e) {}
+    }
     return true;
 }
 
-async function refreshAdminDailyNumberCard(forceCloudFetch = false) {
+async function refreshAdminDailyNumberCard(forceCloudFetch = true) {
     const roundKey = getAdminTaipeiDailyNumberRoundKey(Date.now());
     const keyName = (typeof DAILY_NUMBER_MATCH_KEY !== 'undefined') ? DAILY_NUMBER_MATCH_KEY : 'yuelao_daily_number_match';
     let doc = null;
@@ -996,7 +1021,7 @@ async function refreshAdminDailyNumberCard(forceCloudFetch = false) {
         }
     }
 
-    const wasExpired = await purgeExpiredDailyNumberIfNeeded(doc, roundKey);
+    const wasExpired = await purgeExpiredDailyNumberIfNeeded(doc, roundKey, Boolean(forceCloudFetch));
     if (wasExpired) {
         doc = { roundKey, status: 'open', winner: null, entries: {} };
     }
@@ -1020,10 +1045,9 @@ function renderAdminDailyNumberCard(overrideDoc = null, overrideRoundKey = '') {
         }
     }
 
-    // 偵測到過期舊輪次數據時立即清除，只保留當天數據
+    // 僅清除本地過期舊輪次快取，絕不自動發送網路請求
     if (doc && doc.roundKey && String(doc.roundKey) !== roundKey) {
-        purgeExpiredDailyNumberIfNeeded(doc, roundKey);
-        doc = { roundKey, status: 'open', winner: null, entries: {} };
+        doc = clearLocalExpiredDailyNumber(roundKey);
     }
 
     const isSameRound = Boolean(doc && String(doc.roundKey || '') === roundKey);
@@ -1060,58 +1084,133 @@ function renderAdminDailyNumberCard(overrideDoc = null, overrideRoundKey = '') {
         winnerEl.innerHTML = '';
     }
 
-    if (rows.length === 0) {
+    const paginationBar = document.getElementById('adminDailyNumberPaginationBar');
+    const totalRows = rows.length;
+    const isShowAll = (dailyNumberPageSize === 'all');
+    const numericPageSize = isShowAll ? Math.max(1, totalRows) : Math.max(1, parseInt(dailyNumberPageSize, 10) || 5);
+    const totalPages = isShowAll ? 1 : Math.max(1, Math.ceil(totalRows / numericPageSize));
+    if (currentDailyNumberPage > totalPages) currentDailyNumberPage = totalPages;
+    if (currentDailyNumberPage < 1) currentDailyNumberPage = 1;
+    const startIdx = isShowAll ? 0 : (currentDailyNumberPage - 1) * numericPageSize;
+    const pagedRows = isShowAll ? rows : rows.slice(startIdx, startIdx + numericPageSize);
+
+    if (totalRows === 0) {
         listEl.innerHTML = `
             <div class="p-4 rounded-2xl bg-white border border-pink-100 text-center text-xs text-gray-400">
-                今日（期號 ${esc(roundKey)}）目前尚無玩家投號（過 20:00 已自動清除舊數據）。
+                今日（期號 ${esc(roundKey)}）尚未載入或尚無投號紀錄（預設不自動抓取以節省流量，點擊右上「🔄 立即刷新」即可查看）。
             </div>
         `;
-        return;
+    } else {
+        listEl.innerHTML = `
+            <div class="overflow-x-auto rounded-2xl border border-pink-200 bg-white">
+                <table class="w-full text-left text-xs">
+                    <thead class="bg-pink-50/80 text-[#8f4452] font-bold border-b border-pink-200">
+                        <tr>
+                            <th class="px-3 py-2">投號順序</th>
+                            <th class="px-3 py-2">玩家 ID</th>
+                            <th class="px-3 py-2">暱稱</th>
+                            <th class="px-3 py-2">性別</th>
+                            <th class="px-3 py-2">所選號碼</th>
+                            <th class="px-3 py-2">投號時間</th>
+                        </tr>
+                    </thead>
+                    <tbody class="divide-y divide-pink-100">
+                        ${pagedRows.map((r, idx) => {
+                            const globalOrder = startIdx + idx + 1;
+                            const isWinnerNum = winnerObj && Number(winnerObj.number) === r.number &&
+                                (String(winnerObj.maleId) === r.pid || String(winnerObj.femaleId) === r.pid);
+                            const genderBadge = r.gender === '男'
+                                ? '<span class="px-2 py-0.5 rounded-full bg-sky-100 text-sky-800 font-bold">男</span>'
+                                : '<span class="px-2 py-0.5 rounded-full bg-rose-100 text-rose-800 font-bold">女</span>';
+                            const timeStr = r.ts > 0
+                                ? new Date(r.ts).toLocaleTimeString('zh-TW', { hour: '2-digit', minute: '2-digit', second: '2-digit' })
+                                : '-';
+                            return `
+                                <tr class="${isWinnerNum ? 'bg-amber-50/80 font-bold' : 'hover:bg-pink-50/40'}">
+                                    <td class="px-3 py-2 font-mono text-gray-500">#${globalOrder}</td>
+                                    <td class="px-3 py-2 font-mono font-bold text-[#8f4452]">${esc(r.pid)}</td>
+                                    <td class="px-3 py-2 font-semibold text-gray-800">${esc(r.nickname)}${isWinnerNum ? ' 💘' : ''}</td>
+                                    <td class="px-3 py-2">${genderBadge}</td>
+                                    <td class="px-3 py-2">
+                                        <span class="px-2.5 py-0.5 rounded-lg bg-pink-50 border border-pink-300 font-mono font-extrabold text-rose-600">
+                                            ${esc(r.number)}
+                                        </span>
+                                    </td>
+                                    <td class="px-3 py-2 font-mono text-gray-500">${esc(timeStr)}</td>
+                                </tr>
+                            `;
+                        }).join('')}
+                    </tbody>
+                </table>
+            </div>
+        `;
     }
 
-    listEl.innerHTML = `
-        <div class="overflow-x-auto rounded-2xl border border-pink-200 bg-white">
-            <table class="w-full text-left text-xs">
-                <thead class="bg-pink-50/80 text-[#8f4452] font-bold border-b border-pink-200">
-                    <tr>
-                        <th class="px-3 py-2">投號順序</th>
-                        <th class="px-3 py-2">玩家 ID</th>
-                        <th class="px-3 py-2">暱稱</th>
-                        <th class="px-3 py-2">性別</th>
-                        <th class="px-3 py-2">所選號碼</th>
-                        <th class="px-3 py-2">投號時間</th>
-                    </tr>
-                </thead>
-                <tbody class="divide-y divide-pink-100">
-                    ${rows.map((r, idx) => {
-                        const isWinnerNum = winnerObj && Number(winnerObj.number) === r.number &&
-                            (String(winnerObj.maleId) === r.pid || String(winnerObj.femaleId) === r.pid);
-                        const genderBadge = r.gender === '男'
-                            ? '<span class="px-2 py-0.5 rounded-full bg-sky-100 text-sky-800 font-bold">男</span>'
-                            : '<span class="px-2 py-0.5 rounded-full bg-rose-100 text-rose-800 font-bold">女</span>';
-                        const timeStr = r.ts > 0
-                            ? new Date(r.ts).toLocaleTimeString('zh-TW', { hour: '2-digit', minute: '2-digit', second: '2-digit' })
-                            : '-';
-                        return `
-                            <tr class="${isWinnerNum ? 'bg-amber-50/80 font-bold' : 'hover:bg-pink-50/40'}">
-                                <td class="px-3 py-2 font-mono text-gray-500">#${idx + 1}</td>
-                                <td class="px-3 py-2 font-mono font-bold text-[#8f4452]">${esc(r.pid)}</td>
-                                <td class="px-3 py-2 font-semibold text-gray-800">${esc(r.nickname)}${isWinnerNum ? ' 💘' : ''}</td>
-                                <td class="px-3 py-2">${genderBadge}</td>
-                                <td class="px-3 py-2">
-                                    <span class="px-2.5 py-0.5 rounded-lg bg-pink-50 border border-pink-300 font-mono font-extrabold text-rose-600">
-                                        ${esc(r.number)}
-                                    </span>
-                                </td>
-                                <td class="px-3 py-2 font-mono text-gray-500">${esc(timeStr)}</td>
-                            </tr>
-                        `;
-                    }).join('')}
-                </tbody>
-            </table>
-        </div>
-    `;
+    if (paginationBar) {
+        const sizeQuickBtnsHtml = [
+            { val: '5', label: '5 則' },
+            { val: '10', label: '10 則' },
+            { val: 'all', label: '全部' }
+        ].map(opt => {
+            const active = dailyNumberPageSize === opt.val;
+            return `<button type="button" onclick="onDailyNumberPageSizeChange('${opt.val}')" class="px-2.5 h-7 rounded-lg font-bold transition ${active ? 'bg-[#c96a7b] text-white shadow-sm' : 'bg-white border border-pink-300 text-[#8f4452] hover:bg-pink-100'}">${opt.label}</button>`;
+        }).join('');
+
+        if (totalRows === 0) {
+            paginationBar.innerHTML = `
+                <span class="text-gray-400">共 0 筆投號紀錄</span>
+                <div class="flex items-center gap-1.5 bg-pink-50/60 px-2.5 py-1 rounded-xl border border-pink-200">
+                    <span class="text-gray-500 font-bold">顯示則數：</span>
+                    ${sizeQuickBtnsHtml}
+                </div>
+            `;
+        } else {
+            const showFrom = startIdx + 1;
+            const showTo = isShowAll ? totalRows : Math.min(startIdx + numericPageSize, totalRows);
+            const pageBtns = [];
+            for (let p = 1; p <= totalPages; p++) {
+                if (p === 1 || p === totalPages || Math.abs(p - currentDailyNumberPage) <= 1) {
+                    const isCur = p === currentDailyNumberPage;
+                    pageBtns.push(`
+                        <button type="button" onclick="goToDailyNumberPage(${p})" class="min-w-[30px] h-7 px-2 rounded-lg font-bold transition ${isCur ? 'bg-[#c96a7b] text-white shadow-sm' : 'bg-white border border-pink-200 text-[#8f4452] hover:bg-pink-50'}">
+                            ${p}
+                        </button>
+                    `);
+                } else if (pageBtns[pageBtns.length - 1] !== '<span class="px-1 text-gray-400">...</span>') {
+                    pageBtns.push('<span class="px-1 text-gray-400">...</span>');
+                }
+            }
+            const modeSummaryText = isShowAll
+                ? `目前已顯示全部 <strong>${totalRows}</strong> 筆`
+                : `第 <strong>${currentDailyNumberPage}</strong> / ${totalPages} 頁，每頁 ${numericPageSize} 筆`;
+
+            paginationBar.innerHTML = `
+                <div class="text-gray-600 font-medium">
+                    顯示第 <strong class="text-[#8f4452]">${showFrom}～${showTo}</strong> 筆，共 <strong class="text-[#8f4452]">${totalRows}</strong> 筆（${modeSummaryText}）
+                </div>
+                <div class="flex flex-wrap items-center gap-3">
+                    <div class="flex items-center gap-1.5 bg-pink-50/60 px-2.5 py-1 rounded-xl border border-pink-200">
+                        <span class="text-gray-500 font-bold">顯示則數：</span>
+                        ${sizeQuickBtnsHtml}
+                    </div>
+                    ${isShowAll ? '' : `
+                        <div class="flex flex-wrap items-center gap-1.5">
+                            <button type="button" onclick="goToDailyNumberPage(${currentDailyNumberPage - 1})" ${currentDailyNumberPage <= 1 ? 'disabled' : ''} class="px-2.5 h-7 rounded-lg bg-white border border-pink-200 text-[#8f4452] font-semibold hover:bg-pink-50 disabled:opacity-40 disabled:cursor-not-allowed">
+                                ◀ 上一頁
+                            </button>
+                            ${pageBtns.join('')}
+                            <button type="button" onclick="goToDailyNumberPage(${currentDailyNumberPage + 1})" ${currentDailyNumberPage >= totalPages ? 'disabled' : ''} class="px-2.5 h-7 rounded-lg bg-white border border-pink-200 text-[#8f4452] font-semibold hover:bg-pink-50 disabled:opacity-40 disabled:cursor-not-allowed">
+                                下一頁 ▶
+                            </button>
+                        </div>
+                    `}
+                </div>
+            `;
+        }
+    }
 }
 
+window.onDailyNumberPageSizeChange = onDailyNumberPageSizeChange;
+window.goToDailyNumberPage = goToDailyNumberPage;
 window.refreshAdminDailyNumberCard = refreshAdminDailyNumberCard;
 window.renderAdminDailyNumberCard = renderAdminDailyNumberCard;
