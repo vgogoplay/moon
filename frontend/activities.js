@@ -3206,7 +3206,7 @@ function renderHomeDailyNumberMatchCard(forceRender = false) {
         rk: roundInfo.roundKey,
         cut: roundInfo.isCutoffMinute,
         st: winnerObj ? 'matched' : 'open',
-        w: winnerObj ? [winnerObj.number, winnerObj.maleId, winnerObj.femaleId, winnerObj.maleName, winnerObj.femaleName] : null,
+        w: winnerObj ? [winnerObj.number, winnerObj.maleId, winnerObj.femaleId, winnerObj.maleName, winnerObj.femaleName, winnerObj.maleMessage || '', winnerObj.femaleMessage || ''] : null,
         myPid,
         myNum: myEntry ? myEntry.number : null,
         cnt: entryKeys.length,
@@ -3215,6 +3215,10 @@ function renderHomeDailyNumberMatchCard(forceRender = false) {
         limMax: friendLim.maxFriendsLimit,
         warned: isWarned
     });
+
+    // 若中獎者正在輸入感言，避免背景重繪清掉打一半的文字
+    const activeQuoteInput = document.getElementById('dailyWinnerQuoteInput');
+    if (!forceRender && activeQuoteInput && document.activeElement === activeQuoteInput) return;
 
     if (!forceRender && sig === lastDailyNumberMatchSig) return;
     lastDailyNumberMatchSig = sig;
@@ -3235,10 +3239,36 @@ function renderHomeDailyNumberMatchCard(forceRender = false) {
         const winNum = escapeFateWallHtml(winnerObj.number);
         const maleName = escapeFateWallHtml(winnerObj.maleName || '男玩家');
         const femaleName = escapeFateWallHtml(winnerObj.femaleName || '女玩家');
-        const isMeWinner = myPid && (String(winnerObj.maleId) === myPid || String(winnerObj.femaleId) === myPid);
+        const isMaleWinner = Boolean(myPid && String(winnerObj.maleId) === myPid);
+        const isFemaleWinner = Boolean(myPid && String(winnerObj.femaleId) === myPid);
+        const isMeWinner = isMaleWinner || isFemaleWinner;
+
+        const maleMsgRaw = String(winnerObj.maleMessage || '').trim();
+        const femaleMsgRaw = String(winnerObj.femaleMessage || '').trim();
+        const needMyQuoteInput = (isMaleWinner && !maleMsgRaw) || (isFemaleWinner && !femaleMsgRaw);
+
+        const maleQuoteLineHtml = maleMsgRaw
+            ? `<div class="flex items-start gap-1.5 text-xs sm:text-sm text-[#4a3228]"><span class="font-extrabold text-sky-700 shrink-0">${maleName}：</span><span class="font-medium break-words">${escapeFateWallHtml(maleMsgRaw)}</span></div>`
+            : `<div class="flex items-center gap-1.5 text-xs text-gray-400"><span class="font-bold text-sky-700/80 shrink-0">${maleName}：</span><span>（尚未留下一句話...）</span></div>`;
+
+        const femaleQuoteLineHtml = femaleMsgRaw
+            ? `<div class="flex items-start gap-1.5 text-xs sm:text-sm text-[#4a3228]"><span class="font-extrabold text-rose-600 shrink-0">${femaleName}：</span><span class="font-medium break-words">${escapeFateWallHtml(femaleMsgRaw)}</span></div>`
+            : `<div class="flex items-center gap-1.5 text-xs text-gray-400"><span class="font-bold text-rose-600/80 shrink-0">${femaleName}：</span><span>（尚未留下一句話...）</span></div>`;
+
+        const winnerQuoteFormHtml = needMyQuoteInput
+            ? `
+                <form onsubmit="event.preventDefault(); submitDailyNumberWinnerQuote();" class="pt-2 border-t border-pink-200/80 flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
+                    <input type="text" id="dailyWinnerQuoteInput" maxlength="40" placeholder="留下給彼此或大家的一句話（限 1 次，上限 40 字）..."
+                        class="flex-1 min-w-0 px-3 py-2 rounded-xl bg-white border border-pink-300 text-xs sm:text-sm text-[#4a3228] outline-none focus:border-[#c96a7b]" required>
+                    <button type="submit" id="dailyWinnerQuoteSubmitBtn" class="btn-sakura px-4 py-2 rounded-xl text-xs font-bold shrink-0 shadow-2xs">
+                        ✍️ 送出一句話
+                    </button>
+                </form>
+            `
+            : '';
 
         bodyHtml = `
-            <div class="p-3.5 sm:p-4 rounded-2xl bg-gradient-to-r from-rose-50 via-pink-50 to-amber-50 border-2 border-pink-300 text-center space-y-2 shadow-2xs">
+            <div class="p-3.5 sm:p-4 rounded-2xl bg-gradient-to-r from-rose-50 via-pink-50 to-amber-50 border-2 border-pink-300 text-center space-y-2.5 shadow-2xs">
                 <div class="inline-flex items-center gap-1.5 px-3 py-0.5 rounded-full bg-[#c96a7b] text-white text-xs font-bold shadow-2xs">
                     <span>💘</span>
                     <span>幸運號碼第 ${winNum} 號碰撞成功！</span>
@@ -3249,8 +3279,15 @@ function renderHomeDailyNumberMatchCard(forceRender = false) {
                 <p class="text-[11px] text-gray-500">
                     本輪已提早結束，每天 <strong>20:00</strong> 將自動清除數據並重新開放下一輪！
                 </p>
+
+                <div class="text-left p-3 rounded-xl bg-white/90 border border-pink-200 space-y-1.5">
+                    ${maleQuoteLineHtml}
+                    ${femaleQuoteLineHtml}
+                    ${winnerQuoteFormHtml}
+                </div>
+
                 ${isMeWinner ? `
-                    <div class="pt-1">
+                    <div class="pt-0.5">
                         <button type="button" onclick="if(typeof switchTab==='function') switchTab('friends');" class="btn-sakura px-5 py-2 rounded-xl text-xs font-bold shadow">
                             💌 前往好友清單開啟聊天室
                         </button>
@@ -3651,5 +3688,88 @@ async function submitDailyLuckyNumber() {
     }
 }
 
+let isSubmittingDailyWinnerQuote = false;
+
+async function submitDailyNumberWinnerQuote() {
+    if (isSubmittingDailyWinnerQuote) return;
+    const myPid = (appState && appState.playerId) ? String(appState.playerId).trim() : '';
+    if (!myPid) return;
+
+    const inp = document.getElementById('dailyWinnerQuoteInput');
+    const text = inp ? String(inp.value || '').trim() : '';
+    if (!text) {
+        showMiniNotice('⚠️ 請輸入內容', '請先輸入想留下一句話的內容喔！');
+        if (inp) inp.focus();
+        return;
+    }
+
+    if (typeof containsBannedWordsAsync === 'function' && await containsBannedWordsAsync(text)) {
+        showMiniNotice('⚠️ 內容包含受限制字眼', '留言內容包含不適當或受限制的字眼，請修改後再送出！');
+        return;
+    }
+
+    const roundInfo = getTaipeiDailyNumberRoundInfo(Date.now());
+    const btn = document.getElementById('dailyWinnerQuoteSubmitBtn');
+    isSubmittingDailyWinnerQuote = true;
+    if (btn) {
+        btn.disabled = true;
+        btn.textContent = '⏳ 送出中...';
+    }
+
+    try {
+        let remoteDoc = null;
+        if (typeof CloudSync !== 'undefined' && !CloudSync.isLocalSandboxMode() && typeof CloudSync.getNodeOnce === 'function') {
+            remoteDoc = await CloudSync.getNodeOnce(DAILY_NUMBER_MATCH_KEY);
+        } else {
+            remoteDoc = getLocalDailyNumberMatchState();
+        }
+
+        if (!remoteDoc || typeof remoteDoc !== 'object' || String(remoteDoc.roundKey || '') !== roundInfo.roundKey || remoteDoc.status !== 'matched' || !remoteDoc.winner) {
+            showMiniNotice('⏳ 本輪已重置', '本輪幸運數字活動已結束並進入下一輪囉！');
+            renderHomeDailyNumberMatchCard(true);
+            return;
+        }
+
+        const w = remoteDoc.winner;
+        const isMaleW = String(w.maleId) === myPid;
+        const isFemaleW = String(w.femaleId) === myPid;
+        if (!isMaleW && !isFemaleW) {
+            showMiniNotice('⚠️ 權限不符', '只有本輪幸運號碼碰撞配對成功的兩位玩家才能留言喔！');
+            return;
+        }
+
+        const fieldKey = isMaleW ? 'maleMessage' : 'femaleMessage';
+        if (String(w[fieldKey] || '').trim()) {
+            showMiniNotice('💬 已經留過言囉', '每位配對成功者本輪只能留下一句話喔！');
+            renderHomeDailyNumberMatchCard(true);
+            return;
+        }
+
+        remoteDoc.winner[fieldKey] = text;
+
+        if (typeof CloudSync !== 'undefined' && CloudSync.initialized && !CloudSync.isLocalSandboxMode()) {
+            await CloudSync.patchNode(`${DAILY_NUMBER_MATCH_KEY}/winner`, { [fieldKey]: text }, { throwOnError: true });
+        }
+
+        localStorage.setItem(DAILY_NUMBER_MATCH_KEY, JSON.stringify(remoteDoc));
+        if (typeof LocalJsonCache !== 'undefined') LocalJsonCache.invalidate(DAILY_NUMBER_MATCH_KEY);
+        if (typeof CloudSync !== 'undefined' && CloudSync.tree) {
+            CloudSync.tree[DAILY_NUMBER_MATCH_KEY] = remoteDoc;
+        }
+
+        renderHomeDailyNumberMatchCard(true);
+        showMiniNotice('💖 留言已顯示！', '你的一句話已成功顯示在幸運數字配對卡片下方啦！');
+    } catch (err) {
+        showMiniNotice('⚠️ 送出失敗', '網路連線不穩，請稍後再試一次！');
+    } finally {
+        isSubmittingDailyWinnerQuote = false;
+        if (btn) {
+            btn.disabled = false;
+            btn.textContent = '✍️ 送出一句話';
+        }
+    }
+}
+
+window.submitDailyNumberWinnerQuote = submitDailyNumberWinnerQuote;
 window.renderHomeDailyNumberMatchCard = renderHomeDailyNumberMatchCard;
 window.submitDailyLuckyNumber = submitDailyLuckyNumber;
