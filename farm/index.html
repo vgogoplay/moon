@@ -237,8 +237,18 @@
                     </div>
                 </div>
 
-                <!-- 右上：手札 / 好友 / 回主頁 -->
+                <!-- 右上：商店 / 手札 / 好友 -->
                 <div class="flex items-center gap-1.5 shrink-0">
+                    <button type="button" id="openPetShopHudBtn" onclick="openPetShopModal()" class="washi-square-btn" title="御花園寵物商店">
+                        <svg width="22" height="22" viewBox="0 0 32 32">
+                            <path d="M5 12 L8 5 H24 L27 12 Z" fill="#ff8fa3" stroke="#593a28" stroke-width="2.2" stroke-linejoin="round"/>
+                            <path d="M5 12 Q8.5 16 12 12 Q16 16 20 12 Q23.5 16 27 12" fill="none" stroke="#593a28" stroke-width="2.2"/>
+                            <rect x="7" y="13" width="18" height="14" rx="2.5" fill="#fffdf8" stroke="#593a28" stroke-width="2.2"/>
+                            <rect x="13" y="18" width="6" height="9" rx="1.5" fill="#ffd24c" stroke="#593a28" stroke-width="1.8"/>
+                        </svg>
+                        <span class="text-[10px] font-black leading-tight mt-0.5">商店</span>
+                    </button>
+
                     <button type="button" onclick="openModalPanel('farmLogsModal')" class="washi-square-btn" title="花園手札">
                         <svg width="22" height="22" viewBox="0 0 32 32">
                             <rect x="6" y="4" width="20" height="24" rx="4" fill="#fffdf8" stroke="#593a28" stroke-width="2.4"/>
@@ -472,9 +482,10 @@
                 </div>
             </div>
 
-            <!-- 3. 核心庭園層：6 個花盆 -->
-            <div class="max-w-3xl mx-auto px-3 sm:px-6 pt-3 pb-4">
-                <div id="farmPlotsGrid" class="grid grid-cols-2 sm:grid-cols-3 gap-x-4 gap-y-5"></div>
+            <!-- 3. 核心庭園層：6 個花盆（寵物在花盆區域內自由走來走去） -->
+            <div id="farmPlotsStageWrap" class="relative max-w-3xl mx-auto px-3 sm:px-6 pt-3 pb-4">
+                <div id="freeRoamingPetsLayer" class="pointer-events-none absolute inset-0 z-20 overflow-visible"></div>
+                <div id="farmPlotsGrid" class="relative z-10 grid grid-cols-2 sm:grid-cols-3 gap-x-4 gap-y-5"></div>
             </div>
 
             <!-- 4. 前景層：和風緋紅傘茶屋 ＋ 守園神使小狐貓 -->
@@ -532,7 +543,7 @@
 
         </main>
 
-        <!-- ==================== 底部 3 個功能工具列（種花/採集合併 / 澆水 / 回主頁） ==================== -->
+        <!-- ==================== 底部功能工具列（種花/採集合併 / 澆水 / 寵物[有買才顯示] / 回主頁） ==================== -->
         <div id="farmBottomDock" class="hidden shrine-bottom-dock">
             <!-- 1. 種花/採集（預設為採花模式，點擊開啟選單可選回採花或選擇種子變種花） -->
             <button type="button" id="toolBtn_plantHarvest" onclick="onPlantHarvestToolClick()" class="washi-square-btn dock-3-btn active-tool">
@@ -556,7 +567,14 @@
                 <span class="text-xs font-black mt-0.5">澆水</span>
             </button>
 
-            <!-- 3. 回主頁 -->
+            <!-- 3. 寵物（有買寵物才顯示，點擊查看寵物相關資訊與餵食） -->
+            <button type="button" id="toolBtn_pet" onclick="openMyPetsInfoModal()" class="hidden washi-square-btn dock-3-btn">
+                <span class="text-xl leading-none">🐾</span>
+                <span class="text-xs font-black mt-0.5">寵物</span>
+                <span id="dockPetCountBadge" class="washi-badge">1</span>
+            </button>
+
+            <!-- 4. 回主頁 -->
             <a href="../index.html" class="washi-square-btn dock-3-btn" title="返回月老牽線主頁">
                 <svg width="24" height="24" viewBox="0 0 32 32">
                     <path d="M4 11 H28 M7 15 H25 M10 15 V27 M22 15 V27 M16 11 V15" stroke="#d94854" stroke-width="3.2" stroke-linecap="round"/>
@@ -675,7 +693,7 @@
 
     <!-- ==================== 彈窗 5：陌生人澆水累積 100 次・庭園主人加好友確認視窗 ==================== -->
     <div id="strangerFriendOfferModal" class="hidden fixed inset-0 bg-black/55 backdrop-blur-xs z-50 flex items-center justify-center p-4">
-        <div class="shrine-modal-card max-w-sm w-full overflow-hidden">
+        <div class="shrine-modal-card max-w-md w-full overflow-hidden">
             <div class="bg-gradient-to-r from-[#ffe6ec] to-[#fff2e2] border-b-3 border-[#6b4430] px-5 py-3.5 text-center">
                 <h3 class="font-jp-serif font-black text-base text-[#8f4452]">🌸 澆水結緣・加好友邀請</h3>
             </div>
@@ -716,7 +734,40 @@
         </div>
     </div>
 
+
+    <!-- ==================== 彈窗 7：御花園寵物商店（購買狗狗/貓咪 500 金幣 ＋ 零食 10 金幣） ==================== -->
+    <div id="petShopModal" onclick="if(event.target===this) closeModalPanel('petShopModal')" class="hidden fixed inset-0 bg-black/50 backdrop-blur-xs z-50 flex items-center justify-center p-4">
+        <div class="shrine-modal-card max-w-md w-full overflow-hidden">
+            <div class="bg-gradient-to-r from-[#ffe6ec] to-[#f8e7c8] border-b-3 border-[#6b4430] px-5 py-3.5 flex items-center justify-between">
+                <h3 class="font-jp-serif font-black text-base text-[#5a3e2b]">🏪 御花園寵物與零食商店</h3>
+                <button type="button" onclick="closeModalPanel('petShopModal')" class="text-[#5a3e2b] hover:text-black font-black text-lg">✕</button>
+            </div>
+            <div id="petShopModalBody" class="p-4 space-y-3.5 max-h-[80vh] overflow-y-auto"></div>
+        </div>
+    </div>
+
+    <!-- ==================== 彈窗 8：守護寵物互動視窗（餵食零食 / 摸寵物 / 改名 / 續命狀態） ==================== -->
+    <div id="petInteractModal" onclick="if(event.target===this) closeModalPanel('petInteractModal')" class="hidden fixed inset-0 bg-black/50 backdrop-blur-xs z-50 flex items-center justify-center p-4">
+        <div class="shrine-modal-card max-w-md w-full overflow-hidden">
+            <div class="bg-gradient-to-r from-[#ffe6ec] to-[#fff2e2] border-b-3 border-[#6b4430] px-5 py-3.5 flex items-center justify-between">
+                <h3 id="petInteractModalTitle" class="font-jp-serif font-black text-base text-[#8f4452]">🐾 守護寵物互動</h3>
+                <button type="button" onclick="closeModalPanel('petInteractModal')" class="text-[#5a3e2b] hover:text-black font-black text-lg">✕</button>
+            </div>
+            <div id="petInteractModalBody" class="p-5 space-y-3.5"></div>
+        </div>
+    </div>
+
+    <!-- ==================== 彈窗 9：寵物 7 天壽命到期續約確認視窗 ==================== -->
+    <div id="petRenewModal" class="hidden fixed inset-0 bg-black/55 backdrop-blur-xs z-50 flex items-center justify-center p-4">
+        <div class="shrine-modal-card max-w-md w-full overflow-hidden">
+            <div class="bg-gradient-to-r from-[#ffe6ec] to-[#fff2e2] border-b-3 border-[#6b4430] px-5 py-3.5 text-center">
+                <h3 class="font-jp-serif font-black text-base text-[#8f4452]">⏳ 守護寵物 7 天壽命已到期</h3>
+            </div>
+            <div id="petRenewModalBody" class="p-5 text-center space-y-3.5"></div>
+        </div>
+    </div>
+
     <script src="../shared/auth.js?v=20261130jp28"></script>
-    <script src="farm.js?v=20261201jp64"></script>
+    <script src="farm.js?v=20261202jp79"></script>
 </body>
 </html>
