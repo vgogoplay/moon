@@ -1122,9 +1122,12 @@ const CloudSync = {
             }
         }
 
-        // 3. 系統開關與期數設定
+        // 3. 系統開關與期數設定（含雲端強制更新版本號檢查）
         if (t[SYSTEM_STATE_KEY] && typeof t[SYSTEM_STATE_KEY] === 'object') {
             this.writeLocalIfChanged(SYSTEM_STATE_KEY, JSON.stringify(t[SYSTEM_STATE_KEY]));
+            if (this.initialized && !this.isBackendContext()) {
+                setTimeout(() => this.checkRemoteAppVersionUpgrade(), 120);
+            }
         } else if (t[SYSTEM_STATE_KEY] === null && localStorage.getItem(SYSTEM_STATE_KEY) !== null) {
             localStorage.removeItem(SYSTEM_STATE_KEY);
         }
@@ -1533,7 +1536,9 @@ const CloudSync = {
     PLAYER_IDLE_TIMEOUT_MS: 180000,  // 超過 3 分鐘無滑動／點擊／輸入即自動暫停輪詢
     BACKEND_POLL_INTERVAL_MS: 60000, // P2：後台僅輪詢當前頁面所需節點，每 60 秒檢查一次
     BACKEND_IDLE_TIMEOUT_MS: 300000, // 後台超過 5 分鐘無操作自動暫停輪詢
-    PLAYER_LONG_IDLE_RELOAD_MS: 900000, // 前台超過 15 分鐘未操作，回來時自動重整回首頁
+    PLAYER_LONG_IDLE_RELOAD_MS: 300000, // 前台超過 5 分鐘未操作，回來時自動重整回首頁
+    FRONTEND_BUILD_VERSION: '20261202jp65',
+    _versionReloadTriggered: false,
     ETAG_STORAGE_KEY: 'yuelao_cloud_etags_v1',
     etagCache: null,
     fetchedTopNodes: null,
@@ -1569,16 +1574,10 @@ const CloudSync = {
                     this.pollBackendLight();
                 } else if (this.isPlayerSyncMode()) {
                     const idleDuration = now - prevActivityAt;
-                    const isEditingDraft = (typeof hasUnsavedProfileDraft !== 'undefined' && hasUnsavedProfileDraft);
-                    const hasForumInput = (typeof document !== 'undefined' && document.getElementById('forumPostContent') && document.getElementById('forumPostContent').value.trim());
-                    const hasChatInput = (typeof document !== 'undefined' && document.getElementById('chatInput') && document.getElementById('chatInput').value.trim());
-                    
-                    // 若超過 15 分鐘長閒置，且無未存草稿或打到一半的字，直接重整並切回首頁
-                    if (idleDuration >= this.PLAYER_LONG_IDLE_RELOAD_MS && !isEditingDraft && !hasForumInput && !hasChatInput) {
-                        if (typeof window !== 'undefined' && window.location) {
-                            window.location.href = 'index.html';
-                            return;
-                        }
+                    // 若超過 5 分鐘長閒置，且無未存草稿或打到一半的字，直接重整並切回首頁
+                    if (idleDuration >= this.PLAYER_LONG_IDLE_RELOAD_MS && !this.hasActiveUnsavedUserInput()) {
+                        this.triggerCacheBustReload('index.html');
+                        return;
                     }
                     
                     this.pollPlayerHot();
@@ -1594,6 +1593,66 @@ const CloudSync = {
         ['scroll', 'click', 'touchstart', 'pointerdown', 'keydown'].forEach(evtName => {
             window.addEventListener(evtName, onUserActivity, { passive: true, capture: true });
         });
+    },
+
+    hasActiveUnsavedUserInput() {
+        try {
+            if (typeof hasUnsavedProfileDraft !== 'undefined' && hasUnsavedProfileDraft) return true;
+            if (typeof document !== 'undefined') {
+                const inputIds = ['chatInput', 'forumPostTitle', 'forumPostContent', 'forumReplyContent', 'editContentTextarea', 'reportContent', 'confessionMessageInput'];
+                for (const id of inputIds) {
+                    const el = document.getElementById(id);
+                    if (el && typeof el.value === 'string' && el.value.trim().length > 0) return true;
+                }
+            }
+        } catch (e) {}
+        return false;
+    },
+
+    triggerCacheBustReload(targetPage = 'index.html') {
+        if (this._versionReloadTriggered || typeof window === 'undefined' || !window.location) return;
+        this._versionReloadTriggered = true;
+        try {
+            const url = new URL(targetPage, window.location.href);
+            url.searchParams.set('_v', String(Date.now()));
+            window.location.replace(url.toString());
+        } catch (e) {
+            window.location.href = `${targetPage}?_v=${Date.now()}`;
+        }
+    },
+
+    checkRemoteAppVersionUpgrade() {
+        if (this.isBackendContext() || this.isLocalSandboxMode() || this._versionReloadTriggered) return false;
+        if (this.inFlightWrites > 0 || this.hasActiveUnsavedUserInput()) return false;
+        let remoteVer = '';
+        try {
+            const sysNode = (this.tree && this.tree[SYSTEM_STATE_KEY] && typeof this.tree[SYSTEM_STATE_KEY] === 'object')
+                ? this.tree[SYSTEM_STATE_KEY]
+                : LocalJsonCache.get(SYSTEM_STATE_KEY, {});
+            remoteVer = String((sysNode && sysNode.minClientVersion) || '').trim();
+        } catch (e) {}
+        if (!remoteVer) return false;
+
+        // 防止異常情況下連續重複重整（同一個版本號 30 秒內最多重整一次）
+        const guardKey = 'yuelao_last_forced_reload_ver_v1';
+        try {
+            const rawGuard = sessionStorage.getItem(guardKey);
+            if (rawGuard) {
+                const g = JSON.parse(rawGuard);
+                if (g && g.ver === remoteVer && (Date.now() - Number(g.ts || 0)) < 30000) {
+                    return false;
+                }
+            }
+        } catch (e) {}
+
+        if (remoteVer !== this.FRONTEND_BUILD_VERSION) {
+            try {
+                sessionStorage.setItem(guardKey, JSON.stringify({ ver: remoteVer, ts: Date.now() }));
+            } catch (e) {}
+            this.triggerCacheBustReload('index.html');
+            return true;
+        }
+        return false;
     },
 
     isUserIdleNow(timeoutMs) {

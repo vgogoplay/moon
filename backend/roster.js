@@ -1220,6 +1220,7 @@ function renderMemberPageSection(users, sysCfg, batch, currentSched, maxDisplayB
         const sessions = Array.isArray(u.registeredSessions) ? u.registeredSessions : (u.registeredSession ? [u.registeredSession] : []);
         const cRegs = (u.customActivityRegs && typeof u.customActivityRegs === 'object') ? Object.values(u.customActivityRegs) : [];
         const hist = Array.isArray(u.matchedHistory) ? u.matchedHistory : [];
+        const derivedCode = (typeof deriveFixedBackupCode === 'function' && u.id) ? deriveFixedBackupCode(u.id) : '';
         const haystack = [
             u.id,
             u.nickname,
@@ -1230,6 +1231,7 @@ function renderMemberPageSection(users, sysCfg, batch, currentSched, maxDisplayB
             u.city,
             u.mbti,
             u.backupCode,
+            derivedCode,
             ...sessions,
             ...cRegs.map(cr => cr && cr.activityName),
             ...hist.map(h => `${h.partnerId || ''} ${h.partnerName || ''}`),

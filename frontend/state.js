@@ -146,6 +146,14 @@ document.addEventListener('DOMContentLoaded', async () => {
     document.addEventListener('visibilitychange', () => {
         updateSakuraAnimationState();
         if (!document.hidden) {
+            if (typeof CloudSync !== 'undefined' && !CloudSync.isBackendContext()) {
+                const idleMs = Date.now() - Number(CloudSync.lastUserActivityAt || Date.now());
+                if (idleMs >= CloudSync.PLAYER_LONG_IDLE_RELOAD_MS && !CloudSync.hasActiveUnsavedUserInput()) {
+                    CloudSync.triggerCacheBustReload('index.html');
+                    return;
+                }
+                if (CloudSync.checkRemoteAppVersionUpgrade()) return;
+            }
             updateNextMatchCountdown();
             syncFromSharedStorage();
             const friendsTabEl = document.getElementById('tab-friends');
@@ -237,6 +245,9 @@ function syncFromSharedStorage() {
         stateChanged = true;
         if (!sysCfgNow.registrationOpen) {
             closeRegisterModal();
+        }
+        if (typeof CloudSync !== 'undefined' && typeof CloudSync.checkRemoteAppVersionUpgrade === 'function') {
+            if (CloudSync.checkRemoteAppVersionUpgrade()) return;
         }
     }
 
