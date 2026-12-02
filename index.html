@@ -628,35 +628,47 @@
         </section>
     </main>
 
-    <!-- 底部導航列 -->
-    <nav class="fixed bottom-0 inset-x-0 z-30 glass-header border-t border-pink-200/80 px-2 sm:px-4 py-2">
-        <div class="max-w-2xl mx-auto grid grid-cols-6 gap-0.5 sm:gap-1.5">
-            <button type="button" onclick="switchTab('home')" data-tab-btn="home" class="nav-btn active">
-                <span class="text-base sm:text-lg">🌸</span>
-                <span class="text-[9px] xs:text-[10px] sm:text-xs font-medium leading-tight mt-0.5 tracking-tighter sm:tracking-normal">緣分首頁</span>
+    <!-- 底部「功能列表」展開彈出選單 -->
+    <div id="bottomMoreMenuBackdrop" onclick="closeBottomMoreMenu()" class="hidden fixed inset-0 z-30 bg-black/15"></div>
+    <div id="bottomMoreMenuPopup" class="hidden fixed bottom-[70px] left-1/2 -translate-x-1/2 z-40 w-[min(90vw,280px)] rounded-2xl bg-white/95 backdrop-blur-md border-2 border-pink-200 shadow-xl p-2 space-y-1">
+        <button type="button" onclick="closeBottomMoreMenu(); openShrineGardenPortal();"
+            class="w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl hover:bg-pink-50 text-[#6e3a43] text-xs sm:text-sm font-bold transition text-left">
+            <span class="text-base">🌱</span>
+            <span>御花園</span>
+        </button>
+        <button type="button" onclick="closeBottomMoreMenu(); switchTab('forum');" data-more-tab="forum"
+            class="w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl hover:bg-pink-50 text-[#6e3a43] text-xs sm:text-sm font-bold transition text-left">
+            <span class="flex items-center gap-3"><span class="text-base">📋</span><span>討論區</span></span>
+            <span id="navForumDot" class="hidden w-2.5 h-2.5 rounded-full bg-rose-500"></span>
+        </button>
+        <button type="button" onclick="closeBottomMoreMenu(); switchTab('wishes');" data-more-tab="wishes"
+            class="w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl hover:bg-pink-50 text-[#6e3a43] text-xs sm:text-sm font-bold transition text-left">
+            <span class="flex items-center gap-3"><span class="text-base">🏮</span><span>祈願牆</span></span>
+            <span id="navWishDot" class="hidden w-2.5 h-2.5 rounded-full bg-rose-500"></span>
+        </button>
+        <button type="button" onclick="closeBottomMoreMenu(); switchTab('profile');" data-more-tab="profile"
+            class="w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl hover:bg-pink-50 text-[#6e3a43] text-xs sm:text-sm font-bold transition text-left">
+            <span class="text-base">🔐</span>
+            <span>個人設定</span>
+        </button>
+    </div>
+
+    <!-- 底部導航列（精簡 3 欄：緣分首頁 / 功能列表 / 好友清單） -->
+    <nav class="fixed bottom-0 inset-x-0 z-30 glass-header border-t border-pink-200/80 px-3 sm:px-4 py-2">
+        <div class="max-w-lg mx-auto grid grid-cols-3 gap-2">
+            <button type="button" onclick="closeBottomMoreMenu(); switchTab('home');" data-tab-btn="home" class="nav-btn active">
+                <span class="text-lg">🌸</span>
+                <span class="text-xs font-medium leading-tight mt-0.5">緣分首頁</span>
             </button>
-            <button type="button" onclick="openShrineGardenPortal()" class="nav-btn relative" title="前往月老御花園">
-                <span class="text-base sm:text-lg">🌱</span>
-                <span class="text-[9px] xs:text-[10px] sm:text-xs font-medium leading-tight mt-0.5 tracking-tighter sm:tracking-normal">御花園</span>
+            <button type="button" id="bottomMoreMenuBtn" onclick="toggleBottomMoreMenu()" data-tab-btn="more" class="nav-btn relative" aria-expanded="false">
+                <span class="text-lg">✨</span>
+                <span class="text-xs font-medium leading-tight mt-0.5">功能列表</span>
+                <span id="navMoreDot" class="hidden absolute top-1.5 right-6 sm:right-10 w-2 h-2 rounded-full bg-rose-500"></span>
             </button>
-            <button type="button" onclick="switchTab('forum')" data-tab-btn="forum" class="nav-btn relative">
-                <span class="text-base sm:text-lg">📋</span>
-                <span class="text-[9px] xs:text-[10px] sm:text-xs font-medium leading-tight mt-0.5 tracking-tighter sm:tracking-normal">討論區</span>
-                <span id="navForumDot" class="hidden absolute top-1.5 right-3 sm:right-5 w-2 h-2 rounded-full bg-rose-500"></span>
-            </button>
-            <button type="button" onclick="switchTab('wishes')" data-tab-btn="wishes" class="nav-btn relative">
-                <span class="text-base sm:text-lg">🏮</span>
-                <span class="text-[9px] xs:text-[10px] sm:text-xs font-medium leading-tight mt-0.5 tracking-tighter sm:tracking-normal">祈願牆</span>
-                <span id="navWishDot" class="hidden absolute top-1.5 right-3 sm:right-5 w-2 h-2 rounded-full bg-rose-500"></span>
-            </button>
-            <button type="button" onclick="switchTab('friends')" data-tab-btn="friends" class="nav-btn relative">
-                <span class="text-base sm:text-lg">💌</span>
-                <span class="text-[9px] xs:text-[10px] sm:text-xs font-medium leading-tight mt-0.5 tracking-tighter sm:tracking-normal">好友清單</span>
-                <span id="navFriendDot" class="hidden absolute top-1.5 right-3 sm:right-5 w-2 h-2 rounded-full bg-rose-500"></span>
-            </button>
-            <button type="button" onclick="switchTab('profile')" data-tab-btn="profile" class="nav-btn">
-                <span class="text-base sm:text-lg">🔐</span>
-                <span class="text-[9px] xs:text-[10px] sm:text-xs font-medium leading-tight mt-0.5 tracking-tighter sm:tracking-normal">個人設定</span>
+            <button type="button" onclick="closeBottomMoreMenu(); switchTab('friends');" data-tab-btn="friends" class="nav-btn relative">
+                <span class="text-lg">💌</span>
+                <span class="text-xs font-medium leading-tight mt-0.5">好友清單</span>
+                <span id="navFriendDot" class="hidden absolute top-1.5 right-6 sm:right-10 w-2 h-2 rounded-full bg-rose-500"></span>
             </button>
         </div>
     </nav>
@@ -1195,7 +1207,7 @@
     <script src="shared/cloud-store.js?v=20261202jp94"></script>
     <!-- 前台功能模組 -->
     <script src="frontend/forum.js?v=20261129agerange"></script>
-  <script src="frontend/state.js?v=20261202jp89"></script>
+  <script src="frontend/state.js?v=20261202jp95"></script>
     <script src="frontend/profile.js?v=20261202jp93"></script>
     <script src="frontend/activities.js?v=20261202jp90"></script>
     <script src="frontend/friends-chat.js?v=20261130jp54"></script>

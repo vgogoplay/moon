@@ -132,6 +132,13 @@ document.addEventListener('DOMContentLoaded', async () => {
     }
     updateMailboxBadge();
     if (typeof updateReportReplyBadge === 'function') updateReportReplyBadge();
+    syncBottomMoreNavIndicators('home');
+    ['navForumDot', 'navWishDot'].forEach(dotId => {
+        const el = document.getElementById(dotId);
+        if (el && typeof MutationObserver !== 'undefined') {
+            new MutationObserver(() => syncBottomMoreNavIndicators()).observe(el, { attributes: true, attributeFilter: ['class'] });
+        }
+    });
 
     const FRONTEND_MAIN_SYNC_INTERVAL_MS = 30000;
     // 倒數計時改為每 60 秒更新一次（顯示到分鐘，取消每秒跳動以大幅降低手機與桌面重繪負擔）
@@ -1006,13 +1013,63 @@ function updateSakuraAnimationState(activeTabName = null) {
     container.classList.toggle('sakura-paused', Boolean(document.hidden || !isHomeActive));
 }
 
+function syncBottomMoreNavIndicators(activeTabName = null) {
+    const moreDot = document.getElementById('navMoreDot');
+    const forumDot = document.getElementById('navForumDot');
+    const wishDot = document.getElementById('navWishDot');
+    if (moreDot) {
+        const hasSubUnread = Boolean(
+            (forumDot && !forumDot.classList.contains('hidden')) ||
+            (wishDot && !wishDot.classList.contains('hidden'))
+        );
+        moreDot.classList.toggle('hidden', !hasSubUnread);
+    }
+    if (activeTabName) {
+        document.querySelectorAll('#bottomMoreMenuPopup [data-more-tab]').forEach(item => {
+            const isCur = item.dataset.moreTab === activeTabName;
+            item.classList.toggle('bg-pink-100/90', isCur);
+            item.classList.toggle('text-[#c96a7b]', isCur);
+        });
+    }
+}
+
+function toggleBottomMoreMenu() {
+    const popup = document.getElementById('bottomMoreMenuPopup');
+    const backdrop = document.getElementById('bottomMoreMenuBackdrop');
+    const btn = document.getElementById('bottomMoreMenuBtn');
+    if (!popup) return;
+    const willOpen = popup.classList.contains('hidden');
+    popup.classList.toggle('hidden', !willOpen);
+    if (backdrop) backdrop.classList.toggle('hidden', !willOpen);
+    if (btn) btn.setAttribute('aria-expanded', willOpen ? 'true' : 'false');
+    syncBottomMoreNavIndicators();
+}
+
+function closeBottomMoreMenu() {
+    const popup = document.getElementById('bottomMoreMenuPopup');
+    const backdrop = document.getElementById('bottomMoreMenuBackdrop');
+    const btn = document.getElementById('bottomMoreMenuBtn');
+    if (popup) popup.classList.add('hidden');
+    if (backdrop) backdrop.classList.add('hidden');
+    if (btn) btn.setAttribute('aria-expanded', 'false');
+}
+
+window.toggleBottomMoreMenu = toggleBottomMoreMenu;
+window.closeBottomMoreMenu = closeBottomMoreMenu;
+window.syncBottomMoreNavIndicators = syncBottomMoreNavIndicators;
+
 function switchTab(tabName) {
+    closeBottomMoreMenu();
     document.querySelectorAll('.tab-view').forEach(el => el.classList.add('hidden'));
     document.getElementById(`tab-${tabName}`).classList.remove('hidden');
 
+    const isMoreSubTab = ['forum', 'wishes', 'profile'].includes(tabName);
     document.querySelectorAll('.nav-btn').forEach(btn => {
-        btn.classList.toggle('active', btn.dataset.tabBtn === tabName);
+        const target = btn.dataset.tabBtn;
+        const isActive = (target === tabName) || (target === 'more' && isMoreSubTab);
+        btn.classList.toggle('active', isActive);
     });
+    syncBottomMoreNavIndicators(tabName);
     updateSakuraAnimationState(tabName);
     window.scrollTo({ top: 0, behavior: 'smooth' });
 
