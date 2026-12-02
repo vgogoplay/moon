@@ -109,6 +109,9 @@ function collapseAllAdminReports() {
 }
 
 function renderOpsPageSection(batch, currentSched, maxDisplayBatch) {
+    if (typeof renderAdminDailyNumberCard === 'function') {
+        renderAdminDailyNumberCard();
+    }
     const sysCfg = (typeof getSystemConfig === 'function')
         ? getSystemConfig()
         : { registrationOpen: true, profileLocked: false, genderLimitEnabled: false, genderLimitMax: 30, maleDisplayOffset: 0, wishEarlyCloseCanMatch: true };
@@ -927,3 +930,188 @@ function removeMaleExtraSessionPlayer(playerId) {
     appendLog(`<span class="text-amber-300">[男生加選場次特權]</span> 已將玩家 <strong>ID:${pid}</strong> 移出特權名單，恢復為最多可選 <strong>2 個選項</strong>。`);
     renderAdminAll(true);
 }
+
+
+// ==================== 🔢 後台每日 1~100 幸運數字投號明細（僅保留當天數據，過 20:00 自動清除） ====================
+let lastPurgedDailyNumberRoundKey = '';
+
+function getAdminTaipeiDailyNumberRoundKey(nowTs = Date.now()) {
+    const taipeiMs = Number(nowTs) + (8 * 60 * 60 * 1000);
+    const d = new Date(taipeiMs);
+    const hh = d.getUTCHours();
+    const roundStartTaipei = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate(), 20, 0, 0, 0));
+    if (hh < 20) {
+        roundStartTaipei.setUTCDate(roundStartTaipei.getUTCDate() - 1);
+    }
+    const y = roundStartTaipei.getUTCFullYear();
+    const m = String(roundStartTaipei.getUTCMonth() + 1).padStart(2, '0');
+    const day = String(roundStartTaipei.getUTCDate()).padStart(2, '0');
+    return `${y}${m}${day}`;
+}
+
+async function purgeExpiredDailyNumberIfNeeded(rawDoc, currentRoundKey) {
+    if (!rawDoc || typeof rawDoc !== 'object' || !rawDoc.roundKey) return false;
+    const oldRk = String(rawDoc.roundKey).trim();
+    if (!oldRk || oldRk === currentRoundKey) return false;
+
+    const emptyResetDoc = {
+        roundKey: currentRoundKey,
+        status: 'open',
+        winner: null,
+        entries: {}
+    };
+    const keyName = (typeof DAILY_NUMBER_MATCH_KEY !== 'undefined') ? DAILY_NUMBER_MATCH_KEY : 'yuelao_daily_number_match';
+    try {
+        localStorage.setItem(keyName, JSON.stringify(emptyResetDoc));
+        if (typeof CloudSync !== 'undefined' && CloudSync.tree) {
+            CloudSync.tree[keyName] = emptyResetDoc;
+        }
+        const purgeGuard = `${oldRk}->${currentRoundKey}`;
+        if (lastPurgedDailyNumberRoundKey !== purgeGuard) {
+            lastPurgedDailyNumberRoundKey = purgeGuard;
+            if (typeof CloudSync !== 'undefined' && !CloudSync.isLocalSandboxMode() && typeof CloudSync.putNode === 'function') {
+                await CloudSync.putNode(keyName, emptyResetDoc);
+            }
+        }
+    } catch (e) {}
+    return true;
+}
+
+async function refreshAdminDailyNumberCard(forceCloudFetch = false) {
+    const roundKey = getAdminTaipeiDailyNumberRoundKey(Date.now());
+    const keyName = (typeof DAILY_NUMBER_MATCH_KEY !== 'undefined') ? DAILY_NUMBER_MATCH_KEY : 'yuelao_daily_number_match';
+    let doc = null;
+
+    if (forceCloudFetch && typeof CloudSync !== 'undefined' && !CloudSync.isLocalSandboxMode() && typeof CloudSync.getNodeOnce === 'function') {
+        doc = await CloudSync.getNodeOnce(keyName);
+        if (doc && typeof doc === 'object') {
+            localStorage.setItem(keyName, JSON.stringify(doc));
+            if (CloudSync.tree) CloudSync.tree[keyName] = doc;
+        }
+    } else {
+        try {
+            doc = JSON.parse(localStorage.getItem(keyName) || '{}');
+        } catch (e) {
+            doc = {};
+        }
+    }
+
+    const wasExpired = await purgeExpiredDailyNumberIfNeeded(doc, roundKey);
+    if (wasExpired) {
+        doc = { roundKey, status: 'open', winner: null, entries: {} };
+    }
+    renderAdminDailyNumberCard(doc, roundKey);
+}
+
+function renderAdminDailyNumberCard(overrideDoc = null, overrideRoundKey = '') {
+    const badgeEl = document.getElementById('adminDailyNumberRoundBadge');
+    const winnerEl = document.getElementById('adminDailyNumberWinnerBanner');
+    const listEl = document.getElementById('adminDailyNumberEntriesBox');
+    if (!badgeEl || !winnerEl || !listEl) return;
+
+    const roundKey = overrideRoundKey || getAdminTaipeiDailyNumberRoundKey(Date.now());
+    const keyName = (typeof DAILY_NUMBER_MATCH_KEY !== 'undefined') ? DAILY_NUMBER_MATCH_KEY : 'yuelao_daily_number_match';
+    let doc = overrideDoc;
+    if (!doc) {
+        try {
+            doc = JSON.parse(localStorage.getItem(keyName) || '{}');
+        } catch (e) {
+            doc = {};
+        }
+    }
+
+    // 偵測到過期舊輪次數據時立即清除，只保留當天數據
+    if (doc && doc.roundKey && String(doc.roundKey) !== roundKey) {
+        purgeExpiredDailyNumberIfNeeded(doc, roundKey);
+        doc = { roundKey, status: 'open', winner: null, entries: {} };
+    }
+
+    const isSameRound = Boolean(doc && String(doc.roundKey || '') === roundKey);
+    const entriesMap = (isSameRound && doc.entries && typeof doc.entries === 'object') ? doc.entries : {};
+    const winnerObj = (isSameRound && doc.status === 'matched' && doc.winner && typeof doc.winner === 'object') ? doc.winner : null;
+
+    const esc = (s) => String(s ?? '')
+        .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+
+    const rows = Object.entries(entriesMap)
+        .filter(([, v]) => v && typeof v === 'object')
+        .map(([pid, v]) => ({
+            pid: String(pid),
+            nickname: String(v.nickname || `玩家_${pid}`),
+            gender: String(v.gender || ''),
+            number: Number(v.number || 0),
+            ts: Number(v.ts || 0)
+        }))
+        .sort((a, b) => a.ts - b.ts);
+
+    badgeEl.textContent = `今日期號 ${roundKey}・共 ${rows.length} 人投號`;
+
+    if (winnerObj) {
+        winnerEl.classList.remove('hidden');
+        winnerEl.className = 'p-3.5 rounded-2xl bg-gradient-to-r from-rose-50 via-pink-50 to-amber-50 border-2 border-pink-300 text-xs sm:text-sm font-bold text-[#8f4452]';
+        winnerEl.innerHTML = `
+            💘 <strong>今日已碰撞配對成功（本輪已提早結束）：</strong>
+            恭喜 <span class="text-sky-700">${esc(winnerObj.maleName)}</span>（ID:${esc(winnerObj.maleId)}）＆
+            <span class="text-rose-600">${esc(winnerObj.femaleName)}</span>（ID:${esc(winnerObj.femaleId)}）
+            共同選出幸運數字 <span class="px-2 py-0.5 rounded bg-white border border-pink-300 font-mono text-rose-600">${esc(winnerObj.number)}</span>！
+        `;
+    } else {
+        winnerEl.classList.add('hidden');
+        winnerEl.innerHTML = '';
+    }
+
+    if (rows.length === 0) {
+        listEl.innerHTML = `
+            <div class="p-4 rounded-2xl bg-white border border-pink-100 text-center text-xs text-gray-400">
+                今日（期號 ${esc(roundKey)}）目前尚無玩家投號（過 20:00 已自動清除舊數據）。
+            </div>
+        `;
+        return;
+    }
+
+    listEl.innerHTML = `
+        <div class="overflow-x-auto rounded-2xl border border-pink-200 bg-white">
+            <table class="w-full text-left text-xs">
+                <thead class="bg-pink-50/80 text-[#8f4452] font-bold border-b border-pink-200">
+                    <tr>
+                        <th class="px-3 py-2">投號順序</th>
+                        <th class="px-3 py-2">玩家 ID</th>
+                        <th class="px-3 py-2">暱稱</th>
+                        <th class="px-3 py-2">性別</th>
+                        <th class="px-3 py-2">所選號碼</th>
+                        <th class="px-3 py-2">投號時間</th>
+                    </tr>
+                </thead>
+                <tbody class="divide-y divide-pink-100">
+                    ${rows.map((r, idx) => {
+                        const isWinnerNum = winnerObj && Number(winnerObj.number) === r.number &&
+                            (String(winnerObj.maleId) === r.pid || String(winnerObj.femaleId) === r.pid);
+                        const genderBadge = r.gender === '男'
+                            ? '<span class="px-2 py-0.5 rounded-full bg-sky-100 text-sky-800 font-bold">男</span>'
+                            : '<span class="px-2 py-0.5 rounded-full bg-rose-100 text-rose-800 font-bold">女</span>';
+                        const timeStr = r.ts > 0
+                            ? new Date(r.ts).toLocaleTimeString('zh-TW', { hour: '2-digit', minute: '2-digit', second: '2-digit' })
+                            : '-';
+                        return `
+                            <tr class="${isWinnerNum ? 'bg-amber-50/80 font-bold' : 'hover:bg-pink-50/40'}">
+                                <td class="px-3 py-2 font-mono text-gray-500">#${idx + 1}</td>
+                                <td class="px-3 py-2 font-mono font-bold text-[#8f4452]">${esc(r.pid)}</td>
+                                <td class="px-3 py-2 font-semibold text-gray-800">${esc(r.nickname)}${isWinnerNum ? ' 💘' : ''}</td>
+                                <td class="px-3 py-2">${genderBadge}</td>
+                                <td class="px-3 py-2">
+                                    <span class="px-2.5 py-0.5 rounded-lg bg-pink-50 border border-pink-300 font-mono font-extrabold text-rose-600">
+                                        ${esc(r.number)}
+                                    </span>
+                                </td>
+                                <td class="px-3 py-2 font-mono text-gray-500">${esc(timeStr)}</td>
+                            </tr>
+                        `;
+                    }).join('')}
+                </tbody>
+            </table>
+        </div>
+    `;
+}
+
+window.refreshAdminDailyNumberCard = refreshAdminDailyNumberCard;
+window.renderAdminDailyNumberCard = renderAdminDailyNumberCard;

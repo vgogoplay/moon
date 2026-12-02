@@ -1882,7 +1882,7 @@ const CloudSync = {
             return [CHAT_META_KEY, USER_INDEX_KEY];
         }
         if (key === 'ops') {
-            return [USER_INDEX_KEY, REG_HISTORY_KEY, SESSION_MATCH_RESULTS_KEY, MAILBOX_KEY, REPORTS_KEY, FATE_WALL_KEY, BANNED_RULES_KEY, SYSTEM_STATE_KEY, FORCE_KEY];
+            return [USER_INDEX_KEY, REG_HISTORY_KEY, SESSION_MATCH_RESULTS_KEY, MAILBOX_KEY, REPORTS_KEY, FATE_WALL_KEY, BANNED_RULES_KEY, SYSTEM_STATE_KEY, FORCE_KEY, DAILY_NUMBER_MATCH_KEY];
         }
         if (key === 'logs') {
             return [PLAYER_OP_LOGS_KEY, WISH_WALL_KEY, MATCH_LOGS_KEY, 'yuelao_admin_login_logs'];

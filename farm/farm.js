@@ -7,6 +7,8 @@ function getSeedPouchSvg(seedId, size = 46) {
         sunflower: { bagTop: '#f7dc88', bagBody: '#fff0bd', ribbon: '#e08e26', flower: '#ffc93c', center: '#6b4430' },
         rose: { bagTop: '#f3c69f', bagBody: '#f9dec4', ribbon: '#b53858', flower: '#e0486d', center: '#ffccd5' },
         wisteria: { bagTop: '#dfd0f5', bagBody: '#efe6fc', ribbon: '#7e5bef', flower: '#b388eb', center: '#ffe066' },
+        camellia: { bagTop: '#f9c6d4', bagBody: '#ffe5ec', ribbon: '#d94862', flower: '#ff758f', center: '#ffd24c' },
+        osmanthus: { bagTop: '#f7dfa4', bagBody: '#fff5d6', ribbon: '#d98a2b', flower: '#ffb703', center: '#fff3b0' },
         clover: { bagTop: '#e3d59b', bagBody: '#f3e9be', ribbon: '#5c9e47', flower: '#7cc957', center: '#fff08a' }
     };
     const t = themes[seedId] || themes.sakura;
@@ -166,6 +168,50 @@ function getPlotIllustrationSvg(seedId, stage, pct, isWet) {
                     </g>
                 </g>
             `;
+        } else if (seedId === 'camellia') {
+            plantArt = `
+                <g class="anim-float">
+                    <path d="M38 69 Q68 45 98 69 Z" fill="#5e9e38" stroke="#593a28" stroke-width="2.6"/>
+                    <g transform="translate(49, 49)">
+                        <circle cx="0" cy="0" r="11" fill="#ff758f" stroke="#593a28" stroke-width="2.3"/>
+                        <circle cx="0" cy="0" r="6.5" fill="#ffb3c6" stroke="#593a28" stroke-width="1.6"/>
+                        <circle cx="0" cy="0" r="2.8" fill="#ffd24c"/>
+                    </g>
+                    <g transform="translate(87, 49)">
+                        <circle cx="0" cy="0" r="11" fill="#ff758f" stroke="#593a28" stroke-width="2.3"/>
+                        <circle cx="0" cy="0" r="6.5" fill="#ffb3c6" stroke="#593a28" stroke-width="1.6"/>
+                        <circle cx="0" cy="0" r="2.8" fill="#ffd24c"/>
+                    </g>
+                    <g transform="translate(68, 31)">
+                        <circle cx="0" cy="0" r="13.5" fill="#ff5d8f" stroke="#593a28" stroke-width="2.5"/>
+                        <circle cx="0" cy="0" r="8" fill="#ff9ebb" stroke="#593a28" stroke-width="1.8"/>
+                        <circle cx="0" cy="0" r="3.4" fill="#ffd24c"/>
+                    </g>
+                </g>
+            `;
+        } else if (seedId === 'osmanthus') {
+            plantArt = `
+                <g class="anim-float">
+                    <path d="M68 74 V44 M68 58 L48 45 M68 54 L88 42" stroke="#6b4430" stroke-width="4" stroke-linecap="round"/>
+                    <g transform="translate(48, 43)">
+                        <circle cx="-5" cy="-4" r="5" fill="#ffb703" stroke="#593a28" stroke-width="1.8"/>
+                        <circle cx="5" cy="-4" r="5" fill="#ffd166" stroke="#593a28" stroke-width="1.8"/>
+                        <circle cx="0" cy="5" r="5" fill="#ffb703" stroke="#593a28" stroke-width="1.8"/>
+                    </g>
+                    <g transform="translate(88, 40)">
+                        <circle cx="-5" cy="-4" r="5" fill="#ffd166" stroke="#593a28" stroke-width="1.8"/>
+                        <circle cx="5" cy="-4" r="5" fill="#ffb703" stroke="#593a28" stroke-width="1.8"/>
+                        <circle cx="0" cy="5" r="5" fill="#ffd166" stroke="#593a28" stroke-width="1.8"/>
+                    </g>
+                    <g transform="translate(68, 26)">
+                        <circle cx="-6" cy="-5" r="6" fill="#ffb703" stroke="#593a28" stroke-width="2"/>
+                        <circle cx="6" cy="-5" r="6" fill="#ffd166" stroke="#593a28" stroke-width="2"/>
+                        <circle cx="-6" cy="5" r="6" fill="#ffd166" stroke="#593a28" stroke-width="2"/>
+                        <circle cx="6" cy="5" r="6" fill="#ffb703" stroke="#593a28" stroke-width="2"/>
+                        <circle cx="0" cy="0" r="3.5" fill="#fff3b0" stroke="#593a28" stroke-width="1.5"/>
+                    </g>
+                </g>
+            `;
         } else {
             plantArt = `
                 <g class="anim-float">
@@ -227,6 +273,8 @@ const FARM_SEEDS = [
     { id: 'sunflower', name: '暖陽向日葵', icon: '🌻', cost: 45, reward: 75, growSec: 900, desc: '15分鐘成熟・收成 75 金幣' },
     { id: 'rose', name: '紅線玫瑰', icon: '🌹', cost: 80, reward: 135, growSec: 1800, desc: '30分鐘成熟・收成 135 金幣' },
     { id: 'wisteria', name: '紫藤花瀑', icon: '🍇', cost: 150, reward: 260, growSec: 3600, desc: '1小時成熟・收成 260 金幣' },
+    { id: 'camellia', name: '緋紅山茶花', icon: '🌺', cost: 200, reward: 360, growSec: 14400, desc: '4小時成熟・收成 360 金幣' },
+    { id: 'osmanthus', name: '金桂月桂樹', icon: '🌼', cost: 250, reward: 470, growSec: 28800, desc: '8小時成熟・收成 470 金幣' },
     { id: 'clover', name: '四葉幸運草', icon: '🍀', cost: 300, reward: 640, growSec: 86400, desc: '24小時成熟・收成 640 金幣' }
 ];
 
@@ -2942,21 +2990,34 @@ document.addEventListener('DOMContentLoaded', async () => {
 });
 
 
-// ==================== 🐾 御花園守護寵物系統（無限領養・畫面自由亂走・1隻50%/2隻55%...最高100%防偷・7天壽命） ====================
-const PET_PRICE_COINS = 500;
+// ==================== 🐾 御花園守護寵物系統（第1隻500/第2隻600/第3隻700...・主人長壓1秒拖曳・對話出現2秒消失5秒輪迴） ====================
+const PET_BASE_PRICE_COINS = 500;
+const PET_PRICE_STEP_COINS = 100;
+const PET_RENEW_PRICE_COINS = 500;
 const PET_SNACK_PRICE_COINS = 10;
 const PET_LIFESPAN_MS = 7 * 24 * 60 * 60 * 1000;   // 7 天壽命
 const PET_FED_DURATION_MS = 8 * 60 * 60 * 1000;    // 每 8 小時需餵食一次
+const PET_BUBBLE_SHOW_MS = 2000;                   // 對話出現 2 秒
+const PET_BUBBLE_HIDE_MS = 5000;                   // 對話消失 5 秒
 
-let patrolPetWalkTimer = null;
-let patrolPetSpeechTimer = null;
-const freeRoamPetCoords = {}; // { [petId]: { xPct, yPct, flip } }
+let patrolPetWalkRafId = null;
+let patrolPetLastFrameTs = 0;
+let patrolPetSpeechCycleTimer = null;
+let isPetSpeechVisible = true;
+let activeDraggingPetId = '';
+let suppressPetClickUntil = 0;
+const freeRoamPetCoords = {}; // { [petId]: { xPct, yPct, targetX, targetY, pauseUntil, flip } }
 const petRenewalPromptedIds = new Set();
+
+function getNextPetAdoptionPrice(ownedCount) {
+    const n = Math.max(0, Math.floor(Number(ownedCount) || 0));
+    return PET_BASE_PRICE_COINS + n * PET_PRICE_STEP_COINS;
+}
 
 function getPatrolPetSvg(type, isFed = true, size = 54) {
     if (type === 'dog') {
         return `
-            <svg width="${size}" height="${size}" viewBox="0 0 88 88" class="drop-shadow-md">
+            <svg width="${size}" height="${size}" viewBox="0 0 88 88" class="drop-shadow-md pointer-events-none">
                 <ellipse cx="44" cy="79" rx="22" ry="5" fill="rgba(50,30,15,0.22)"/>
                 <path d="M24 32 L16 18 L34 24 Z" fill="#d98a3c" stroke="#593a28" stroke-width="2.5" stroke-linejoin="round"/>
                 <path d="M64 32 L72 18 L54 24 Z" fill="#d98a3c" stroke="#593a28" stroke-width="2.5" stroke-linejoin="round"/>
@@ -2974,7 +3035,7 @@ function getPatrolPetSvg(type, isFed = true, size = 54) {
         `;
     }
     return `
-        <svg width="${size}" height="${size}" viewBox="0 0 88 88" class="drop-shadow-md">
+        <svg width="${size}" height="${size}" viewBox="0 0 88 88" class="drop-shadow-md pointer-events-none">
             <ellipse cx="44" cy="79" rx="22" ry="5" fill="rgba(50,30,15,0.22)"/>
             <polygon points="24,35 19,14 38,25" fill="#ffb7c8" stroke="#593a28" stroke-width="2.5" stroke-linejoin="round"/>
             <polygon points="64,35 69,14 50,25" fill="#ffb7c8" stroke="#593a28" stroke-width="2.5" stroke-linejoin="round"/>
@@ -3065,7 +3126,7 @@ function buildRandomPetSpeech(pet, isAlive, isFed, isOwner) {
     const activeLines = isOwner
         ? [
             `${sound}～主人記得常回來看我、摸摸我喔！`,
-            `散步巡邏中！有陌生人來偷菜我會幫你擋掉！`,
+            `散步巡邏中！長壓我1秒可以拖曳移動位置喔～`,
             `${sound}！今天花田的空氣好香呀，點我可以跟我互動喔～`,
             `吃飽飽真開心！主人有沒有乖乖幫大家澆水呀？`
           ]
@@ -3077,17 +3138,172 @@ function buildRandomPetSpeech(pet, isAlive, isFed, isOwner) {
     return activeLines[Math.floor(Math.random() * activeLines.length)];
 }
 
+function pickNextWalkTarget(curX, curY) {
+    // 每次挑一個距離適中的鄰近目標點（12%～28% 距離），讓寵物像散步一樣連續走過去，絕不瞬移
+    for (let attempt = 0; attempt < 8; attempt++) {
+        const angle = Math.random() * Math.PI * 2;
+        const dist = 12 + Math.random() * 16;
+        const nx = Math.max(5, Math.min(76, curX + Math.cos(angle) * dist));
+        const ny = Math.max(6, Math.min(72, curY + Math.sin(angle) * dist));
+        if (Math.hypot(nx - curX, ny - curY) >= 8) {
+            return { targetX: nx, targetY: ny };
+        }
+    }
+    return {
+        targetX: curX > 40 ? 18 : 62,
+        targetY: curY > 40 ? 20 : 58
+    };
+}
+
 function ensurePetRoamCoord(petId, idx = 0) {
     if (!freeRoamPetCoords[petId]) {
-        const seedX = 10 + ((idx * 25) % 68);
-        const seedY = 12 + ((idx * 22) % 58);
+        const seedX = 10 + ((idx * 25) % 66);
+        const seedY = 12 + ((idx * 22) % 56);
+        const nextPt = pickNextWalkTarget(seedX, seedY);
         freeRoamPetCoords[petId] = {
             xPct: seedX,
             yPct: seedY,
-            flip: idx % 2 === 1
+            targetX: nextPt.targetX,
+            targetY: nextPt.targetY,
+            pauseUntil: Date.now() + 800 + (idx * 400),
+            flip: nextPt.targetX < seedX
         };
     }
     return freeRoamPetCoords[petId];
+}
+
+// 綁定主人長壓 1 秒拖曳寵物到花田其他地方（只有主人拖曳才會移動，平時固定停留在原位不瞬移）
+function bindOwnerPetLongPressDrag(node, petId) {
+    let holdTimer = null;
+    let isDragging = false;
+    let startClientX = 0;
+    let startClientY = 0;
+
+    const clearHold = () => {
+        if (holdTimer) {
+            clearTimeout(holdTimer);
+            holdTimer = null;
+        }
+    };
+
+    const getClientXY = (ev) => {
+        if (ev.touches && ev.touches.length > 0) {
+            return { x: ev.touches[0].clientX, y: ev.touches[0].clientY };
+        }
+        return { x: ev.clientX, y: ev.clientY };
+    };
+
+    const onPointerMove = (ev) => {
+        const pt = getClientXY(ev);
+        if (!isDragging) {
+            if (holdTimer && (Math.abs(pt.x - startClientX) > 10 || Math.abs(pt.y - startClientY) > 10)) {
+                clearHold();
+                detachMoveListeners();
+            }
+            return;
+        }
+        if (ev.cancelable) ev.preventDefault();
+
+        const stageWrap = document.getElementById('farmPlotsStageWrap');
+        if (!stageWrap) return;
+        const rect = stageWrap.getBoundingClientRect();
+        if (rect.width <= 0 || rect.height <= 0) return;
+
+        const relX = ((pt.x - rect.left - (node.offsetWidth / 2)) / rect.width) * 100;
+        const relY = ((pt.y - rect.top - (node.offsetHeight / 2)) / rect.height) * 100;
+        const clampedX = Math.max(2, Math.min(82, relX));
+        const clampedY = Math.max(2, Math.min(78, relY));
+
+        const coord = ensurePetRoamCoord(String(petId), 0);
+        if (clampedX < coord.xPct - 0.5) coord.flip = true;
+        else if (clampedX > coord.xPct + 0.5) coord.flip = false;
+        coord.xPct = clampedX;
+        coord.yPct = clampedY;
+        const nextWalk = pickNextWalkTarget(clampedX, clampedY);
+        coord.targetX = nextWalk.targetX;
+        coord.targetY = nextWalk.targetY;
+        coord.pauseUntil = Date.now() + 1800;
+
+        node.style.left = `${clampedX}%`;
+        node.style.top = `${clampedY}%`;
+        const avatarEl = node.querySelector('[data-role="avatar"]');
+        if (avatarEl) {
+            avatarEl.style.transform = `scaleX(${coord.flip ? -1 : 1})`;
+        }
+    };
+
+    const detachMoveListeners = () => {
+        window.removeEventListener('mousemove', onPointerMove);
+        window.removeEventListener('mouseup', onPointerUp);
+        window.removeEventListener('touchmove', onPointerMove);
+        window.removeEventListener('touchend', onPointerUp);
+        window.removeEventListener('touchcancel', onPointerUp);
+    };
+
+    const onPointerUp = () => {
+        clearHold();
+        detachMoveListeners();
+        if (!isDragging) return;
+        isDragging = false;
+        activeDraggingPetId = '';
+        suppressPetClickUntil = Date.now() + 350;
+        node.style.transition = 'transform 0.2s ease';
+        node.style.zIndex = '';
+        node.style.transform = '';
+        const bubbleEl = node.querySelector('[data-role="bubble"]');
+        if (bubbleEl) {
+            bubbleEl.textContent = '✨ 來到新位置啦！';
+            bubbleEl.classList.toggle('hidden', !isPetSpeechVisible);
+        }
+    };
+
+    const onPointerDown = (ev) => {
+        const isVisiting = Boolean(farmState.viewingOwnerId && farmState.viewingOwnerId !== farmState.playerId);
+        if (isVisiting || farmState.isReadOnlyGuest) return;
+        if (ev.button !== undefined && ev.button !== 0) return;
+
+        const pt = getClientXY(ev);
+        startClientX = pt.x;
+        startClientY = pt.y;
+        clearHold();
+        detachMoveListeners();
+
+        window.addEventListener('mousemove', onPointerMove);
+        window.addEventListener('mouseup', onPointerUp);
+        window.addEventListener('touchmove', onPointerMove, { passive: false });
+        window.addEventListener('touchend', onPointerUp);
+        window.addEventListener('touchcancel', onPointerUp);
+
+        holdTimer = setTimeout(() => {
+            isDragging = true;
+            activeDraggingPetId = String(petId);
+            suppressPetClickUntil = Date.now() + 800;
+            node.style.transition = 'none';
+            node.style.zIndex = '40';
+            node.style.transform = 'scale(1.14)';
+            const bubbleEl = node.querySelector('[data-role="bubble"]');
+            if (bubbleEl) {
+                bubbleEl.textContent = '🐾 拖曳移動位置中...';
+                bubbleEl.classList.remove('hidden');
+            }
+        }, 1000);
+    };
+
+    node.addEventListener('mousedown', onPointerDown);
+    node.addEventListener('touchstart', onPointerDown, { passive: true });
+}
+
+function applyPetBubblesVisibility(visible) {
+    const layerEl = document.getElementById('freeRoamingPetsLayer');
+    if (!layerEl) return;
+    layerEl.querySelectorAll('[data-role="bubble"]').forEach(b => {
+        const parentId = b.parentElement ? b.parentElement.dataset.roamPetId : '';
+        if (activeDraggingPetId && parentId === activeDraggingPetId) {
+            b.classList.remove('hidden');
+            return;
+        }
+        b.classList.toggle('hidden', !visible);
+    });
 }
 
 function renderPatrolPetStage() {
@@ -3096,7 +3312,7 @@ function renderPatrolPetStage() {
     const targetFarm = isVisiting ? farmState.viewingFarm : farmState.myFarm;
     const pets = getFarmPetsArray(targetFarm);
 
-    // 6. 有買寵物的人，下方才顯示「寵物」按鈕（拜訪他人時若自己也有買寵物同樣保留顯示，方便隨時查看/餵食自家寵物）
+    // 6. 有買寵物的人，下方才顯示「寵物」按鈕
     const myPets = getFarmPetsArray(farmState.myFarm);
     const dockPetBtn = document.getElementById('toolBtn_pet');
     const dockPetBadge = document.getElementById('dockPetCountBadge');
@@ -3136,28 +3352,31 @@ function renderPatrolPetStage() {
         if (!node) {
             node = document.createElement('div');
             node.dataset.roamPetId = pid;
-            node.className = 'pointer-events-auto absolute cursor-pointer flex flex-col items-center select-none group';
+            node.className = 'pointer-events-auto absolute cursor-pointer flex flex-col items-center select-none group touch-none';
             node.style.left = `${coord.xPct}%`;
             node.style.top = `${coord.yPct}%`;
-            node.style.transition = 'left 4.2s ease-in-out, top 4.2s ease-in-out';
+            node.style.transition = 'transform 0.2s ease';
             node.onclick = (e) => {
                 e.stopPropagation();
+                if (Date.now() < suppressPetClickUntil) return;
                 onPatrolPetClick(pid);
             };
             const speechText = buildRandomPetSpeech(pet, st.isAlive, st.isFed, !isVisiting);
             node.innerHTML = `
                 <div data-role="bubble"
-                    class="mb-1 px-2.5 py-1 rounded-2xl bg-[#fffdf8]/95 border-2 border-[#6b4430] shadow-[0_2px_0_#4d2f20] text-[11px] font-black text-[#5a3e2b] whitespace-nowrap max-w-[210px] truncate transition-transform group-hover:scale-105">
+                    style="position: absolute; bottom: 100%; left: 50%; transform: translateX(-50%);"
+                    class="${isPetSpeechVisible ? '' : 'hidden '}mb-1 px-2.5 py-1 rounded-2xl bg-[#fffdf8]/95 border-2 border-[#6b4430] shadow-[0_2px_0_#4d2f20] text-[11px] font-black text-[#5a3e2b] whitespace-nowrap max-w-[210px] truncate pointer-events-none z-30">
                     ${escapeHtml(speechText)}
                 </div>
-                <div data-role="avatar" class="transition-transform duration-300" style="transform: scaleX(${coord.flip ? -1 : 1}); opacity: ${st.isAlive ? '1' : '0.55'}; filter: ${st.isAlive ? 'none' : 'grayscale(0.8)'};">
+                <div data-role="avatar" class="transition-transform duration-300 pointer-events-none" style="transform: scaleX(${coord.flip ? -1 : 1}); opacity: ${st.isAlive ? '1' : '0.55'}; filter: ${st.isAlive ? 'none' : 'grayscale(0.8)'};">
                     ${getPatrolPetSvg(pet.type, st.isFed, 52)}
                 </div>
                 <span data-role="nametag"
-                    class="-mt-1 px-2 py-0.2 rounded-full bg-[#ffe27a] border border-[#593a28] text-[10px] font-black text-[#4a3228] shadow-2xs whitespace-nowrap">
+                    class="-mt-1 px-2 py-0.2 rounded-full bg-[#ffe27a] border border-[#593a28] text-[10px] font-black text-[#4a3228] shadow-2xs whitespace-nowrap pointer-events-none">
                     ${icon} ${escapeHtml(pet.name)}
                 </span>
             `;
+            bindOwnerPetLongPressDrag(node, pid);
             layerEl.appendChild(node);
         } else {
             const avatarEl = node.querySelector('[data-role="avatar"]');
@@ -3181,64 +3400,117 @@ function tickPatrolPetStatus() {
     }
 }
 
-function startPatrolPetWalkerLoop() {
-    if (patrolPetWalkTimer) clearInterval(patrolPetWalkTimer);
-    if (patrolPetSpeechTimer) clearInterval(patrolPetSpeechTimer);
+// 對話氣泡「出現 2 秒 → 消失 5 秒」無限輪迴，避免長期遮擋種花與澆水
+function runPetSpeechCycleLoop() {
+    if (patrolPetSpeechCycleTimer) clearTimeout(patrolPetSpeechCycleTimer);
 
-    patrolPetWalkTimer = setInterval(() => {
+    const showPhase = () => {
+        isPetSpeechVisible = true;
         const layerEl = document.getElementById('freeRoamingPetsLayer');
-        if (!layerEl) return;
-        const isVisiting = Boolean(farmState.viewingOwnerId && farmState.viewingOwnerId !== farmState.playerId);
-        const targetFarm = isVisiting ? farmState.viewingFarm : farmState.myFarm;
-        const pets = getFarmPetsArray(targetFarm);
-        const nowTs = Date.now();
+        if (layerEl) {
+            const isVisiting = Boolean(farmState.viewingOwnerId && farmState.viewingOwnerId !== farmState.playerId);
+            const targetFarm = isVisiting ? farmState.viewingFarm : farmState.myFarm;
+            const pets = getFarmPetsArray(targetFarm);
+            const nowTs = Date.now();
+            pets.forEach(pet => {
+                const pid = String(pet.id);
+                if (activeDraggingPetId && pid === activeDraggingPetId) return;
+                const st = getSinglePetRuntimeState(pet, nowTs);
+                const node = layerEl.querySelector(`[data-roam-pet-id="${pid}"]`);
+                const bubbleEl = node ? node.querySelector('[data-role="bubble"]') : null;
+                if (bubbleEl) {
+                    bubbleEl.textContent = buildRandomPetSpeech(pet, st.isAlive, st.isFed, !isVisiting);
+                }
+            });
+        }
+        applyPetBubblesVisibility(true);
+        patrolPetSpeechCycleTimer = setTimeout(hidePhase, PET_BUBBLE_SHOW_MS);
+    };
 
-        pets.forEach((pet, idx) => {
-            const pid = String(pet.id);
-            const st = getSinglePetRuntimeState(pet, nowTs);
-            if (!st.isAlive) return;
-            const node = layerEl.querySelector(`[data-roam-pet-id="${pid}"]`);
-            if (!node) return;
-            const coord = ensurePetRoamCoord(pid, idx);
-            const dx = (Math.random() * 36) - 18;
-            const dy = (Math.random() * 30) - 15;
-            const nextX = Math.max(4, Math.min(76, coord.xPct + dx));
-            const nextY = Math.max(6, Math.min(72, coord.yPct + dy));
-            if (dx < -1) coord.flip = true;
-            else if (dx > 1) coord.flip = false;
-            coord.xPct = nextX;
-            coord.yPct = nextY;
+    const hidePhase = () => {
+        isPetSpeechVisible = false;
+        applyPetBubblesVisibility(false);
+        patrolPetSpeechCycleTimer = setTimeout(showPhase, PET_BUBBLE_HIDE_MS);
+    };
 
-            node.style.left = `${nextX}%`;
-            node.style.top = `${nextY}%`;
-            const avatarEl = node.querySelector('[data-role="avatar"]');
-            if (avatarEl) {
-                avatarEl.style.transform = `scaleX(${coord.flip ? -1 : 1})`;
-            }
-        });
-    }, 4200);
-
-    patrolPetSpeechTimer = setInterval(() => {
-        const layerEl = document.getElementById('freeRoamingPetsLayer');
-        if (!layerEl) return;
-        const isVisiting = Boolean(farmState.viewingOwnerId && farmState.viewingOwnerId !== farmState.playerId);
-        const targetFarm = isVisiting ? farmState.viewingFarm : farmState.myFarm;
-        const pets = getFarmPetsArray(targetFarm);
-        const nowTs = Date.now();
-
-        pets.forEach(pet => {
-            const pid = String(pet.id);
-            const st = getSinglePetRuntimeState(pet, nowTs);
-            const node = layerEl.querySelector(`[data-roam-pet-id="${pid}"]`);
-            const bubbleEl = node ? node.querySelector('[data-role="bubble"]') : null;
-            if (bubbleEl) {
-                bubbleEl.textContent = buildRandomPetSpeech(pet, st.isAlive, st.isFed, !isVisiting);
-            }
-        });
-    }, 8500);
+    showPhase();
 }
 
-// 6. 點擊畫面上的寵物：直接進行摸寵物互動（澆水滿 50 以上才可以摸寵物；低於 50 發出警告「不要靠近我！」）
+function startPatrolPetWalkerLoop() {
+    if (patrolPetWalkRafId) {
+        cancelAnimationFrame(patrolPetWalkRafId);
+        patrolPetWalkRafId = null;
+    }
+    patrolPetLastFrameTs = performance.now();
+
+    const stepFrame = (nowPerf) => {
+        const dtSec = Math.min(0.1, Math.max(0, (nowPerf - patrolPetLastFrameTs) / 1000));
+        patrolPetLastFrameTs = nowPerf;
+
+        const layerEl = document.getElementById('freeRoamingPetsLayer');
+        if (layerEl && !document.hidden) {
+            const isVisiting = Boolean(farmState.viewingOwnerId && farmState.viewingOwnerId !== farmState.playerId);
+            const targetFarm = isVisiting ? farmState.viewingFarm : farmState.myFarm;
+            const pets = getFarmPetsArray(targetFarm);
+            const nowMs = Date.now();
+            const walkSpeedPctPerSec = 12.5; // 輕快散步速度（每秒移動 12.5% 畫面寬高），平順不瞬移
+
+            pets.forEach((pet, idx) => {
+                const pid = String(pet.id);
+                if (activeDraggingPetId && pid === activeDraggingPetId) return;
+                const st = getSinglePetRuntimeState(pet, nowMs);
+                if (!st.isAlive) return;
+                const node = layerEl.querySelector(`[data-roam-pet-id="${pid}"]`);
+                if (!node) return;
+
+                const coord = ensurePetRoamCoord(pid, idx);
+                if (nowMs < Number(coord.pauseUntil || 0)) {
+                    return;
+                }
+
+                const dx = coord.targetX - coord.xPct;
+                const dy = coord.targetY - coord.yPct;
+                const dist = Math.hypot(dx, dy);
+
+                if (dist < 0.6) {
+                    // 抵達目標點後稍作停頓 1.2～2.6 秒，再選下一個鄰近目標點繼續走
+                    const nextPt = pickNextWalkTarget(coord.xPct, coord.yPct);
+                    coord.targetX = nextPt.targetX;
+                    coord.targetY = nextPt.targetY;
+                    coord.pauseUntil = nowMs + 500 + Math.floor(Math.random() * 700);
+                    return;
+                }
+
+                const stepDist = Math.min(dist, walkSpeedPctPerSec * dtSec);
+                const moveX = (dx / dist) * stepDist;
+                const moveY = (dy / dist) * stepDist;
+                coord.xPct += moveX;
+                coord.yPct += moveY;
+
+                if (Math.abs(dx) > 0.4) {
+                    const wantFlip = dx < 0;
+                    if (coord.flip !== wantFlip) {
+                        coord.flip = wantFlip;
+                        const avatarEl = node.querySelector('[data-role="avatar"]');
+                        if (avatarEl) {
+                            avatarEl.style.transform = `scaleX(${coord.flip ? -1 : 1})`;
+                        }
+                    }
+                }
+
+                node.style.left = `${coord.xPct.toFixed(2)}%`;
+                node.style.top = `${coord.yPct.toFixed(2)}%`;
+            });
+        }
+
+        patrolPetWalkRafId = requestAnimationFrame(stepFrame);
+    };
+
+    patrolPetWalkRafId = requestAnimationFrame(stepFrame);
+    runPetSpeechCycleLoop();
+}
+
+// 點擊畫面上的寵物：直接進行摸寵物互動（主人無任何警告；訪客澆水滿 50 以上才可以摸，未滿 50 警告「不要靠近我！」）
 function onPatrolPetClick(petId) {
     if (farmState.isReadOnlyGuest) {
         showFarmToast('👀 純訪客模式', '請先使用 5 碼通行碼登入後，即可與守護寵物互動喔！');
@@ -3267,12 +3539,14 @@ function touchSinglePetDirectly(pet) {
     const bubbleEl = node ? node.querySelector('[data-role="bubble"]') : null;
     const sound = pet.type === 'dog' ? '汪汪！' : '喵嗚！';
 
-    // 只有拜訪其他玩家家園時，累計澆水未滿 50 次才會警告；自己家點自己買的寵物不會有任何警告
     if (isVisiting) {
         const myWaterTotal = getEffectiveVisitorTotalWaterCount();
         if (myWaterTotal < 50) {
             const warnText = `💢 ${sound}不要靠近我！`;
-            if (bubbleEl) bubbleEl.textContent = warnText;
+            if (bubbleEl) {
+                bubbleEl.textContent = warnText;
+                bubbleEl.classList.remove('hidden');
+            }
             showFarmToast(`💢 ${pet.name} 發出警告！`, `${sound}不要靠近我！`);
             return;
         }
@@ -3306,11 +3580,14 @@ function touchSinglePetDirectly(pet) {
 
     const pool = isVisiting ? visitorHappyReplies : ownerReplies;
     const reply = pool[Math.floor(Math.random() * pool.length)];
-    if (bubbleEl) bubbleEl.textContent = reply;
+    if (bubbleEl) {
+        bubbleEl.textContent = reply;
+        bubbleEl.classList.remove('hidden');
+    }
     showFarmToast(`💖 與「${pet.name}」互動`, reply);
 }
 
-// 6. 點擊下方「寵物」按鈕，開啟自家全部寵物相關資訊與餵食零食管理視窗
+// 點擊下方「寵物」按鈕，開啟自家全部寵物相關資訊與餵食零食管理視窗
 function openMyPetsInfoModal() {
     if (farmState.isReadOnlyGuest || !farmState.myFarm) return;
     const myPets = getFarmPetsArray(farmState.myFarm);
@@ -3424,7 +3701,10 @@ async function feedMyPatrolPet(petId) {
     const layerEl = document.getElementById('freeRoamingPetsLayer');
     const node = layerEl ? layerEl.querySelector(`[data-roam-pet-id="${String(targetPet.id)}"]`) : null;
     const bubbleEl = node ? node.querySelector('[data-role="bubble"]') : null;
-    if (bubbleEl) bubbleEl.textContent = `${sound} 零食好好吃！接下來 8 小時我會全力守護花田！`;
+    if (bubbleEl) {
+        bubbleEl.textContent = `${sound} 零食好好吃！接下來 8 小時我會全力守護花田！`;
+        bubbleEl.classList.remove('hidden');
+    }
 
     showFarmToast(
         `🍖 餵食「${targetPet.name}」成功！`,
@@ -3432,7 +3712,7 @@ async function feedMyPatrolPet(petId) {
     );
 }
 
-// 開啟寵物與零食商店彈窗（無限制購買幾隻）
+// 開啟寵物與零食商店彈窗（第1隻500、第2隻600、第3隻700...以此類推）
 function openPetShopModal() {
     if (farmState.isReadOnlyGuest) {
         showFarmToast('👀 純訪客模式', '請先登入自己的御花園帳號再使用商店喔！');
@@ -3449,17 +3729,19 @@ function renderPetShopModal() {
     const myCoins = Math.max(0, Number(farmState.myFarm.coins || 0));
     const mySnacks = Math.max(0, Number(farmState.myFarm.snacks || 0));
     const defInfo = getGardenPetDefenseInfo(farmState.myFarm, Date.now());
-    const nextCount = defInfo.allPets.length + 1;
+    const ownedCount = defInfo.allPets.length;
+    const nextPrice = getNextPetAdoptionPrice(ownedCount);
+    const nextCount = ownedCount + 1;
     const nextChance = computePetBlockChancePct(nextCount);
 
-    const ownedSummaryHtml = defInfo.allPets.length > 0
+    const ownedSummaryHtml = ownedCount > 0
         ? `
             <div class="p-3 rounded-2xl bg-[#fff4d4] border-2 border-[#6b4430] text-xs space-y-1">
                 <div class="font-black text-[#5a3e2b]">
-                    🏡 目前已領養 ${defInfo.allPets.length} 隻寵物（飽和狀態抵擋偷菜機率：${computePetBlockChancePct(defInfo.allPets.length)}%）
+                    🏡 目前已領養 ${ownedCount} 隻寵物（飽和狀態抵擋偷菜機率：${computePetBlockChancePct(ownedCount)}%）
                 </div>
                 <div class="text-[11px] font-bold text-[#6e503b]">
-                    再領養第 ${nextCount} 隻，飽足時防偷機率提升至 <strong>${nextChance}%</strong>（無數量上限，最高 100%）！
+                    再領養第 ${nextCount} 隻需 <strong>${nextPrice} 元</strong>，飽足時防偷機率提升至 <strong>${nextChance}%</strong>（最高 100%）！
                 </div>
             </div>
         `
@@ -3499,12 +3781,12 @@ function renderPetShopModal() {
             </div>
         </div>
 
-        <!-- 守護狗狗 / 守護貓咪（500 金幣・7 天壽命・不限隻數） -->
+        <!-- 守護狗狗 / 守護貓咪（第1隻500、第2隻600、第3隻700...・7 天壽命） -->
         <div class="p-3.5 rounded-2xl bg-[#fff8eb] border-2.5 border-[#6b4430] shadow-[0_3px_0_#4d2f20] space-y-3">
             <div class="flex items-center justify-between">
-                <span class="text-sm font-black text-[#8f4452]">🐾 領養花田守護寵物（7 天）</span>
+                <span class="text-sm font-black text-[#8f4452]">🐾 領養第 ${nextCount} 隻守護寵物（7 天）</span>
                 <span class="px-2.5 py-0.5 rounded-full bg-[#ffd6e0] border border-[#593a28] text-xs font-black text-[#8f4452]">
-                    🪙 ${PET_PRICE_COINS} 元
+                    🪙 ${nextPrice} 元
                 </span>
             </div>
 
@@ -3521,7 +3803,7 @@ function renderPetShopModal() {
                     <div class="text-[10px] font-bold text-[#6e503b] leading-snug">擋偷後10%機率反扣對方金幣給主人</div>
                     <button type="button" onclick="buyGardenPet('dog')"
                         class="w-full py-2 rounded-xl bg-gradient-to-b from-[#ff9eb5] to-[#e06883] border-2 border-[#593a28] text-white text-xs font-black shadow-2xs">
-                        500 元領養狗狗
+                        ${nextPrice} 元領養狗狗
                     </button>
                 </div>
 
@@ -3531,7 +3813,7 @@ function renderPetShopModal() {
                     <div class="text-[10px] font-bold text-[#6e503b] leading-snug">訪客澆水10%機率時間縮短變 -3%</div>
                     <button type="button" onclick="buyGardenPet('cat')"
                         class="w-full py-2 rounded-xl bg-gradient-to-b from-[#ff9eb5] to-[#e06883] border-2 border-[#593a28] text-white text-xs font-black shadow-2xs">
-                        500 元領養貓咪
+                        ${nextPrice} 元領養貓咪
                     </button>
                 </div>
             </div>
@@ -3579,14 +3861,15 @@ async function buyGardenPet(petType) {
         return;
     }
 
+    const myPets = getFarmPetsArray(farmState.myFarm);
+    const adoptCost = getNextPetAdoptionPrice(myPets.length);
     const curCoins = Math.max(0, Number(farmState.myFarm.coins || 0));
-    if (curCoins < PET_PRICE_COINS) {
-        showFarmToast('🪙 金幣不足', `領養${petType === 'dog' ? '狗狗' : '貓咪'}需要 ${PET_PRICE_COINS} 金幣，你目前只有 ${curCoins} 金幣！`);
+    if (curCoins < adoptCost) {
+        showFarmToast('🪙 金幣不足', `領養第 ${myPets.length + 1} 隻${petType === 'dog' ? '狗狗' : '貓咪'}需要 ${adoptCost} 金幣，你目前只有 ${curCoins} 金幣！`);
         return;
     }
 
     const nowTs = Date.now();
-    const myPets = getFarmPetsArray(farmState.myFarm);
     const newPet = {
         id: `PET_${nowTs}_${Math.random().toString(36).slice(2, 6)}`,
         type: petType,
@@ -3597,7 +3880,7 @@ async function buyGardenPet(petType) {
     };
     const nextPets = [...myPets, newPet];
 
-    farmState.myFarm.coins = curCoins - PET_PRICE_COINS;
+    farmState.myFarm.coins = curCoins - adoptCost;
     farmState.myFarm.pets = nextPets;
     farmState.myFarm.pet = null;
     farmState.myFarm.updatedAt = nowTs;
@@ -3616,8 +3899,8 @@ async function buyGardenPet(petType) {
     const chancePct = computePetBlockChancePct(nextPets.length);
     showFarmToast(
         `🎉 歡迎「${customName}」加入御花園！`,
-        `已領養${speciesText}「${customName}」（目前共 ${nextPets.length} 隻寵物，飽足時防偷機率 ${chancePct}%）！
-記得每 8 小時點擊下方「🐾 寵物」餵食零食喔！`
+        `已花費 ${adoptCost} 金幣領養第 ${nextPets.length} 隻寵物：${speciesText}「${customName}」（飽足時防偷機率 ${chancePct}%）！
+長壓寵物 1 秒可拖曳移動位置，記得每 8 小時餵食零食喔！`
     );
 }
 
@@ -3652,7 +3935,7 @@ function checkAndPromptPetExpiration(forceOpen = false, specificPetId = '') {
             是否要繼續讓牠留在御花園守護花田？
         </p>
         <p class="text-[11px] font-bold text-[#6e503b] bg-[#f5e7cc] px-3 py-2 rounded-xl border border-[#6b4430]">
-            🪙 選擇「是」將花費 <strong>500 金幣</strong> 延續 <strong>7 天</strong>（目前持有 ${curCoins} 金幣）
+            🪙 選擇「是」將花費 <strong>${PET_RENEW_PRICE_COINS} 金幣</strong> 延續 <strong>7 天</strong>（目前持有 ${curCoins} 金幣）
         </p>
         <div class="grid grid-cols-2 gap-2.5 pt-1">
             <button type="button" onclick="respondPetSevenDayRenewal(false, '${safePetId}')"
@@ -3661,7 +3944,7 @@ function checkAndPromptPetExpiration(forceOpen = false, specificPetId = '') {
             </button>
             <button type="button" onclick="respondPetSevenDayRenewal(true, '${safePetId}')"
                 class="py-2.5 px-3 rounded-2xl bg-gradient-to-b from-[#ff9eb5] to-[#e06883] border-2.5 border-[#593a28] text-xs font-black text-white shadow-xs">
-                💖 是（花 500 延續 7 天）
+                💖 是（花 ${PET_RENEW_PRICE_COINS} 延續 7 天）
             </button>
         </div>
     `;
@@ -3703,8 +3986,8 @@ async function respondPetSevenDayRenewal(accept, petId = '') {
     }
 
     const curCoins = Math.max(0, Number(farmState.myFarm.coins || 0));
-    if (curCoins < PET_PRICE_COINS) {
-        showFarmToast('🪙 金幣不足', `延續 7 天需要 ${PET_PRICE_COINS} 金幣，你目前只有 ${curCoins} 金幣！可以先去採花賺取金幣後再點寵物續約喔。`);
+    if (curCoins < PET_RENEW_PRICE_COINS) {
+        showFarmToast('🪙 金幣不足', `延續 7 天需要 ${PET_RENEW_PRICE_COINS} 金幣，你目前只有 ${curCoins} 金幣！可以先去採花賺取金幣後再點寵物續約喔。`);
         return;
     }
 
@@ -3713,7 +3996,7 @@ async function respondPetSevenDayRenewal(accept, petId = '') {
         : p
     );
 
-    farmState.myFarm.coins = curCoins - PET_PRICE_COINS;
+    farmState.myFarm.coins = curCoins - PET_RENEW_PRICE_COINS;
     farmState.myFarm.pets = updatedPets;
     farmState.myFarm.pet = null;
     farmState.myFarm.updatedAt = nowTs;
@@ -3730,7 +4013,7 @@ async function respondPetSevenDayRenewal(accept, petId = '') {
 
     showFarmToast(
         `💖「${petObj.name}」成功延續 7 天！`,
-        `已花費 ${PET_PRICE_COINS} 金幣為「${petObj.name}」延續 7 天守護時間，並順便餵飽肚子囉！`
+        `已花費 ${PET_RENEW_PRICE_COINS} 金幣為「${petObj.name}」延續 7 天守護時間，並順便餵飽肚子囉！`
     );
 }
 

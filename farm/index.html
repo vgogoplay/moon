@@ -598,12 +598,12 @@
 
     <!-- ==================== 彈窗 1：種花/採集選單（預設採花，選種子即切換種花） ==================== -->
     <div id="seedShopModal" onclick="if(event.target===this) closeModalPanel('seedShopModal')" class="hidden fixed inset-0 bg-black/50 backdrop-blur-xs z-50 flex items-center justify-center p-4">
-        <div class="shrine-modal-card max-w-md w-full overflow-hidden">
-            <div class="bg-gradient-to-r from-[#ffe6ec] to-[#f8e7c8] border-b-3 border-[#6b4430] px-5 py-3.5 flex items-center justify-between">
+        <div class="shrine-modal-card max-w-md w-full max-h-[85vh] flex flex-col overflow-hidden" onclick="event.stopPropagation()">
+            <div class="bg-gradient-to-r from-[#ffe6ec] to-[#f8e7c8] border-b-3 border-[#6b4430] px-5 py-3.5 flex items-center justify-between shrink-0">
                 <h3 class="font-jp-serif font-black text-base text-[#5a3e2b]">種花 / 採集選單</h3>
                 <button type="button" onclick="closeModalPanel('seedShopModal')" class="text-[#5a3e2b] hover:text-black font-black text-lg">✕</button>
             </div>
-            <div class="p-4 space-y-3 max-h-[78vh] overflow-y-auto">
+            <div id="seedShopScrollBody" style="overflow-y: auto; -webkit-overflow-scrolling: touch; touch-action: pan-y; overscroll-behavior: contain;" class="p-4 space-y-3 flex-1 min-h-0">
                 <button type="button" id="selectHarvestModeBtn" onclick="chooseHarvestModeFromMenu()"
                     class="w-full p-3 rounded-2xl border-2.5 border-[#6b4430] bg-[#ffe27a] hover:bg-[#ffeb9e] shadow-[0_3px_0_#4d2f20] flex items-center justify-between gap-2 text-left transition">
                     <div class="flex items-center gap-2.5">
@@ -768,6 +768,6 @@
     </div>
 
     <script src="../shared/auth.js?v=20261130jp28"></script>
-    <script src="farm.js?v=20261202jp79"></script>
+    <script src="farm.js?v=20261202jp85"></script>
 </body>
 </html>
