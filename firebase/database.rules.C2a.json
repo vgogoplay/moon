@@ -15,6 +15,7 @@
     "yuelao_pair_profiles":         { ".write": "auth != null" },
     "yuelao_pair_ig":               { ".write": "auth != null" },
     "yuelao_wish_wall":             { ".write": "auth != null" },
+    "yuelao_daily_number_match":    { ".write": "auth != null" },
     "yuelao_fate_wall":             { ".write": "auth != null" },
     "yuelao_forum_index":           { ".write": "auth != null" },
     "yuelao_forum_posts":           { ".write": "auth != null" },

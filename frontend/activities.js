@@ -2082,6 +2082,9 @@ function refreshAllUI() {
         if (typeof renderDailyFortuneCard === 'function') renderDailyFortuneCard();
         if (typeof renderDailyLovePollCard === 'function') renderDailyLovePollCard();
     }
+    if (typeof renderHomeDailyNumberMatchCard === 'function') {
+        renderHomeDailyNumberMatchCard();
+    }
     renderFriendsSection();
 }
 
@@ -3092,3 +3095,561 @@ window.renderDailyFortuneCard = renderDailyFortuneCard;
 window.submitDailyLovePollVote = submitDailyLovePollVote;
 window.resetDailyLovePollForTest = resetDailyLovePollForTest;
 window.renderDailyLovePollCard = renderDailyLovePollCard;
+
+
+// ==================== 🔢 每日 1~100 幸運數字碰撞配對（19:59 截止、20:00 重置、男 ⇄ 女撞號立即配對） ====================
+let lastDailyNumberMatchSig = '';
+let isSubmittingDailyNumber = false;
+
+function getTaipeiDailyNumberRoundInfo(nowTs = Date.now()) {
+    const taipeiMs = Number(nowTs) + (8 * 60 * 60 * 1000);
+    const d = new Date(taipeiMs);
+    const hh = d.getUTCHours();
+    const mm = d.getUTCMinutes();
+
+    // 以每日 20:00 作為新一輪起點；19:59 為截止鎖定時段
+    const roundStartTaipei = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate(), 20, 0, 0, 0));
+    if (hh < 20) {
+        roundStartTaipei.setUTCDate(roundStartTaipei.getUTCDate() - 1);
+    }
+    const y = roundStartTaipei.getUTCFullYear();
+    const m = String(roundStartTaipei.getUTCMonth() + 1).padStart(2, '0');
+    const day = String(roundStartTaipei.getUTCDate()).padStart(2, '0');
+    const roundKey = `${y}${m}${day}`;
+    const roundDisplayDate = `${roundStartTaipei.getUTCMonth() + 1}/${roundStartTaipei.getUTCDate()}`;
+
+    const isCutoffMinute = (hh === 19 && mm >= 59);
+    return {
+        roundKey,
+        roundDisplayDate,
+        isCutoffMinute,
+        canSubmitTime: !isCutoffMinute
+    };
+}
+
+function getLocalDailyNumberMatchState() {
+    const raw = (typeof LocalJsonCache !== 'undefined')
+        ? LocalJsonCache.get(DAILY_NUMBER_MATCH_KEY, () => ({}))
+        : (() => {
+            try { return JSON.parse(localStorage.getItem(DAILY_NUMBER_MATCH_KEY) || '{}'); } catch (e) { return {}; }
+        })();
+    return (raw && typeof raw === 'object' && !Array.isArray(raw)) ? raw : {};
+}
+
+function resolvePlayerFriendsLimitStatusForDailyNum() {
+    const pid = (appState && appState.playerId) ? String(appState.playerId).trim() : '';
+    const isMale = (typeof isMalePlayerRecord === 'function')
+        ? isMalePlayerRecord(appState)
+        : ((appState && appState.profile && appState.profile.gender === '男') || pid.startsWith('1'));
+    const defaultGenderLimit = isMale ? 4 : 6;
+    const genderLabel = isMale ? '男生' : '女生';
+
+    let customVal = undefined;
+    if (pid && typeof CloudSync !== 'undefined' && CloudSync.tree && CloudSync.tree[USERS_KEY] && CloudSync.tree[USERS_KEY][pid]) {
+        customVal = CloudSync.tree[USERS_KEY][pid].customMaxFriendsLimit;
+    }
+    if (customVal === undefined && pid && typeof Store !== 'undefined' && typeof Store.getUsersArray === 'function') {
+        const uRec = Store.getUsersArray().find(u => u && String(u.id).trim() === pid);
+        if (uRec) customVal = uRec.customMaxFriendsLimit;
+    }
+    if (customVal === undefined && appState && appState.customMaxFriendsLimit !== undefined) {
+        customVal = appState.customMaxFriendsLimit;
+    }
+
+    let maxFriendsLimit = defaultGenderLimit;
+    let isUnlimited = false;
+    if (customVal !== undefined && customVal !== null && customVal !== '') {
+        const parsedCustom = Number(customVal);
+        if (!isNaN(parsedCustom) && parsedCustom >= 0) {
+            if (Math.floor(parsedCustom) === 0) {
+                isUnlimited = true;
+            } else {
+                maxFriendsLimit = Math.floor(parsedCustom);
+            }
+        }
+    }
+
+    const currentFriendsCount = (typeof Store !== 'undefined' && typeof Store.getActiveFriendCount === 'function' && pid)
+        ? Store.getActiveFriendCount(pid)
+        : ((appState && Array.isArray(appState.friends)) ? appState.friends.length : 0);
+
+    const isReachedOrExceeded = !isUnlimited && currentFriendsCount >= maxFriendsLimit;
+    return {
+        isMale,
+        genderLabel,
+        maxFriendsLimit,
+        isUnlimited,
+        currentFriendsCount,
+        isReachedOrExceeded
+    };
+}
+
+function renderHomeDailyNumberMatchCard(forceRender = false) {
+    const cardEl = document.getElementById('homeDailyNumberMatchCard');
+    if (!cardEl) return;
+
+    const roundInfo = getTaipeiDailyNumberRoundInfo(Date.now());
+    const rawDoc = getLocalDailyNumberMatchState();
+    const isCurrentRound = (String(rawDoc.roundKey || '') === roundInfo.roundKey);
+    const entriesMap = (isCurrentRound && rawDoc.entries && typeof rawDoc.entries === 'object') ? rawDoc.entries : {};
+    const winnerObj = (isCurrentRound && rawDoc.status === 'matched' && rawDoc.winner && typeof rawDoc.winner === 'object')
+        ? rawDoc.winner
+        : null;
+
+    const myPid = (appState && appState.playerId) ? String(appState.playerId).trim() : '';
+    const myEntry = (myPid && entriesMap[myPid] && typeof entriesMap[myPid] === 'object') ? entriesMap[myPid] : null;
+    const friendLim = resolvePlayerFriendsLimitStatusForDailyNum();
+    const isWarned = Boolean(appState && appState.isWarnedAccount);
+
+    const entryKeys = Object.keys(entriesMap);
+    const sig = JSON.stringify({
+        rk: roundInfo.roundKey,
+        cut: roundInfo.isCutoffMinute,
+        st: winnerObj ? 'matched' : 'open',
+        w: winnerObj ? [winnerObj.number, winnerObj.maleId, winnerObj.femaleId, winnerObj.maleName, winnerObj.femaleName] : null,
+        myPid,
+        myNum: myEntry ? myEntry.number : null,
+        cnt: entryKeys.length,
+        limReached: friendLim.isReachedOrExceeded,
+        limCur: friendLim.currentFriendsCount,
+        limMax: friendLim.maxFriendsLimit,
+        warned: isWarned
+    });
+
+    if (!forceRender && sig === lastDailyNumberMatchSig) return;
+    lastDailyNumberMatchSig = sig;
+
+    const realParticipantCount = entryKeys.length;
+    const displayParticipantCount = realParticipantCount >= 10 ? (realParticipantCount + 20) : '?';
+    const participantCountBadgeHtml = `<span class="text-[11px] px-2.5 py-0.5 rounded-full bg-pink-100/90 border border-pink-200 text-[#8f4452] font-bold shrink-0">（目前已有 ${displayParticipantCount} 人參與）</span>`;
+
+    const statusBadgeHtml = winnerObj
+        ? `<span class="text-[11px] px-2.5 py-0.5 rounded-full bg-rose-100 border border-rose-300 text-rose-700 font-bold shrink-0">🎊 今日已開獎結束</span>`
+        : (roundInfo.isCutoffMinute
+            ? `<span class="text-[11px] px-2.5 py-0.5 rounded-full bg-amber-100 border border-amber-300 text-amber-800 font-bold shrink-0">⏳ 19:59 已截止・20:00 重置</span>`
+            : `<span class="text-[11px] px-2.5 py-0.5 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-700 font-bold shrink-0">🟢 開放中（19:59 截止）</span>`);
+
+    let bodyHtml = '';
+
+    if (winnerObj) {
+        const winNum = escapeFateWallHtml(winnerObj.number);
+        const maleName = escapeFateWallHtml(winnerObj.maleName || '男玩家');
+        const femaleName = escapeFateWallHtml(winnerObj.femaleName || '女玩家');
+        const isMeWinner = myPid && (String(winnerObj.maleId) === myPid || String(winnerObj.femaleId) === myPid);
+
+        bodyHtml = `
+            <div class="p-3.5 sm:p-4 rounded-2xl bg-gradient-to-r from-rose-50 via-pink-50 to-amber-50 border-2 border-pink-300 text-center space-y-2 shadow-2xs">
+                <div class="inline-flex items-center gap-1.5 px-3 py-0.5 rounded-full bg-[#c96a7b] text-white text-xs font-bold shadow-2xs">
+                    <span>💘</span>
+                    <span>幸運號碼第 ${winNum} 號碰撞成功！</span>
+                </div>
+                <p class="text-sm sm:text-base font-extrabold font-serif-jp text-[#8f4452] leading-relaxed">
+                    🎉 恭喜 <span class="text-sky-700 underline decoration-sky-300">${maleName}</span> ＆ <span class="text-rose-600 underline decoration-rose-300">${femaleName}</span> 挑選相同數字 <span class="px-2 py-0.5 rounded-lg bg-white border border-pink-300 font-mono text-rose-600">${winNum}</span> 立即配對！
+                </p>
+                <p class="text-[11px] text-gray-500">
+                    本輪已提早結束，每天 <strong>20:00</strong> 將自動清除數據並重新開放下一輪！
+                </p>
+                ${isMeWinner ? `
+                    <div class="pt-1">
+                        <button type="button" onclick="if(typeof switchTab==='function') switchTab('friends');" class="btn-sakura px-5 py-2 rounded-xl text-xs font-bold shadow">
+                            💌 前往好友清單開啟聊天室
+                        </button>
+                    </div>
+                ` : ''}
+            </div>
+        `;
+    } else if (roundInfo.isCutoffMinute) {
+        bodyHtml = `
+            <div class="p-3.5 rounded-2xl bg-amber-50/80 border border-amber-200 text-center space-y-1">
+                <p class="text-xs sm:text-sm font-bold text-amber-900">⏳ 今日 19:59 已截止填寫號碼</p>
+                <p class="text-[11px] text-amber-800/90">將於 <strong>20:00</strong> 自動清除今日數據並重新開始填寫！</p>
+            </div>
+        `;
+    } else if (!myPid) {
+        bodyHtml = `
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 p-3 rounded-2xl bg-pink-50/60 border border-pink-200">
+                <p class="text-xs text-[#6e3a43] font-medium">
+                    請先建立個人資料並按「保存」取得玩家 ID 後，即可參加每日 1～100 幸運數字配對！
+                </p>
+                <button type="button" onclick="if(typeof switchTab==='function') switchTab('profile');" class="btn-sakura px-4 py-2 rounded-xl text-xs font-bold shrink-0">
+                    📝 前往建檔
+                </button>
+            </div>
+        `;
+    } else if (isWarned) {
+        bodyHtml = `
+            <div class="p-3 rounded-2xl bg-rose-50 border border-rose-200 text-xs text-rose-700 font-bold text-center">
+                ⚠️ 目前警告帳號 不提供配對
+            </div>
+        `;
+    } else if (friendLim.isReachedOrExceeded) {
+        const limitDetailHtml = friendLim.isMale
+            ? `🚫 你目前已有 <strong>${friendLim.currentFriendsCount}</strong> 位好友（男生好友上限為 ${friendLim.maxFriendsLimit} 人），無法參加本活動。<br><span class="font-bold text-rose-800">（・🔒贊助 可增加好友上限）</span>`
+            : `🚫 你目前已有 <strong>${friendLim.currentFriendsCount}</strong> 位好友（已達${friendLim.genderLabel}上限 ${friendLim.maxFriendsLimit} 人），無法參加本活動。`;
+        bodyHtml = `
+            <div class="p-3 rounded-2xl bg-rose-50/80 border border-rose-200 text-xs text-rose-700 font-semibold text-center leading-relaxed">
+                ${limitDetailHtml}
+            </div>
+        `;
+    } else if (myEntry) {
+        bodyHtml = `
+            <div class="p-3.5 rounded-2xl bg-gradient-to-r from-pink-50 to-rose-50 border border-pink-200 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                <div class="space-y-0.5">
+                    <div class="text-xs sm:text-sm font-bold text-[#8f4452]">
+                        🎫 你今日已登記幸運號碼：<span class="inline-block px-2.5 py-0.5 rounded-lg bg-white border border-pink-300 font-mono text-base text-rose-600">${escapeFateWallHtml(myEntry.number)}</span>
+                    </div>
+                    <p class="text-[11px] text-gray-500">只要有異性玩家也輸入相同數字，雙方將立即配對成功並提早結束本輪！</p>
+                </div>
+                <span class="text-[11px] px-3 py-1 rounded-full bg-white border border-pink-200 text-[#c96a7b] font-bold shrink-0 self-start sm:self-center">
+                    ⏳ 等待有緣人撞號中
+                </span>
+            </div>
+        `;
+    } else {
+        bodyHtml = `
+            <form onsubmit="event.preventDefault(); submitDailyLuckyNumber();" class="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
+                <div class="flex-1 flex items-center gap-2 bg-white/90 px-3 py-2 rounded-2xl border border-pink-200">
+                    <label for="dailyLuckyNumberInput" class="text-xs font-bold text-[#8f4452] whitespace-nowrap shrink-0">請輸入 1~100 的號碼：</label>
+                    <input type="number" id="dailyLuckyNumberInput" min="1" max="100" step="1" inputmode="numeric" placeholder="輸入 1 ~ 100"
+                        class="w-full min-w-0 text-sm font-mono font-bold text-center text-[#8f4452] bg-pink-50/50 border border-pink-200 rounded-xl px-2.5 py-1.5 outline-none focus:border-[#c96a7b]" required>
+                </div>
+                <button type="submit" id="dailyLuckyNumberSubmitBtn" class="btn-sakura px-5 py-2.5 rounded-2xl text-xs sm:text-sm font-bold shadow-sm shrink-0 whitespace-nowrap">
+                    💘 送出號碼配對
+                </button>
+            </form>
+        `;
+    }
+
+    cardEl.innerHTML = `
+        <div class="flex flex-wrap items-center justify-between gap-2 border-b border-pink-100/90 pb-2.5">
+            <div class="flex flex-wrap items-center gap-1.5">
+                <span class="text-base sm:text-lg">🔢</span>
+                <h3 class="text-sm sm:text-base font-bold font-serif-jp text-[#8f4452]">每日 1~100 幸運數字配對</h3>
+                ${participantCountBadgeHtml}
+            </div>
+            ${statusBadgeHtml}
+        </div>
+        ${bodyHtml}
+        <p class="text-[11px] text-gray-500 leading-relaxed">
+            💡 <strong>規則：</strong>只會配對<strong>男 ⇄ 女</strong>；只要有異性挑選相同數字即<strong>提早結束</strong>並立即配對開啟聊天室！每天 <strong>19:59</strong> 截止填寫、<strong>20:00</strong> 自動清除數據重新開始。
+        </p>
+    `;
+}
+
+async function submitDailyLuckyNumber() {
+    if (isSubmittingDailyNumber) return;
+    const roundInfo = getTaipeiDailyNumberRoundInfo(Date.now());
+    if (!roundInfo.canSubmitTime) {
+        showMiniNotice('⏳ 已截止填寫', '每天 19:59 截止填寫，將於 20:00 自動清除數據重新開始！');
+        renderHomeDailyNumberMatchCard(true);
+        return;
+    }
+
+    const myPid = (appState && appState.playerId) ? String(appState.playerId).trim() : '';
+    if (!myPid) {
+        showMiniNotice('📝 尚未建立個人資料', '請先前往「個人設定」填寫基本資料並按保存後再參加喔！');
+        return;
+    }
+    if (appState.isWarnedAccount) {
+        showMiniNotice('⚠️ 無法參加', '目前警告帳號 不提供配對');
+        return;
+    }
+
+    const friendLim = resolvePlayerFriendsLimitStatusForDailyNum();
+    if (friendLim.isReachedOrExceeded) {
+        const noticeMsg = friendLim.isMale
+            ? `你目前已有 ${friendLim.currentFriendsCount} 位好友（男生好友上限為 ${friendLim.maxFriendsLimit} 人），無法參加本活動。
+（・🔒贊助 可增加好友上限）`
+            : `目前你的好友名單已有 ${friendLim.currentFriendsCount} 人（${friendLim.genderLabel}上限 ${friendLim.maxFriendsLimit} 人），無法參加每日幸運數字配對！`;
+        showMiniNotice('🚫 好友人數已達上限', noticeMsg);
+        renderHomeDailyNumberMatchCard(true);
+        return;
+    }
+
+    const inputEl = document.getElementById('dailyLuckyNumberInput');
+    const rawVal = inputEl ? String(inputEl.value || '').trim() : '';
+    const num = Number(rawVal);
+    if (!rawVal || !Number.isInteger(num) || num < 1 || num > 100) {
+        showMiniNotice('⚠️ 號碼格式錯誤', '請輸入 1 到 100 之間的整數號碼！');
+        if (inputEl) inputEl.focus();
+        return;
+    }
+
+    const myGender = (typeof resolveUserActualGender === 'function')
+        ? resolveUserActualGender({ id: myPid, gender: appState.profile && appState.profile.gender })
+        : (String((appState.profile && appState.profile.gender) || '').trim() || (myPid.startsWith('1') ? '男' : (myPid.startsWith('2') ? '女' : '')));
+    if (myGender !== '男' && myGender !== '女') {
+        showMiniNotice('⚠️ 性別資料不完整', '請先在個人設定確認性別為「男」或「女」後再參加！');
+        return;
+    }
+    const oppositeGender = myGender === '男' ? '女' : '男';
+
+    const btnEl = document.getElementById('dailyLuckyNumberSubmitBtn');
+    isSubmittingDailyNumber = true;
+    if (btnEl) {
+        btnEl.disabled = true;
+        btnEl.textContent = '⏳ 核對號碼中...';
+    }
+
+    try {
+        // 1. 讀取雲端最新本輪狀態（若為跨日舊期號則自動視為全新空盤）
+        let remoteDoc = null;
+        if (typeof CloudSync !== 'undefined' && !CloudSync.isLocalSandboxMode() && typeof CloudSync.getNodeOnce === 'function') {
+            remoteDoc = await CloudSync.getNodeOnce(DAILY_NUMBER_MATCH_KEY);
+            if (remoteDoc === undefined) {
+                showMiniNotice('⚠️ 網路連線不穩', '無法讀取最新號碼狀態，請稍後再試一次！');
+                return;
+            }
+        } else {
+            remoteDoc = getLocalDailyNumberMatchState();
+        }
+
+        const isSameRound = Boolean(remoteDoc && typeof remoteDoc === 'object' && String(remoteDoc.roundKey || '') === roundInfo.roundKey);
+        const currentDoc = isSameRound
+            ? {
+                roundKey: roundInfo.roundKey,
+                status: remoteDoc.status === 'matched' ? 'matched' : 'open',
+                winner: (remoteDoc.winner && typeof remoteDoc.winner === 'object') ? remoteDoc.winner : null,
+                entries: (remoteDoc.entries && typeof remoteDoc.entries === 'object' && !Array.isArray(remoteDoc.entries)) ? { ...remoteDoc.entries } : {}
+            }
+            : {
+                roundKey: roundInfo.roundKey,
+                status: 'open',
+                winner: null,
+                entries: {}
+            };
+
+        if (currentDoc.status === 'matched' && currentDoc.winner) {
+            localStorage.setItem(DAILY_NUMBER_MATCH_KEY, JSON.stringify(currentDoc));
+            if (typeof LocalJsonCache !== 'undefined') LocalJsonCache.invalidate(DAILY_NUMBER_MATCH_KEY);
+            renderHomeDailyNumberMatchCard(true);
+            showMiniNotice(
+                '🎊 本輪已提早開獎結束',
+                `恭喜 ${currentDoc.winner.maleName} ＆ ${currentDoc.winner.femaleName} 挑選相同數字 ${currentDoc.winner.number} 立即配對成功！明天 20:00 再來試試手氣吧！`
+            );
+            return;
+        }
+
+        if (currentDoc.entries[myPid]) {
+            localStorage.setItem(DAILY_NUMBER_MATCH_KEY, JSON.stringify(currentDoc));
+            if (typeof LocalJsonCache !== 'undefined') LocalJsonCache.invalidate(DAILY_NUMBER_MATCH_KEY);
+            renderHomeDailyNumberMatchCard(true);
+            showMiniNotice('🎫 今日已登記過囉', `你本輪已經登記過號碼 ${currentDoc.entries[myPid].number} 囉！`);
+            return;
+        }
+
+        const myNickname = String((appState.profile && appState.profile.nickname) || `玩家_${myPid}`).trim();
+        const nowTs = Date.now();
+
+        // 2. 尋找是否有「異性玩家」也選了相同數字（依提交時間最早者優先，且排除已是好友或已達好友上限者）
+        const existingFriendIds = new Set(
+            (Array.isArray(appState.friends) ? appState.friends : []).map(f => String(f && f.id).trim()).filter(Boolean)
+        );
+        const candidateEntries = Object.entries(currentDoc.entries)
+            .filter(([pid, item]) => {
+                const p = String(pid || '').trim();
+                if (!p || p === myPid) return false;
+                if (!item || typeof item !== 'object') return false;
+                if (Number(item.number) !== num) return false;
+                if (String(item.gender || '').trim() !== oppositeGender) return false;
+                if (existingFriendIds.has(p)) return false;
+                return true;
+            })
+            .sort((a, b) => Number(a[1].ts || 0) - Number(b[1].ts || 0));
+
+        let matchedPartnerUser = null;
+        let matchedPartnerEntry = null;
+
+        for (const [candPid, candItem] of candidateEntries) {
+            let pRec = null;
+            if (typeof CloudSync !== 'undefined' && !CloudSync.isLocalSandboxMode() && typeof CloudSync.getNodeOnce === 'function') {
+                pRec = await CloudSync.getNodeOnce(`${USERS_KEY}/${candPid}`);
+            } else {
+                const localUsers = (typeof Store !== 'undefined' && typeof Store.getUsersArray === 'function') ? Store.getUsersArray() : [];
+                pRec = localUsers.find(u => u && String(u.id).trim() === candPid) || null;
+            }
+            if (!pRec || typeof pRec !== 'object') continue;
+            if (pRec.isWarned || pRec.isMatchBanned) continue;
+
+            // 檢查對方好友人數是否已達上限（男預設 4 人、女預設 6 人）
+            const pIsMale = (typeof isMalePlayerRecord === 'function') ? isMalePlayerRecord(pRec) : (pRec.gender === '男' || candPid.startsWith('1'));
+            const pDefLim = pIsMale ? 4 : 6;
+            const pCust = pRec.customMaxFriendsLimit;
+            const pMaxLim = (pCust !== undefined && pCust !== null && pCust !== '' && !isNaN(Number(pCust)))
+                ? Math.floor(Number(pCust))
+                : pDefLim;
+            const pActiveFriends = (typeof Store !== 'undefined' && typeof Store.getActiveFriendCount === 'function')
+                ? Store.getActiveFriendCount(pRec)
+                : (Array.isArray(pRec.matchedHistory) ? pRec.matchedHistory.length : 0);
+            if (pMaxLim > 0 && pActiveFriends >= pMaxLim) continue;
+
+            const pHist = Array.isArray(pRec.matchedHistory) ? pRec.matchedHistory : [];
+            if (pHist.some(h => h && String(h.partnerId).trim() === myPid)) continue;
+
+            matchedPartnerUser = { ...pRec, id: candPid };
+            matchedPartnerEntry = candItem;
+            break;
+        }
+
+        // 寫入自己的號碼紀錄
+        currentDoc.entries[myPid] = {
+            number: num,
+            gender: myGender,
+            nickname: myNickname,
+            ts: nowTs
+        };
+
+        // 3. 若成功撞號，立即配對雙方成好友並提早結束本輪！
+        if (matchedPartnerUser && matchedPartnerEntry) {
+            const partnerPid = String(matchedPartnerUser.id).trim();
+            const partnerNickname = String(matchedPartnerUser.nickname || matchedPartnerEntry.nickname || `玩家_${partnerPid}`).trim();
+
+            let meUser = null;
+            if (typeof CloudSync !== 'undefined' && !CloudSync.isLocalSandboxMode() && typeof CloudSync.getNodeOnce === 'function') {
+                meUser = await CloudSync.getNodeOnce(`${USERS_KEY}/${myPid}`);
+            }
+            if (!meUser || typeof meUser !== 'object') {
+                const localUsers = (typeof Store !== 'undefined' && typeof Store.getUsersArray === 'function') ? Store.getUsersArray() : [];
+                meUser = localUsers.find(u => u && String(u.id).trim() === myPid) || { id: myPid, nickname: myNickname, gender: myGender, ...appState.profile };
+            }
+            meUser = { ...meUser, id: myPid };
+
+            if (typeof CloudSync !== 'undefined' && typeof CloudSync.clearPairUnmatched === 'function') {
+                await CloudSync.clearPairUnmatched(myPid, partnerPid);
+            }
+
+            const sessionLabel = `幸運數字第${num}號`;
+            const matchDetail = `每日幸運數字碰撞（第 ${num} 號）`;
+
+            if (!Array.isArray(meUser.matchedHistory)) meUser.matchedHistory = [];
+            if (!Array.isArray(matchedPartnerUser.matchedHistory)) matchedPartnerUser.matchedHistory = [];
+
+            meUser.matchedHistory.push({
+                session: sessionLabel,
+                partnerId: partnerPid,
+                partnerName: partnerNickname,
+                matchedAt: nowTs,
+                matchDetail,
+                continueVotes: []
+            });
+            meUser.matchedSession = sessionLabel;
+            meUser.matchedWithId = partnerPid;
+            meUser.matchedWithName = partnerNickname;
+            meUser.matchedAt = nowTs;
+
+            matchedPartnerUser.matchedHistory.push({
+                session: sessionLabel,
+                partnerId: myPid,
+                partnerName: myNickname,
+                matchedAt: nowTs,
+                matchDetail,
+                continueVotes: []
+            });
+            matchedPartnerUser.matchedSession = sessionLabel;
+            matchedPartnerUser.matchedWithId = myPid;
+            matchedPartnerUser.matchedWithName = myNickname;
+            matchedPartnerUser.matchedAt = nowTs;
+
+            const maleInfo = myGender === '男'
+                ? { maleId: myPid, maleName: myNickname, femaleId: partnerPid, femaleName: partnerNickname }
+                : { maleId: partnerPid, maleName: partnerNickname, femaleId: myPid, femaleName: myNickname };
+
+            currentDoc.status = 'matched';
+            currentDoc.winner = {
+                number: num,
+                ...maleInfo,
+                matchedAt: nowTs
+            };
+
+            // 更新本地 users 快取
+            try {
+                const localUsers = JSON.parse(localStorage.getItem(USERS_LOCAL_KEY) || '[]');
+                const upsertCache = (uObj) => {
+                    const sanitized = { ...uObj };
+                    delete sanitized.lastSaveIp;
+                    delete sanitized.lastSaveIpAt;
+                    const idx = localUsers.findIndex(u => u && String(u.id).trim() === String(sanitized.id).trim());
+                    if (idx >= 0) localUsers[idx] = sanitized;
+                    else localUsers.push(sanitized);
+                };
+                upsertCache(meUser);
+                upsertCache(matchedPartnerUser);
+                localStorage.setItem(USERS_LOCAL_KEY, JSON.stringify(localUsers));
+                if (typeof LocalJsonCache !== 'undefined') LocalJsonCache.invalidate(USERS_LOCAL_KEY);
+            } catch (e) {}
+
+            if (typeof CloudSync !== 'undefined') {
+                await CloudSync.upsertUser(meUser, true, { isMatchMutation: true, throwOnError: true });
+                await CloudSync.upsertUser(matchedPartnerUser, true, { isMatchMutation: true, throwOnError: true });
+                await CloudSync.putNode(DAILY_NUMBER_MATCH_KEY, currentDoc, { throwOnError: true });
+                if (typeof CloudSync.recordMatchLog === 'function') {
+                    CloudSync.recordMatchLog(meUser, matchedPartnerUser, sessionLabel, nowTs, matchDetail);
+                }
+            }
+
+            if (typeof ChatStore !== 'undefined' && typeof ChatStore.ensureThread === 'function') {
+                const timeNowStr = new Date(nowTs).toLocaleTimeString('zh-TW', { hour: '2-digit', minute: '2-digit' });
+                const initialThread = [
+                    {
+                        senderId: 'system',
+                        text: `🔢【每日幸運數字配對】恭喜 ${maleInfo.maleName} ＆ ${maleInfo.femaleName} 挑選相同數字「${num}」立即配對成功！好友名單將保留 7 天，現在可以開始聊天囉！`,
+                        time: timeNowStr,
+                        ts: nowTs
+                    }
+                ];
+                if (meUser.oneSentence) {
+                    initialThread.push({ senderId: myPid, senderName: myNickname, text: meUser.oneSentence, time: '20:01', ts: nowTs + 1 });
+                }
+                if (matchedPartnerUser.oneSentence) {
+                    initialThread.push({ senderId: partnerPid, senderName: partnerNickname, text: matchedPartnerUser.oneSentence, time: '20:01', ts: nowTs + 2 });
+                }
+                ChatStore.ensureThread(myPid, partnerPid, initialThread);
+            }
+
+            localStorage.setItem(DAILY_NUMBER_MATCH_KEY, JSON.stringify(currentDoc));
+            if (typeof LocalJsonCache !== 'undefined') LocalJsonCache.invalidate(DAILY_NUMBER_MATCH_KEY);
+
+            if (typeof syncFromSharedStorage === 'function') {
+                syncFromSharedStorage();
+            }
+            renderHomeDailyNumberMatchCard(true);
+
+            showMiniNotice(
+                '🎉 恭喜配對成功！',
+                `恭喜 ${maleInfo.maleName} ＆ ${maleInfo.femaleName} 挑選相同數字 ${num} 立即配對！
+已將對方加入你的七日好友名單並開啟聊天室囉！`
+            );
+            return;
+        }
+
+        // 4. 尚未撞號：保存本輪號碼等待有緣人
+        if (typeof CloudSync !== 'undefined' && CloudSync.initialized && !CloudSync.isLocalSandboxMode()) {
+            if (isSameRound) {
+                await CloudSync.putNode(`${DAILY_NUMBER_MATCH_KEY}/entries/${myPid}`, currentDoc.entries[myPid], { throwOnError: true });
+            } else {
+                await CloudSync.putNode(DAILY_NUMBER_MATCH_KEY, currentDoc, { throwOnError: true });
+            }
+        }
+        localStorage.setItem(DAILY_NUMBER_MATCH_KEY, JSON.stringify(currentDoc));
+        if (typeof LocalJsonCache !== 'undefined') LocalJsonCache.invalidate(DAILY_NUMBER_MATCH_KEY);
+
+        renderHomeDailyNumberMatchCard(true);
+        showMiniNotice(
+            '🎫 號碼登記成功！',
+            `你已登記今日幸運號碼「${num}」！
+只要有異性玩家也輸入相同數字，雙方將立即配對並開啟聊天室（每天 19:59 截止、20:00 重置）。`
+        );
+    } catch (err) {
+        console.error('[daily-number] 送出幸運號碼失敗:', err);
+        showMiniNotice('⚠️ 送出失敗', '網路連線不穩，請稍後再試一次！');
+    } finally {
+        isSubmittingDailyNumber = false;
+        if (btnEl) {
+            btnEl.disabled = false;
+            btnEl.textContent = '💘 送出號碼配對';
+        }
+    }
+}
+
+window.renderHomeDailyNumberMatchCard = renderHomeDailyNumberMatchCard;
+window.submitDailyLuckyNumber = submitDailyLuckyNumber;

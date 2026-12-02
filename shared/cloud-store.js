@@ -44,6 +44,7 @@ const PLAYER_OP_LOGS_KEY = 'yuelao_player_op_logs';
 const PLAYER_OP_LOGS_MAX_COUNT = 30;
 const FATE_WALL_KEY = 'yuelao_fate_wall';
 const WISH_WALL_KEY = 'yuelao_wish_wall';
+const DAILY_NUMBER_MATCH_KEY = 'yuelao_daily_number_match';
 
 const FIREBASE_DB_URL = 'https://moon1-cb403-default-rtdb.asia-southeast1.firebasedatabase.app';
 
@@ -1255,6 +1256,13 @@ const CloudSync = {
             this.writeLocalIfChanged(WISH_WALL_KEY, '[]');
         }
 
+        // 14b. 每日 1~100 幸運數字碰撞配對同步
+        if (t[DAILY_NUMBER_MATCH_KEY] && typeof t[DAILY_NUMBER_MATCH_KEY] === 'object') {
+            this.writeLocalIfChanged(DAILY_NUMBER_MATCH_KEY, JSON.stringify(t[DAILY_NUMBER_MATCH_KEY]));
+        } else if (t[DAILY_NUMBER_MATCH_KEY] === null) {
+            this.writeLocalIfChanged(DAILY_NUMBER_MATCH_KEY, '{}');
+        }
+
         // 15. 討論區文章索引快取同步
         if (t['yuelao_forum_index'] && typeof t['yuelao_forum_index'] === 'object') {
             this.writeLocalIfChanged('yuelao_forum_index', JSON.stringify(t['yuelao_forum_index']));
@@ -1527,7 +1535,7 @@ const CloudSync = {
 
     // ===================== 方案 C：前後台省流混合同步（閒置降頻 + 跨頁 ETag 快取 + 後台按頁讀取） =====================
     PLAYER_SYNC_ENABLED: true,
-    PLAYER_HOT_NODES: ['yuelao_system_batch', 'yuelao_custom_activities', UNMATCHED_PAIRS_CLOUD_NODE],
+    PLAYER_HOT_NODES: ['yuelao_system_batch', 'yuelao_custom_activities', UNMATCHED_PAIRS_CLOUD_NODE, DAILY_NUMBER_MATCH_KEY],
     PLAYER_COLD_NODES: ['yuelao_wish_wall', 'yuelao_mailbox', 'yuelao_reports', 'yuelao_forum_index'],
     PLAYER_HOT_INTERVAL_MS: 75000,   // P2：熱門節點每 75 秒 + 隨機抖動檢查一次
     PLAYER_COLD_INTERVAL_MS: 240000, // 冷門節點每 4 分鐘檢查一次（3~5 分鐘區間）
