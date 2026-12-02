@@ -124,14 +124,10 @@ function renderHomeFateWall(forceRender = false) {
     }
 
     const currentItem = sessionShuffledFateWallOrder[0];
-    const tagText = String(currentItem.tag || '🌸 月老動態').trim();
     const contentText = String(currentItem.resolvedContent || currentItem.content || '').trim();
 
     marqueeBox.innerHTML = `
         <div class="flex items-center gap-1.5 min-w-0">
-            <span class="px-2 py-0.5 rounded-full bg-rose-100/90 border border-pink-200 text-[#8f4452] text-[11px] font-bold shrink-0">
-                ${escapeFateWallHtml(tagText)}
-            </span>
             <span class="text-xs md:text-sm text-[#5e343c] font-semibold truncate" title="${escapeFateWallHtml(contentText)}">
                 ${escapeFateWallHtml(contentText)}
             </span>
