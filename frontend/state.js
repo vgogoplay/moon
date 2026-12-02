@@ -574,16 +574,35 @@ function syncFromSharedStorage() {
                 const matchPrefix = item.activityId
                     ? `🌸【${cleanDisplaySession}】月老牽線成功！${detailPart}`
                     : `🌸【${cleanDisplaySession}】20:00 月老牽線成功！`;
-                const initialThread = [
-                    { senderId: 'system', text: `${matchPrefix}好友名單將保留 7 天（聊天紀錄將永久保留，直到直接解除配對才會清空）。`, time: '' }
-                ];
-                if (me.oneSentence) {
-                    initialThread.push({ senderId: String(me.id), senderName: me.nickname || '', text: me.oneSentence, time: '20:01' });
+                const pairKeyCheck = ChatStore.getPairKey(me.id, partner.id);
+                const existingMsgs = ChatStore.getMessages(me.id, partner.id);
+                let hasExistingMetaRoom = false;
+                try {
+                    const memMeta = (typeof CloudSync !== 'undefined' && CloudSync.tree && CloudSync.tree[CHAT_META_KEY])
+                        ? CloudSync.tree[CHAT_META_KEY][pairKeyCheck]
+                        : null;
+                    const localMeta = (typeof LocalJsonCache !== 'undefined')
+                        ? (LocalJsonCache.get(CHAT_META_KEY, {}) || {})[pairKeyCheck]
+                        : null;
+                    const metaObj = memMeta || localMeta;
+                    if (metaObj && (Number(metaObj.msgCount || 0) > 0 || metaObj.lastMsg)) {
+                        hasExistingMetaRoom = true;
+                    }
+                } catch (e) {}
+                const isBrandNewMatch = (Date.now() - Number(now || 0)) < (10 * 60 * 1000);
+                let syncedMsgs = existingMsgs;
+                if (existingMsgs.length === 0 && !hasExistingMetaRoom && isBrandNewMatch) {
+                    const initialThread = [
+                        { senderId: 'system', text: `${matchPrefix}好友名單將保留 7 天（聊天紀錄將永久保留，直到直接解除配對才會清空）。`, time: '' }
+                    ];
+                    if (me.oneSentence) {
+                        initialThread.push({ senderId: String(me.id), senderName: me.nickname || '', text: me.oneSentence, time: '20:01' });
+                    }
+                    if (partner.oneSentence) {
+                        initialThread.push({ senderId: String(partner.id), senderName: partner.nickname || '', text: partner.oneSentence, time: '20:01' });
+                    }
+                    syncedMsgs = ChatStore.ensureThread(me.id, partner.id, initialThread);
                 }
-                if (partner.oneSentence) {
-                    initialThread.push({ senderId: String(partner.id), senderName: partner.nickname || '', text: partner.oneSentence, time: '20:01' });
-                }
-                const syncedMsgs = ChatStore.ensureThread(me.id, partner.id, initialThread);
                 const votes = Array.isArray(item.continueVotes) ? item.continueVotes.map(String) : [];
 
                 const isForceProtectedItem = Boolean(

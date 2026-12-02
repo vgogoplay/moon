@@ -619,12 +619,26 @@ const CloudSync = {
                 byPartner.set(pid, normalizedItem);
             } else {
                 const mergedForceProtect = Boolean(prev.isForceRepaired || normalizedItem.isForceRepaired);
-                const chosenSession = (String(prev.session || '').includes('・強制補齊') ? prev.session : normalizedItem.session) || prev.session;
-                const chosenDetail = (String(prev.matchDetail || '').includes('強制補齊') ? prev.matchDetail : normalizedItem.matchDetail) || prev.matchDetail || (mergedForceProtect ? '・強制補齊' : '');
-                
-                const mergedIgUnlocked = Boolean(prev.igUnlocked || normalizedItem.igUnlocked);
                 const prevTs = Number(prev.matchedAt || 0);
                 const nextTs = Number(normalizedItem.matchedAt || 0);
+                const isPrevEarlier = (prevTs > 0 && nextTs > 0) ? (prevTs <= nextTs) : true;
+                const earlierEntry = isPrevEarlier ? prev : normalizedItem;
+                const laterEntry = isPrevEarlier ? normalizedItem : prev;
+                const chosenSession = (
+                    (String(prev.session || '').includes('・強制補齊') ? prev.session : '') ||
+                    (String(normalizedItem.session || '').includes('・強制補齊') ? normalizedItem.session : '') ||
+                    earlierEntry.session ||
+                    laterEntry.session
+                );
+                const chosenDetail = (
+                    (String(prev.matchDetail || '').includes('強制補齊') ? prev.matchDetail : '') ||
+                    (String(normalizedItem.matchDetail || '').includes('強制補齊') ? normalizedItem.matchDetail : '') ||
+                    earlierEntry.matchDetail ||
+                    laterEntry.matchDetail ||
+                    (mergedForceProtect ? '・強制補齊' : '')
+                );
+                
+                const mergedIgUnlocked = Boolean(prev.igUnlocked || normalizedItem.igUnlocked);
                 const isExtended = Boolean(
                     (normalizedItem.igUnlocked && !prev.igUnlocked && nextTs > prevTs) ||
                     (mergedIgUnlocked && nextTs > prevTs && Array.isArray(normalizedItem.continueVotes) && normalizedItem.continueVotes.length === 0)
@@ -639,9 +653,8 @@ const CloudSync = {
                     : Array.from(new Set([...(prev.continueVotes || []), ...votes]));
                     
                 const mergedObj = {
-                    ...prev,
-                    ...normalizedItem,
-                    partnerName: normalizedItem.partnerName || prev.partnerName,
+                    ...earlierEntry,
+                    partnerName: laterEntry.partnerName || earlierEntry.partnerName,
                     session: chosenSession,
                     matchedAt: resolvedMatchedAt,
                     igUnlocked: mergedIgUnlocked,
@@ -4815,33 +4828,88 @@ const ChatStore = {
         }
         const all = this.getAll();
         const key = this.getPairKey(id1, id2);
-        if (!Array.isArray(all[key]) || all[key].length === 0) {
-            all[key] = initialMessages.map((m, idx) => {
-                const msgTs = Number(m.ts) || (Date.now() + idx);
-                return {
-                    id: m.id || `INIT_${key}_${idx}`,
-                    senderId: String(m.senderId || 'system'),
-                    senderName: m.senderName || '',
-                    text: m.text || '',
-                    time: m.time || '',
-                    dateTime: m.dateTime || this.formatChatDateTimeStr(msgTs),
-                    ts: msgTs
-                };
-            });
-            this.saveAll(all);
+        if (Array.isArray(all[key]) && all[key].length > 0) {
+            return all[key];
+        }
+
+        // 1. 先檢查記憶體雲端樹或本地 CHAT_META_KEY 是否已有此聊天室紀錄（避免延後載入聊天內容時誤判為空房而重複寫入系統歡迎訊息）
+        if (typeof CloudSync !== 'undefined' && CloudSync.tree) {
+            const memRoom = CloudSync.tree[CHATS_KEY] && CloudSync.tree[CHATS_KEY][key];
+            const memMsgs = CloudSync.mapToArray(memRoom);
+            if (memMsgs.length > 0) {
+                memMsgs.sort((a, b) => Number(a.ts || 0) - Number(b.ts || 0));
+                all[key] = memMsgs;
+                this.saveAll(all);
+                return all[key];
+            }
+            const memMeta = CloudSync.tree[CHAT_META_KEY] && CloudSync.tree[CHAT_META_KEY][key];
+            if (memMeta && (Number(memMeta.msgCount || 0) > 0 || memMeta.lastMsg)) {
+                return [];
+            }
+        }
+        try {
+            const localMeta = LocalJsonCache.get(CHAT_META_KEY, {});
+            if (localMeta && localMeta[key] && (Number(localMeta[key].msgCount || 0) > 0 || localMeta[key].lastMsg)) {
+                return [];
+            }
+        } catch (e) {}
+
+        // 2. 防止同一個瀏覽器工作階段對同一對好友重複執行 ensureThread
+        if (!this._ensuredThreadKeys) this._ensuredThreadKeys = new Set();
+        if (this._ensuredThreadKeys.has(key)) {
+            return Array.isArray(all[key]) ? all[key] : [];
+        }
+        this._ensuredThreadKeys.add(key);
+
+        const preparedMsgs = initialMessages.map((m, idx) => {
+            const msgTs = Number(m.ts) || (Date.now() + idx);
+            return {
+                id: m.id || `INIT_${key}_${idx}`,
+                senderId: String(m.senderId || 'system'),
+                senderName: m.senderName || '',
+                text: m.text || '',
+                time: m.time || '',
+                dateTime: m.dateTime || this.formatChatDateTimeStr(msgTs),
+                ts: msgTs
+            };
+        });
+
+        const commitInitToCloud = () => {
+            const latestAll = this.getAll();
+            if (!Array.isArray(latestAll[key]) || latestAll[key].length === 0) {
+                latestAll[key] = preparedMsgs;
+                this.saveAll(latestAll);
+            }
             if (typeof CloudSync !== 'undefined') {
-                all[key].forEach(mObj => CloudSync.putNode(`${CHATS_KEY}/${key}/${mObj.id}`, mObj));
-                const lastInitMsg = all[key][all[key].length - 1];
+                preparedMsgs.forEach(mObj => CloudSync.putNode(`${CHATS_KEY}/${key}/${mObj.id}`, mObj));
+                const lastInitMsg = preparedMsgs[preparedMsgs.length - 1];
                 if (lastInitMsg) {
                     CloudSync.patchNode(`${CHAT_META_KEY}/${key}`, {
                         lastMsg: lastInitMsg,
                         lastTs: Number(lastInitMsg.ts || Date.now()),
-                        msgCount: this.getTotalWeightedCount(all[key])
+                        msgCount: this.getTotalWeightedCount(preparedMsgs)
                     });
                 }
             }
+        };
+
+        // 3. 正式雲端模式下，寫入 INIT_0 系統歡迎訊息前先向雲端確認該聊天室是否真的為空，已存在則直接載入舊對話、絕不重複發送
+        if (typeof CloudSync !== 'undefined' && CloudSync.initialized && !CloudSync.isLocalSandboxMode() && typeof CloudSync.getNodeOnce === 'function') {
+            CloudSync.getNodeOnce(`${CHAT_META_KEY}/${key}`).then(remoteMeta => {
+                if (remoteMeta === undefined) return; // 網路異常時不盲目覆寫
+                if (remoteMeta && (Number(remoteMeta.msgCount || 0) > 0 || remoteMeta.lastMsg)) {
+                    if (typeof CloudSync.fetchActiveChatRoomNow === 'function') {
+                        CloudSync.fetchActiveChatRoomNow(`${CHATS_KEY}/${key}`);
+                    }
+                    return;
+                }
+                commitInitToCloud();
+            }).catch(() => {});
+            return preparedMsgs;
         }
-        return all[key];
+
+        commitInitToCloud();
+        return preparedMsgs;
     },
 
     getMessageWeight(msg) {
