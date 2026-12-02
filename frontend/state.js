@@ -47,7 +47,7 @@ function isEveningConfessionPending() {
     if (appState.disableConfession) return false;
     const todayStr = new Date().toDateString();
     return (
-        appState.friends.length >= 2 &&
+        appState.friends.length >= 3 &&
         appState.confessionUnlockAt &&
         Date.now() >= appState.confessionUnlockAt &&
         appState.lastConfessionDate !== todayStr
@@ -568,7 +568,7 @@ function syncFromSharedStorage() {
             };
             if (!appState.friends.some(f => String(f.id) === String(partner.id))) {
                 const now = item.matchedAt || Date.now();
-                const willReachMulti = appState.friends.length >= 1;
+                const willReachMulti = appState.friends.length >= 2;
                 if (willReachMulti && !appState.confessionUnlockAt) {
                     appState.multiFriendSince = now;
                     appState.confessionUnlockAt = calcConfessionUnlockTime(now);
@@ -662,7 +662,7 @@ function syncFromSharedStorage() {
             return activeBackendPartnerIds.has(fid);
         });
         if (appState.friends.length !== beforeCount) {
-            if (appState.friends.length < 2) {
+            if (appState.friends.length < 3) {
                 appState.multiFriendSince = null;
                 appState.confessionUnlockAt = null;
             }
@@ -726,7 +726,7 @@ function syncFromSharedStorage() {
         // 6. 檢查後台是否指定此玩家 ID 直接觸發 20:00 心動抉擇（支援在線即時與離線補觸發）
         if (me && me.forceConfessionTriggerId && String(me.forceConfessionTriggerId) !== String(appState.lastHandledForceConfessionId || '')) {
             appState.lastHandledForceConfessionId = String(me.forceConfessionTriggerId);
-            if (appState.friends.length >= 2) {
+            if (appState.friends.length >= 3) {
                 appState.confessionUnlockAt = Date.now() - 1000;
                 appState.lastConfessionDate = null;
                 stateChanged = true;
@@ -832,7 +832,7 @@ function applyBackendTestEvent(cmd, latestUsers) {
         if (targetId && String(appState.playerId) !== targetId) return;
 
         const now = Date.now();
-        const willReachMulti = appState.friends.length >= 1;
+        const willReachMulti = appState.friends.length >= 2;
         if (willReachMulti && !appState.confessionUnlockAt) {
             appState.multiFriendSince = now;
             appState.confessionUnlockAt = calcConfessionUnlockTime(now);
@@ -862,7 +862,7 @@ function applyBackendTestEvent(cmd, latestUsers) {
         const initialMsgs = (payloadFriend && Array.isArray(payloadFriend.messages) && payloadFriend.messages.length > 0)
             ? payloadFriend.messages
             : [
-                { senderId: 'system', text: `🌸 月老紅線牽起！因好友達 2 人以上，將於每隔 2 天的「${formatUnlockDateTime(unlockAt)}」觸發 20:00 心動抉擇。`, time: timeStr, ts: now },
+                { senderId: 'system', text: `🌸 月老紅線牽起！因好友達 3 人以上，將於每隔 3 天的「${formatUnlockDateTime(unlockAt)}」觸發 20:00 心動抉擇。`, time: timeStr, ts: now },
                 { senderId: newMockId, senderName: chosenName, text: '你好呀！很高興在這裡與你相遇～可以試著傳文字或圖片給我喔 🌸', time: timeStr, ts: now + 1 }
             ];
 
@@ -913,7 +913,7 @@ function applyBackendTestEvent(cmd, latestUsers) {
         if (appState.activeFriendId && !appState.friends.some(f => String(f.id) === String(appState.activeFriendId))) {
             appState.activeFriendId = appState.friends[0] ? String(appState.friends[0].id) : null;
         }
-        if (appState.friends.length < 2) {
+        if (appState.friends.length < 3) {
             appState.multiFriendSince = null;
             appState.confessionUnlockAt = null;
         }
@@ -928,7 +928,7 @@ function applyBackendTestEvent(cmd, latestUsers) {
         if (appState.activeFriendId && !appState.friends.some(f => String(f.id) === String(appState.activeFriendId))) {
             appState.activeFriendId = appState.friends[0] ? String(appState.friends[0].id) : null;
         }
-        if (appState.friends.length < 2) {
+        if (appState.friends.length < 3) {
             appState.multiFriendSince = null;
             appState.confessionUnlockAt = null;
         }
@@ -937,7 +937,7 @@ function applyBackendTestEvent(cmd, latestUsers) {
         if (cmd.triggerToken) {
             appState.lastHandledForceConfessionId = String(cmd.triggerToken);
         }
-        if (appState.friends.length >= 2) {
+        if (appState.friends.length >= 3) {
             appState.confessionUnlockAt = Date.now() - 1000;
             appState.lastConfessionDate = null;
         }
@@ -1169,7 +1169,7 @@ function updateNextMatchCountdown() {
 function calcConfessionUnlockTime(baseTs = Date.now()) {
     const d = new Date(baseTs);
     d.setHours(20, 0, 0, 0);
-    d.setDate(d.getDate() + 2);
+    d.setDate(d.getDate() + 3);
     return d.getTime();
 }
 
