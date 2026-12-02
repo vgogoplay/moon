@@ -1471,3 +1471,65 @@ function switchTestPlayerAccount() {
     updateMailboxBadge();
     showMiniNotice('🌸 切換帳號成功', `目前此分頁已登入為：${found.nickname}（ID：${found.id}），聊天歷史紀錄已完整載入！`);
 }
+
+
+// ==================== 👀 一鍵切換訪客模式預覽（保留原帳號雲端與本地備份，隨時可用 5 碼通行碼還原） ====================
+function switchToGuestPreviewMode() {
+    const prevPid = (appState && appState.playerId) ? String(appState.playerId).trim() : '';
+    const prevCode = prevPid
+        ? ((typeof deriveFixedBackupCode === 'function') ? deriveFixedBackupCode(prevPid) : (appState.backupCode || ''))
+        : '';
+
+    if (!prevPid) {
+        showMiniNotice(
+            '👀 目前已是訪客模式',
+            '你目前尚未登入任何玩家 ID，現在看到的就是未註冊訪客的完整畫面喔！'
+        );
+        return;
+    }
+
+    if (!confirm(
+        `確定要切換為「👀 訪客模式」預覽未註冊畫面嗎？\n\n` +
+        `✅ 安心提示：您原本的帳號（ID：${prevPid}）資料會完整保留在雲端與資料庫中，不會被刪除！\n` +
+        `🔑 您的 5 碼通行碼為：【${prevCode}】，隨時可點擊「🔑 備份/還原碼」輸入此通行碼切回原帳號。`
+    )) {
+        return;
+    }
+
+    // 1. 清除當前分頁與預設狀態的登入身分，切回全新空白訪客狀態（絕不刪除 yuelao_users 與 yuelao_player_state_{prevPid}）
+    try {
+        sessionStorage.removeItem(TAB_PLAYER_ID_KEY);
+    } catch (e) {}
+
+    appState = Store.getDefaultState();
+    hasUnsavedProfileDraft = false;
+    pendingProfileFormRerender = false;
+    lastRenderedChatSignature = '';
+
+    try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(appState));
+        if (typeof LocalJsonCache !== 'undefined') LocalJsonCache.invalidate(STORAGE_KEY);
+    } catch (e) {}
+
+    // 2. 關閉聊天室串流並刷新所有前台介面為未註冊訪客視角
+    if (typeof CloudSync !== 'undefined' && typeof CloudSync.closeActiveChatRoom === 'function') {
+        CloudSync.closeActiveChatRoom();
+    }
+    const activeChatBox = document.getElementById('activeChatWorkspace');
+    if (activeChatBox) activeChatBox.classList.add('hidden');
+
+    if (typeof renderProfileForm === 'function') renderProfileForm();
+    if (typeof refreshAllUI === 'function') refreshAllUI();
+    if (typeof renderHomeDailyNumberMatchCard === 'function') renderHomeDailyNumberMatchCard(true);
+    if (typeof updateMailboxBadge === 'function') updateMailboxBadge();
+    if (typeof updateReportReplyBadge === 'function') updateReportReplyBadge();
+    if (typeof updateWishNavBadge === 'function') updateWishNavBadge();
+    if (typeof updateForumUnreadIndicators === 'function') updateForumUnreadIndicators();
+
+    showMiniNotice(
+        '👀 已切換為「訪客模式」',
+        `現在整個網站已顯示為「未註冊訪客」的畫面！\n\n` +
+        `您原本的帳號（ID：${prevPid}）資料已完整保留，隨時點擊「🔑 備份/還原碼」輸入通行碼【${prevCode}】即可一鍵還原回來。`
+    );
+}
+window.switchToGuestPreviewMode = switchToGuestPreviewMode;
