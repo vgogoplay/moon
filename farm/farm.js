@@ -2052,23 +2052,17 @@ async function plantSeedOnPlot(plotIdx) {
         stolenBy: {}
     };
     const nextCoins = farmState.myFarm.coins - seed.cost;
-    const nextExp = Number(farmState.myFarm.exp || 0) + 1;
     const timeStr = new Date(nowTs).toLocaleTimeString('zh-TW', { hour: '2-digit', minute: '2-digit' });
     farmState.myFarm.coins = nextCoins;
-    farmState.myFarm.exp = nextExp;
     farmState.myFarm.plots[plotKey] = nextPlot;
     farmState.viewingFarm = farmState.myFarm;
     renderAllFarmUI();
 
-    await Promise.all([
-        fbPatch(`${FARM_ROOT_NODE}/${farmState.playerId}`, {
-            coins: nextCoins,
-            exp: nextExp,
-            [`plots/${plotKey}`]: nextPlot,
-            updatedAt: nowTs
-        }),
-        syncFarmLightIndex(farmState.playerId, farmState.nickname, nextExp)
-    ]);
+    await fbPatch(`${FARM_ROOT_NODE}/${farmState.playerId}`, {
+        coins: nextCoins,
+        [`plots/${plotKey}`]: nextPlot,
+        updatedAt: nowTs
+    });
 }
 
 // 1 & 2 & 5. 每朵成長中的花最多只能被不同 10 人澆水（每人限 1 次）：自己澆水縮短 1%、幫別人澆水縮短 2%（+1 金幣）；陌生人累積 100 次觸發主人加好友視窗
@@ -2144,8 +2138,9 @@ async function waterPlot(plotIdx) {
     farmState.myFarm.totalWaterGivenCount = nextMyTotalWaterCount;
 
     if (isVisiting) {
-        const waterExpGain = farmState.viewingIsFriend ? 1 : 2;
-        farmState.myFarm.coins += 1;
+        const waterCoinGain = farmState.viewingIsFriend ? 2 : 1;
+        const waterExpGain = farmState.viewingIsFriend ? 3 : 2;
+        farmState.myFarm.coins += waterCoinGain;
         farmState.myFarm.exp = Number(farmState.myFarm.exp || 0) + waterExpGain;
         const ownerLogs = !farmState.viewingIsFriend
             ? sanitizeVisitorLogsList([
@@ -2206,19 +2201,17 @@ async function waterPlot(plotIdx) {
             : '';
         showFarmToast(
             `💧 澆水加速成功（縮短 ${selfReducePct}%）`,
-            `幫「${freshOwnerFarm.ownerName}」澆水成功（${nextWaterCount}/${MAX_PLOT_WATERERS} 人澆水，累計縮短 ${nextReductionPct}% 時間），獲得 +1 金幣與 +${waterExpGain} EXP！${catBonusLine}${strangerWaterCountDisplay}`
+            `幫「${freshOwnerFarm.ownerName}」澆水成功（${nextWaterCount}/${MAX_PLOT_WATERERS} 人澆水，累計縮短 ${nextReductionPct}% 時間），獲得 +${waterCoinGain} 金幣與 +${waterExpGain} EXP！${catBonusLine}${strangerWaterCountDisplay}`
         );
     } else {
-        farmState.myFarm.exp = Number(farmState.myFarm.exp || 0) + 1;
         renderAllFarmUI();
         await fbPatch(`${FARM_ROOT_NODE}/${ownerId}`, {
             [`plots/${plotKey}/wateredBy`]: wateredByMap,
             [`plots/${plotKey}/waterCount`]: nextWaterCount,
-            exp: farmState.myFarm.exp,
             totalWaterGivenCount: nextMyTotalWaterCount,
             updatedAt: nowTs
         });
-        showFarmToast('🚿 澆水加速（縮短 1%）', `已為第 ${plotIdx + 1} 號花盆澆水（${nextWaterCount}/${MAX_PLOT_WATERERS} 人澆水，累計縮短 ${nextReductionPct}% 生長時間，+1 EXP）！`);
+        showFarmToast('🚿 澆水加速（縮短 1%）', `已為第 ${plotIdx + 1} 號花盆澆水（${nextWaterCount}/${MAX_PLOT_WATERERS} 人澆水，累計縮短 ${nextReductionPct}% 生長時間）！`);
     }
 }
 
