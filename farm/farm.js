@@ -2983,11 +2983,11 @@ document.addEventListener('DOMContentLoaded', async () => {
 });
 
 
-// ==================== 🐾 御花園守護寵物系統（第1隻500/第2隻600/第3隻700...・主人長壓1秒拖曳・對話出現2秒消失5秒輪迴） ====================
+// ==================== 🐾 御花園守護寵物系統（第1隻500/第2隻700/第3隻900...・主人長壓1秒拖曳・對話出現2秒消失5秒輪迴） ====================
 const PET_BASE_PRICE_COINS = 500;
-const PET_PRICE_STEP_COINS = 100;
+const PET_PRICE_STEP_COINS = 200;
 const PET_RENEW_PRICE_COINS = 500;
-const PET_SNACK_PRICE_COINS = 10;
+const PET_SNACK_PRICE_COINS = 100;
 const PET_LIFESPAN_MS = 7 * 24 * 60 * 60 * 1000;   // 7 天壽命
 const PET_FED_DURATION_MS = 8 * 60 * 60 * 1000;    // 每 8 小時需餵食一次
 const PET_BUBBLE_SHOW_MS = 2000;                   // 對話出現 2 秒
@@ -3671,7 +3671,7 @@ async function feedMyPatrolPet(petId) {
 
     const curSnacks = Math.max(0, Number(farmState.myFarm.snacks || 0));
     if (curSnacks <= 0) {
-        showFarmToast('🍖 零食不足', '你目前沒有零食囉！請先到「🏪 商店」花費 10 金幣購買零食再來餵食。');
+        showFarmToast('🍖 零食不足', '你目前沒有零食囉！請先到「🏪 商店」花費 100 金幣購買零食再來餵食。');
         return;
     }
 
@@ -3705,7 +3705,7 @@ async function feedMyPatrolPet(petId) {
     );
 }
 
-// 開啟寵物與零食商店彈窗（第1隻500、第2隻600、第3隻700...以此類推）
+// 開啟寵物與零食商店彈窗（第1隻500、第2隻700、第3隻900...以此類推）
 function openPetShopModal() {
     if (farmState.isReadOnlyGuest) {
         showFarmToast('👀 純訪客模式', '請先登入自己的御花園帳號再使用商店喔！');
@@ -3748,7 +3748,7 @@ function renderPetShopModal() {
 
         ${ownedSummaryHtml}
 
-        <!-- 零食商品（10 金幣） -->
+        <!-- 零食商品（100 金幣） -->
         <div class="p-3.5 rounded-2xl bg-white border-2.5 border-[#6b4430] shadow-[0_3px_0_#4d2f20] space-y-2">
             <div class="flex items-center justify-between gap-2">
                 <div class="flex items-center gap-2.5">
@@ -3765,16 +3765,16 @@ function renderPetShopModal() {
             <div class="grid grid-cols-2 gap-2 pt-1">
                 <button type="button" onclick="buyPetSnack(1)"
                     class="py-2 px-3 rounded-xl bg-[#ffe27a] hover:bg-[#ffeb9e] border-2 border-[#593a28] text-xs font-black text-[#4a3228]">
-                    購買 1 份（10 金幣）
+                    購買 1 份（${PET_SNACK_PRICE_COINS} 金幣）
                 </button>
                 <button type="button" onclick="buyPetSnack(3)"
                     class="py-2 px-3 rounded-xl bg-[#fff4d4] hover:bg-[#ffe89e] border-2 border-[#593a28] text-xs font-black text-[#4a3228]">
-                    購買 3 份（30 金幣）
+                    購買 3 份（${PET_SNACK_PRICE_COINS * 3} 金幣）
                 </button>
             </div>
         </div>
 
-        <!-- 守護狗狗 / 守護貓咪（第1隻500、第2隻600、第3隻700...・7 天壽命） -->
+        <!-- 守護狗狗 / 守護貓咪（第1隻500、第2隻700、第3隻900...・7 天壽命） -->
         <div class="p-3.5 rounded-2xl bg-[#fff8eb] border-2.5 border-[#6b4430] shadow-[0_3px_0_#4d2f20] space-y-3">
             <div class="flex items-center justify-between">
                 <span class="text-sm font-black text-[#8f4452]">🐾 領養第 ${nextCount} 隻守護寵物（7 天）</span>
