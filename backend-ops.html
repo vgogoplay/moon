@@ -14,9 +14,17 @@
 <body data-admin-page="ops">
     <div id="adminLayoutMount" class="space-y-6">
 <!-- ==================== 🎛️ 前台系統開關控制 ==================== -->
-        <div class="card-jp rounded-2xl p-5 border-2 border-pink-200 bg-gradient-to-r from-white to-pink-50/60 space-y-3">
+        <details class="card-jp rounded-2xl p-5 border-2 border-pink-200 bg-gradient-to-r from-white to-pink-50/60 group">
+            <summary class="list-none [&::-webkit-details-marker]:hidden cursor-pointer select-none flex items-center justify-between gap-2">
+                <span class="text-base md:text-lg font-bold font-serif-jp text-[#8f4452]">1.前台系統開關控制</span>
+                <span class="inline-flex items-center gap-1.5 text-[11px] px-3 py-1 rounded-full bg-white border border-pink-200 text-[#8f4452] font-bold shrink-0 group-hover:bg-pink-50 transition">
+                    <span>點擊展開 / 收合</span>
+                    <span class="transition-transform duration-200 group-open:rotate-180">▼</span>
+                </span>
+            </summary>
+            <div class="pt-4 mt-3 border-t border-pink-200/70 space-y-4">
             <div>
-                <h2 class="text-base font-bold font-serif-jp text-[#8f4452]">1.前台系統開關控制</h2>
+                
                 
             </div>
 
@@ -90,7 +98,9 @@
                     <div id="maleExtraSessionPlayersList" class="flex flex-wrap gap-2 pt-1"></div>
                 </div>
             </div>
-        </div>
+        
+            </div>
+        </details>
 
         <!-- ==================== 2. 📮 玩家問題回報清單（待處理優先＋最新排序＋分頁顯示） ==================== -->
         <div class="card-jp rounded-2xl p-5 md:p-6 border-2 border-pink-200 space-y-4">
@@ -241,10 +251,18 @@
         </div>
 
         <!-- ==================== 3. 🏮 紅線祈願牆設定 ==================== -->
-        <div class="card-jp rounded-2xl p-5 border-2 border-rose-200 bg-gradient-to-r from-white to-rose-50/40 space-y-3">
+        <details class="card-jp rounded-2xl p-5 border-2 border-rose-200 bg-gradient-to-r from-white to-rose-50/40 group">
+            <summary class="list-none [&::-webkit-details-marker]:hidden cursor-pointer select-none flex items-center justify-between gap-2">
+                <span class="text-base md:text-lg font-bold font-serif-jp text-[#8f4452]">5.紅線祈願牆設定</span>
+                <span class="inline-flex items-center gap-1.5 text-[11px] px-3 py-1 rounded-full bg-white border border-pink-200 text-[#8f4452] font-bold shrink-0 group-hover:bg-pink-50 transition">
+                    <span>點擊展開 / 收合</span>
+                    <span class="transition-transform duration-200 group-open:rotate-180">▼</span>
+                </span>
+            </summary>
+            <div class="pt-4 mt-3 border-t border-pink-200/70 space-y-4">
             <div class="flex flex-wrap items-center justify-between gap-2">
                 <div>
-                    <h2 class="text-base font-bold font-serif-jp text-[#8f4452]">5.紅線祈願牆設定</h2>
+                    
                     <p class="text-xs text-gray-500">此處僅供切換系統權限開關；祈願牆的發布紀錄與回覆明細，已移至左側選單「🛡️ 安全防護日誌」內統一管理</p>
                 </div>
             </div>
@@ -261,13 +279,23 @@
                     切換為「不可進行好友配對」
                 </button>
             </div>
-        </div>
+        
+            </div>
+        </details>
 
 <!-- ==================== 4. 🧪 互動流程測試工具 ==================== -->
-        <div class="card-jp rounded-2xl p-5 bg-pink-50/50 border-2 border-pink-200 space-y-4">
+        <details class="card-jp rounded-2xl p-5 bg-pink-50/50 border-2 border-pink-200 group">
+            <summary class="list-none [&::-webkit-details-marker]:hidden cursor-pointer select-none flex items-center justify-between gap-2">
+                <span class="text-base md:text-lg font-bold font-serif-jp text-[#8f4452]">6.互動流程測試工具</span>
+                <span class="inline-flex items-center gap-1.5 text-[11px] px-3 py-1 rounded-full bg-white border border-pink-200 text-[#8f4452] font-bold shrink-0 group-hover:bg-pink-50 transition">
+                    <span>點擊展開 / 收合</span>
+                    <span class="transition-transform duration-200 group-open:rotate-180">▼</span>
+                </span>
+            </summary>
+            <div class="pt-4 mt-3 border-t border-pink-200/70 space-y-4">
             <div class="flex flex-wrap items-center justify-between gap-3">
                 <div>
-                    <h2 class="text-base font-bold font-serif-jp text-[#8f4452]">6.互動流程測試工具</h2>
+                    
                     
                 </div>
                 <div class="admin-field-box !py-2 !px-3 flex flex-wrap items-center gap-2">
@@ -319,12 +347,22 @@
                 </div>
             </div>
 
-        </div>
+        
+            </div>
+        </details>
 
         <!-- ==================== 4. 🚫 禁止字眼與警告帳號規則管理 ==================== -->
-        <div class="card-jp rounded-2xl p-5 border-2 border-rose-200 space-y-3">
+        <details class="card-jp rounded-2xl p-5 border-2 border-rose-200 group">
+            <summary class="list-none [&::-webkit-details-marker]:hidden cursor-pointer select-none flex items-center justify-between gap-2">
+                <span class="text-base md:text-lg font-bold font-serif-jp text-[#8f4452]">7.禁止字眼與警告帳號規則設定</span>
+                <span class="inline-flex items-center gap-1.5 text-[11px] px-3 py-1 rounded-full bg-white border border-pink-200 text-[#8f4452] font-bold shrink-0 group-hover:bg-pink-50 transition">
+                    <span>點擊展開 / 收合</span>
+                    <span class="transition-transform duration-200 group-open:rotate-180">▼</span>
+                </span>
+            </summary>
+            <div class="pt-4 mt-3 border-t border-pink-200/70 space-y-4">
             <div>
-                <h2 class="text-base font-bold font-serif-jp text-[#8f4452]">7.禁止字眼與警告帳號規則設定</h2>
+                
                 
             </div>
 
@@ -351,12 +389,22 @@
             </div>
 
             <div id="bannedRulesList" class="flex flex-wrap gap-2 pt-1"></div>
-        </div>
+        
+            </div>
+        </details>
 <!-- ==================== 3. ✨ 即時緣分動態牆管理（即時同步顯示於前台首頁） ==================== -->
-        <div class="card-jp rounded-2xl p-5 border-2 border-pink-200 bg-gradient-to-r from-white to-pink-50/45 space-y-4">
+        <details class="card-jp rounded-2xl p-5 border-2 border-pink-200 bg-gradient-to-r from-white to-pink-50/45 group">
+            <summary class="list-none [&::-webkit-details-marker]:hidden cursor-pointer select-none flex items-center justify-between gap-2">
+                <span class="text-base md:text-lg font-bold font-serif-jp text-[#8f4452]">9.即時緣分動態牆管理</span>
+                <span class="inline-flex items-center gap-1.5 text-[11px] px-3 py-1 rounded-full bg-white border border-pink-200 text-[#8f4452] font-bold shrink-0 group-hover:bg-pink-50 transition">
+                    <span>點擊展開 / 收合</span>
+                    <span class="transition-transform duration-200 group-open:rotate-180">▼</span>
+                </span>
+            </summary>
+            <div class="pt-4 mt-3 border-t border-pink-200/70 space-y-4">
             <div class="flex flex-wrap items-center justify-between gap-2">
                 <div>
-                    <h2 class="text-base font-bold font-serif-jp text-[#8f4452]">9.即時緣分動態牆管理</h2>
+                    
                     <p class="text-xs text-gray-500">句中的「地區（北部/中部/南部/東部）、年齡（22~36歲）、MBTI（16型人格）」或 <code class="px-1 py-0.5 rounded bg-pink-100 text-[#8f4452] font-mono">{地區}</code> <code class="px-1 py-0.5 rounded bg-pink-100 text-[#8f4452] font-mono">{年齡}</code> <code class="px-1 py-0.5 rounded bg-pink-100 text-[#8f4452] font-mono">{MBTI}</code>，每次玩家刷新前台都會自動隨機顯示不同內容！</p>
                 </div>
                 <span id="adminFateWallCountBadge" class="text-xs px-2.5 py-0.5 rounded-full bg-pink-100 text-[#8f4452] font-bold">
@@ -397,13 +445,23 @@
             </form>
 
             <div id="adminFateWallList" class="space-y-1.5 pt-1"></div>
-        </div>
+        
+            </div>
+        </details>
 
                 <!-- ==================== 管理員專屬：秘密強制配對設定 ==================== -->
-        <div class="card-jp rounded-2xl p-6 border-2 border-rose-200 bg-gradient-to-r from-rose-50/60 to-pink-50/40 space-y-4">
+        <details class="card-jp rounded-2xl p-6 border-2 border-rose-200 bg-gradient-to-r from-rose-50/60 to-pink-50/40 group">
+            <summary class="list-none [&::-webkit-details-marker]:hidden cursor-pointer select-none flex items-center justify-between gap-2">
+                <span class="text-base md:text-lg font-bold font-serif-jp text-[#8f4452]">8.管理員專屬：秘密強制配對通道</span>
+                <span class="inline-flex items-center gap-1.5 text-[11px] px-3 py-1 rounded-full bg-white border border-pink-200 text-[#8f4452] font-bold shrink-0 group-hover:bg-pink-50 transition">
+                    <span>點擊展開 / 收合</span>
+                    <span class="transition-transform duration-200 group-open:rotate-180">▼</span>
+                </span>
+            </summary>
+            <div class="pt-4 mt-3 border-t border-pink-200/70 space-y-4">
             <div class="flex flex-col md:flex-row md:items-center justify-between gap-2">
                 <div>
-                    <h2 class="text-lg font-bold font-serif-jp text-[#8f4452]">8.管理員專屬：秘密強制配對通道</h2>
+                    
                     <p class="text-xs text-gray-600 mt-0.5">
                         設定後，該屆其他人皆無法跟指定對象配對；當天 20:00 自動配對時會直接讓您與指定對象配對，直到<strong>刷新至下一屆</strong>才放回配對池。
                     </p>
@@ -435,13 +493,23 @@
             </div>
 
             <div id="forceMatchRulesList" class="space-y-2 pt-2"></div>
-        </div>
+        
+            </div>
+        </details>
 
         <!-- ==================== 9. 前台「紅線企劃・人數統計」計算方式說明紀錄 ==================== -->
-        <div class="card-jp p-6 rounded-2xl border-2 border-pink-200 space-y-4">
+        <details class="card-jp p-6 rounded-2xl border-2 border-pink-200 group">
+            <summary class="list-none [&::-webkit-details-marker]:hidden cursor-pointer select-none flex items-center justify-between gap-2">
+                <span class="text-base md:text-lg font-bold font-serif-jp text-[#8f4452]">9. 前台「紅線企劃・人數統計」計算方式說明紀錄</span>
+                <span class="inline-flex items-center gap-1.5 text-[11px] px-3 py-1 rounded-full bg-white border border-pink-200 text-[#8f4452] font-bold shrink-0 group-hover:bg-pink-50 transition">
+                    <span>📖 規則備忘錄・點擊展開</span>
+                    <span class="transition-transform duration-200 group-open:rotate-180">▼</span>
+                </span>
+            </summary>
+            <div class="pt-4 mt-3 border-t border-pink-200/70 space-y-4">
             <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-pink-200 pb-3">
                 <div>
-                    <h2 class="text-lg font-bold font-serif-jp text-[#8f4452]">9. 前台「紅線企劃・人數統計」計算方式說明紀錄</h2>
+                    
                     <p class="text-xs text-gray-500 mt-0.5">
                         以下為前台首頁「📊 紅線企劃・人數統計」（男/女、MBTI、地區）實際套用的計算公式與固定人數分配規則（純文字紀錄）
                     </p>
@@ -498,7 +566,9 @@
                     </p>
                 </div>
             </div>
-        </div>
+        
+            </div>
+        </details>
 
         
         <!-- ==================== 10. 🌱 御花園（yuelao_farm）管理與留言審核 ==================== -->
@@ -747,11 +817,11 @@
     <script src="shared/schedule.js?v=20261129agerange"></script>
     <script src="shared/schema.js?v=20261130reqtag"></script>
     <script src="shared/auth.js?v=20261129agerange"></script>
-    <script src="shared/cloud-store.js?v=20261130jp55"></script>
+    <script src="shared/cloud-store.js?v=20261202jp67"></script>
     <!-- 後台共用狀態與頁面模組 -->
     <script src="backend/state.js?v=20261129agerange"></script>
     <script src="backend/matching.js?v=20261130jp55"></script>
-    <script src="backend/ops.js?v=20261129agerange"></script>
+    <script src="backend/ops.js?v=20261202jp67"></script>
     <script src="backend/admin-shrine.js?v=20261130jp51"></script>
     <!-- 渲染左側選單與登入驗證 -->
     <script src="backend/layout.js?v=20261129agerange"></script>

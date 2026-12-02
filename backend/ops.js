@@ -113,9 +113,12 @@ function renderOpsPageSection(batch, currentSched, maxDisplayBatch) {
         ? getSystemConfig()
         : { registrationOpen: true, profileLocked: false, genderLimitEnabled: false, genderLimitMax: 30, maleDisplayOffset: 0, wishEarlyCloseCanMatch: true };
 
-    let effectiveUsers = (typeof getUsers === 'function') ? getUsers() : [];
-    if ((!Array.isArray(effectiveUsers) || effectiveUsers.length === 0) && typeof CloudSync !== 'undefined' && CloudSync.tree && typeof USER_INDEX_KEY !== 'undefined' && CloudSync.tree[USER_INDEX_KEY] && typeof CloudSync.tree[USER_INDEX_KEY] === 'object') {
+    let effectiveUsers = [];
+    if (typeof CloudSync !== 'undefined' && CloudSync.tree && typeof USER_INDEX_KEY !== 'undefined' && CloudSync.tree[USER_INDEX_KEY] && typeof CloudSync.tree[USER_INDEX_KEY] === 'object') {
         effectiveUsers = Object.values(CloudSync.tree[USER_INDEX_KEY]).filter(u => u && typeof u === 'object' && u.id);
+    }
+    if (!Array.isArray(effectiveUsers) || effectiveUsers.length === 0) {
+        effectiveUsers = (typeof getUsers === 'function') ? getUsers() : [];
     }
     const maleCount = effectiveUsers.filter(u => u && u.id && u.gender === '男').length;
     const femaleCount = effectiveUsers.filter(u => u && u.id && u.gender === '女').length;

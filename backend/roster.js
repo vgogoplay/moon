@@ -2,8 +2,28 @@
 
 const rosterMultiFilterState = {
     genders: new Set(),
-    regions: new Set()
+    regions: new Set(),
+    minFriends4: false
 };
+
+function getRosterUserDistinctFriendCount(u) {
+    if (!u || typeof u !== 'object') return 0;
+    const selfId = String(u.id || '').trim();
+    const partnerIds = new Set();
+    const rawHist = Array.isArray(u.matchedHistory)
+        ? u.matchedHistory
+        : (u.matchedHistory && typeof u.matchedHistory === 'object' ? Object.values(u.matchedHistory) : []);
+    rawHist.forEach(h => {
+        if (!h || typeof h !== 'object') return;
+        const pid = String(h.partnerId || '').trim();
+        if (pid && pid !== selfId) partnerIds.add(pid);
+    });
+    const directId = String(u.matchedWithId || '').trim();
+    if (directId && directId !== selfId) {
+        partnerIds.add(directId);
+    }
+    return partnerIds.size;
+}
 
 function syncRosterMultiFilterUI() {
     const menu = document.getElementById('rosterMultiFilterMenu');
@@ -15,6 +35,8 @@ function syncRosterMultiFilterUI() {
                 cb.checked = rosterMultiFilterState.genders.has(val);
             } else if (type === 'region') {
                 cb.checked = rosterMultiFilterState.regions.has(val);
+            } else if (type === 'minFriends4') {
+                cb.checked = Boolean(rosterMultiFilterState.minFriends4);
             }
         });
     }
@@ -46,6 +68,15 @@ function syncRosterMultiFilterUI() {
         }
     });
 
+    if (rosterMultiFilterState.minFriends4) {
+        chips.push(`
+            <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-100 border border-emerald-300 text-emerald-900 text-[11px] font-bold">
+                好友人數 &gt; 4 人
+                <span role="button" tabindex="0" onclick="event.stopPropagation(); removeRosterMultiFilter('minFriends4', '4')" title="移除此條件" class="hover:text-rose-700 cursor-pointer ml-0.5">✕</span>
+            </span>
+        `);
+    }
+
     if (summaryEl) {
         summaryEl.innerHTML = chips.length > 0
             ? chips.join('')
@@ -73,17 +104,25 @@ window.onRosterMultiFilterCheckboxChange = function(cb) {
     if (!cb) return;
     const type = cb.dataset.rosterFilterType;
     const val = cb.value;
-    const targetSet = type === 'gender' ? rosterMultiFilterState.genders : rosterMultiFilterState.regions;
-    if (cb.checked) targetSet.add(val);
-    else targetSet.delete(val);
+    if (type === 'minFriends4') {
+        rosterMultiFilterState.minFriends4 = Boolean(cb.checked);
+    } else {
+        const targetSet = type === 'gender' ? rosterMultiFilterState.genders : rosterMultiFilterState.regions;
+        if (cb.checked) targetSet.add(val);
+        else targetSet.delete(val);
+    }
     syncRosterMultiFilterUI();
     currentRosterPage = 1;
     renderAdminAll();
 };
 
 window.removeRosterMultiFilter = function(type, val) {
-    const targetSet = type === 'gender' ? rosterMultiFilterState.genders : rosterMultiFilterState.regions;
-    targetSet.delete(val);
+    if (type === 'minFriends4') {
+        rosterMultiFilterState.minFriends4 = false;
+    } else {
+        const targetSet = type === 'gender' ? rosterMultiFilterState.genders : rosterMultiFilterState.regions;
+        targetSet.delete(val);
+    }
     syncRosterMultiFilterUI();
     currentRosterPage = 1;
     renderAdminAll();
@@ -92,6 +131,7 @@ window.removeRosterMultiFilter = function(type, val) {
 window.clearRosterMultiFilters = function() {
     rosterMultiFilterState.genders.clear();
     rosterMultiFilterState.regions.clear();
+    rosterMultiFilterState.minFriends4 = false;
     syncRosterMultiFilterUI();
     currentRosterPage = 1;
     renderAdminAll();
@@ -1185,6 +1225,7 @@ function renderMemberPageSection(users, sysCfg, batch, currentSched, maxDisplayB
         batchPrefix: currentSched.batchPrefix,
         filterGenders: selectedGendersList,
         filterRegions: selectedRegionsList,
+        filterMinFriends4: Boolean(rosterMultiFilterState.minFriends4),
         search: rosterSearchKeyword,
         pageSize: rosterPageSize,
         page: currentRosterPage,
@@ -1214,6 +1255,9 @@ function renderMemberPageSection(users, sysCfg, batch, currentSched, maxDisplayB
         if (selectedRegionsList.length > 0) {
             const userRegion = String(u.region || (typeof inferRegionByCity === 'function' ? inferRegionByCity(u.city) : '') || '').trim();
             if (!selectedRegionsList.includes(userRegion)) return false;
+        }
+        if (rosterMultiFilterState.minFriends4) {
+            if (getRosterUserDistinctFriendCount(u) < 4) return false;
         }
         if (!kw) return true;
 
@@ -1330,7 +1374,8 @@ function renderMemberPageSection(users, sysCfg, batch, currentSched, maxDisplayB
     if (pageUsers.length === 0) {
         const activeFilterNames = [
             ...selectedGendersList.map(g => g === '男' ? '男生' : (g === '女' ? '女生' : g)),
-            ...selectedRegionsList
+            ...selectedRegionsList,
+            ...(rosterMultiFilterState.minFriends4 ? ['好友人數 > 4 人'] : [])
         ];
         const filterDesc = activeFilterNames.length > 0
             ? `尚無同時符合「<strong class="text-[#8f4452]">${activeFilterNames.join(' ＋ ')}</strong>」篩選條件的玩家資料。`
