@@ -301,7 +301,8 @@ const SHRINE_SCENERY_ITEMS = [
     { id: 'sakuraBig', name: '八重櫻大樹', defaultUnlocked: false, reqLevel: 5, reqCoins: 450, coinBonusPct: 1, timeReducePct: 0, desc: '永久效益：採花金幣 +1%' },
     { id: 'lantern', name: '祈願石燈籠', defaultUnlocked: false, reqLevel: 10, reqCoins: 1200, coinBonusPct: 0, timeReducePct: 1, desc: '永久效益：開花時間 -1%' },
     { id: 'emaRack', name: '結緣繪馬架', defaultUnlocked: false, reqLevel: 15, reqCoins: 2700, coinBonusPct: 2, timeReducePct: 0, desc: '永久效益：採花金幣 +2%' },
-    { id: 'sakuraBush', name: '緋櫻花叢', defaultUnlocked: false, reqLevel: 20, reqCoins: 5250, coinBonusPct: 0, timeReducePct: 2, desc: '永久效益：開花時間 -2%' }
+    { id: 'sakuraBush', name: '緋櫻花叢', defaultUnlocked: false, reqLevel: 20, reqCoins: 5250, coinBonusPct: 0, timeReducePct: 2, desc: '永久效益：開花時間 -2%' },
+    { id: 'fuji', name: '靈峰富士山', defaultUnlocked: false, reqLevel: 25, reqCoins: 9000, coinBonusPct: 3, timeReducePct: 0, desc: '永久效益：採花金幣 +3%' }
 ];
 
 const RANDOM_VISIT_COOLDOWN_MS = 1000;  // 隨機拜訪冷卻 1 秒（無每日次數上限）
@@ -559,7 +560,7 @@ function renderSceneryVisualsAndModal() {
     if (timeTag) timeTag.textContent = `時間 -${bonuses.timeReducePct}%`;
     if (countTag) countTag.textContent = String(bonuses.unlockedCount);
 
-    ['loverArch', 'sakuraBig', 'lantern', 'emaRack', 'sakuraBush'].forEach(id => {
+    ['loverArch', 'sakuraBig', 'lantern', 'emaRack', 'sakuraBush', 'fuji'].forEach(id => {
         const nodeEl = document.getElementById(`sceneryNode_${id}`);
         const lockEl = document.getElementById(`sceneryLock_${id}`);
         const isUnlocked = Boolean(bonuses.unlockedMap[id]);
@@ -4273,19 +4274,21 @@ const COOP_FLOWER_SEEDS = [
         id: 'lotus_pair',
         name: '並蒂蓮',
         icon: '🪷',
+        stages: 3,
         cost: 40,
         rewardCoins: 140,
-        rewardExp: 40,
-        desc: '花語：並蒂同心・百年好合（3階段×4小時，完成雙方各得 +140 金幣、+40 EXP）'
+        rewardExp: 10,
+        desc: '花語：並蒂同心・百年好合（3階段×4小時，完成雙方各得 +140 金幣、+10 EXP）'
     },
     {
         id: 'sakura_pair',
         name: '同心櫻',
         icon: '🌸',
+        stages: 6,
         cost: 60,
-        rewardCoins: 200,
-        rewardExp: 60,
-        desc: '花語：櫻樹之下・紅線永繫（3階段×4小時，完成雙方各得 +200 金幣、+60 EXP）'
+        rewardCoins: 210,
+        rewardExp: 15,
+        desc: '花語：櫻樹之下・紅線永繫（6階段×4小時，完成雙方各得 +210 金幣、+15 EXP）'
     }
 ];
 
@@ -4353,16 +4356,20 @@ function getLockedCoopHeartPotSvg(slotIdx) {
     `;
 }
 
-function getCoopHeartPotSvg(seedId, stage, isMature, bothWateredThisStage) {
+function getCoopHeartPotSvg(seedId, stage, isMature, bothWateredThisStage, totalStages = 3) {
     const potBody = isMature ? '#ff5d8f' : '#ff8fa3';
     const potRim = '#ffd6e0';
+    const maxSt = Math.max(3, Number(totalStages) || 3);
+    const visualTier = isMature
+        ? 3
+        : (stage <= 0 ? 0 : (stage <= Math.ceil(maxSt / 3) ? 1 : 2));
     let flowerArt = '';
 
-    if (stage === 0) {
+    if (visualTier === 0) {
         flowerArt = `
             <text x="68" y="42" text-anchor="middle" font-size="16" font-weight="900" fill="#8f4452">💞</text>
         `;
-    } else if (stage === 1) {
+    } else if (visualTier === 1) {
         flowerArt = `
             <g class="anim-float">
                 <path d="M62 66 Q58 50 54 42 M74 66 Q78 50 82 42" stroke="#4f772d" stroke-width="3.6" stroke-linecap="round" fill="none"/>
@@ -4370,7 +4377,7 @@ function getCoopHeartPotSvg(seedId, stage, isMature, bothWateredThisStage) {
                 <path d="M82 48 C94 40, 98 50, 83 54 Z" fill="#a8e46e" stroke="#593a28" stroke-width="2.1"/>
             </g>
         `;
-    } else if (stage === 2) {
+    } else if (visualTier === 2) {
         flowerArt = `
             <g class="anim-float">
                 <path d="M61 66 Q56 46 52 32 M75 66 Q80 46 84 32" stroke="#4f772d" stroke-width="3.8" stroke-linecap="round" fill="none"/>
@@ -4497,7 +4504,7 @@ function normalizeCoopPotDoc(rawDoc, pairKey, idA, nameA, idB, nameB) {
         seedId: String(rawDoc.seedId || ''),
         plantedBy: String(rawDoc.plantedBy || ''),
         plantedAt: Number(rawDoc.plantedAt || 0),
-        stage: Math.max(0, Math.min(3, Math.floor(Number(rawDoc.stage || 0)))),
+        stage: Math.max(0, Math.min(6, Math.floor(Number(rawDoc.stage || 0)))),
         stageStartedAt: Number(rawDoc.stageStartedAt || 0),
         wateredStage: (rawDoc.wateredStage && typeof rawDoc.wateredStage === 'object') ? { ...rawDoc.wateredStage } : {},
         harvestedBy: (rawDoc.harvestedBy && typeof rawDoc.harvestedBy === 'object') ? { ...rawDoc.harvestedBy } : {},
@@ -4507,13 +4514,17 @@ function normalizeCoopPotDoc(rawDoc, pairKey, idA, nameA, idB, nameB) {
 }
 
 function evaluateCoopPotRuntime(doc, idA, idB, nowTs = Date.now()) {
+    const seedIdVal = (doc && doc.seedId) || '';
+    const seedCfg = seedIdVal ? getCoopSeedConfig(seedIdVal) : null;
+    const totalStages = seedCfg ? Math.max(3, Number(seedCfg.stages) || 3) : 3;
     const state = {
         unlocked: Boolean(doc && doc.unlocked),
         invitedBy: String((doc && doc.invitedBy) || '').trim(),
         paidBy: String((doc && doc.paidBy) || '').trim(),
         inviteStatus: (doc && doc.inviteStatus) || 'none',
         status: (doc && doc.status) || 'empty',
-        seedId: (doc && doc.seedId) || '',
+        seedId: seedIdVal,
+        totalStages,
         stage: (doc && doc.stage) || 0,
         stageStartedAt: (doc && doc.stageStartedAt) || 0,
         wateredStage: (doc && doc.wateredStage) ? { ...doc.wateredStage } : {},
@@ -4542,7 +4553,7 @@ function evaluateCoopPotRuntime(doc, idA, idB, nowTs = Date.now()) {
                 break;
             }
             state.needsCloudAdvance = true;
-            if (state.stage < 3) {
+            if (state.stage < totalStages) {
                 state.stage += 1;
                 state.stageStartedAt = 0;
                 state.wateredStage = {};
@@ -4822,10 +4833,10 @@ function renderVisitorReadOnlyCoopCardHtml(slotIdx, ownerId, ownerName, partnerI
 
     if (rt.unlocked && rt.status === 'growing') {
         stageNum = rt.stage;
-        topTag = rt.bothWatered ? `💞 #${potNum} ${formatJpRemainTime(rt.remainSec)}` : `💞 #${potNum} 第${rt.stage}/3階段`;
+        topTag = rt.bothWatered ? `💞 #${potNum} ${formatJpRemainTime(rt.remainSec)}` : `💞 #${potNum} 第${rt.stage}/${rt.totalStages}階段`;
         badgeClass = 'bg-[#e0f2fe] text-[#0369a1] border-[#5e4332]';
     } else if (rt.unlocked && rt.status === 'mature') {
-        stageNum = 3;
+        stageNum = rt.totalStages;
         isMature = true;
         topTag = `💞 #${potNum} 已完全開花`;
         badgeClass = 'bg-[#ffd6e0] text-[#8f4452] border-[#5e4332]';
@@ -4836,7 +4847,7 @@ function renderVisitorReadOnlyCoopCardHtml(slotIdx, ownerId, ownerName, partnerI
     return `
         <div onclick="openCoopHeartPotReadOnlyModal('${escapeHtml(ownerId)}', '${escapeHtml(ownerName)}', '${escapeHtml(partnerId)}', ${slotIdx})" class="garden-plot-card">
             <span class="glass-time-tag">${topTag}</span>
-            ${getCoopHeartPotSvg(rt.seedId, stageNum, isMature, rt.bothWatered)}
+            ${getCoopHeartPotSvg(rt.seedId, stageNum, isMature, rt.bothWatered, rt.totalStages)}
             <span class="-mt-1 px-1.5 sm:px-2.5 py-0.5 rounded-full border-2 text-[9px] sm:text-[10px] font-black shadow-[0_2px_0_#5e4332] max-w-full truncate ${badgeClass}">
                 ${bottomBadge}
             </span>
@@ -4872,17 +4883,17 @@ function renderSingleCoopPotCardHtml(slotIdx, partnerName, rt) {
         const wMe = Boolean(rt.wateredStage[farmState.playerId]);
         if (rt.bothWatered) {
             topTag = `💞 #${potNum} ${formatJpRemainTime(rt.remainSec)}`;
-            bottomBadge = `${seedCfg.name}・第${rt.stage}/3階段`;
+            bottomBadge = `${seedCfg.name}・第${rt.stage}/${rt.totalStages}階段`;
             badgeClass = 'bg-[#e0f2fe] text-[#0369a1] border-[#5e4332]';
         } else {
-            topTag = `💞 #${potNum} 第${rt.stage}/3階段`;
+            topTag = `💞 #${potNum} 第${rt.stage}/${rt.totalStages}階段`;
             bottomBadge = wMe ? '💧 等對方澆水' : '💧 點擊澆水(1/2)';
             badgeClass = wMe
                 ? 'bg-[#fdf9ed] text-[#785c46] border-[#5e4332]'
                 : 'bg-[#ffe27a] text-[#4a3228] border-[#5e4332] animate-bounce';
         }
     } else {
-        stageNum = 3;
+        stageNum = rt.totalStages;
         isMature = true;
         const seedCfg = getCoopSeedConfig(rt.seedId);
         const hMe = Boolean(rt.harvestedBy[farmState.playerId]);
@@ -4896,7 +4907,7 @@ function renderSingleCoopPotCardHtml(slotIdx, partnerName, rt) {
     return `
         <div onclick="openCoopHeartPotModal(${slotIdx})" class="garden-plot-card">
             <span class="glass-time-tag">${topTag}</span>
-            ${getCoopHeartPotSvg(rt.seedId, stageNum, isMature, rt.bothWatered)}
+            ${getCoopHeartPotSvg(rt.seedId, stageNum, isMature, rt.bothWatered, rt.totalStages)}
             <span class="-mt-1 px-1.5 sm:px-2.5 py-0.5 rounded-full border-2 text-[9px] sm:text-[10px] font-black shadow-[0_2px_0_#5e4332] max-w-full truncate ${badgeClass}">
                 ${bottomBadge}
             </span>
@@ -5018,11 +5029,11 @@ function renderCoopHeartPotReadOnlyModal() {
         const wOwner = Boolean(rt.wateredStage[ctx.ownerId]);
         const wPartner = Boolean(rt.wateredStage[ctx.partnerId]);
         detailHtml = `
-            ${getCoopHeartPotSvg(rt.seedId, rt.stage, false, rt.bothWatered)}
+            ${getCoopHeartPotSvg(rt.seedId, rt.stage, false, rt.bothWatered, rt.totalStages)}
             <div class="space-y-1">
                 <div class="font-black text-sm text-[#8f4452]">💞「${escapeHtml(ctx.ownerName)}」＆「${escapeHtml(partnerName)}」共養中（第 ${potNum} 盆）</div>
                 <span class="inline-block px-3 py-0.5 rounded-full bg-[#ffe6ec] border border-[#593a28] text-xs font-black text-[#8f4452]">
-                    ${seedCfg.icon} ${escapeHtml(seedCfg.name)}・第 ${rt.stage} / 3 階段
+                    ${seedCfg.icon} ${escapeHtml(seedCfg.name)}・第 ${rt.stage} / ${rt.totalStages} 階段
                 </span>
             </div>
             <div class="grid grid-cols-2 gap-2 text-xs font-black">
@@ -5042,7 +5053,7 @@ function renderCoopHeartPotReadOnlyModal() {
         const hOwner = Boolean(rt.harvestedBy[ctx.ownerId]);
         const hPartner = Boolean(rt.harvestedBy[ctx.partnerId]);
         detailHtml = `
-            ${getCoopHeartPotSvg(rt.seedId, 3, true, true)}
+            ${getCoopHeartPotSvg(rt.seedId, rt.totalStages, true, true, rt.totalStages)}
             <div class="space-y-1">
                 <div class="font-black text-sm text-[#8f4452]">💞「${escapeHtml(ctx.ownerName)}」＆「${escapeHtml(partnerName)}」共養開花！</div>
                 <span class="inline-block px-3 py-0.5 rounded-full bg-[#ffd24c] border border-[#593a28] text-xs font-black text-[#4a3228]">
@@ -5339,7 +5350,7 @@ function renderCoopHeartPotModal() {
                     ${getCoopHeartPotSvg('', 0, false, false)}
                     <div class="font-black text-sm text-[#8f4452]">🌱 選擇要與「${escapeHtml(partner.nickname)}」共同認領的花種</div>
                     <p class="text-[11px] font-bold text-[#6e503b]">
-                        共分 <strong>3 個階段</strong>，每階段需<strong>雙方各澆水 1 次</strong>才開始 <strong>4 小時倒數</strong>；三階段完成後雙方各自採集一次即結算！
+                        依花種分為 <strong>3 階段</strong> 或 <strong>6 階段</strong>，每階段需<strong>雙方各澆水 1 次</strong>才開始 <strong>4 小時倒數</strong>；全部階段完成後雙方各自採集一次即結算！
                     </p>
                 </div>
                 <div class="space-y-2">
@@ -5348,7 +5359,7 @@ function renderCoopHeartPotModal() {
                         return `
                             <div class="p-3 rounded-2xl bg-[#fff8eb] border-2 border-[#6b4430] flex items-center justify-between gap-2.5">
                                 <div class="min-w-0">
-                                    <div class="font-black text-xs sm:text-sm text-[#4a3228]">${s.icon} ${escapeHtml(s.name)} <span class="text-[11px] text-[#8f4452]">（播種 ${s.cost} 金幣）</span></div>
+                                    <div class="font-black text-xs sm:text-sm text-[#4a3228]">${s.icon} ${escapeHtml(s.name)} <span class="text-[11px] text-[#8f4452]">（${s.stages}階段×4小時・播種 ${s.cost} 金幣）</span></div>
                                     <div class="text-[11px] font-bold text-[#6e503b] mt-0.5">完成雙方各得：+${s.rewardCoins} 金幣、+${finalExp} EXP</div>
                                 </div>
                                 <button type="button" onclick="plantCoopHeartFlower('${escapeHtml(partner.id)}', '${s.id}')"
@@ -5373,10 +5384,10 @@ function renderCoopHeartPotModal() {
         const wPartner = Boolean(rt.wateredStage[partner.id]);
         stageSectionHtml = `
             <div class="p-4 rounded-2xl bg-white border-2.5 border-[#6b4430] space-y-3 text-center">
-                ${getCoopHeartPotSvg(rt.seedId, rt.stage, false, rt.bothWatered)}
+                ${getCoopHeartPotSvg(rt.seedId, rt.stage, false, rt.bothWatered, rt.totalStages)}
                 <div>
                     <span class="px-3 py-0.5 rounded-full bg-[#ffe6ec] border border-[#593a28] text-xs font-black text-[#8f4452]">
-                        ${seedCfg.icon} ${escapeHtml(seedCfg.name)}・目前第 ${rt.stage} / 3 階段
+                        ${seedCfg.icon} ${escapeHtml(seedCfg.name)}・目前第 ${rt.stage} / ${rt.totalStages} 階段
                     </span>
                 </div>
                 <div class="grid grid-cols-2 gap-2 text-xs font-black">
@@ -5417,10 +5428,10 @@ function renderCoopHeartPotModal() {
         const finalExp = applyExpBonus(seedCfg.rewardExp, farmState.myFarm);
         stageSectionHtml = `
             <div class="p-4 rounded-2xl bg-white border-2.5 border-[#6b4430] space-y-3 text-center">
-                ${getCoopHeartPotSvg(rt.seedId, 3, true, true)}
+                ${getCoopHeartPotSvg(rt.seedId, rt.totalStages, true, true, rt.totalStages)}
                 <div>
                     <span class="px-3 py-0.5 rounded-full bg-[#ffd24c] border border-[#593a28] text-xs font-black text-[#4a3228]">
-                        ✨ ${seedCfg.icon} ${escapeHtml(seedCfg.name)} 三階段圓滿盛開！
+                        ✨ ${seedCfg.icon} ${escapeHtml(seedCfg.name)} ${rt.totalStages} 階段圓滿盛開！
                     </span>
                 </div>
                 <p class="text-xs font-bold text-[#5a3e2b]">

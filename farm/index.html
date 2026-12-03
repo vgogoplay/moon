@@ -435,12 +435,16 @@
                         </filter>
                     </defs>
 
-                    <!-- 遠景富士山與朝霞雲帶 -->
-                    <g opacity="0.78">
-                        <path d="M510 126 Q575 74 610 38 Q625 26 640 38 Q675 74 745 126 Z" fill="url(#fujiGrad)"/>
-                        <path d="M594 54 L610 38 Q625 26 640 38 L656 54 L644 50 L635 58 L625 49 L615 57 L606 50 Z" fill="#fffdf9" opacity="0.92"/>
+                    <!-- 景觀 6：遠景富士山與朝霞雲帶（可解鎖：Lv.25・採花金幣 +3%） -->
+                    <g id="sceneryNode_fuji" onclick="onSceneryItemClick('fuji')" class="cursor-pointer transition-all duration-300" style="opacity: 0.45; filter: grayscale(0.85);">
+                        <path d="M510 126 Q575 74 610 38 Q625 26 640 38 Q675 74 745 126 Z" fill="url(#fujiGrad)" stroke="#6c8499" stroke-width="1.8"/>
+                        <path d="M594 54 L610 38 Q625 26 640 38 L656 54 L644 50 L635 58 L625 49 L615 57 L606 50 Z" fill="#fffdf9" opacity="0.95"/>
                         <ellipse cx="565" cy="96" rx="68" ry="10" fill="#fff7f9" opacity="0.65"/>
                         <ellipse cx="685" cy="104" rx="74" ry="11" fill="#fff7f9" opacity="0.58"/>
+                        <g id="sceneryLock_fuji" transform="translate(601, 46)">
+                            <rect x="0" y="0" width="48" height="22" rx="11" fill="#fffdf8" stroke="#593a28" stroke-width="2.2"/>
+                            <text x="24" y="15" text-anchor="middle" font-size="11" font-weight="900" fill="#593a28">🔒Lv.25</text>
+                        </g>
                     </g>
 
                     <!-- 遠山層疊 -->
@@ -624,7 +628,7 @@
                         <span id="gardenBonusTimeTag" class="px-1.5 py-0.2 rounded-full bg-[#e4f3d4] border border-[#6b4430] text-[#35521c]">時間 -0%</span>
                     </div>
                     <button type="button" onclick="openModalPanel('sceneryUnlockModal')" class="px-2 py-0.2 rounded-full bg-gradient-to-b from-[#fff0f4] to-[#ffd6e0] hover:brightness-105 border border-[#593a28] text-[#8f4452] font-black shadow-2xs">
-                        🏯 景觀 (<span id="sceneryUnlockedCountTag">1</span>/6)
+                        🏯 景觀 (<span id="sceneryUnlockedCountTag">1</span>/7)
                     </button>
                 </div>
             </div>
@@ -939,6 +943,6 @@
     </div>
 
     <script src="../shared/auth.js?v=20261130jp28"></script>
-    <script src="farm.js?v=20261202jp126"></script>
+    <script src="farm.js?v=20261203jp128"></script>
 </body>
 </html>
