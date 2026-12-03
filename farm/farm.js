@@ -284,18 +284,18 @@ const PLOT_UNLOCK_RULES = {
     1: { reqLevel: 1, reqCoins: 0 },
     2: { reqLevel: 1, reqCoins: 0 },
     3: { reqLevel: 5, reqCoins: 300 },
-    4: { reqLevel: 10, reqCoins: 800 },
-    5: { reqLevel: 15, reqCoins: 1800 },
-    6: { reqLevel: 20, reqCoins: 3500 }
+    4: { reqLevel: 10, reqCoins: 1200 },
+    5: { reqLevel: 15, reqCoins: 2700 },
+    6: { reqLevel: 20, reqCoins: 5250 }
 };
 
 // 神社景觀建築解鎖規則（只有中央朱紅鳥居預設解鎖，其餘 4 個依等級/金幣解鎖並提供永久微幅效益）
 const SHRINE_SCENERY_ITEMS = [
     { id: 'torii', name: '朱紅鳥居神社', defaultUnlocked: true, reqLevel: 1, reqCoins: 0, coinBonusPct: 0, timeReducePct: 0, desc: '御花園核心神社（預設已解鎖）' },
-    { id: 'sakuraBig', name: '八重櫻大樹', defaultUnlocked: false, reqLevel: 5, reqCoins: 300, coinBonusPct: 1, timeReducePct: 0, desc: '永久效益：採花金幣 +1%' },
-    { id: 'lantern', name: '祈願石燈籠', defaultUnlocked: false, reqLevel: 10, reqCoins: 800, coinBonusPct: 0, timeReducePct: 1, desc: '永久效益：開花時間 -1%' },
-    { id: 'emaRack', name: '結緣繪馬架', defaultUnlocked: false, reqLevel: 15, reqCoins: 1800, coinBonusPct: 2, timeReducePct: 0, desc: '永久效益：採花金幣 +2%' },
-    { id: 'sakuraBush', name: '緋櫻花叢', defaultUnlocked: false, reqLevel: 20, reqCoins: 3500, coinBonusPct: 0, timeReducePct: 2, desc: '永久效益：開花時間 -2%' }
+    { id: 'sakuraBig', name: '八重櫻大樹', defaultUnlocked: false, reqLevel: 5, reqCoins: 450, coinBonusPct: 1, timeReducePct: 0, desc: '永久效益：採花金幣 +1%' },
+    { id: 'lantern', name: '祈願石燈籠', defaultUnlocked: false, reqLevel: 10, reqCoins: 1200, coinBonusPct: 0, timeReducePct: 1, desc: '永久效益：開花時間 -1%' },
+    { id: 'emaRack', name: '結緣繪馬架', defaultUnlocked: false, reqLevel: 15, reqCoins: 2700, coinBonusPct: 2, timeReducePct: 0, desc: '永久效益：採花金幣 +2%' },
+    { id: 'sakuraBush', name: '緋櫻花叢', defaultUnlocked: false, reqLevel: 20, reqCoins: 5250, coinBonusPct: 0, timeReducePct: 2, desc: '永久效益：開花時間 -2%' }
 ];
 
 const RANDOM_VISIT_COOLDOWN_MS = 1000;  // 隨機拜訪冷卻 1 秒（無每日次數上限）
@@ -2997,6 +2997,8 @@ let patrolPetWalkRafId = null;
 let patrolPetLastFrameTs = 0;
 let patrolPetSpeechCycleTimer = null;
 let isPetSpeechVisible = true;
+let activeSpeakingPetId = '';
+let lastSpokenPetId = '';
 let activeDraggingPetId = '';
 let suppressPetClickUntil = 0;
 const freeRoamPetCoords = {}; // { [petId]: { xPct, yPct, targetX, targetY, pauseUntil, flip } }
@@ -3295,7 +3297,8 @@ function applyPetBubblesVisibility(visible) {
             b.classList.remove('hidden');
             return;
         }
-        b.classList.toggle('hidden', !visible);
+        const shouldShow = Boolean(visible && activeSpeakingPetId && parentId === activeSpeakingPetId);
+        b.classList.toggle('hidden', !shouldShow);
     });
 }
 
@@ -3354,11 +3357,16 @@ function renderPatrolPetStage() {
                 if (Date.now() < suppressPetClickUntil) return;
                 onPatrolPetClick(pid);
             };
+            if (!activeSpeakingPetId && isPetSpeechVisible) {
+                activeSpeakingPetId = pid;
+                lastSpokenPetId = pid;
+            }
+            const showThisBubble = Boolean(isPetSpeechVisible && activeSpeakingPetId === pid);
             const speechText = buildRandomPetSpeech(pet, st.isAlive, st.isFed, !isVisiting);
             node.innerHTML = `
                 <div data-role="bubble"
                     style="position: absolute; bottom: 100%; left: 50%; transform: translateX(-50%);"
-                    class="${isPetSpeechVisible ? '' : 'hidden '}mb-1 px-2.5 py-1 rounded-2xl bg-[#fffdf8]/95 border-2 border-[#6b4430] shadow-[0_2px_0_#4d2f20] text-[11px] font-black text-[#5a3e2b] whitespace-nowrap max-w-[210px] truncate pointer-events-none z-30">
+                    class="${showThisBubble ? '' : 'hidden '}mb-1 px-2.5 py-1 rounded-2xl bg-[#fffdf8]/95 border-2 border-[#6b4430] shadow-[0_2px_0_#4d2f20] text-[11px] font-black text-[#5a3e2b] whitespace-nowrap max-w-[210px] truncate pointer-events-none z-30">
                     ${escapeHtml(speechText)}
                 </div>
                 <div data-role="avatar" class="transition-transform duration-300 pointer-events-none" style="transform: scaleX(${coord.flip ? -1 : 1}); opacity: ${st.isAlive ? '1' : '0.55'}; filter: ${st.isAlive ? 'none' : 'grayscale(0.8)'};">
@@ -3393,28 +3401,36 @@ function tickPatrolPetStatus() {
     }
 }
 
-// 對話氣泡「出現 2 秒 → 消失 5 秒」無限輪迴，避免長期遮擋種花與澆水
+// 對話氣泡「隨機挑 1 隻出現 2 秒 → 全部消失 5 秒」無限輪迴，避免多隻同時發話遮擋花田
 function runPetSpeechCycleLoop() {
     if (patrolPetSpeechCycleTimer) clearTimeout(patrolPetSpeechCycleTimer);
 
     const showPhase = () => {
         isPetSpeechVisible = true;
+        activeSpeakingPetId = '';
         const layerEl = document.getElementById('freeRoamingPetsLayer');
         if (layerEl) {
             const isVisiting = Boolean(farmState.viewingOwnerId && farmState.viewingOwnerId !== farmState.playerId);
             const targetFarm = isVisiting ? farmState.viewingFarm : farmState.myFarm;
             const pets = getFarmPetsArray(targetFarm);
-            const nowTs = Date.now();
-            pets.forEach(pet => {
-                const pid = String(pet.id);
-                if (activeDraggingPetId && pid === activeDraggingPetId) return;
-                const st = getSinglePetRuntimeState(pet, nowTs);
-                const node = layerEl.querySelector(`[data-roam-pet-id="${pid}"]`);
+            if (pets.length > 0) {
+                const nonDragging = pets.filter(p => String(p.id) !== activeDraggingPetId);
+                const basePool = nonDragging.length > 0 ? nonDragging : pets;
+                const nonRepeatPool = basePool.length > 1
+                    ? basePool.filter(p => String(p.id) !== lastSpokenPetId)
+                    : basePool;
+                const chosenPet = nonRepeatPool[Math.floor(Math.random() * nonRepeatPool.length)];
+                const chosenPid = String(chosenPet.id);
+                activeSpeakingPetId = chosenPid;
+                lastSpokenPetId = chosenPid;
+
+                const st = getSinglePetRuntimeState(chosenPet, Date.now());
+                const node = layerEl.querySelector(`[data-roam-pet-id="${chosenPid}"]`);
                 const bubbleEl = node ? node.querySelector('[data-role="bubble"]') : null;
                 if (bubbleEl) {
-                    bubbleEl.textContent = buildRandomPetSpeech(pet, st.isAlive, st.isFed, !isVisiting);
+                    bubbleEl.textContent = buildRandomPetSpeech(chosenPet, st.isAlive, st.isFed, !isVisiting);
                 }
-            });
+            }
         }
         applyPetBubblesVisibility(true);
         patrolPetSpeechCycleTimer = setTimeout(hidePhase, PET_BUBBLE_SHOW_MS);
@@ -3422,6 +3438,7 @@ function runPetSpeechCycleLoop() {
 
     const hidePhase = () => {
         isPetSpeechVisible = false;
+        activeSpeakingPetId = '';
         applyPetBubblesVisibility(false);
         patrolPetSpeechCycleTimer = setTimeout(showPhase, PET_BUBBLE_HIDE_MS);
     };
