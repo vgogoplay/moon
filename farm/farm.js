@@ -1750,6 +1750,7 @@ function petGuardCat() {
 function formatJpRemainTime(sec) {
     const s = Math.max(0, Math.floor(Number(sec) || 0));
     if (s <= 0) return '0分';
+    if (s <= 60) return '剩餘1分';
     const totalMin = Math.ceil(s / 60);
     const h = Math.floor(totalMin / 60);
     const m = totalMin % 60;
@@ -5563,7 +5564,7 @@ function renderCoopHeartPotReadOnlyModal() {
                 </div>
             </div>
             <div class="p-2.5 rounded-xl bg-[#f5e7cc] border border-[#6b4430] text-xs font-black text-[#5a3e2b]">
-                ${rt.bothWatered ? `⏳ 倒數計時中：剩餘 ${formatJpRemainTime(rt.remainSec)}` : '💧 等待雙方皆澆水後開始 4 小時倒數'}
+                ${rt.bothWatered ? `⏳ 倒數計時中：${rt.remainSec <= 60 ? '剩餘1分' : '剩餘 ' + formatJpRemainTime(rt.remainSec)}` : '💧 等待雙方皆澆水後開始 4 小時倒數'}
             </div>
         `;
     } else {
@@ -5919,7 +5920,7 @@ function renderCoopHeartPotModal() {
                 ${rt.bothWatered ? `
                     <div class="p-3 rounded-2xl bg-[#e0f2fe]/70 border-2 border-[#0284c7] space-y-1">
                         <div class="text-xs font-black text-[#0369a1]">⏳ 雙方皆已澆水！第 ${rt.stage} 階段倒數計時中</div>
-                        <div class="text-base font-mono font-black text-[#4a3228]">剩餘 ${formatJpRemainTime(rt.remainSec)}</div>
+                        <div class="text-base font-mono font-black text-[#4a3228]">${rt.remainSec <= 60 ? '剩餘1分' : '剩餘 ' + formatJpRemainTime(rt.remainSec)}</div>
                     </div>
                 ` : (!wMe ? `
                     <button type="button" onclick="waterCoopHeartFlower('${escapeHtml(partner.id)}')"
