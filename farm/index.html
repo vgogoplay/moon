@@ -632,7 +632,7 @@
             <!-- 3. 核心庭園層：最左前「💞 同心花盆」＋ 6 個個人花盆 -->
             <div id="farmPlotsStageWrap" class="relative max-w-3xl mx-auto px-3 sm:px-6 pt-3 pb-4">
                 <div id="freeRoamingPetsLayer" class="pointer-events-none absolute inset-0 z-20 overflow-visible"></div>
-                <div id="farmPlotsGrid" class="relative z-10 grid grid-cols-2 sm:grid-cols-3 gap-x-4 gap-y-5"></div>
+                <div id="farmPlotsGrid" class="relative z-10 grid grid-cols-3 gap-x-2 sm:gap-x-4 gap-y-4"></div>
             </div>
 
             <!-- 4. 前景層：和風緋紅野點傘茶屋 ＋ 守園稻荷神使小狐貓 -->
@@ -758,7 +758,7 @@
 
     <!-- ==================== 彈窗 1：種花/採集選單（預設採花，選種子即切換種花） ==================== -->
     <div id="seedShopModal" onclick="if(event.target===this) closeModalPanel('seedShopModal')" class="hidden fixed inset-0 bg-black/50 backdrop-blur-xs z-50 flex items-center justify-center p-4">
-        <div class="shrine-modal-card max-w-md w-full max-h-[85vh] flex flex-col overflow-hidden" onclick="event.stopPropagation()">
+        <div class="shrine-modal-card max-w-xl w-full max-h-[85vh] flex flex-col overflow-hidden" onclick="event.stopPropagation()">
             <div class="bg-gradient-to-r from-[#ffe6ec] to-[#f8e7c8] border-b-3 border-[#6b4430] px-5 py-3.5 flex items-center justify-between shrink-0">
                 <h3 class="font-jp-serif font-black text-base text-[#5a3e2b]">種花 / 採集選單</h3>
                 <button type="button" onclick="closeModalPanel('seedShopModal')" class="text-[#5a3e2b] hover:text-black font-black text-lg">✕</button>
@@ -780,7 +780,7 @@
                     <p id="selectedSeedHint" class="text-xs font-extrabold text-[#5a3e2b] bg-[#f5e7cc] px-3.5 py-2 rounded-xl border-2 border-[#6b4430] mb-2.5">
                         選擇下方任一花種袋子，即可切換為「種花模式」：
                     </p>
-                    <div id="seedShopGrid" class="grid grid-cols-2 gap-3"></div>
+                    <div id="seedShopGrid" class="grid grid-cols-3 gap-2"></div>
                 </div>
             </div>
         </div>
@@ -939,6 +939,6 @@
     </div>
 
     <script src="../shared/auth.js?v=20261130jp28"></script>
-    <script src="farm.js?v=20261202jp115"></script>
+    <script src="farm.js?v=20261202jp125"></script>
 </body>
 </html>
