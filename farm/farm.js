@@ -515,7 +515,13 @@ const RANDOM_VISIT_COOLDOWN_MS = 1000;  // 隨機拜訪冷卻 1 秒（無每日�
 
 const FARM_PLOTS_COUNT = 6;
 const SHORT_CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
-const STRANGER_WATER_FRIEND_THRESHOLD = 100; // 陌生人幫澆水累積 100 次觸發結緣加好友
+const STRANGER_WATER_BASE_THRESHOLD = 100; // 幫陌生人澆水基礎門檻 100 次（每成功結緣 1 人，該訪客前往其他庭園的目標 +50 次）
+const STRANGER_WATER_STEP_INCREMENT = 50;  // 每透過澆水結緣 1 位好友，自己去其他陌生庭園的目標 +50 次
+
+function getVisitorStrangerWaterThreshold(visitorFarmDoc) {
+    const matchedCount = Math.max(0, Math.floor(Number((visitorFarmDoc && visitorFarmDoc.strangerWaterFriendCount) || 0)));
+    return STRANGER_WATER_BASE_THRESHOLD + matchedCount * STRANGER_WATER_STEP_INCREMENT;
+}
 
 let farmState = {
     playerId: '',
@@ -1365,6 +1371,7 @@ function createDefaultFarmProfile(playerId, nickname) {
         activeCoopPartnerId: '',
         activeCoopPartnerId_1: '',
         activeCoopPartnerId_2: '',
+        strangerWaterFriendCount: 0, // 自己透過幫陌生人澆水結緣成為好友的累積人數（決定自己去其他陌生庭園的門檻：100 + N * 50）
         strangerWaterCounts: {}, // { [visitorId]: count }
         pendingFriendOffers: {}, // { [visitorId]: { visitorId, visitorName, count, createdAt } }
         logs: [],
@@ -1473,6 +1480,7 @@ function normalizeFarmDoc(rawDoc, playerId, nickname) {
         activeCoopPartnerId: String(rawDoc.activeCoopPartnerId || '').trim(),
         activeCoopPartnerId_1: String(rawDoc.activeCoopPartnerId_1 || '').trim(),
         activeCoopPartnerId_2: String(rawDoc.activeCoopPartnerId_2 || '').trim(),
+        strangerWaterFriendCount: Math.max(0, Math.floor(Number(rawDoc.strangerWaterFriendCount || 0))),
         strangerWaterCounts: (rawDoc.strangerWaterCounts && typeof rawDoc.strangerWaterCounts === 'object') ? rawDoc.strangerWaterCounts : {},
         pendingFriendOffers: (rawDoc.pendingFriendOffers && typeof rawDoc.pendingFriendOffers === 'object') ? rawDoc.pendingFriendOffers : {},
         logs: cleanedLogs,
@@ -1737,7 +1745,7 @@ function selectSeed(seedId) {
 function petGuardCat() {
     const lines = [
         '喵嗚～同一朵花最多不同 10 位玩家澆水（自己縮短 1%、別人縮短 2%）！',
-        '呼嚕呼嚕～陌生人幫你澆水累積滿 100 次，就會跳出結緣加好友邀請喔！',
+        '呼嚕呼嚕～陌生人幫你澆水累積滿 100 次（每結緣 1 人目標 +50 次），就會跳出結緣加好友邀請喔！',
         '喵！等級提升並存夠金幣，就能解鎖第 4、5、6 號花盆啦！',
         '喵～留言板最多可釘選 3 則重要留言永久保留喔！'
     ];
@@ -2018,9 +2026,10 @@ function renderFarmPlots(forceFullRebuild = false) {
         visitBanner.classList.toggle('hidden', !isVisiting);
         if (isVisiting) {
             const myCountToOwner = Number((targetFarm.strangerWaterCounts && targetFarm.strangerWaterCounts[farmState.playerId]) || 0);
+            const curThreshold = getVisitorStrangerWaterThreshold(farmState.myFarm);
             visitText.textContent = farmState.viewingIsFriend
                 ? `正在拜訪好友「${targetFarm.ownerName}」`
-                : `串門中（已幫澆水 ${myCountToOwner}/${STRANGER_WATER_FRIEND_THRESHOLD} 次）`;
+                : `串門中（已幫澆水 ${myCountToOwner}/${curThreshold} 次）`;
         }
     }
     if (gbCountTag) {
@@ -2763,22 +2772,26 @@ async function waterPlot(plotIdx) {
         if (!farmState.viewingIsFriend) {
             const countsMap = { ...(freshOwnerFarm.strangerWaterCounts || {}) };
             const nextStrangerTotal = Number(countsMap[farmState.playerId] || 0) + 1;
+            const curThreshold = getVisitorStrangerWaterThreshold(farmState.myFarm);
             countsMap[farmState.playerId] = nextStrangerTotal;
             freshOwnerFarm.strangerWaterCounts = countsMap;
             patchOwnerPayload[`strangerWaterCounts/${farmState.playerId}`] = nextStrangerTotal;
             strangerWaterCountDisplay = `
-💖 你已累積幫「${freshOwnerFarm.ownerName}」澆水 ${nextStrangerTotal} / ${STRANGER_WATER_FRIEND_THRESHOLD} 次！`;
+💖 你已累積幫「${freshOwnerFarm.ownerName}」澆水 ${nextStrangerTotal} / ${curThreshold} 次！`;
 
-            if (nextStrangerTotal >= STRANGER_WATER_FRIEND_THRESHOLD) {
+            if (nextStrangerTotal >= curThreshold) {
                 const offerObj = {
                     visitorId: farmState.playerId,
                     visitorName: farmState.nickname,
                     count: nextStrangerTotal,
+                    threshold: curThreshold,
                     createdAt: nowTs
                 };
+                if (!freshOwnerFarm.pendingFriendOffers) freshOwnerFarm.pendingFriendOffers = {};
+                freshOwnerFarm.pendingFriendOffers[farmState.playerId] = offerObj;
                 patchOwnerPayload[`pendingFriendOffers/${farmState.playerId}`] = offerObj;
                 strangerWaterCountDisplay += `
-🎉 已達成 ${STRANGER_WATER_FRIEND_THRESHOLD} 次結緣門檻！已向「${freshOwnerFarm.ownerName}」發送加好友視窗通知！`;
+🎉 已達成 ${curThreshold} 次結緣門檻！已向「${freshOwnerFarm.ownerName}」發送加好友視窗通知！`;
             }
         }
 
@@ -3077,7 +3090,8 @@ function checkAndPromptStrangerFriendOffers(autoPopup = true) {
         farmState.activeOfferRequesterId = String(firstOffer.visitorId);
         const textEl = document.getElementById('strangerOfferText');
         if (textEl) {
-            textEl.textContent = `訪客「${firstOffer.visitorName}（ID: ${firstOffer.visitorId}）」已經默默幫你的庭園澆水累積達 ${firstOffer.count || 100} 次啦！
+            const reachedCount = Number(firstOffer.count || firstOffer.threshold || STRANGER_WATER_BASE_THRESHOLD);
+            textEl.textContent = `訪客「${firstOffer.visitorName}（ID: ${firstOffer.visitorId}）」已經默默幫你的庭園澆水累積達 ${reachedCount} 次啦！
 請問你願意與他成為正式好友嗎？`;
         }
         openModalPanel('strangerFriendOfferModal');
@@ -3088,7 +3102,7 @@ function openPendingFriendRequestsModal() {
     checkAndPromptStrangerFriendOffers(true);
 }
 
-async function linkMainSiteFriendshipAndChat(userAId, userBId) {
+async function linkMainSiteFriendshipAndChat(userAId, userBId, waterGoalCount = STRANGER_WATER_BASE_THRESHOLD) {
     const idA = String(userAId).trim();
     const idB = String(userBId).trim();
     if (!idA || !idB || idA === idB) return;
@@ -3132,7 +3146,7 @@ async function linkMainSiteFriendshipAndChat(userAId, userBId) {
         id: welcomeMsgId,
         senderId: 'system',
         senderName: '',
-        text: `🌸【月老御花園結緣成功】「${docA.nickname || idA}」與「${docB.nickname || idB}」透過 100 次暖心澆水成為七日紅線好友啦！快打聲招呼吧～`,
+        text: `🌸【月老御花園結緣成功】「${docA.nickname || idA}」與「${docB.nickname || idB}」透過 ${Math.max(100, Number(waterGoalCount) || STRANGER_WATER_BASE_THRESHOLD)} 次暖心澆水成為七日紅線好友啦！快打聲招呼吧～`,
         time: timeStr,
         dateTime: dateTimeStr,
         ts: nowTs,
@@ -3203,10 +3217,34 @@ async function respondStrangerFriendOffer(accept) {
     if (acceptBtn) acceptBtn.disabled = true;
 
     try {
-        await linkMainSiteFriendshipAndChat(farmState.playerId, visitorId);
+        const [latestMyFarm, latestVisitorFarm] = await Promise.all([
+            fbGet(`${FARM_ROOT_NODE}/${farmState.playerId}`),
+            fbGet(`${FARM_ROOT_NODE}/${visitorId}`)
+        ]);
+        const prevVisitorMatchedNum = Math.max(0, Math.floor(Number((latestVisitorFarm && latestVisitorFarm.strangerWaterFriendCount) || 0)));
+        const nextVisitorMatchedNum = prevVisitorMatchedNum + 1;
+        const completedCount = Number(
+            offer.count ||
+            (latestMyFarm && latestMyFarm.strangerWaterCounts && latestMyFarm.strangerWaterCounts[visitorId]) ||
+            (STRANGER_WATER_BASE_THRESHOLD + prevVisitorMatchedNum * STRANGER_WATER_STEP_INCREMENT)
+        );
+
+        await linkMainSiteFriendshipAndChat(farmState.playerId, visitorId, completedCount);
 
         const nowTs = Date.now();
-        await fbPatch(`${FARM_ROOT_NODE}/${farmState.playerId}`, { updatedAt: nowTs });
+        await Promise.all([
+            fbPatch(`${FARM_ROOT_NODE}/${farmState.playerId}`, {
+                [`strangerWaterCounts/${visitorId}`]: null,
+                updatedAt: nowTs
+            }),
+            fbPatch(`${FARM_ROOT_NODE}/${visitorId}`, {
+                strangerWaterFriendCount: nextVisitorMatchedNum,
+                updatedAt: nowTs
+            })
+        ]);
+        if (farmState.myFarm.strangerWaterCounts) {
+            delete farmState.myFarm.strangerWaterCounts[visitorId];
+        }
 
         // 重新讀取最新主站好友清單
         const updatedUser = await fbGet(`${MAIN_USERS_NODE}/${farmState.playerId}`);
@@ -5814,7 +5852,7 @@ function renderCoopHeartPotModal() {
                 <div class="font-black text-sm text-[#8f4452]">目前尚無已配對好友</div>
                 <p class="text-xs font-bold text-[#5a3e2b] leading-relaxed">
                     「💞 紅線同心花盆」限已配對好友共同認領！<br>
-                    先到主頁參加月老牽線或在御花園累積 100 次澆水結緣成為好友吧！
+                    先到主頁參加月老牽線或在御花園累積 100 次起暖心澆水結緣成為好友吧！
                 </p>
             </div>
             ${milestoneHtml}
