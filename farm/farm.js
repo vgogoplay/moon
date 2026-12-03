@@ -698,6 +698,7 @@ function openModalPanel(id) {
 }
 
 function closeModalPanel(id) {
+    if (id === 'coopHeartPotModal') isCoopPartnerDropdownOpen = false;
     const el = document.getElementById(id);
     if (el) el.classList.add('hidden');
 }
@@ -4292,6 +4293,7 @@ let coopPotCache = {}; // { [pairKey]: coopDoc }
 let selectedCoopPartnerIds = ['', '', '']; // 各自對應第 1、2、3 盆選擇的好友 ID
 let activeCoopSlotIndex = 0;               // 目前開啟彈窗操作的同心花盆槽位（0, 1, 2）
 let isCoopActionBusy = false;
+let isCoopPartnerDropdownOpen = false;     // 追蹤好友下拉選單是否正被點擊展開中，避免每秒計時器重繪導致選單縮回
 
 function getCoopPairKey(idA, idB) {
     const a = String(idA || '').trim();
@@ -4935,6 +4937,10 @@ function tickCoopHeartPotStage() {
     });
     const modalEl = document.getElementById('coopHeartPotModal');
     if (modalEl && !modalEl.classList.contains('hidden')) {
+        const activeTag = document.activeElement ? document.activeElement.tagName : '';
+        if (isCoopPartnerDropdownOpen || activeTag === 'SELECT' || activeTag === 'OPTION') {
+            return;
+        }
         if (_coopModalReadOnlyContext) {
             renderCoopHeartPotReadOnlyModal();
         } else {
@@ -5263,7 +5269,7 @@ function renderCoopHeartPotModal() {
         <div class="p-2.5 rounded-2xl bg-[#f5e7cc] border-2 border-[#6b4430] text-xs">
             <div class="flex items-center justify-between gap-2">
                 <span class="font-black text-[#5a3e2b] shrink-0">💞 第 ${s + 1} 盆邀請好友：</span>
-                <select onchange="onCoopPartnerSelectChange(this.value)" class="flex-1 min-w-0 px-2.5 py-1.5 rounded-xl border border-[#6b4430] bg-white font-black text-[#8f4452] outline-none">
+                <select onmousedown="isCoopPartnerDropdownOpen=true" ontouchstart="isCoopPartnerDropdownOpen=true" onfocus="isCoopPartnerDropdownOpen=true" onblur="isCoopPartnerDropdownOpen=false" onchange="isCoopPartnerDropdownOpen=false; onCoopPartnerSelectChange(this.value)" class="flex-1 min-w-0 px-2.5 py-1.5 rounded-xl border border-[#6b4430] bg-white font-black text-[#8f4452] outline-none">
                     ${availableFriends.map(f => `<option value="${escapeHtml(f.id)}" ${String(f.id) === String(partner.id) ? 'selected' : ''}>${escapeHtml(f.nickname)}</option>`).join('')}
                 </select>
             </div>
