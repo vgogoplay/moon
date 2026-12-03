@@ -391,9 +391,9 @@
         <!-- ==================== 已登入：精緻日系櫻花神社庭園全景 ==================== -->
         <main id="farmMainSection" class="hidden relative z-10 space-y-2">
 
-            <!-- 1. 遠景層：富士山遠景 × 朝霞雲海 × 朱紅鳥居神社 × 5 大和風庭園造景 -->
-            <div class="relative w-full px-2 sm:px-4 pt-1">
-                <svg viewBox="0 0 840 226" class="w-full h-auto block overflow-visible">
+            <!-- 1. 遠景層：富士山遠景 × 朝霞雲海 × 大中央朱紅鳥居神社 × 互不遮擋 6 大和風庭園造景 -->
+            <div class="relative w-full px-1 sm:px-3 pt-1">
+                <svg viewBox="0 0 920 268" class="w-full h-auto block overflow-visible">
                     <defs>
                         <linearGradient id="mtGrad" x1="0" y1="0" x2="0" y2="1">
                             <stop offset="0%" stop-color="#c3d4cf"/>
@@ -435,47 +435,34 @@
                         </filter>
                     </defs>
 
-                    <!-- 景觀 6：遠景富士山與朝霞雲帶（可解鎖：Lv.25・採花金幣 +3%） -->
-                    <g id="sceneryNode_fuji" onclick="onSceneryItemClick('fuji')" class="cursor-pointer transition-all duration-300" style="opacity: 0.45; filter: grayscale(0.85);">
-                        <path d="M510 126 Q575 74 610 38 Q625 26 640 38 Q675 74 745 126 Z" fill="url(#fujiGrad)" stroke="#6c8499" stroke-width="1.8"/>
-                        <path d="M594 54 L610 38 Q625 26 640 38 L656 54 L644 50 L635 58 L625 49 L615 57 L606 50 Z" fill="#fffdf9" opacity="0.95"/>
-                        <ellipse cx="565" cy="96" rx="68" ry="10" fill="#fff7f9" opacity="0.65"/>
-                        <ellipse cx="685" cy="104" rx="74" ry="11" fill="#fff7f9" opacity="0.58"/>
-                        <g id="sceneryLock_fuji" transform="translate(601, 46)">
-                            <rect x="0" y="0" width="48" height="22" rx="11" fill="#fffdf8" stroke="#593a28" stroke-width="2.2"/>
-                            <text x="24" y="15" text-anchor="middle" font-size="11" font-weight="900" fill="#593a28">🔒Lv.25</text>
-                        </g>
-                    </g>
-
                     <!-- 遠山層疊 -->
-                    <path d="M0 118 Q135 54 285 104 Q445 48 615 100 Q735 64 840 108 L840 160 L0 160 Z" fill="url(#mtGrad)" opacity="0.76"/>
+                    <path d="M0 138 Q155 74 320 124 Q480 68 655 120 Q795 84 920 128 L920 185 L0 185 Z" fill="url(#mtGrad)" opacity="0.76"/>
                     <!-- 苔庭丘陵草坡與踏石小徑 -->
-                    <path d="M0 132 Q220 114 420 130 Q640 144 840 124 L840 226 L0 226 Z" fill="url(#mossHill)" stroke="#6b422d" stroke-width="2.6"/>
-                    <path d="M0 140 Q220 122 420 138 Q640 152 840 132" fill="none" stroke="#dff0be" stroke-width="2.2" opacity="0.75"/>
+                    <path d="M0 156 Q240 138 460 154 Q700 168 920 148 L920 268 L0 268 Z" fill="url(#mossHill)" stroke="#6b422d" stroke-width="2.6"/>
+                    <path d="M0 164 Q240 146 460 162 Q700 176 920 156" fill="none" stroke="#dff0be" stroke-width="2.2" opacity="0.75"/>
                     <!-- 庭園飛石小徑（飛び石） -->
-                    <ellipse cx="364" cy="186" rx="22" ry="7" fill="#d8d1c5" stroke="#6b422d" stroke-width="2"/>
-                    <ellipse cx="422" cy="176" rx="26" ry="8" fill="#e3ddd2" stroke="#6b422d" stroke-width="2"/>
-                    <ellipse cx="478" cy="188" rx="22" ry="7" fill="#d4cdc0" stroke="#6b422d" stroke-width="2"/>
+                    <ellipse cx="392" cy="246" rx="26" ry="8" fill="#d8d1c5" stroke="#6b422d" stroke-width="2"/>
+                    <ellipse cx="460" cy="236" rx="30" ry="9" fill="#e3ddd2" stroke="#6b422d" stroke-width="2"/>
+                    <ellipse cx="528" cy="248" rx="26" ry="8" fill="#d4cdc0" stroke="#6b422d" stroke-width="2"/>
 
-                    <!-- 景觀 1：左側八重櫻大樹（可解鎖：金幣 +1%） -->
-                    <g id="sceneryNode_sakuraBig" onclick="onSceneryItemClick('sakuraBig')" transform="translate(18, 12)" filter="url(#softShrineShadow)" class="cursor-pointer transition-all duration-300" style="opacity: 0.42; filter: grayscale(0.85);">
+                    <!-- 景觀 1（左上方獨立區）：八重櫻大樹（Lv.5・金幣 +1%） -->
+                    <g id="sceneryNode_sakuraBig" onclick="onSceneryItemClick('sakuraBig')" transform="translate(8, 6) scale(0.84)" filter="url(#softShrineShadow)" class="cursor-pointer transition-all duration-300" style="opacity: 0.42; filter: grayscale(0.85);">
                         <path d="M76 154 Q84 114 70 86 M86 154 Q88 118 106 94 M80 120 Q58 106 46 96" stroke="#5c3824" stroke-width="10" stroke-linecap="round" fill="none"/>
                         <circle cx="48" cy="76" r="35" fill="url(#sakuraTreeGrad)" stroke="#5c3824" stroke-width="2.5"/>
                         <circle cx="116" cy="78" r="33" fill="url(#sakuraTreeGrad)" stroke="#593a28" stroke-width="2.5"/>
                         <circle cx="84" cy="48" r="42" fill="url(#sakuraTreeGrad)" stroke="#5c3824" stroke-width="2.5"/>
                         <circle cx="64" cy="56" r="24" fill="#ffe8ef" opacity="0.72"/>
                         <circle cx="96" cy="42" r="18" fill="#fff5f8" opacity="0.65"/>
-                        <!-- 垂掛櫻花枝 -->
                         <circle cx="34" cy="108" r="5" fill="#ff9eb5" stroke="#5c3824" stroke-width="1.5"/>
                         <circle cx="128" cy="106" r="5" fill="#ffd6e0" stroke="#5c3824" stroke-width="1.5"/>
-                        <g id="sceneryLock_sakuraBig" transform="translate(60, 66)">
-                            <rect x="0" y="0" width="48" height="24" rx="12" fill="#fffdf8" stroke="#593a28" stroke-width="2.4"/>
-                            <text x="24" y="16" text-anchor="middle" font-size="11" font-weight="900" fill="#593a28">🔒Lv.5</text>
+                        <g id="sceneryLock_sakuraBig" transform="translate(56, 62)">
+                            <rect x="0" y="0" width="54" height="25" rx="12.5" fill="#fffdf8" stroke="#593a28" stroke-width="2.4"/>
+                            <text x="27" y="17" text-anchor="middle" font-size="11.5" font-weight="900" fill="#593a28">🔒Lv.5</text>
                         </g>
                     </g>
 
-                    <!-- 景觀 2：春日石燈籠（可解鎖：成長時間 -1%） -->
-                    <g id="sceneryNode_lantern" onclick="onSceneryItemClick('lantern')" transform="translate(180, 84)" filter="url(#softShrineShadow)" class="cursor-pointer transition-all duration-300" style="opacity: 0.42; filter: grayscale(0.85);">
+                    <!-- 景觀 2（左下草坡獨立區）：祈願石燈籠（Lv.10・時間 -1%） -->
+                    <g id="sceneryNode_lantern" onclick="onSceneryItemClick('lantern')" transform="translate(132, 134) scale(0.92)" filter="url(#softShrineShadow)" class="cursor-pointer transition-all duration-300" style="opacity: 0.42; filter: grayscale(0.85);">
                         <ellipse cx="22" cy="76" rx="18" ry="4.5" fill="rgba(50,35,20,0.22)"/>
                         <rect x="14" y="46" width="16" height="24" rx="3" fill="#e5dfd3" stroke="#593a28" stroke-width="2.3"/>
                         <rect x="8" y="66" width="28" height="8" rx="3" fill="#cfc7b8" stroke="#593a28" stroke-width="2.3"/>
@@ -484,14 +471,27 @@
                         <circle cx="22" cy="35" r="3.5" fill="#fffbe6"/>
                         <polygon points="2,24 22,9 42,24" fill="#c7bfb0" stroke="#593a28" stroke-width="2.4" stroke-linejoin="round"/>
                         <circle cx="22" cy="7" r="3.2" fill="#d9cfc0" stroke="#593a28" stroke-width="1.8"/>
-                        <g id="sceneryLock_lantern" transform="translate(-2, 78)">
-                            <rect x="0" y="0" width="48" height="22" rx="11" fill="#fffdf8" stroke="#593a28" stroke-width="2.2"/>
-                            <text x="24" y="15" text-anchor="middle" font-size="11" font-weight="900" fill="#593a28">🔒Lv.10</text>
+                        <g id="sceneryLock_lantern" transform="translate(-3, 78)">
+                            <rect x="0" y="0" width="50" height="22" rx="11" fill="#fffdf8" stroke="#593a28" stroke-width="2.2"/>
+                            <text x="25" y="15" text-anchor="middle" font-size="11" font-weight="900" fill="#593a28">🔒Lv.10</text>
                         </g>
                     </g>
 
-                    <!-- 中央神社朱紅鳥居（所有人累積贊助 1500 金幣解鎖・時效 3 天・未贊助 1% / 贊助1次以上 2% / 花王 10% 加金幣與減時間） -->
-                    <g id="sceneryNode_torii" onclick="onSceneryItemClick('torii')" transform="translate(316, 18)" filter="url(#softShrineShadow)" class="cursor-pointer transition-all duration-300" style="opacity: 0.5; filter: grayscale(0.8);">
+                    <!-- 景觀 5（鳥居左側草坡獨立區）：💞 戀人比翼花亭（隨紅線同心花盆連動點亮） -->
+                    <g id="sceneryNode_loverArch" onclick="onSceneryItemClick('loverArch')" transform="translate(198, 174) scale(0.95)" filter="url(#softShrineShadow)" class="cursor-pointer transition-all duration-300" style="opacity: 0.45; filter: grayscale(0.85);">
+                        <path d="M12 68 C12 20, 68 20, 68 68" fill="none" stroke="#e34b6b" stroke-width="6.5" stroke-linecap="round"/>
+                        <path d="M12 68 C12 20, 68 20, 68 68" fill="none" stroke="#593a28" stroke-width="2.2" stroke-linecap="round"/>
+                        <circle cx="17" cy="38" r="8.5" fill="#ffb7c8" stroke="#593a28" stroke-width="1.8"/>
+                        <circle cx="63" cy="38" r="8.5" fill="#ffb7c8" stroke="#593a28" stroke-width="1.8"/>
+                        <path d="M40 22 C36 17, 29 19, 29 24.5 C29 30, 40 36.5, 40 36.5 C40 36.5, 51 30, 51 24.5 C51 19, 44 17, 40 22 Z" fill="#ff4769" stroke="#593a28" stroke-width="2"/>
+                        <g id="sceneryLock_loverArch" transform="translate(8, 45)">
+                            <rect x="0" y="0" width="64" height="22" rx="11" fill="#fff0f3" stroke="#593a28" stroke-width="2.2"/>
+                            <text x="32" y="15" text-anchor="middle" font-size="10.5" font-weight="900" fill="#8f4452">💞同心花亭</text>
+                        </g>
+                    </g>
+
+                    <!-- 大中央神社朱紅鳥居（放大 1.48 倍居中展示，與左右兩側建築完全拉開間距互不遮擋） -->
+                    <g id="sceneryNode_torii" onclick="onSceneryItemClick('torii')" transform="translate(309, -12) scale(1.48)" filter="url(#softShrineShadow)" class="cursor-pointer transition-all duration-300" style="opacity: 0.5; filter: grayscale(0.8);">
                         <ellipse cx="102" cy="144" rx="88" ry="9" fill="rgba(55, 34, 20, 0.2)"/>
                         <!-- 龜腹基石 -->
                         <rect x="32" y="128" width="26" height="14" rx="4" fill="#463732" stroke="#2a1d1a" stroke-width="2.3"/>
@@ -518,14 +518,26 @@
                         <polygon points="122,71 128,71 125,84 119,84" fill="#fffdf8" stroke="#593a28" stroke-width="1.5"/>
                     </g>
 
-                    <!-- 鳥居神社狀態木牌（獨立於半透明濾鏡之外，100% 清晰高亮顯示贊助進度 % 或本次花王暱稱） -->
-                    <g id="toriiPlaqueGroup" onclick="onSceneryItemClick('torii')" transform="translate(306, 106)" filter="url(#softShrineShadow)" class="cursor-pointer">
-                        <rect id="toriiPlaqueBg" x="0" y="0" width="224" height="36" rx="18" fill="#fffdf8" stroke="#593a28" stroke-width="2.8"/>
-                        <text id="toriiPlaqueText" x="112" y="23.5" text-anchor="middle" font-size="15.5" font-weight="900" fill="#8f4452">🔒贊助進度 0%</text>
+                    <!-- 大中央鳥居狀態木牌（進一步加大加寬，高對比清晰顯示贊助進度 % 或本次花王） -->
+                    <g id="toriiPlaqueGroup" onclick="onSceneryItemClick('torii')" transform="translate(292, 152)" filter="url(#softShrineShadow)" class="cursor-pointer">
+                        <rect id="toriiPlaqueBg" x="0" y="0" width="336" height="54" rx="27" fill="#fffdf8" stroke="#593a28" stroke-width="3.6"/>
+                        <text id="toriiPlaqueText" x="168" y="35" text-anchor="middle" font-size="24" font-weight="900" fill="#8f4452">🔒贊助進度 0%</text>
                     </g>
 
-                    <!-- 景觀 3：結緣繪馬架（可解鎖：金幣 +2%） -->
-                    <g id="sceneryNode_emaRack" onclick="onSceneryItemClick('emaRack')" transform="translate(572, 66)" filter="url(#softShrineShadow)" class="cursor-pointer transition-all duration-300" style="opacity: 0.42; filter: grayscale(0.85);">
+                    <!-- 景觀 6（右上遠山獨立區）：靈峰富士山（Lv.25・採花金幣 +3%） -->
+                    <g id="sceneryNode_fuji" onclick="onSceneryItemClick('fuji')" transform="translate(225, -18) scale(0.82)" class="cursor-pointer transition-all duration-300" style="opacity: 0.45; filter: grayscale(0.85);">
+                        <path d="M510 126 Q575 74 610 38 Q625 26 640 38 Q675 74 745 126 Z" fill="url(#fujiGrad)" stroke="#6c8499" stroke-width="1.8"/>
+                        <path d="M594 54 L610 38 Q625 26 640 38 L656 54 L644 50 L635 58 L625 49 L615 57 L606 50 Z" fill="#fffdf9" opacity="0.95"/>
+                        <ellipse cx="565" cy="96" rx="68" ry="10" fill="#fff7f9" opacity="0.65"/>
+                        <ellipse cx="685" cy="104" rx="74" ry="11" fill="#fff7f9" opacity="0.58"/>
+                        <g id="sceneryLock_fuji" transform="translate(599, 52)">
+                            <rect x="0" y="0" width="54" height="24" rx="12" fill="#fffdf8" stroke="#593a28" stroke-width="2.4"/>
+                            <text x="27" y="16.5" text-anchor="middle" font-size="11.5" font-weight="900" fill="#593a28">🔒Lv.25</text>
+                        </g>
+                    </g>
+
+                    <!-- 景觀 3（右下草坡獨立區）：結緣繪馬架（Lv.15・金幣 +2%） -->
+                    <g id="sceneryNode_emaRack" onclick="onSceneryItemClick('emaRack')" transform="translate(646, 134) scale(0.86)" filter="url(#softShrineShadow)" class="cursor-pointer transition-all duration-300" style="opacity: 0.42; filter: grayscale(0.85);">
                         <rect x="12" y="14" width="8" height="76" rx="2" fill="url(#woodWarm)" stroke="#593a28" stroke-width="2.4"/>
                         <rect x="134" y="14" width="8" height="76" rx="2" fill="url(#woodWarm)" stroke="#593a28" stroke-width="2.4"/>
                         <path d="M2 14 L77 3 L152 14 L148 22 L77 12 L6 22 Z" fill="#b87b4b" stroke="#593a28" stroke-width="2.4"/>
@@ -535,33 +547,20 @@
                         <polygon points="62,42 70,37 78,42 78,55 62,55" fill="#fdf3d7" stroke="#593a28" stroke-width="1.8"/>
                         <polygon points="90,42 98,37 106,42 106,55 90,55" fill="#ffd6e0" stroke="#593a28" stroke-width="1.8"/>
                         <polygon points="116,42 124,37 132,42 132,55 116,55" fill="#fdf3d7" stroke="#593a28" stroke-width="1.8"/>
-                        <g id="sceneryLock_emaRack" transform="translate(53, 66)">
-                            <rect x="0" y="0" width="48" height="24" rx="12" fill="#fffdf8" stroke="#593a28" stroke-width="2.4"/>
-                            <text x="24" y="16" text-anchor="middle" font-size="11" font-weight="900" fill="#593a28">🔒Lv.15</text>
+                        <g id="sceneryLock_emaRack" transform="translate(51, 68)">
+                            <rect x="0" y="0" width="52" height="24" rx="12" fill="#fffdf8" stroke="#593a28" stroke-width="2.4"/>
+                            <text x="26" y="16.5" text-anchor="middle" font-size="11.5" font-weight="900" fill="#593a28">🔒Lv.15</text>
                         </g>
                     </g>
 
-                    <!-- 景觀 4：右邊緣緋櫻花叢（可解鎖：成長時間 -2%） -->
-                    <g id="sceneryNode_sakuraBush" onclick="onSceneryItemClick('sakuraBush')" transform="translate(745, 22)" filter="url(#softShrineShadow)" class="cursor-pointer transition-all duration-300" style="opacity: 0.42; filter: grayscale(0.85);">
-                        <circle cx="48" cy="56" r="37" fill="url(#sakuraTreeGrad)" stroke="#6b4430" stroke-width="2.5"/>
-                        <circle cx="22" cy="82" r="27" fill="#ffd6e0" stroke="#6b4430" stroke-width="2.3"/>
-                        <circle cx="42" cy="48" r="16" fill="#fff5f8" opacity="0.68"/>
+                    <!-- 景觀 4（最右邊緣草坡獨立區）：緋櫻花叢（Lv.20・成長時間 -2%） -->
+                    <g id="sceneryNode_sakuraBush" onclick="onSceneryItemClick('sakuraBush')" transform="translate(808, 128) scale(0.9)" filter="url(#softShrineShadow)" class="cursor-pointer transition-all duration-300" style="opacity: 0.42; filter: grayscale(0.85);">
+                        <circle cx="52" cy="54" r="35" fill="url(#sakuraTreeGrad)" stroke="#6b4430" stroke-width="2.5"/>
+                        <circle cx="24" cy="78" r="25" fill="#ffd6e0" stroke="#6b4430" stroke-width="2.3"/>
+                        <circle cx="46" cy="46" r="15" fill="#fff5f8" opacity="0.68"/>
                         <g id="sceneryLock_sakuraBush" transform="translate(14, 92)">
-                            <rect x="0" y="0" width="48" height="24" rx="12" fill="#fffdf8" stroke="#593a28" stroke-width="2.4"/>
-                            <text x="24" y="16" text-anchor="middle" font-size="11" font-weight="900" fill="#593a28">🔒Lv.20</text>
-                        </g>
-                    </g>
-
-                    <!-- 景觀 5：💞 戀人比翼花亭（隨紅線同心花盆連動點亮） -->
-                    <g id="sceneryNode_loverArch" onclick="onSceneryItemClick('loverArch')" transform="translate(230, 134)" filter="url(#softShrineShadow)" class="cursor-pointer transition-all duration-300" style="opacity: 0.45; filter: grayscale(0.85);">
-                        <path d="M12 68 C12 20, 68 20, 68 68" fill="none" stroke="#e34b6b" stroke-width="6.5" stroke-linecap="round"/>
-                        <path d="M12 68 C12 20, 68 20, 68 68" fill="none" stroke="#593a28" stroke-width="2.2" stroke-linecap="round"/>
-                        <circle cx="17" cy="38" r="8.5" fill="#ffb7c8" stroke="#593a28" stroke-width="1.8"/>
-                        <circle cx="63" cy="38" r="8.5" fill="#ffb7c8" stroke="#593a28" stroke-width="1.8"/>
-                        <path d="M40 22 C36 17, 29 19, 29 24.5 C29 30, 40 36.5, 40 36.5 C40 36.5, 51 30, 51 24.5 C51 19, 44 17, 40 22 Z" fill="#ff4769" stroke="#593a28" stroke-width="2"/>
-                        <g id="sceneryLock_loverArch" transform="translate(10, 45)">
-                            <rect x="0" y="0" width="60" height="22" rx="11" fill="#fff0f3" stroke="#593a28" stroke-width="2.2"/>
-                            <text x="30" y="15" text-anchor="middle" font-size="10" font-weight="900" fill="#8f4452">💞同心花亭</text>
+                            <rect x="0" y="0" width="52" height="24" rx="12" fill="#fffdf8" stroke="#593a28" stroke-width="2.4"/>
+                            <text x="26" y="16.5" text-anchor="middle" font-size="11.5" font-weight="900" fill="#593a28">🔒Lv.20</text>
                         </g>
                     </g>
                 </svg>
@@ -946,6 +945,6 @@
     </div>
 
     <script src="../shared/auth.js?v=20261130jp28"></script>
-    <script src="farm.js?v=20261203jp148"></script>
+    <script src="farm.js?v=20261203jp153"></script>
 </body>
 </html>

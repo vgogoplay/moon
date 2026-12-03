@@ -4301,7 +4301,7 @@ function renderMyPetsInfoModal() {
                </button>`
             : `<button type="button" onclick="feedMyPatrolPet('${escapeHtml(String(pet.id))}')"
                    class="w-full py-1.5 px-1.5 rounded-lg bg-[#ffe27a] hover:bg-[#ffeb9e] border-2 border-[#593a28] text-[10px] font-black text-[#4a3228] leading-tight">
-                   🍖 餵食 (-1份)
+                   🍖 餵食
                </button>`;
 
         return `
@@ -4312,7 +4312,6 @@ function renderMyPetsInfoModal() {
                     壽命：<span class="${st.isAlive ? 'text-emerald-700' : 'text-rose-600'} font-black">${lifeText}</span>
                 </div>
                 <div class="text-[10px] font-black leading-tight ${st.isFed ? 'text-emerald-700' : 'text-rose-600'}">${fedText}</div>
-                <div class="text-[9px] font-bold text-[#785c46] flex-1">每8小時會餓</div>
                 ${actionBtnHtml}
             </div>
         `;
@@ -4324,13 +4323,13 @@ function renderMyPetsInfoModal() {
         return st.isAlive && !st.isFed;
     }).length;
     const feedAllBtnLabel = hungryAliveCount > 0
-        ? `🍖 一鍵餵食飢餓寵物（${hungryAliveCount} 隻）`
-        : `🍖 一鍵全部餵食（${alivePetsCount} 隻）`;
+        ? `🍖 一鍵餵食飢餓寵物(${hungryAliveCount} 隻) /// 持有零食 ：${mySnacks}份`
+        : `🍖 一鍵全部餵食(${alivePetsCount} 隻) /// 持有零食 ：${mySnacks}份`;
 
     bodyEl.innerHTML = `
-        <div class="flex items-center justify-between px-3 py-2 rounded-xl bg-[#f5e7cc] border-2 border-[#6b4430] text-xs font-black text-[#5a3e2b]">
-            <span>🛡️ 目前防偷機率：${defInfo.blockChancePct}%</span>
-            <span>🍖 持有零食：${mySnacks} 份</span>
+        <div class="flex flex-wrap items-center justify-between gap-1.5 px-3 py-2 rounded-xl bg-[#f5e7cc] border-2 border-[#6b4430] text-xs font-black text-[#5a3e2b]">
+            <span>🛡️ 防偷機率：${defInfo.blockChancePct}%</span>
+            <span>🍖 每8小時需要吃飯</span>
         </div>
 
         ${alivePetsCount > 0 ? `
