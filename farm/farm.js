@@ -2657,12 +2657,12 @@ async function waterPlot(plotIdx) {
     if (isVisiting && typeof getGardenPetDefenseInfo === 'function') {
         const defInfo = getGardenPetDefenseInfo(freshOwnerFarm || targetFarm, nowTs);
         const waterBonusPets = defInfo.activeFedPets.filter(p => p.type === 'cat' || p.type === 'rabbit');
-        if (waterBonusPets.length > 0) {
-            const pickedWaterPet = waterBonusPets[Math.floor(Math.random() * waterBonusPets.length)];
-            const triggerRate = pickedWaterPet.type === 'rabbit' ? 0.07 : 0.1;
+        for (const candidateWaterPet of waterBonusPets) {
+            const triggerRate = candidateWaterPet.type === 'rabbit' ? 0.07 : 0.1;
             if (Math.random() < triggerRate) {
                 selfReducePct = 3;
-                triggeredCatWaterBonus = pickedWaterPet;
+                triggeredCatWaterBonus = candidateWaterPet;
+                break; // 已觸發減時魔法，後續寵物不再比對
             }
         }
     }
@@ -2879,9 +2879,6 @@ async function stealFriendPlot(plotIdx) {
     if (typeof getGardenPetDefenseInfo === 'function') {
         const defInfo = getGardenPetDefenseInfo(friendFarmLatest, nowTs);
         if (defInfo.activeFedPets.length > 0 && Math.random() * 100 < defInfo.blockChancePct) {
-            const petObj = defInfo.activeFedPets[Math.floor(Math.random() * defInfo.activeFedPets.length)];
-            const petSpecies = petObj.type === 'dog' ? '守護狗狗' : (petObj.type === 'rabbit' ? '守護兔子' : '守護貓咪');
-            const petSound = petObj.type === 'dog' ? '汪汪！' : (petObj.type === 'rabbit' ? '噗噗！' : '喵嗚！');
             const blockTimeStr = new Date(nowTs).toLocaleTimeString('zh-TW', { hour: '2-digit', minute: '2-digit' });
 
             // 記錄此花盆已被該玩家嘗試偷取過（amount: 0 不佔用花朵10%被偷上限），除非種新的花否則無法再次偷取
@@ -2894,19 +2891,30 @@ async function stealFriendPlot(plotIdx) {
             };
             friendFarmLatest.plots[plotKey].stolenBy = { ...stolenMap, [farmState.playerId]: blockRecord };
 
-            // 🐶 狗狗（10%）/ 🐰 兔子（7%）反擊技能：成功阻擋對方偷菜後，有機率讓對方損失原本可偷金額（stealGain）並加到主人身上！
+            // 🐶 狗狗（10%）/ 🐰 兔子（7%）反擊技能：依序逐隻比對飽足寵物，若第 1 隻拿到錢則後續不再比對；若沒拿到則換下一隻繼續比對！
             let dogCounterAmount = 0;
+            let counterPetObj = null;
             let nextOwnerCoins = Number(friendFarmLatest.coins || 0);
-            const counterRate = petObj.type === 'dog' ? 0.1 : (petObj.type === 'rabbit' ? 0.07 : 0);
-            if (counterRate > 0 && Math.random() < counterRate) {
-                const thiefCurCoins = Math.max(0, Number(farmState.myFarm.coins || 0));
-                dogCounterAmount = Math.min(thiefCurCoins, stealGain);
-                if (dogCounterAmount > 0) {
-                    farmState.myFarm.coins = thiefCurCoins - dogCounterAmount;
-                    nextOwnerCoins += dogCounterAmount;
-                    friendFarmLatest.coins = nextOwnerCoins;
+            const thiefCurCoins = Math.max(0, Number(farmState.myFarm.coins || 0));
+
+            for (const candidatePet of defInfo.activeFedPets) {
+                const counterRate = candidatePet.type === 'dog' ? 0.1 : (candidatePet.type === 'rabbit' ? 0.07 : 0);
+                if (counterRate > 0 && Math.random() < counterRate) {
+                    const gainFromThief = Math.min(thiefCurCoins, stealGain);
+                    if (gainFromThief > 0) {
+                        dogCounterAmount = gainFromThief;
+                        counterPetObj = candidatePet;
+                        farmState.myFarm.coins = thiefCurCoins - dogCounterAmount;
+                        nextOwnerCoins += dogCounterAmount;
+                        friendFarmLatest.coins = nextOwnerCoins;
+                        break; // 已成功反拿到錢，後續寵物不再比對
+                    }
                 }
             }
+
+            const petObj = counterPetObj || defInfo.activeFedPets[Math.floor(Math.random() * defInfo.activeFedPets.length)];
+            const petSpecies = petObj.type === 'dog' ? '守護狗狗' : (petObj.type === 'rabbit' ? '守護兔子' : '守護貓咪');
+            const petSound = petObj.type === 'dog' ? '汪汪！' : (petObj.type === 'rabbit' ? '噗噗！' : '喵嗚！');
 
             const counterIcon = petObj.type === 'rabbit' ? '🐰' : '🐶';
             const logText = dogCounterAmount > 0
