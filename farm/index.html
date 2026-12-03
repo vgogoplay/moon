@@ -4,7 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
-    <title>月老御花園 🌸 日系庭園種花與好友串門</title>
+    <title>月老御花園 🌸 日系神社庭園</title>
     <script src="https://cdn.tailwindcss.com"></script>
     <link href="https://fonts.googleapis.com/css2?family=Noto+Serif+TC:wght@600;700;900&family=Zen+Maru+Gothic:wght@500;700;900&display=swap" rel="stylesheet">
     <style>
@@ -12,59 +12,72 @@
         body {
             margin: 0;
             font-family: "Zen Maru Gothic", -apple-system, BlinkMacSystemFont, "PingFang TC", sans-serif;
-            background: #2f2321;
-            color: #4a3228;
+            background: radial-gradient(circle at top, #3c2627 0%, #241718 65%, #180f10 100%);
+            color: #452b20;
             min-height: 100vh;
             overflow-x: hidden;
         }
         .font-jp-serif { font-family: "Noto Serif TC", serif; }
 
+        /* 精緻和風庭園舞台：朝霞櫻空 × 遠山雲霧 × 苔庭草坡 × 和紙暗紋 */
         .shrine-garden-stage {
             position: relative;
             min-height: 100vh;
             max-width: 960px;
             margin: 0 auto;
             background:
-                radial-gradient(circle at 82% 10%, rgba(255, 246, 214, 0.85) 0%, rgba(255, 218, 224, 0.35) 28%, transparent 55%),
+                radial-gradient(circle at 80% 7%, rgba(255, 244, 198, 0.92) 0%, rgba(255, 214, 224, 0.42) 26%, transparent 52%),
+                radial-gradient(circle at 18% 14%, rgba(255, 224, 234, 0.65) 0%, transparent 42%),
                 linear-gradient(180deg,
-                    #fce7ec 0%,
-                    #f8d5df 16%,
-                    #e7ece0 30%,
-                    #b7cf8e 34%,
-                    #98b86a 58%,
-                    #7da151 82%,
-                    #66893e 100%
+                    #fde9ee 0%,
+                    #f9d3de 15%,
+                    #f3dfe4 26%,
+                    #e2ebd8 32%,
+                    #b4ce8b 37%,
+                    #94b767 58%,
+                    #789d4e 81%,
+                    #5e8238 100%
                 );
-            box-shadow: 0 0 60px rgba(0, 0, 0, 0.45);
-            padding-bottom: 120px;
+            border-left: 3px solid rgba(114, 71, 46, 0.55);
+            border-right: 3px solid rgba(114, 71, 46, 0.55);
+            box-shadow: 0 0 72px rgba(0, 0, 0, 0.62), inset 0 0 60px rgba(255, 248, 232, 0.28);
+            padding-bottom: 124px;
             overflow-x: hidden;
         }
 
+        /* 精緻和紙金邊膠囊 */
         .washi-hud-pill {
-            background: linear-gradient(180deg, rgba(255, 252, 245, 0.96) 0%, rgba(248, 238, 220, 0.94) 100%);
-            backdrop-filter: blur(10px);
-            border: 2.5px solid #6b4430;
+            background:
+                radial-gradient(circle at 20% 20%, rgba(255, 255, 255, 0.95), transparent 70%),
+                linear-gradient(180deg, rgba(255, 251, 242, 0.97) 0%, rgba(245, 232, 208, 0.96) 100%);
+            backdrop-filter: blur(12px);
+            border: 2.5px solid #6b422d;
             border-radius: 999px;
             box-shadow:
-                0 3px 0 #4d2f20,
-                0 6px 14px rgba(74, 50, 40, 0.16),
-                inset 0 1.5px 0 rgba(255, 255, 255, 0.95);
+                0 3.5px 0 #4a2b1c,
+                0 8px 16px rgba(64, 38, 24, 0.18),
+                inset 0 1.5px 0 #ffffff,
+                inset 0 0 0 1.5px rgba(226, 183, 108, 0.45);
             display: inline-flex;
             align-items: center;
             white-space: nowrap;
         }
 
+        /* 漆器金蒔繪和風按鈕 */
         .washi-square-btn {
-            min-width: 52px;
-            height: 52px;
+            min-width: 54px;
+            height: 54px;
             padding: 4px 6px;
-            background: linear-gradient(180deg, #fffdf8 0%, #f3e4cb 100%);
-            border: 2.5px solid #6b4430;
-            border-radius: 16px;
+            background:
+                radial-gradient(circle at 50% 0%, rgba(255, 255, 255, 0.92), transparent 65%),
+                linear-gradient(180deg, #fffdf8 0%, #f2dfc0 100%);
+            border: 2.5px solid #6b422d;
+            border-radius: 17px;
             box-shadow:
-                0 3.5px 0 #4d2f20,
-                0 6px 12px rgba(60, 35, 20, 0.16),
-                inset 0 1.5px 0 #ffffff;
+                0 4px 0 #4a2b1c,
+                0 8px 14px rgba(55, 30, 16, 0.2),
+                inset 0 1.5px 0 #ffffff,
+                inset 0 0 0 1.5px rgba(224, 182, 110, 0.42);
             display: inline-flex;
             flex-direction: column;
             align-items: center;
@@ -72,21 +85,32 @@
             position: relative;
             cursor: pointer;
             text-decoration: none;
-            color: #4a3228;
-            transition: transform 0.14s ease, box-shadow 0.14s ease, background 0.14s ease;
+            color: #452b20;
+            transition: transform 0.16s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.16s ease, background 0.16s ease;
         }
         .washi-square-btn:hover {
-            transform: translateY(-2px);
-            background: linear-gradient(180deg, #ffffff 0%, #faeed8 100%);
+            transform: translateY(-2.5px);
+            background: linear-gradient(180deg, #ffffff 0%, #f9ebd2 100%);
+            box-shadow:
+                0 5.5px 0 #4a2b1c,
+                0 10px 18px rgba(55, 30, 16, 0.24),
+                inset 0 1.5px 0 #ffffff,
+                inset 0 0 0 1.5px rgba(235, 192, 112, 0.65);
         }
         .washi-square-btn:active {
             transform: translateY(2px);
-            box-shadow: 0 1px 0 #4d2f20;
+            box-shadow: 0 1.5px 0 #4a2b1c;
         }
         .washi-square-btn.active-tool {
-            background: linear-gradient(180deg, #ffe885 0%, #f5be41 100%);
+            background:
+                radial-gradient(circle at 50% 10%, rgba(255, 252, 224, 0.95), transparent 60%),
+                linear-gradient(180deg, #ffe788 0%, #f2b438 100%);
             transform: translateY(-3px);
-            box-shadow: 0 5px 0 #4d2f20, 0 0 14px rgba(245, 190, 65, 0.55);
+            border-color: #5c3522;
+            box-shadow:
+                0 5.5px 0 #4a2b1c,
+                0 0 18px rgba(245, 188, 66, 0.62),
+                inset 0 1.5px 0 #fffbe6;
         }
 
         .washi-badge {
@@ -97,9 +121,9 @@
             height: 20px;
             padding: 0 5px;
             border-radius: 999px;
-            background: linear-gradient(180deg, #f46b6b 0%, #d64545 100%);
-            border: 2px solid #fff8f0;
-            box-shadow: 0 2px 5px rgba(150, 30, 30, 0.4);
+            background: linear-gradient(180deg, #f25c69 0%, #c93442 100%);
+            border: 2px solid #fff9f0;
+            box-shadow: 0 2.5px 6px rgba(140, 24, 34, 0.45);
             color: #fff;
             font-size: 11px;
             font-weight: 900;
@@ -108,36 +132,42 @@
             justify-content: center;
         }
 
+        /* 花盆卡片與庭園苔地光暈 */
         .garden-plot-card {
             position: relative;
             display: flex;
             flex-direction: column;
             align-items: center;
             cursor: pointer;
-            transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1);
+            padding: 6px 4px 8px;
+            border-radius: 24px;
+            background: radial-gradient(ellipse at 50% 78%, rgba(255, 250, 235, 0.24) 0%, rgba(72, 108, 42, 0.08) 58%, transparent 76%);
+            transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1), filter 0.22s ease;
         }
         .garden-plot-card:hover {
-            transform: translateY(-4px) scale(1.02);
+            transform: translateY(-5px) scale(1.025);
+            filter: drop-shadow(0 8px 12px rgba(45, 32, 18, 0.18));
         }
         .garden-plot-card:active {
-            transform: scale(0.98);
+            transform: scale(0.97);
         }
 
+        /* 和風木牌倒數標籤 */
         .glass-time-tag {
-            background: linear-gradient(180deg, rgba(78, 52, 38, 0.92) 0%, rgba(56, 36, 26, 0.95) 100%);
-            border: 1.8px solid #e6c697;
+            background: linear-gradient(180deg, rgba(72, 45, 32, 0.94) 0%, rgba(48, 29, 20, 0.97) 100%);
+            border: 1.8px solid #e7c286;
             border-radius: 999px;
-            padding: 2px 11px;
-            color: #fff7e6;
+            padding: 2.5px 12px;
+            color: #fff8ea;
             font-size: 11px;
             font-weight: 800;
             letter-spacing: 0.03em;
-            box-shadow: 0 3px 8px rgba(40, 24, 15, 0.22);
+            box-shadow: 0 3px 8px rgba(36, 20, 12, 0.26), inset 0 1px 0 rgba(255, 236, 198, 0.28);
             margin-bottom: 4px;
             white-space: nowrap;
         }
 
-        /* 底部 3 個合併功能工具列（袋子種花、澆水、採花） */
+        /* 底部木質漆器工具列 */
         .shrine-bottom-dock {
             position: fixed;
             bottom: 14px;
@@ -145,15 +175,18 @@
             transform: translateX(-50%);
             z-index: 45;
             width: min(92vw, 390px);
-            background: linear-gradient(180deg, rgba(255, 250, 240, 0.94) 0%, rgba(242, 227, 200, 0.96) 100%);
-            backdrop-filter: blur(14px);
-            border: 3px solid #6b4430;
-            border-radius: 26px;
+            background:
+                repeating-linear-gradient(90deg, rgba(168, 122, 78, 0.05) 0px, rgba(168, 122, 78, 0.05) 14px, transparent 14px, transparent 28px),
+                linear-gradient(180deg, rgba(255, 249, 236, 0.96) 0%, rgba(238, 219, 186, 0.98) 100%);
+            backdrop-filter: blur(16px);
+            border: 3px solid #6b422d;
+            border-radius: 28px;
             padding: 8px 14px;
             box-shadow:
-                0 6px 0 #4d2f20,
-                0 16px 32px rgba(35, 22, 14, 0.32),
-                inset 0 2px 0 rgba(255, 255, 255, 0.9);
+                0 6px 0 #4a2b1c,
+                0 18px 36px rgba(30, 18, 10, 0.36),
+                inset 0 2px 0 rgba(255, 255, 255, 0.95),
+                inset 0 0 0 2px rgba(224, 182, 110, 0.45);
             display: grid;
             grid-template-columns: repeat(3, 1fr);
             gap: 10px;
@@ -163,26 +196,46 @@
             height: 60px;
         }
 
+        /* 繪馬和紙彈窗 */
         .shrine-modal-card {
-            background: linear-gradient(180deg, #fffdf8 0%, #f8eedc 100%);
-            border: 3.5px solid #6b4430;
+            background:
+                radial-gradient(circle at 50% 0%, rgba(255, 255, 255, 0.95), transparent 60%),
+                linear-gradient(180deg, #fffdf8 0%, #f6ead4 100%);
+            border: 3.5px solid #6b422d;
             border-radius: 28px;
-            box-shadow: 0 8px 0 #4d2f20, 0 24px 48px rgba(25, 15, 10, 0.38);
+            box-shadow:
+                0 8px 0 #4a2b1c,
+                0 26px 52px rgba(20, 12, 8, 0.44),
+                inset 0 0 0 2px rgba(226, 184, 112, 0.42);
         }
         .shrine-pouch-btn {
-            background: linear-gradient(180deg, #fffaf0 0%, #efe0c2 100%);
-            border: 2.5px solid #6b4430;
+            background: linear-gradient(180deg, #fffbf2 0%, #eddcc0 100%);
+            border: 2.5px solid #6b422d;
             border-radius: 20px;
-            box-shadow: 0 3px 0 #4d2f20;
-            transition: all 0.15s ease;
+            box-shadow: 0 3.5px 0 #4a2b1c, inset 0 1.5px 0 #ffffff;
+            transition: all 0.16s ease;
         }
         .shrine-pouch-btn:hover {
-            transform: translateY(-2px);
+            transform: translateY(-2.5px);
             background: #ffffff;
         }
         .shrine-pouch-btn.selected {
-            background: linear-gradient(180deg, #fff0b3 0%, #f8d26a 100%);
+            background: linear-gradient(180deg, #fff0b3 0%, #f7ce62 100%);
             border-width: 3px;
+            box-shadow: 0 4px 0 #4a2b1c, 0 0 12px rgba(247, 206, 98, 0.5);
+        }
+
+        /* 錦鯉御手洗和風木欄面板 */
+        .tsukubai-panel {
+            background:
+                radial-gradient(circle at 12% 15%, rgba(255, 252, 244, 0.72), transparent 55%),
+                linear-gradient(180deg, #f3ebd5 0%, #e0d1ae 100%);
+            border: 3px solid #6b422d;
+            box-shadow:
+                0 4.5px 0 #4a2b1c,
+                0 10px 20px rgba(45, 30, 18, 0.16),
+                inset 0 1.5px 0 rgba(255, 255, 255, 0.85),
+                inset 0 0 0 1.5px rgba(218, 178, 108, 0.4);
         }
 
         @keyframes floatGentle {
@@ -198,16 +251,17 @@
         .anim-lantern { transform-origin: top center; animation: lanternSwing 3.4s ease-in-out infinite; }
 
         @keyframes waterRipple {
-            0% { transform: scale(0.85); opacity: 0.75; }
-            100% { transform: scale(1.35); opacity: 0; }
+            0% { transform: scale(0.82); opacity: 0.8; }
+            100% { transform: scale(1.42); opacity: 0; }
         }
-        .anim-ripple { transform-origin: center; animation: waterRipple 2.4s ease-out infinite; }
+        .anim-ripple { transform-origin: center; animation: waterRipple 2.6s ease-out infinite; }
+
     </style>
 </head>
 <body>
     <div class="shrine-garden-stage">
-        <!-- ==================== 冷啟動載入遮罩（消除前 1 秒空白等待感） ==================== -->
-        <div id="farmInitLoadingMask" class="fixed inset-0 z-50 bg-[#fce7ec]/95 backdrop-blur-xs flex flex-col items-center justify-center p-6 text-center space-y-3">
+        <!-- ==================== 冷啟動載入遮罩 ==================== -->
+        <div id="farmInitLoadingMask" class="fixed inset-0 z-50 bg-gradient-to-b from-[#fde9ee] to-[#f6dce3] backdrop-blur-xs flex flex-col items-center justify-center p-6 text-center space-y-3">
             <div class="text-5xl anim-float">⛩️</div>
             <div class="font-jp-serif font-black text-base text-[#8f4452] tracking-wider">正在推開朱紅鳥居進入庭園...</div>
             <div class="text-xs font-bold text-[#6e503b]">同步御花園花盆與排行榜數據中 🌸</div>
@@ -215,60 +269,67 @@
 
 
         <!-- ==================== 頂部 HUD 列 ==================== -->
-        <header class="sticky top-0 z-40 px-3 sm:px-5 pt-3 pb-2 bg-gradient-to-b from-[#fce7ec]/90 via-[#fce7ec]/65 to-transparent backdrop-blur-[2px]">
+        <header class="sticky top-0 z-40 px-3 sm:px-5 pt-3 pb-2 bg-gradient-to-b from-[#fde9ee]/92 via-[#fde9ee]/65 to-transparent backdrop-blur-[3px]">
             <div class="flex items-center justify-between gap-2">
                 <!-- 左上：金幣膠囊 ＋ 經驗等級膠囊 -->
                 <div class="flex flex-wrap items-center gap-1.5 sm:gap-2 min-w-0">
                     <div class="washi-hud-pill px-2.5 sm:px-3 py-1 gap-1.5">
-                        <svg width="20" height="20" viewBox="0 0 28 28" class="shrink-0">
-                            <circle cx="14" cy="14" r="11.5" fill="#ffd447" stroke="#593a28" stroke-width="2.4"/>
-                            <circle cx="14" cy="14" r="8" fill="none" stroke="#d9941e" stroke-width="1.6"/>
-                            <rect x="11.5" y="11.5" width="5" height="5" rx="1" fill="#fff7d6" stroke="#593a28" stroke-width="1.6"/>
+                        <svg width="21" height="21" viewBox="0 0 28 28" class="shrink-0">
+                            <defs>
+                                <radialGradient id="kobanGold" cx="35%" cy="30%" r="70%">
+                                    <stop offset="0%" stop-color="#fff3a8"/>
+                                    <stop offset="55%" stop-color="#ffd24c"/>
+                                    <stop offset="100%" stop-color="#d99116"/>
+                                </radialGradient>
+                            </defs>
+                            <circle cx="14" cy="14" r="11.5" fill="url(#kobanGold)" stroke="#593a28" stroke-width="2.4"/>
+                            <circle cx="14" cy="14" r="8" fill="none" stroke="#b87612" stroke-width="1.5" stroke-dasharray="2.5 1.5"/>
+                            <rect x="11.3" y="11.3" width="5.4" height="5.4" rx="1" fill="#fff9e2" stroke="#593a28" stroke-width="1.6"/>
                         </svg>
-                        <span id="farmCoinsText" class="font-black text-sm sm:text-base text-[#4a3228] tabular-nums">50</span>
+                        <span id="farmCoinsText" class="font-black text-sm sm:text-base text-[#452b20] tabular-nums">50</span>
                     </div>
 
                     <div class="washi-hud-pill px-2.5 sm:px-3 py-1 gap-1.5">
-                        <span id="farmLevelBadge" class="text-[11px] px-2 py-0.2 rounded-full bg-[#ffe27a] border border-[#593a28] text-[#4a3228] font-black shrink-0">Lv.1</span>
-                        <div class="w-14 sm:w-20 h-2.5 rounded-full bg-[#e5d4b7] border border-[#593a28] overflow-hidden shrink-0">
-                            <div id="farmExpBar" class="h-full bg-gradient-to-r from-[#ff8fa3] to-[#e05773] transition-all duration-300" style="width: 0%"></div>
+                        <span id="farmLevelBadge" class="text-[11px] px-2 py-0.2 rounded-full bg-gradient-to-b from-[#ffeb94] to-[#f7c844] border border-[#593a28] text-[#452b20] font-black shrink-0 shadow-2xs">Lv.1</span>
+                        <div class="w-14 sm:w-20 h-2.5 rounded-full bg-[#e2cfb0] border border-[#593a28] overflow-hidden shrink-0 shadow-inner">
+                            <div id="farmExpBar" class="h-full bg-gradient-to-r from-[#ff9eb5] via-[#f26682] to-[#d94362] transition-all duration-300" style="width: 0%"></div>
                         </div>
-                        <span id="farmExpText" class="text-[10px] sm:text-[11px] font-extrabold text-[#6b4430] tabular-nums">0/100</span>
+                        <span id="farmExpText" class="text-[10px] sm:text-[11px] font-extrabold text-[#6b422d] tabular-nums">0/100</span>
                     </div>
                 </div>
 
                 <!-- 右上：商店 / 手札 / 好友 -->
                 <div class="flex items-center gap-1.5 shrink-0">
                     <button type="button" id="openPetShopHudBtn" onclick="openPetShopModal()" class="washi-square-btn" title="御花園寵物商店">
-                        <svg width="22" height="22" viewBox="0 0 32 32">
-                            <path d="M5 12 L8 5 H24 L27 12 Z" fill="#ff8fa3" stroke="#593a28" stroke-width="2.2" stroke-linejoin="round"/>
-                            <path d="M5 12 Q8.5 16 12 12 Q16 16 20 12 Q23.5 16 27 12" fill="none" stroke="#593a28" stroke-width="2.2"/>
-                            <rect x="7" y="13" width="18" height="14" rx="2.5" fill="#fffdf8" stroke="#593a28" stroke-width="2.2"/>
+                        <svg width="23" height="23" viewBox="0 0 32 32">
+                            <path d="M4 12 L8 5 H24 L28 12 Z" fill="#f25c69" stroke="#593a28" stroke-width="2.2" stroke-linejoin="round"/>
+                            <path d="M4 12 Q8 16.5 12 12 Q16 16.5 20 12 Q24 16.5 28 12" fill="#fffdf8" stroke="#593a28" stroke-width="2.1"/>
+                            <rect x="7" y="13.5" width="18" height="13.5" rx="2.5" fill="#fffaf0" stroke="#593a28" stroke-width="2.2"/>
                             <rect x="13" y="18" width="6" height="9" rx="1.5" fill="#ffd24c" stroke="#593a28" stroke-width="1.8"/>
                         </svg>
                         <span class="text-[10px] font-black leading-tight mt-0.5">商店</span>
                     </button>
 
                     <button type="button" onclick="openModalPanel('farmLogsModal')" class="washi-square-btn" title="花園手札">
-                        <svg width="22" height="22" viewBox="0 0 32 32">
+                        <svg width="23" height="23" viewBox="0 0 32 32">
                             <rect x="6" y="4" width="20" height="24" rx="4" fill="#fffdf8" stroke="#593a28" stroke-width="2.4"/>
-                            <line x1="16" y1="4" x2="16" y2="28" stroke="#593a28" stroke-width="2"/>
-                            <path d="M20 4 V13 L22.5 11 L25 13 V4" fill="#e55b69" stroke="#593a28" stroke-width="1.8"/>
+                            <line x1="11" y1="4" x2="11" y2="28" stroke="#c9935b" stroke-width="2"/>
+                            <line x1="15" y1="11" x2="22" y2="11" stroke="#8c6d53" stroke-width="1.8" stroke-linecap="round"/>
+                            <line x1="15" y1="16" x2="22" y2="16" stroke="#8c6d53" stroke-width="1.8" stroke-linecap="round"/>
+                            <path d="M20 4 V12 L22.2 10.2 L24.5 12 V4" fill="#e55b69" stroke="#593a28" stroke-width="1.6"/>
                         </svg>
                         <span class="text-[10px] font-black leading-tight mt-0.5">手札</span>
                     </button>
 
                     <button type="button" onclick="openModalPanel('friendsVisitModal')" class="washi-square-btn" title="拜訪好友與隨機串門">
-                        <svg width="22" height="22" viewBox="0 0 32 32">
+                        <svg width="23" height="23" viewBox="0 0 32 32">
                             <rect x="4" y="8" width="24" height="16" rx="5" fill="#fffdf8" stroke="#593a28" stroke-width="2.4"/>
                             <path d="M5 10 L16 18 L27 10" fill="none" stroke="#593a28" stroke-width="2.2" stroke-linecap="round"/>
-                            <path d="M16 13 C14.2 10.8, 11 12, 11 14.5 C11 17, 16 19.8, 16 19.8 C16 19.8, 21 17, 21 14.5 C21 12, 17.8 10.8, 16 13 Z" fill="#ff758f" stroke="#593a28" stroke-width="1.6"/>
+                            <path d="M16 13 C14.2 10.8, 11 12, 11 14.5 C11 17, 16 19.8, 16 19.8 C16 19.8, 21 17, 21 14.5 C21 12, 17.8 10.8, 16 13 Z" fill="#ff6b8b" stroke="#593a28" stroke-width="1.6"/>
                         </svg>
                         <span class="text-[10px] font-black leading-tight mt-0.5">好友</span>
                         <span id="farmFriendCountBadge" class="washi-badge">0</span>
                     </button>
-
-
                 </div>
             </div>
         </header>
@@ -327,82 +388,137 @@
             </div>
         </section>
 
-        <!-- ==================== 已登入：2026 日系櫻花神社庭園全景 ==================== -->
+        <!-- ==================== 已登入：精緻日系櫻花神社庭園全景 ==================== -->
         <main id="farmMainSection" class="hidden relative z-10 space-y-2">
 
-            <!-- 1. 遠景層：只有中間朱紅鳥居神社是預設解鎖的，其餘 4 個景觀圖示需依等級與金幣逐步解鎖（點擊可查看/解鎖並獲得永久效益） -->
+            <!-- 1. 遠景層：富士山遠景 × 朝霞雲海 × 朱紅鳥居神社 × 5 大和風庭園造景 -->
             <div class="relative w-full px-2 sm:px-4 pt-1">
-                <svg viewBox="0 0 840 218" class="w-full h-auto block overflow-visible">
+                <svg viewBox="0 0 840 226" class="w-full h-auto block overflow-visible">
                     <defs>
                         <linearGradient id="mtGrad" x1="0" y1="0" x2="0" y2="1">
-                            <stop offset="0%" stop-color="#c8d9b8"/>
-                            <stop offset="100%" stop-color="#9cb878"/>
+                            <stop offset="0%" stop-color="#c3d4cf"/>
+                            <stop offset="55%" stop-color="#b7cbb3"/>
+                            <stop offset="100%" stop-color="#96b478"/>
+                        </linearGradient>
+                        <linearGradient id="fujiGrad" x1="0" y1="0" x2="0" y2="1">
+                            <stop offset="0%" stop-color="#8ca6be"/>
+                            <stop offset="55%" stop-color="#b4c8d4"/>
+                            <stop offset="100%" stop-color="#d8e4dc"/>
                         </linearGradient>
                         <linearGradient id="toriiRed" x1="0" y1="0" x2="0" y2="1">
-                            <stop offset="0%" stop-color="#f25c66"/>
-                            <stop offset="100%" stop-color="#c93642"/>
+                            <stop offset="0%" stop-color="#ff6b74"/>
+                            <stop offset="48%" stop-color="#e33e4c"/>
+                            <stop offset="100%" stop-color="#b82534"/>
                         </linearGradient>
-                        <radialGradient id="sakuraTreeGrad" cx="45%" cy="35%" r="60%">
-                            <stop offset="0%" stop-color="#fff0f5"/>
-                            <stop offset="55%" stop-color="#ffb7c8"/>
-                            <stop offset="100%" stop-color="#e87a96"/>
+                        <linearGradient id="toriiPillar" x1="0" y1="0" x2="1" y2="0">
+                            <stop offset="0%" stop-color="#c42b3a"/>
+                            <stop offset="35%" stop-color="#f55864"/>
+                            <stop offset="100%" stop-color="#b02230"/>
+                        </linearGradient>
+                        <radialGradient id="sakuraTreeGrad" cx="42%" cy="32%" r="64%">
+                            <stop offset="0%" stop-color="#fff5f8"/>
+                            <stop offset="48%" stop-color="#ffb8ca"/>
+                            <stop offset="85%" stop-color="#ee7c9a"/>
+                            <stop offset="100%" stop-color="#d96282"/>
                         </radialGradient>
                         <linearGradient id="mossHill" x1="0" y1="0" x2="0" y2="1">
-                            <stop offset="0%" stop-color="#b4cf88"/>
-                            <stop offset="100%" stop-color="#96b668"/>
+                            <stop offset="0%" stop-color="#bdd88f"/>
+                            <stop offset="50%" stop-color="#a2c472"/>
+                            <stop offset="100%" stop-color="#89ae59"/>
                         </linearGradient>
+                        <linearGradient id="woodWarm" x1="0" y1="0" x2="0" y2="1">
+                            <stop offset="0%" stop-color="#c88952"/>
+                            <stop offset="100%" stop-color="#8f5932"/>
+                        </linearGradient>
+                        <filter id="softShrineShadow" x="-10%" y="-10%" width="120%" height="125%">
+                            <feDropShadow dx="0" dy="4" stdDeviation="3" flood-color="#3d2416" flood-opacity="0.22"/>
+                        </filter>
                     </defs>
 
-                    <path d="M0 115 Q140 52 290 102 Q450 48 610 98 Q730 62 840 105 L840 155 L0 155 Z" fill="url(#mtGrad)" opacity="0.72"/>
-                    <path d="M0 128 Q220 112 420 126 Q640 140 840 122 L840 218 L0 218 Z" fill="url(#mossHill)" stroke="#6b4430" stroke-width="2.5"/>
+                    <!-- 遠景富士山與朝霞雲帶 -->
+                    <g opacity="0.78">
+                        <path d="M510 126 Q575 74 610 38 Q625 26 640 38 Q675 74 745 126 Z" fill="url(#fujiGrad)"/>
+                        <path d="M594 54 L610 38 Q625 26 640 38 L656 54 L644 50 L635 58 L625 49 L615 57 L606 50 Z" fill="#fffdf9" opacity="0.92"/>
+                        <ellipse cx="565" cy="96" rx="68" ry="10" fill="#fff7f9" opacity="0.65"/>
+                        <ellipse cx="685" cy="104" rx="74" ry="11" fill="#fff7f9" opacity="0.58"/>
+                    </g>
+
+                    <!-- 遠山層疊 -->
+                    <path d="M0 118 Q135 54 285 104 Q445 48 615 100 Q735 64 840 108 L840 160 L0 160 Z" fill="url(#mtGrad)" opacity="0.76"/>
+                    <!-- 苔庭丘陵草坡與踏石小徑 -->
+                    <path d="M0 132 Q220 114 420 130 Q640 144 840 124 L840 226 L0 226 Z" fill="url(#mossHill)" stroke="#6b422d" stroke-width="2.6"/>
+                    <path d="M0 140 Q220 122 420 138 Q640 152 840 132" fill="none" stroke="#dff0be" stroke-width="2.2" opacity="0.75"/>
+                    <!-- 庭園飛石小徑（飛び石） -->
+                    <ellipse cx="364" cy="186" rx="22" ry="7" fill="#d8d1c5" stroke="#6b422d" stroke-width="2"/>
+                    <ellipse cx="422" cy="176" rx="26" ry="8" fill="#e3ddd2" stroke="#6b422d" stroke-width="2"/>
+                    <ellipse cx="478" cy="188" rx="22" ry="7" fill="#d4cdc0" stroke="#6b422d" stroke-width="2"/>
 
                     <!-- 景觀 1：左側八重櫻大樹（可解鎖：金幣 +1%） -->
-                    <g id="sceneryNode_sakuraBig" onclick="onSceneryItemClick('sakuraBig')" transform="translate(22, 14)" class="cursor-pointer transition-all duration-300" style="opacity: 0.42; filter: grayscale(0.85);">
-                        <path d="M78 148 Q84 112 72 86 M86 148 Q88 118 104 94" stroke="#6b4430" stroke-width="9" stroke-linecap="round" fill="none"/>
-                        <circle cx="52" cy="74" r="34" fill="url(#sakuraTreeGrad)" stroke="#6b4430" stroke-width="2.5"/>
-                        <circle cx="114" cy="76" r="32" fill="url(#sakuraTreeGrad)" stroke="#6b4430" stroke-width="2.5"/>
-                        <circle cx="84" cy="48" r="40" fill="url(#sakuraTreeGrad)" stroke="#6b4430" stroke-width="2.5"/>
-                        <circle cx="66" cy="58" r="24" fill="#ffe5ec" opacity="0.7"/>
-                        <g id="sceneryLock_sakuraBig" transform="translate(62, 64)">
-                            <rect x="0" y="0" width="44" height="24" rx="12" fill="#fffdf8" stroke="#593a28" stroke-width="2.4"/>
-                            <text x="22" y="16" text-anchor="middle" font-size="11" font-weight="900" fill="#593a28">🔒Lv.5</text>
+                    <g id="sceneryNode_sakuraBig" onclick="onSceneryItemClick('sakuraBig')" transform="translate(18, 12)" filter="url(#softShrineShadow)" class="cursor-pointer transition-all duration-300" style="opacity: 0.42; filter: grayscale(0.85);">
+                        <path d="M76 154 Q84 114 70 86 M86 154 Q88 118 106 94 M80 120 Q58 106 46 96" stroke="#5c3824" stroke-width="10" stroke-linecap="round" fill="none"/>
+                        <circle cx="48" cy="76" r="35" fill="url(#sakuraTreeGrad)" stroke="#5c3824" stroke-width="2.5"/>
+                        <circle cx="116" cy="78" r="33" fill="url(#sakuraTreeGrad)" stroke="#593a28" stroke-width="2.5"/>
+                        <circle cx="84" cy="48" r="42" fill="url(#sakuraTreeGrad)" stroke="#5c3824" stroke-width="2.5"/>
+                        <circle cx="64" cy="56" r="24" fill="#ffe8ef" opacity="0.72"/>
+                        <circle cx="96" cy="42" r="18" fill="#fff5f8" opacity="0.65"/>
+                        <!-- 垂掛櫻花枝 -->
+                        <circle cx="34" cy="108" r="5" fill="#ff9eb5" stroke="#5c3824" stroke-width="1.5"/>
+                        <circle cx="128" cy="106" r="5" fill="#ffd6e0" stroke="#5c3824" stroke-width="1.5"/>
+                        <g id="sceneryLock_sakuraBig" transform="translate(60, 66)">
+                            <rect x="0" y="0" width="48" height="24" rx="12" fill="#fffdf8" stroke="#593a28" stroke-width="2.4"/>
+                            <text x="24" y="16" text-anchor="middle" font-size="11" font-weight="900" fill="#593a28">🔒Lv.5</text>
                         </g>
                     </g>
 
-                    <!-- 景觀 2：石燈籠（可解鎖：成長時間 -1%） -->
-                    <g id="sceneryNode_lantern" onclick="onSceneryItemClick('lantern')" transform="translate(184, 86)" class="cursor-pointer transition-all duration-300" style="opacity: 0.42; filter: grayscale(0.85);">
+                    <!-- 景觀 2：春日石燈籠（可解鎖：成長時間 -1%） -->
+                    <g id="sceneryNode_lantern" onclick="onSceneryItemClick('lantern')" transform="translate(180, 84)" filter="url(#softShrineShadow)" class="cursor-pointer transition-all duration-300" style="opacity: 0.42; filter: grayscale(0.85);">
+                        <ellipse cx="22" cy="76" rx="18" ry="4.5" fill="rgba(50,35,20,0.22)"/>
                         <rect x="14" y="46" width="16" height="24" rx="3" fill="#e5dfd3" stroke="#593a28" stroke-width="2.3"/>
                         <rect x="8" y="66" width="28" height="8" rx="3" fill="#cfc7b8" stroke="#593a28" stroke-width="2.3"/>
-                        <rect x="11" y="24" width="22" height="22" rx="3" fill="#fff7d6" stroke="#593a28" stroke-width="2.3"/>
-                        <circle cx="22" cy="35" r="5" fill="#ffd24c"/>
-                        <polygon points="4,24 22,10 40,24" fill="#c7bfb0" stroke="#593a28" stroke-width="2.4" stroke-linejoin="round"/>
-                        <g id="sceneryLock_lantern" transform="translate(0, 76)">
-                            <rect x="0" y="0" width="44" height="22" rx="11" fill="#fffdf8" stroke="#593a28" stroke-width="2.2"/>
-                            <text x="22" y="15" text-anchor="middle" font-size="11" font-weight="900" fill="#593a28">🔒Lv.10</text>
+                        <rect x="10" y="24" width="24" height="22" rx="3" fill="#fff4c8" stroke="#593a28" stroke-width="2.3"/>
+                        <circle cx="22" cy="35" r="7" fill="#ffd24c" opacity="0.85"/>
+                        <circle cx="22" cy="35" r="3.5" fill="#fffbe6"/>
+                        <polygon points="2,24 22,9 42,24" fill="#c7bfb0" stroke="#593a28" stroke-width="2.4" stroke-linejoin="round"/>
+                        <circle cx="22" cy="7" r="3.2" fill="#d9cfc0" stroke="#593a28" stroke-width="1.8"/>
+                        <g id="sceneryLock_lantern" transform="translate(-2, 78)">
+                            <rect x="0" y="0" width="48" height="22" rx="11" fill="#fffdf8" stroke="#593a28" stroke-width="2.2"/>
+                            <text x="24" y="15" text-anchor="middle" font-size="11" font-weight="900" fill="#593a28">🔒Lv.10</text>
                         </g>
                     </g>
 
-                    <!-- 中央神社朱紅鳥居（唯一預設解鎖的主建築） -->
-                    <g onclick="openModalPanel('sceneryUnlockModal')" transform="translate(318, 22)" class="cursor-pointer">
-                        <rect x="34" y="128" width="22" height="12" rx="3" fill="#4b3b36" stroke="#2f2321" stroke-width="2.2"/>
-                        <rect x="148" y="128" width="22" height="12" rx="3" fill="#4b3b36" stroke="#2f2321" stroke-width="2.2"/>
-                        <rect x="38" y="34" width="14" height="96" fill="url(#toriiRed)" stroke="#593a28" stroke-width="2.6"/>
-                        <rect x="152" y="34" width="14" height="96" fill="url(#toriiRed)" stroke="#593a28" stroke-width="2.6"/>
-                        <rect x="18" y="54" width="168" height="11" rx="3" fill="url(#toriiRed)" stroke="#593a28" stroke-width="2.5"/>
-                        <path d="M4 22 Q102 34 200 22 L192 36 Q102 44 12 36 Z" fill="url(#toriiRed)" stroke="#593a28" stroke-width="2.8" stroke-linejoin="round"/>
-                        <path d="M2 20 Q102 32 202 20" fill="none" stroke="#3b261d" stroke-width="4" stroke-linecap="round"/>
-                        <rect x="93" y="36" width="18" height="22" rx="2" fill="#3b261d" stroke="#f8cf5c" stroke-width="1.8"/>
-                        <path d="M52 66 Q102 78 152 66" fill="none" stroke="#e5c687" stroke-width="4.5" stroke-linecap="round"/>
-                        <polygon points="78,70 84,70 81,82 75,82" fill="#fffdf8" stroke="#593a28" stroke-width="1.5"/>
-                        <polygon points="100,73 106,73 103,85 97,85" fill="#fffdf8" stroke="#593a28" stroke-width="1.5"/>
-                        <polygon points="122,70 128,70 125,82 119,82" fill="#fffdf8" stroke="#593a28" stroke-width="1.5"/>
+                    <!-- 中央神社朱紅鳥居（明神鳥居・金字扁額「月老」・注連繩紙垂） -->
+                    <g onclick="openModalPanel('sceneryUnlockModal')" transform="translate(316, 18)" filter="url(#softShrineShadow)" class="cursor-pointer">
+                        <ellipse cx="102" cy="144" rx="88" ry="9" fill="rgba(55, 34, 20, 0.2)"/>
+                        <!-- 龜腹基石 -->
+                        <rect x="32" y="128" width="26" height="14" rx="4" fill="#463732" stroke="#2a1d1a" stroke-width="2.3"/>
+                        <rect x="146" y="128" width="26" height="14" rx="4" fill="#463732" stroke="#2a1d1a" stroke-width="2.3"/>
+                        <!-- 雙主柱 -->
+                        <rect x="37" y="34" width="16" height="96" fill="url(#toriiPillar)" stroke="#593a28" stroke-width="2.6"/>
+                        <rect x="151" y="34" width="16" height="96" fill="url(#toriiPillar)" stroke="#593a28" stroke-width="2.6"/>
+                        <!-- 貫木與楔木 -->
+                        <rect x="16" y="54" width="172" height="12" rx="3" fill="url(#toriiRed)" stroke="#593a28" stroke-width="2.5"/>
+                        <rect x="33" y="52" width="24" height="16" rx="2" fill="#3b261d" stroke="#593a28" stroke-width="1.8"/>
+                        <rect x="147" y="52" width="24" height="16" rx="2" fill="#3b261d" stroke="#593a28" stroke-width="1.8"/>
+                        <!-- 笠木與島木 -->
+                        <path d="M2 20 Q102 34 202 20 L193 36 Q102 45 11 36 Z" fill="url(#toriiRed)" stroke="#593a28" stroke-width="2.8" stroke-linejoin="round"/>
+                        <path d="M0 18 Q102 32 204 18" fill="none" stroke="#331e16" stroke-width="4.5" stroke-linecap="round"/>
+                        <!-- 金框扁額 -->
+                        <rect x="91" y="35" width="22" height="25" rx="3" fill="#2e1d16" stroke="#f7cb52" stroke-width="2.2"/>
+                        <text x="102" y="46" text-anchor="middle" font-size="8.5" font-weight="900" fill="#ffe27a">月</text>
+                        <text x="102" y="56" text-anchor="middle" font-size="8.5" font-weight="900" fill="#ffe27a">老</text>
+                        <!-- 注連繩與紙垂 -->
+                        <path d="M53 67 Q102 80 151 67" fill="none" stroke="#edd092" stroke-width="5" stroke-linecap="round"/>
+                        <path d="M53 67 Q102 80 151 67" fill="none" stroke="#8a6534" stroke-width="1.4" stroke-dasharray="4 3"/>
+                        <polygon points="78,71 84,71 81,84 75,84" fill="#fffdf8" stroke="#593a28" stroke-width="1.5"/>
+                        <polygon points="100,74 106,74 103,87 97,87" fill="#fffdf8" stroke="#593a28" stroke-width="1.5"/>
+                        <polygon points="122,71 128,71 125,84 119,84" fill="#fffdf8" stroke="#593a28" stroke-width="1.5"/>
                     </g>
 
                     <!-- 景觀 3：結緣繪馬架（可解鎖：金幣 +2%） -->
-                    <g id="sceneryNode_emaRack" onclick="onSceneryItemClick('emaRack')" transform="translate(572, 66)" class="cursor-pointer transition-all duration-300" style="opacity: 0.42; filter: grayscale(0.85);">
-                        <rect x="12" y="14" width="8" height="76" rx="2" fill="#9e6940" stroke="#593a28" stroke-width="2.4"/>
-                        <rect x="134" y="14" width="8" height="76" rx="2" fill="#9e6940" stroke="#593a28" stroke-width="2.4"/>
-                        <path d="M2 14 L77 4 L152 14 L148 22 L77 13 L6 22 Z" fill="#b87b4b" stroke="#593a28" stroke-width="2.4"/>
+                    <g id="sceneryNode_emaRack" onclick="onSceneryItemClick('emaRack')" transform="translate(572, 66)" filter="url(#softShrineShadow)" class="cursor-pointer transition-all duration-300" style="opacity: 0.42; filter: grayscale(0.85);">
+                        <rect x="12" y="14" width="8" height="76" rx="2" fill="url(#woodWarm)" stroke="#593a28" stroke-width="2.4"/>
+                        <rect x="134" y="14" width="8" height="76" rx="2" fill="url(#woodWarm)" stroke="#593a28" stroke-width="2.4"/>
+                        <path d="M2 14 L77 3 L152 14 L148 22 L77 12 L6 22 Z" fill="#b87b4b" stroke="#593a28" stroke-width="2.4"/>
                         <line x1="20" y1="36" x2="134" y2="36" stroke="#593a28" stroke-width="2.5"/>
                         <line x1="20" y1="62" x2="134" y2="62" stroke="#593a28" stroke-width="2.5"/>
                         <polygon points="34,42 42,37 50,42 50,55 34,55" fill="#ffd6e0" stroke="#593a28" stroke-width="1.8"/>
@@ -416,117 +532,161 @@
                     </g>
 
                     <!-- 景觀 4：右邊緣緋櫻花叢（可解鎖：成長時間 -2%） -->
-                    <g id="sceneryNode_sakuraBush" onclick="onSceneryItemClick('sakuraBush')" transform="translate(745, 24)" class="cursor-pointer transition-all duration-300" style="opacity: 0.42; filter: grayscale(0.85);">
-                        <circle cx="48" cy="56" r="36" fill="url(#sakuraTreeGrad)" stroke="#6b4430" stroke-width="2.5"/>
-                        <circle cx="22" cy="82" r="26" fill="#ffd6e0" stroke="#6b4430" stroke-width="2.3"/>
+                    <g id="sceneryNode_sakuraBush" onclick="onSceneryItemClick('sakuraBush')" transform="translate(745, 22)" filter="url(#softShrineShadow)" class="cursor-pointer transition-all duration-300" style="opacity: 0.42; filter: grayscale(0.85);">
+                        <circle cx="48" cy="56" r="37" fill="url(#sakuraTreeGrad)" stroke="#6b4430" stroke-width="2.5"/>
+                        <circle cx="22" cy="82" r="27" fill="#ffd6e0" stroke="#6b4430" stroke-width="2.3"/>
+                        <circle cx="42" cy="48" r="16" fill="#fff5f8" opacity="0.68"/>
                         <g id="sceneryLock_sakuraBush" transform="translate(14, 92)">
                             <rect x="0" y="0" width="48" height="24" rx="12" fill="#fffdf8" stroke="#593a28" stroke-width="2.4"/>
                             <text x="24" y="16" text-anchor="middle" font-size="11" font-weight="900" fill="#593a28">🔒Lv.20</text>
                         </g>
                     </g>
+
+                    <!-- 景觀 5：💞 戀人比翼花亭（隨紅線同心花盆連動點亮） -->
+                    <g id="sceneryNode_loverArch" onclick="onSceneryItemClick('loverArch')" transform="translate(230, 134)" filter="url(#softShrineShadow)" class="cursor-pointer transition-all duration-300" style="opacity: 0.45; filter: grayscale(0.85);">
+                        <path d="M12 68 C12 20, 68 20, 68 68" fill="none" stroke="#e34b6b" stroke-width="6.5" stroke-linecap="round"/>
+                        <path d="M12 68 C12 20, 68 20, 68 68" fill="none" stroke="#593a28" stroke-width="2.2" stroke-linecap="round"/>
+                        <circle cx="17" cy="38" r="8.5" fill="#ffb7c8" stroke="#593a28" stroke-width="1.8"/>
+                        <circle cx="63" cy="38" r="8.5" fill="#ffb7c8" stroke="#593a28" stroke-width="1.8"/>
+                        <path d="M40 22 C36 17, 29 19, 29 24.5 C29 30, 40 36.5, 40 36.5 C40 36.5, 51 30, 51 24.5 C51 19, 44 17, 40 22 Z" fill="#ff4769" stroke="#593a28" stroke-width="2"/>
+                        <g id="sceneryLock_loverArch" transform="translate(10, 45)">
+                            <rect x="0" y="0" width="60" height="22" rx="11" fill="#fff0f3" stroke="#593a28" stroke-width="2.2"/>
+                            <text x="30" y="15" text-anchor="middle" font-size="10" font-weight="900" fill="#8f4452">💞同心花亭</text>
+                        </g>
+                    </g>
                 </svg>
 
-                <!-- 庭園效益與景觀解鎖狀態列 -->
-                <div class="max-w-2xl mx-auto -mt-1 mb-1 flex flex-wrap items-center justify-between gap-2 px-3.5 py-1.5 rounded-2xl bg-[#fffdf8]/90 border-2.5 border-[#6b4430] shadow-2xs text-[11px] font-black text-[#5a3e2b]">
-                    <div class="flex flex-wrap items-center gap-2">
-                        <span>⛩️ 庭園加成：</span>
-                        <span id="gardenBonusCoinTag" class="px-2 py-0.5 rounded-full bg-[#fff3c4] border border-[#6b4430] text-[#7c4d12]">金幣 +0%</span>
-                        <span id="gardenBonusTimeTag" class="px-2 py-0.5 rounded-full bg-[#e4f3d4] border border-[#6b4430] text-[#35521c]">時間 -0%</span>
-                    </div>
-                    <button type="button" onclick="openModalPanel('sceneryUnlockModal')" class="px-2.5 py-0.5 rounded-full bg-[#ffe6ec] hover:bg-[#ffd6e0] border border-[#593a28] text-[#8f4452] font-black">
-                        🏯 景觀解鎖 (<span id="sceneryUnlockedCountTag">1</span>/5)
-                    </button>
-                </div>
             </div>
 
-            <!-- 2. 中景層：錦鯉御手洗池 ＋ 庭園主人標題 ＋ 留言板與回我家 -->
-            <div class="relative mx-2 sm:mx-6 -mt-2 mb-1 rounded-3xl bg-gradient-to-b from-[#efe7cf] to-[#dfd3b2] border-3 border-[#6b4430] shadow-[0_4px_0_#4d2f20] px-4 py-3">
-                <div class="flex flex-col sm:flex-row items-center justify-between gap-3">
-                    <div class="flex items-center gap-3.5">
-                        <svg width="96" height="72" viewBox="0 0 120 88" class="shrink-0">
-                            <ellipse cx="60" cy="56" rx="52" ry="24" fill="#d6cfc2" stroke="#593a28" stroke-width="3"/>
-                            <ellipse cx="60" cy="54" rx="44" ry="18" fill="#7ecce0" stroke="#593a28" stroke-width="2.4"/>
-                            <ellipse cx="60" cy="54" rx="22" ry="9" fill="none" stroke="#fff" stroke-width="1.8" class="anim-ripple"/>
-                            <path d="M36 52 Q46 46 54 52 Q46 58 36 52 Z" fill="#fffdf8" stroke="#593a28" stroke-width="1.6"/>
-                            <circle cx="46" cy="52" r="2.2" fill="#e55b69"/>
-                            <path d="M68 58 Q78 52 86 58 Q78 64 68 58 Z" fill="#ff758f" stroke="#593a28" stroke-width="1.6"/>
-                            <rect x="86" y="22" width="24" height="8" rx="3" transform="rotate(-18 86 22)" fill="#8db85b" stroke="#593a28" stroke-width="2.2"/>
-                            <path d="M84 28 Q78 38 78 48" fill="none" stroke="#d8f3fc" stroke-width="3.5" stroke-linecap="round"/>
+            <!-- 2. 中景層（精簡緊湊版）：錦鯉御手洗池 ＋ 庭園主人標題 ＋ 留言板與回我家 ＋ 庭園加成列 -->
+            <div class="tsukubai-panel relative max-w-2xl mx-2 sm:mx-auto -mt-1 mb-1 rounded-2xl px-3 py-2 space-y-1.5">
+                <div class="flex flex-col sm:flex-row items-center justify-between gap-2">
+                    <div class="flex items-center gap-2.5 min-w-0">
+                        <svg width="72" height="54" viewBox="0 0 126 92" class="shrink-0">
+                            <defs>
+                                <radialGradient id="pondWaterGrad" cx="45%" cy="40%" r="65%">
+                                    <stop offset="0%" stop-color="#a8e6f5"/>
+                                    <stop offset="65%" stop-color="#6dc2da"/>
+                                    <stop offset="100%" stop-color="#489eb8"/>
+                                </radialGradient>
+                            </defs>
+                            <ellipse cx="62" cy="62" rx="55" ry="25" fill="rgba(55, 42, 26, 0.2)"/>
+                            <ellipse cx="62" cy="58" rx="53" ry="24" fill="#d6cfc2" stroke="#593a28" stroke-width="3"/>
+                            <ellipse cx="62" cy="56" rx="45" ry="18.5" fill="url(#pondWaterGrad)" stroke="#593a28" stroke-width="2.4"/>
+                            <ellipse cx="62" cy="56" rx="22" ry="9" fill="none" stroke="#fff" stroke-width="1.8" class="anim-ripple"/>
+                            <!-- 紅白錦鯉 -->
+                            <path d="M36 53 Q47 46 56 53 Q47 60 36 53 Z" fill="#fffdf8" stroke="#593a28" stroke-width="1.6"/>
+                            <circle cx="46" cy="53" r="2.6" fill="#e54858"/>
+                            <circle cx="51" cy="52" r="1.5" fill="#e54858"/>
+                            <!-- 緋紅錦鯉 -->
+                            <path d="M68 60 Q79 53 88 60 Q79 67 68 60 Z" fill="#ff6b86" stroke="#593a28" stroke-width="1.6"/>
+                            <circle cx="79" cy="60" r="2.2" fill="#fff3b0"/>
+                            <!-- 睡蓮葉 -->
+                            <ellipse cx="32" cy="64" rx="7" ry="3.5" fill="#7bc246" stroke="#593a28" stroke-width="1.4"/>
+                            <!-- 竹筒驚鹿（鹿威し） -->
+                            <rect x="86" y="18" width="7" height="36" rx="2" fill="#6f9c43" stroke="#593a28" stroke-width="2"/>
+                            <rect x="88" y="22" width="26" height="8.5" rx="3.5" transform="rotate(-18 88 22)" fill="#96c462" stroke="#593a28" stroke-width="2.2"/>
+                            <path d="M85 28 Q78 39 78 50" fill="none" stroke="#e4f8ff" stroke-width="3.6" stroke-linecap="round"/>
                         </svg>
-                        <div class="space-y-0.5">
-                            <div class="flex flex-wrap items-center gap-1.5">
-                                <span id="farmBoardTitle" class="font-jp-serif text-xs sm:text-sm font-black text-[#4a3228]">我的月老御花園</span>
-                                
+                        <div class="space-y-0.5 min-w-0">
+                            <div class="flex flex-wrap items-center gap-1">
+                                <span id="farmBoardTitle" class="font-jp-serif text-[11px] sm:text-xs font-black text-[#452b20]">我的月老御花園</span>
                             </div>
-                            <p class="text-[11px] font-bold text-[#6e503b] leading-relaxed">
-                                拜訪好友或隨機串門時，可以幫對方澆水/偷花也能在留言板留下足跡！
+                            <p class="text-[10px] font-bold text-[#6e503b] leading-snug">
+                                拜訪好友或隨機串門時，可幫對方澆水/偷花也能留言！
                             </p>
                         </div>
                     </div>
 
-                    <div class="flex flex-wrap items-center gap-2 shrink-0">
+                    <div class="flex flex-wrap items-center gap-1.5 shrink-0">
                         <button type="button" id="pendingFriendRequestsBtn" onclick="openPendingFriendRequestsModal()"
-                            class="hidden px-3.5 py-1.5 rounded-full bg-gradient-to-b from-[#ff9eb5] to-[#e06883] border-2.5 border-[#593a28] text-xs font-black text-white shadow-2xs animate-bounce">
+                            class="hidden px-2.5 py-1 rounded-full bg-gradient-to-b from-[#ff9eb5] to-[#e06883] border-2 border-[#593a28] text-[10px] font-black text-white shadow-2xs animate-bounce">
                             💌 結緣邀請 (<span id="pendingReqCountTag">0</span>)
                         </button>
-                        <button type="button" id="openGuestbookModalBtn" onclick="openModalPanel('guestbookModal')" class="px-3.5 py-1.5 rounded-full bg-[#fffdf8] hover:bg-white border-2.5 border-[#6b4430] text-xs font-black text-[#5a3e2b] shadow-2xs">
+                        <button type="button" id="openGuestbookModalBtn" onclick="openModalPanel('guestbookModal')" class="px-2.5 py-1 rounded-full bg-gradient-to-b from-[#fffdf8] to-[#f4e5c8] hover:brightness-105 border-2 border-[#6b422d] text-[10px] sm:text-[11px] font-black text-[#5a3e2b] shadow-[0_2px_0_#4a2b1c]">
                             ✍️ 寫庭園留言 (<span id="guestbookCountTag">0</span>)
                         </button>
-                        <button type="button" id="backToMyFarmBtn" onclick="switchToMyFarm()" class="hidden px-3 py-1.5 rounded-full bg-[#ffe27a] border-2.5 border-[#593a28] text-xs font-black shadow-2xs">
+                        <button type="button" id="backToMyFarmBtn" onclick="switchToMyFarm()" class="hidden px-2.5 py-1 rounded-full bg-gradient-to-b from-[#ffeb94] to-[#f5c442] border-2 border-[#593a28] text-[10px] sm:text-[11px] font-black shadow-[0_2px_0_#4a2b1c]">
                             🏡 回自家庭園
                         </button>
-                        <div id="visitingFriendBanner" class="hidden flex items-center gap-2 bg-[#ffe6ec] px-3 py-1 rounded-full border-2.5 border-[#6b4430]">
-                            <span id="visitingFriendText" class="text-xs font-black text-[#8f4452]">正在拜訪中</span>
+                        <div id="visitingFriendBanner" class="hidden flex items-center gap-1.5 bg-[#ffe6ec] px-2.5 py-0.5 rounded-full border-2 border-[#6b4430]">
+                            <span id="visitingFriendText" class="text-[10px] font-black text-[#8f4452]">正在拜訪中</span>
                         </div>
                     </div>
                 </div>
+
+                <!-- 庭園效益與景觀解鎖狀態列（精簡整合於和風木欄框架內） -->
+                <div class="pt-1.5 border-t border-dashed border-[#6b422d]/30 flex flex-wrap items-center justify-between gap-1.5 text-[10px] font-black text-[#5a3e2b]">
+                    <div class="flex flex-wrap items-center gap-1">
+                        <span>⛩️ 加成：</span>
+                        <span id="gardenBonusCoinTag" class="px-1.5 py-0.2 rounded-full bg-[#fff3c4] border border-[#6b4430] text-[#7c4d12]">金幣 +0%</span>
+                        <span id="gardenBonusExpTag" class="px-1.5 py-0.2 rounded-full bg-[#ffe6ec] border border-[#6b4430] text-[#8f4452]">經驗 +0%</span>
+                        <span id="gardenBonusTimeTag" class="px-1.5 py-0.2 rounded-full bg-[#e4f3d4] border border-[#6b4430] text-[#35521c]">時間 -0%</span>
+                    </div>
+                    <button type="button" onclick="openModalPanel('sceneryUnlockModal')" class="px-2 py-0.2 rounded-full bg-gradient-to-b from-[#fff0f4] to-[#ffd6e0] hover:brightness-105 border border-[#593a28] text-[#8f4452] font-black shadow-2xs">
+                        🏯 景觀 (<span id="sceneryUnlockedCountTag">1</span>/6)
+                    </button>
+                </div>
             </div>
 
-            <!-- 3. 核心庭園層：6 個花盆（寵物在花盆區域內自由走來走去） -->
+            <!-- 3. 核心庭園層：最左前「💞 同心花盆」＋ 6 個個人花盆 -->
             <div id="farmPlotsStageWrap" class="relative max-w-3xl mx-auto px-3 sm:px-6 pt-3 pb-4">
                 <div id="freeRoamingPetsLayer" class="pointer-events-none absolute inset-0 z-20 overflow-visible"></div>
                 <div id="farmPlotsGrid" class="relative z-10 grid grid-cols-2 sm:grid-cols-3 gap-x-4 gap-y-5"></div>
             </div>
 
-            <!-- 4. 前景層：和風緋紅傘茶屋 ＋ 守園神使小狐貓 -->
+            <!-- 4. 前景層：和風緋紅野點傘茶屋 ＋ 守園稻荷神使小狐貓 -->
             <div class="max-w-2xl mx-auto px-3 pt-2 pb-2">
                 <div onclick="petGuardCat()" class="cursor-pointer flex flex-col items-center">
                     <div class="flex items-end justify-center gap-3 sm:gap-5">
-                        <svg width="118" height="86" viewBox="0 0 130 95" class="shrink-0">
-                            <rect x="61" y="34" width="6" height="52" fill="#7a4c2e" stroke="#593a28" stroke-width="2"/>
-                            <path d="M12 38 Q64 4 116 38 Q64 46 12 38 Z" fill="#e55b69" stroke="#593a28" stroke-width="2.6" stroke-linejoin="round"/>
-                            <path d="M36 37 Q64 12 92 37" fill="none" stroke="#fff3f5" stroke-width="2.2"/>
-                            <rect x="26" y="72" width="76" height="10" rx="3" fill="#c9935b" stroke="#593a28" stroke-width="2.3"/>
-                            <rect x="34" y="82" width="8" height="10" fill="#8c5b38" stroke="#593a28" stroke-width="2"/>
-                            <rect x="86" y="82" width="8" height="10" fill="#8c5b38" stroke="#593a28" stroke-width="2"/>
+                        <!-- 野點緋紅和傘與和菓子茶席 -->
+                        <svg width="124" height="90" viewBox="0 0 136 98" class="shrink-0">
+                            <ellipse cx="68" cy="92" rx="46" ry="5" fill="rgba(45, 30, 16, 0.2)"/>
+                            <rect x="65" y="34" width="6" height="54" fill="#7a4c2e" stroke="#593a28" stroke-width="2"/>
+                            <path d="M12 39 Q68 3 124 39 Q68 47 12 39 Z" fill="#e54d5d" stroke="#593a28" stroke-width="2.6" stroke-linejoin="round"/>
+                            <path d="M36 38 Q68 12 100 38" fill="none" stroke="#fff3f5" stroke-width="2.4"/>
+                            <path d="M52 38 Q68 18 84 38" fill="none" stroke="#ffd24c" stroke-width="1.6"/>
+                            <!-- 紅毛氈茶几 -->
+                            <rect x="26" y="72" width="84" height="11" rx="3" fill="#c93b4b" stroke="#593a28" stroke-width="2.3"/>
+                            <rect x="35" y="83" width="8" height="10" fill="#7a4c2e" stroke="#593a28" stroke-width="2"/>
+                            <rect x="93" y="83" width="8" height="10" fill="#7a4c2e" stroke="#593a28" stroke-width="2"/>
+                            <!-- 抹茶碗與三色糰子 -->
+                            <path d="M44 65 H56 L54 72 H46 Z" fill="#6b9c42" stroke="#593a28" stroke-width="1.6"/>
+                            <circle cx="80" cy="68" r="3" fill="#ff9eb5" stroke="#593a28" stroke-width="1.3"/>
+                            <circle cx="85" cy="68" r="3" fill="#fffdf8" stroke="#593a28" stroke-width="1.3"/>
+                            <circle cx="90" cy="68" r="3" fill="#8fd158" stroke="#593a28" stroke-width="1.3"/>
                         </svg>
 
+                        <!-- 稻荷神使小狐貓 -->
                         <div class="anim-float flex flex-col items-center">
-                            <svg width="88" height="86" viewBox="0 0 100 96">
-                                <ellipse cx="50" cy="89" rx="26" ry="5" fill="rgba(50,30,15,0.2)"/>
-                                <polygon points="26,34 20,12 40,24" fill="#f3a858" stroke="#593a28" stroke-width="2.8" stroke-linejoin="round"/>
-                                <polygon points="74,34 80,12 60,24" fill="#f3a858" stroke="#593a28" stroke-width="2.8" stroke-linejoin="round"/>
-                                <polygon points="38,20 43,9 50,17 57,9 62,20" fill="#ffd24c" stroke="#593a28" stroke-width="2.3" stroke-linejoin="round"/>
-                                <ellipse cx="50" cy="40" rx="25" ry="21" fill="#f7be72" stroke="#593a28" stroke-width="2.8"/>
-                                <rect x="31" y="57" width="38" height="32" rx="14" fill="#fffdf8" stroke="#593a28" stroke-width="2.8"/>
-                                <path d="M32 70 H68 L71 88 H29 Z" fill="#e55b69" stroke="#593a28" stroke-width="2.5" stroke-linejoin="round"/>
-                                <circle cx="41" cy="39" r="2.6" fill="#4a3228"/>
-                                <circle cx="59" cy="39" r="2.6" fill="#4a3228"/>
-                                <path d="M47 45 Q50 48 53 45" fill="none" stroke="#4a3228" stroke-width="2.3" stroke-linecap="round"/>
-                                <ellipse cx="35" cy="44" rx="4" ry="2.2" fill="#ff8fa3" opacity="0.8"/>
-                                <ellipse cx="65" cy="44" rx="4" ry="2.2" fill="#ff8fa3" opacity="0.8"/>
+                            <svg width="92" height="90" viewBox="0 0 104 100">
+                                <ellipse cx="52" cy="92" rx="28" ry="5.5" fill="rgba(50,30,15,0.22)"/>
+                                <polygon points="27,36 20,12 41,25" fill="#f3a858" stroke="#593a28" stroke-width="2.8" stroke-linejoin="round"/>
+                                <polygon points="77,36 84,12 63,25" fill="#f3a858" stroke="#593a28" stroke-width="2.8" stroke-linejoin="round"/>
+                                <polygon points="39,21 44,9 52,18 60,9 65,21" fill="#ffd24c" stroke="#593a28" stroke-width="2.3" stroke-linejoin="round"/>
+                                <ellipse cx="52" cy="42" rx="26" ry="22" fill="#f7be72" stroke="#593a28" stroke-width="2.8"/>
+                                <rect x="32" y="59" width="40" height="33" rx="14" fill="#fffdf8" stroke="#593a28" stroke-width="2.8"/>
+                                <path d="M33 72 H71 L74 91 H30 Z" fill="#e54d5d" stroke="#593a28" stroke-width="2.5" stroke-linejoin="round"/>
+                                <!-- 胸前金色神鈴 -->
+                                <circle cx="52" cy="65" r="4.5" fill="#ffd24c" stroke="#593a28" stroke-width="1.8"/>
+                                <circle cx="43" cy="40" r="2.6" fill="#4a3228"/>
+                                <circle cx="61" cy="40" r="2.6" fill="#4a3228"/>
+                                <path d="M49 47 Q52 50 55 47" fill="none" stroke="#4a3228" stroke-width="2.3" stroke-linecap="round"/>
+                                <ellipse cx="36" cy="46" rx="4.2" ry="2.3" fill="#ff8fa3" opacity="0.82"/>
+                                <ellipse cx="68" cy="46" rx="4.2" ry="2.3" fill="#ff8fa3" opacity="0.82"/>
                             </svg>
                         </div>
 
-                        <svg width="76" height="86" viewBox="0 0 84 95" class="shrink-0 hidden sm:block">
-                            <rect x="38" y="16" width="8" height="74" rx="3" fill="#8c5b38" stroke="#593a28" stroke-width="2.3"/>
-                            <path d="M22 22 H62" stroke="#593a28" stroke-width="4" stroke-linecap="round"/>
+                        <!-- 和風雙燈籠架 -->
+                        <svg width="78" height="88" viewBox="0 0 86 96" class="shrink-0 hidden sm:block">
+                            <rect x="39" y="16" width="8" height="75" rx="3" fill="#8c5b38" stroke="#593a28" stroke-width="2.3"/>
+                            <path d="M22 22 H64" stroke="#593a28" stroke-width="4" stroke-linecap="round"/>
                             <g transform="translate(22, 24)" class="anim-lantern">
                                 <rect x="-8" y="4" width="16" height="22" rx="7" fill="#ff758f" stroke="#593a28" stroke-width="2.2"/>
                                 <line x1="-8" y1="11" x2="8" y2="11" stroke="#593a28" stroke-width="1.5"/>
                                 <line x1="-8" y1="18" x2="8" y2="18" stroke="#593a28" stroke-width="1.5"/>
                             </g>
-                            <g transform="translate(62, 24)" class="anim-lantern">
+                            <g transform="translate(64, 24)" class="anim-lantern">
                                 <rect x="-8" y="4" width="16" height="22" rx="7" fill="#ffe27a" stroke="#593a28" stroke-width="2.2"/>
                                 <line x1="-8" y1="11" x2="8" y2="11" stroke="#593a28" stroke-width="1.5"/>
                                 <line x1="-8" y1="18" x2="8" y2="18" stroke="#593a28" stroke-width="1.5"/>
@@ -534,7 +694,7 @@
                         </svg>
                     </div>
 
-                    <div class="mt-1 px-4 py-1.5 rounded-full bg-[#fffdf8]/95 border-2.5 border-[#6b4430] shadow-[0_3px_0_#4d2f20] text-xs font-extrabold text-[#4a3228] text-center">
+                    <div class="mt-1 px-4 py-1.5 rounded-full bg-gradient-to-b from-[#fffdf8] to-[#f7ebd4] border-2.5 border-[#6b422d] shadow-[0_3.5px_0_#4a2b1c] text-xs font-extrabold text-[#452b20] text-center">
                         <span id="farmPlayerName" class="text-[#d64550]">園丁小貓</span>：
                         <span id="catMeowBubble">喵嗚～點「袋子種花」選好花種後，點擊空花盆就能種花囉！</span>
                     </div>
@@ -547,7 +707,7 @@
         <div id="farmBottomDock" class="hidden shrine-bottom-dock">
             <!-- 1. 種花/採集（預設為採花模式，點擊開啟選單可選回採花或選擇種子變種花） -->
             <button type="button" id="toolBtn_plantHarvest" onclick="onPlantHarvestToolClick()" class="washi-square-btn dock-3-btn active-tool">
-                <svg width="25" height="24" viewBox="0 0 30 28">
+                <svg width="26" height="24" viewBox="0 0 30 28">
                     <path d="M8 13 C8 6, 22 6, 22 13" fill="none" stroke="#593a28" stroke-width="2.4"/>
                     <path d="M5 13 H25 L22 24 H8 Z" fill="#d9a76a" stroke="#593a28" stroke-width="2.3" stroke-linejoin="round"/>
                     <circle cx="12" cy="11" r="3" fill="#ff758f" stroke="#593a28" stroke-width="1.8"/>
@@ -558,11 +718,11 @@
 
             <!-- 2. 澆水 -->
             <button type="button" id="toolBtn_water" onclick="selectFarmTool('water')" class="washi-square-btn dock-3-btn">
-                <svg width="26" height="24" viewBox="0 0 32 28">
+                <svg width="27" height="24" viewBox="0 0 32 28">
                     <rect x="10" y="10" width="14" height="13" rx="3" fill="#f5be41" stroke="#593a28" stroke-width="2.2"/>
                     <path d="M24 12 C29 12, 29 20, 24 20" fill="none" stroke="#593a28" stroke-width="2.3"/>
                     <path d="M10 16 L3 10" stroke="#593a28" stroke-width="2.5" stroke-linecap="round"/>
-                    <ellipse cx="3" cy="9" rx="2" ry="3.5" fill="#d1d5db" stroke="#593a28" stroke-width="1.8"/>
+                    <ellipse cx="3" cy="9" rx="2" ry="3.5" fill="#bae6fd" stroke="#593a28" stroke-width="1.8"/>
                 </svg>
                 <span class="text-xs font-black mt-0.5">澆水</span>
             </button>
@@ -576,7 +736,7 @@
 
             <!-- 4. 回主頁 -->
             <a href="../index.html" class="washi-square-btn dock-3-btn" title="返回月老牽線主頁">
-                <svg width="24" height="24" viewBox="0 0 32 32">
+                <svg width="25" height="24" viewBox="0 0 32 32">
                     <path d="M4 11 H28 M7 15 H25 M10 15 V27 M22 15 V27 M16 11 V15" stroke="#d94854" stroke-width="3.2" stroke-linecap="round"/>
                     <path d="M3 10 Q16 13 29 10" fill="none" stroke="#593a28" stroke-width="2" stroke-linecap="round"/>
                 </svg>
@@ -587,7 +747,7 @@
         <!-- ==================== 純訪客模式底部導覽列（僅供觀賞，僅保留回主頁） ==================== -->
         <div id="farmGuestReadOnlyDock" class="hidden shrine-bottom-dock" style="grid-template-columns: 1fr; width: min(86vw, 220px);">
             <a href="../index.html" class="washi-square-btn dock-3-btn" title="返回月老牽線主頁">
-                <svg width="22" height="22" viewBox="0 0 32 32">
+                <svg width="23" height="23" viewBox="0 0 32 32">
                     <path d="M4 11 H28 M7 15 H25 M10 15 V27 M22 15 V27 M16 11 V15" stroke="#d94854" stroke-width="3.2" stroke-linecap="round"/>
                     <path d="M3 10 Q16 13 29 10" fill="none" stroke="#593a28" stroke-width="2" stroke-linecap="round"/>
                 </svg>
@@ -767,7 +927,18 @@
         </div>
     </div>
 
+    <!-- ==================== 彈窗 10：💞 紅線同心花盆・男女雙人協力共養中心 ==================== -->
+    <div id="coopHeartPotModal" onclick="if(event.target===this) closeModalPanel('coopHeartPotModal')" class="hidden fixed inset-0 bg-black/55 backdrop-blur-xs z-50 flex items-center justify-center p-4">
+        <div class="shrine-modal-card max-w-lg w-full overflow-hidden" onclick="event.stopPropagation()">
+            <div class="bg-gradient-to-r from-[#ffd6e0] via-[#ffe6ec] to-[#fff2e2] border-b-3 border-[#6b4430] px-5 py-3.5 flex items-center justify-between">
+                <h3 class="font-jp-serif font-black text-base text-[#8f4452]">💞 紅線同心花盆・雙人協力共養</h3>
+                <button type="button" onclick="closeModalPanel('coopHeartPotModal')" class="text-[#5a3e2b] hover:text-black font-black text-lg">✕</button>
+            </div>
+            <div id="coopHeartPotModalBody" class="p-4 sm:p-5 space-y-3.5 max-h-[82vh] overflow-y-auto"></div>
+        </div>
+    </div>
+
     <script src="../shared/auth.js?v=20261130jp28"></script>
-    <script src="farm.js?v=20261202jp104"></script>
+    <script src="farm.js?v=20261202jp115"></script>
 </body>
 </html>

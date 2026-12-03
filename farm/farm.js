@@ -241,9 +241,14 @@ function getPlotIllustrationSvg(seedId, stage, pct, isWet) {
 
     return `
         <svg viewBox="0 0 136 106" class="w-full max-w-[144px] h-auto block mx-auto overflow-visible">
-            <ellipse cx="68" cy="95" rx="54" ry="8" fill="rgba(55, 80, 28, 0.28)"/>
-            <rect x="12" y="54" width="112" height="42" rx="16" fill="${frameShade}" stroke="#593a28" stroke-width="3"/>
+            <ellipse cx="68" cy="96" rx="55" ry="8.5" fill="rgba(42, 62, 20, 0.3)"/>
+            <!-- 日式檜木花盆立體底座與木紋 -->
+            <rect x="12" y="55" width="112" height="42" rx="16" fill="${frameShade}" stroke="#593a28" stroke-width="3"/>
             <rect x="12" y="48" width="112" height="42" rx="16" fill="${frameWood}" stroke="#593a28" stroke-width="3"/>
+            <path d="M18 52 H118" stroke="#f7dbb4" stroke-width="2.2" stroke-linecap="round" opacity="0.85"/>
+            <line x1="42" y1="84" x2="42" y2="90" stroke="#8a5a32" stroke-width="2"/>
+            <line x1="94" y1="84" x2="94" y2="90" stroke="#8a5a32" stroke-width="2"/>
+            <!-- 沃土層 -->
             <rect x="20" y="54" width="96" height="30" rx="11" fill="${soilMain}" stroke="#593a28" stroke-width="2.4"/>
             <path d="M22 60 Q68 55 114 60" fill="none" stroke="${soilHighlight}" stroke-width="2.2" stroke-linecap="round"/>
             <ellipse cx="42" cy="70" rx="6" ry="2.6" fill="${soilDeep}"/>
@@ -289,9 +294,10 @@ const PLOT_UNLOCK_RULES = {
     6: { reqLevel: 20, reqCoins: 5250 }
 };
 
-// 神社景觀建築解鎖規則（只有中央朱紅鳥居預設解鎖，其餘 4 個依等級/金幣解鎖並提供永久微幅效益）
+// 神社景觀建築解鎖規則（只有中央朱紅鳥居預設解鎖，含戀人造景「戀人比翼花亭」供雙方共同解鎖雙人同心花盆）
 const SHRINE_SCENERY_ITEMS = [
     { id: 'torii', name: '朱紅鳥居神社', defaultUnlocked: true, reqLevel: 1, reqCoins: 0, coinBonusPct: 0, timeReducePct: 0, desc: '御花園核心神社（預設已解鎖）' },
+    { id: 'loverArch', name: '💞 戀人比翼花亭', defaultUnlocked: false, reqLevel: 1, reqCoins: 0, coinBonusPct: 0, timeReducePct: 0, linkedToCoopPot: true, desc: '與「💞 紅線同心花盆」連動' },
     { id: 'sakuraBig', name: '八重櫻大樹', defaultUnlocked: false, reqLevel: 5, reqCoins: 450, coinBonusPct: 1, timeReducePct: 0, desc: '永久效益：採花金幣 +1%' },
     { id: 'lantern', name: '祈願石燈籠', defaultUnlocked: false, reqLevel: 10, reqCoins: 1200, coinBonusPct: 0, timeReducePct: 1, desc: '永久效益：開花時間 -1%' },
     { id: 'emaRack', name: '結緣繪馬架', defaultUnlocked: false, reqLevel: 15, reqCoins: 2700, coinBonusPct: 2, timeReducePct: 0, desc: '永久效益：採花金幣 +2%' },
@@ -360,10 +366,50 @@ function getTodayDateStr() {
     return `${y}-${m}-${day}`;
 }
 
+function getCoopMilestoneBonuses(coopCount) {
+    const c = Math.max(0, Math.floor(Number(coopCount) || 0));
+    let expBonusPct = 0;
+    let coinBonusPct = 0;
+    if (c >= 5) expBonusPct += 1;
+    if (c >= 10) coinBonusPct += 1;
+    if (c >= 15) expBonusPct += 1;
+    if (c >= 20) coinBonusPct += 1;
+    return { coopCount: c, expBonusPct, coinBonusPct };
+}
+
+function applyExpBonus(baseExp, farmDoc = null) {
+    const doc = farmDoc || farmState.myFarm;
+    const ms = getCoopMilestoneBonuses(doc ? doc.coopCompletedCount : 0);
+    const raw = Math.max(0, Number(baseExp) || 0);
+    if (raw <= 0 || ms.expBonusPct <= 0) return raw;
+    return Math.max(raw, Math.round(raw * (1 + ms.expBonusPct / 100) * 100) / 100);
+}
+
+function isCoopHeartPotActiveForFarm(farmDoc) {
+    if (!farmDoc || typeof farmDoc !== 'object') return false;
+    const ownerId = String(farmDoc.ownerId || '').trim();
+    const partnerId = String(farmDoc.activeCoopPartnerId || '').trim();
+    if (ownerId && partnerId && typeof getCoopPairKey === 'function' && typeof coopPotCache !== 'undefined') {
+        const pk = getCoopPairKey(ownerId, partnerId);
+        const doc = coopPotCache[pk];
+        if (doc && doc.unlocked) return true;
+    }
+    if (typeof coopPotCache !== 'undefined' && ownerId) {
+        return Object.values(coopPotCache).some(d => d && d.unlocked && d.users && d.users[ownerId]);
+    }
+    return false;
+}
+
 function getFarmSceneryBonuses(farmDoc) {
-    const unlockedMap = (farmDoc && farmDoc.unlockedScenery && typeof farmDoc.unlockedScenery === 'object')
-        ? farmDoc.unlockedScenery
-        : { torii: true };
+    const unlockedMap = {
+        torii: true,
+        ...((farmDoc && farmDoc.unlockedScenery && typeof farmDoc.unlockedScenery === 'object') ? farmDoc.unlockedScenery : {})
+    };
+    if (isCoopHeartPotActiveForFarm(farmDoc)) {
+        unlockedMap.loverArch = true;
+    } else {
+        delete unlockedMap.loverArch;
+    }
     let coinBonusPct = 0;
     let timeReducePct = 0;
     let unlockedCount = 0;
@@ -374,7 +420,10 @@ function getFarmSceneryBonuses(farmDoc) {
             timeReducePct += Number(item.timeReducePct || 0);
         }
     });
-    return { coinBonusPct, timeReducePct, unlockedCount, unlockedMap };
+    const coopMs = getCoopMilestoneBonuses(farmDoc ? farmDoc.coopCompletedCount : 0);
+    coinBonusPct += coopMs.coinBonusPct;
+    const expBonusPct = coopMs.expBonusPct;
+    return { coinBonusPct, expBonusPct, timeReducePct, unlockedCount, unlockedMap, coopCompletedCount: coopMs.coopCount };
 }
 
 function renderSceneryVisualsAndModal() {
@@ -384,18 +433,20 @@ function renderSceneryVisualsAndModal() {
 
     const bonuses = getFarmSceneryBonuses(activeFarm);
     const coinTag = document.getElementById('gardenBonusCoinTag');
+    const expTag = document.getElementById('gardenBonusExpTag');
     const timeTag = document.getElementById('gardenBonusTimeTag');
     const countTag = document.getElementById('sceneryUnlockedCountTag');
     if (coinTag) coinTag.textContent = `金幣 +${bonuses.coinBonusPct}%`;
+    if (expTag) expTag.textContent = `經驗 +${bonuses.expBonusPct}%`;
     if (timeTag) timeTag.textContent = `時間 -${bonuses.timeReducePct}%`;
     if (countTag) countTag.textContent = String(bonuses.unlockedCount);
 
-    ['sakuraBig', 'lantern', 'emaRack', 'sakuraBush'].forEach(id => {
+    ['loverArch', 'sakuraBig', 'lantern', 'emaRack', 'sakuraBush'].forEach(id => {
         const nodeEl = document.getElementById(`sceneryNode_${id}`);
         const lockEl = document.getElementById(`sceneryLock_${id}`);
         const isUnlocked = Boolean(bonuses.unlockedMap[id]);
         if (nodeEl) {
-            nodeEl.style.opacity = isUnlocked ? '1' : '0.42';
+            nodeEl.style.opacity = isUnlocked ? '1' : '0.45';
             nodeEl.style.filter = isUnlocked ? 'none' : 'grayscale(0.85)';
         }
         if (lockEl) {
@@ -411,9 +462,16 @@ function renderSceneryVisualsAndModal() {
 
     listEl.innerHTML = SHRINE_SCENERY_ITEMS.map(item => {
         const unlocked = Boolean(item.defaultUnlocked || myBonuses.unlockedMap[item.id]);
-        const canUnlock = !unlocked && myLevel >= item.reqLevel && myCoins >= item.reqCoins;
+        const canUnlock = !unlocked && !item.linkedToCoopPot && myLevel >= item.reqLevel && myCoins >= item.reqCoins;
         let btnHtml = '';
-        if (unlocked) {
+        if (item.linkedToCoopPot) {
+            btnHtml = `<button type="button" onclick="closeModalPanel('sceneryUnlockModal'); openCoopHeartPotModal();"
+                class="px-3 py-1.5 rounded-xl border-2 border-[#593a28] text-xs font-black shrink-0 ${unlocked
+                    ? 'bg-[#ffd6e0] text-[#8f4452]'
+                    : 'bg-[#ffe27a] hover:bg-[#ffeb9e] text-[#4a3228]'}">
+                ${unlocked ? '💞 已隨同心花盆點亮' : '💞 隨同心花盆連動'}
+            </button>`;
+        } else if (unlocked) {
             btnHtml = `<span class="px-3 py-1 rounded-full bg-[#e4f3d4] border-2 border-[#593a28] text-[#35521c] text-xs font-black shrink-0">✓ 已解鎖</span>`;
         } else {
             btnHtml = `<button type="button" onclick="unlockSceneryItem('${item.id}')"
@@ -444,6 +502,16 @@ function onSceneryItemClick(sceneryId) {
     const isVisiting = Boolean(farmState.viewingOwnerId && farmState.viewingOwnerId !== farmState.playerId);
     const item = SHRINE_SCENERY_ITEMS.find(s => s.id === sceneryId);
     if (!item) return;
+
+    if (item.linkedToCoopPot) {
+        if (isVisiting) {
+            const active = isCoopHeartPotActiveForFarm(farmState.viewingFarm);
+            showFarmToast(`💞 ${item.name}`, active ? '對方已開啟「💞 紅線同心花盆」，戀人比翼花亭同步點亮！' : '對方尚未開啟雙人同心花盆。');
+        } else {
+            openCoopHeartPotModal();
+        }
+        return;
+    }
 
     if (isVisiting) {
         const unlocked = Boolean(farmState.viewingFarm && farmState.viewingFarm.unlockedScenery && farmState.viewingFarm.unlockedScenery[sceneryId]);
@@ -498,7 +566,7 @@ async function unlockSceneryItem(sceneryId) {
 }
 
 function openModalPanel(id) {
-    if (farmState.isReadOnlyGuest) {
+    if (farmState.isReadOnlyGuest && id !== 'coopHeartPotModal') {
         showFarmToast('👀 純訪客瀏覽模式', '訪客僅供觀賞庭園，回主頁完成個人建檔即可解鎖完整互動功能！');
         return;
     }
@@ -861,6 +929,8 @@ function createDefaultFarmProfile(playerId, nickname) {
         totalWaterGivenCount: 0,
         pets: [],
         pet: null,
+        coopCompletedCount: 0,
+        activeCoopPartnerId: '',
         strangerWaterCounts: {}, // { [visitorId]: count }
         pendingFriendOffers: {}, // { [visitorId]: { visitorId, visitorName, count, createdAt } }
         logs: [],
@@ -953,6 +1023,8 @@ function normalizeFarmDoc(rawDoc, playerId, nickname) {
             return cleaned;
         })(),
         pet: null,
+        coopCompletedCount: Math.max(0, Math.floor(Number(rawDoc.coopCompletedCount || 0))),
+        activeCoopPartnerId: String(rawDoc.activeCoopPartnerId || '').trim(),
         strangerWaterCounts: (rawDoc.strangerWaterCounts && typeof rawDoc.strangerWaterCounts === 'object') ? rawDoc.strangerWaterCounts : {},
         pendingFriendOffers: (rawDoc.pendingFriendOffers && typeof rawDoc.pendingFriendOffers === 'object') ? rawDoc.pendingFriendOffers : {},
         logs: cleanedLogs,
@@ -1473,7 +1545,7 @@ function renderFarmPlots() {
             const relationTag = farmState.viewingIsFriend ? '好友' : '訪客串門';
             titleEl.textContent = `${targetFarm.ownerName} 的御花園（${relationTag}）`;
         } else {
-            titleEl.innerHTML = `<span class="px-2 py-0.5 rounded-full bg-[#e4f3d4] border border-[#6b4430] text-[#35521c] text-[11px] font-black align-middle mr-1">🏡自己</span><span class="align-middle">${escapeHtml(farmState.nickname)} 的御花園</span>`;
+            titleEl.innerHTML = `<span class="px-1.5 py-0.2 rounded-full bg-[#e4f3d4] border border-[#6b4430] text-[#35521c] text-[10px] font-black align-middle mr-1">🏡自己</span><span class="align-middle">${escapeHtml(farmState.nickname)} 的御花園</span>`;
         }
     }
     if (backBtn) {
@@ -1496,6 +1568,12 @@ function renderFarmPlots() {
     const myCoins = Number(farmState.myFarm.coins || 0);
     const nowTs = Date.now();
     const tilesHtml = [];
+
+    // 置於花盆 #1 的左邊：💞 紅線雙人同心花盆（點擊後再展開相關資訊）
+    if (typeof buildCoopHeartPotTileHtml === 'function') {
+        const coopTile = buildCoopHeartPotTileHtml(isVisiting, targetFarm, nowTs);
+        if (coopTile) tilesHtml.push(coopTile);
+    }
 
     for (let i = 0; i < FARM_PLOTS_COUNT; i++) {
         const key = `p${i}`;
@@ -2015,6 +2093,7 @@ function renderAllFarmUI() {
     renderSceneryVisualsAndModal();
     updateRandomVisitBtnUi();
     renderSeedShop();
+    if (typeof renderCoopHeartPotStage === 'function') renderCoopHeartPotStage();
     renderFarmPlots();
     if (typeof renderPatrolPetStage === 'function') renderPatrolPetStage();
     renderFarmFriendsAndLogs();
@@ -2024,6 +2103,7 @@ function startFarmGrowthTicker() {
     if (farmState.tickerTimer) clearInterval(farmState.tickerTimer);
     farmState.tickerTimer = setInterval(() => {
         if (farmState.playerId) {
+            if (typeof tickCoopHeartPotStage === 'function') tickCoopHeartPotStage();
             renderFarmPlots();
             updateRandomVisitBtnUi();
             if (typeof tickPatrolPetStatus === 'function') tickPatrolPetStatus();
@@ -2139,7 +2219,7 @@ async function waterPlot(plotIdx) {
 
     if (isVisiting) {
         const waterCoinGain = farmState.viewingIsFriend ? 2 : 1;
-        const waterExpGain = farmState.viewingIsFriend ? 3 : 2;
+        const waterExpGain = applyExpBonus(farmState.viewingIsFriend ? 3 : 2, farmState.myFarm);
         farmState.myFarm.coins += waterCoinGain;
         farmState.myFarm.exp = Number(farmState.myFarm.exp || 0) + waterExpGain;
         const ownerLogs = !farmState.viewingIsFriend
@@ -2232,8 +2312,9 @@ async function harvestMyPlot(plotIdx) {
     const timeStr = new Date(nowTs).toLocaleTimeString('zh-TW', { hour: '2-digit', minute: '2-digit' });
 
     const emptyPlot = { index: plotIdx, unlocked: true, seedId: '', plantedAt: 0, waterCount: 0, wateredBy: {}, stolenBy: {} };
+    const harvestExpGain = applyExpBonus(2, farmState.myFarm);
     farmState.myFarm.coins += gainCoins;
-    farmState.myFarm.exp = Number(farmState.myFarm.exp || 0) + 2;
+    farmState.myFarm.exp = Number(farmState.myFarm.exp || 0) + harvestExpGain;
     farmState.myFarm.harvestCount += 1;
     farmState.myFarm.plots[plotKey] = emptyPlot;
     farmState.viewingFarm = farmState.myFarm;
@@ -2249,7 +2330,7 @@ async function harvestMyPlot(plotIdx) {
         }),
         syncFarmLightIndex(farmState.playerId, farmState.nickname, farmState.myFarm.exp)
     ]);
-    showFarmToast('🧺 採花豐收！', `採收「${seed.name}」，獲得 +${gainCoins} 金幣與 +2 EXP！`);
+    showFarmToast('🧺 採花豐收！', `採收「${seed.name}」，獲得 +${gainCoins} 金幣與 +${harvestExpGain} EXP！`);
 }
 
 async function notifyMainSiteChatOnSteal(friendId, friendName, seed) {
@@ -2420,8 +2501,9 @@ async function stealFriendPlot(plotIdx) {
         : sanitizeVisitorLogsList(friendFarmLatest.logs || [], nowTs);
     friendFarmLatest.logs = nextFriendLogs;
 
+    const stealExpGain = applyExpBonus(1, farmState.myFarm);
     farmState.myFarm.coins += stealGain;
-    farmState.myFarm.exp = Number(farmState.myFarm.exp || 0) + 1;
+    farmState.myFarm.exp = Number(farmState.myFarm.exp || 0) + stealExpGain;
     farmState.viewingFarm = friendFarmLatest;
 
     renderAllFarmUI();
@@ -4034,3 +4116,1268 @@ window.onPatrolPetClick = onPatrolPetClick;
 window.openMyPetsInfoModal = openMyPetsInfoModal;
 window.feedMyPatrolPet = feedMyPatrolPet;
 window.respondPetSevenDayRenewal = respondPetSevenDayRenewal;
+
+
+// ==================== 💞 紅線同心花盆・男女雙人協力共養系統 ====================
+const COOP_POTS_NODE = 'yuelao_coop_pots';
+const COOP_STAGE_DURATION_MS = 4 * 60 * 60 * 1000; // 每階段 4 小時（共 3 階段）
+const COOP_UNLOCK_COST_SINGLE = 200;               // 僅需其中 1 人花費 200 金幣即可發起解鎖
+
+const COOP_FLOWER_SEEDS = [
+    {
+        id: 'lotus_pair',
+        name: '並蒂蓮',
+        icon: '🪷',
+        cost: 40,
+        rewardCoins: 140,
+        rewardExp: 40,
+        desc: '花語：並蒂同心・百年好合（3階段×4小時，完成雙方各得 +140 金幣、+40 EXP）'
+    },
+    {
+        id: 'sakura_pair',
+        name: '同心櫻',
+        icon: '🌸',
+        cost: 60,
+        rewardCoins: 200,
+        rewardExp: 60,
+        desc: '花語：櫻樹之下・紅線永繫（3階段×4小時，完成雙方各得 +200 金幣、+60 EXP）'
+    }
+];
+
+let coopPotCache = {}; // { [pairKey]: coopDoc }
+let selectedCoopPartnerId = '';
+let isCoopActionBusy = false;
+
+function getCoopPairKey(idA, idB) {
+    const a = String(idA || '').trim();
+    const b = String(idB || '').trim();
+    if (!a || !b || a === b) return '';
+    return [a, b].sort().join('__');
+}
+
+function getCoopSeedConfig(seedId) {
+    return COOP_FLOWER_SEEDS.find(s => s.id === seedId) || COOP_FLOWER_SEEDS[0];
+}
+
+function getCoopHeartPotSvg(seedId, stage, isMature, bothWateredThisStage) {
+    const potBody = isMature ? '#ff5d8f' : '#ff8fa3';
+    const potRim = '#ffd6e0';
+    let flowerArt = '';
+
+    if (stage === 0) {
+        flowerArt = `
+            <text x="68" y="42" text-anchor="middle" font-size="16" font-weight="900" fill="#8f4452">💞</text>
+        `;
+    } else if (stage === 1) {
+        flowerArt = `
+            <g class="anim-float">
+                <path d="M62 66 Q58 50 54 42 M74 66 Q78 50 82 42" stroke="#4f772d" stroke-width="3.6" stroke-linecap="round" fill="none"/>
+                <path d="M54 48 C42 40, 38 50, 53 54 Z" fill="#8fd158" stroke="#593a28" stroke-width="2.1"/>
+                <path d="M82 48 C94 40, 98 50, 83 54 Z" fill="#a8e46e" stroke="#593a28" stroke-width="2.1"/>
+            </g>
+        `;
+    } else if (stage === 2) {
+        flowerArt = `
+            <g class="anim-float">
+                <path d="M61 66 Q56 46 52 32 M75 66 Q80 46 84 32" stroke="#4f772d" stroke-width="3.8" stroke-linecap="round" fill="none"/>
+                <path d="M54 52 C40 44, 36 54, 53 58 Z" fill="#7bc246" stroke="#593a28" stroke-width="2.2"/>
+                <path d="M82 52 C96 44, 100 54, 83 58 Z" fill="#99db5e" stroke="#593a28" stroke-width="2.2"/>
+                <circle cx="52" cy="29" r="8" fill="#ffb3c6" stroke="#593a28" stroke-width="2.2"/>
+                <circle cx="84" cy="29" r="8" fill="#ffb3c6" stroke="#593a28" stroke-width="2.2"/>
+                <path d="M68 18 C65 14, 60 16, 60 20 C60 24, 68 29, 68 29 C68 29, 76 24, 76 20 C76 16, 71 14, 68 18 Z" fill="#ff4d6d" stroke="#593a28" stroke-width="1.6"/>
+            </g>
+        `;
+    } else {
+        const petalMain = seedId === 'sakura_pair' ? '#ff9eb5' : '#ff758f';
+        const petalInner = seedId === 'sakura_pair' ? '#fff0f3' : '#ffd6e0';
+        flowerArt = `
+            <g class="anim-float">
+                <path d="M61 66 Q54 44 48 26 M75 66 Q82 44 88 26" stroke="#4f772d" stroke-width="4" stroke-linecap="round" fill="none"/>
+                <path d="M54 52 C38 46, 34 56, 53 60 Z" fill="#67ab3b" stroke="#593a28" stroke-width="2.2"/>
+                <path d="M82 52 C98 46, 102 56, 83 60 Z" fill="#67ab3b" stroke="#593a28" stroke-width="2.2"/>
+                <g transform="translate(48, 24)">
+                    <circle cx="0" cy="-7" r="7" fill="${petalMain}" stroke="#593a28" stroke-width="2"/>
+                    <circle cx="7" cy="0" r="7" fill="${petalMain}" stroke="#593a28" stroke-width="2"/>
+                    <circle cx="-7" cy="0" r="7" fill="${petalMain}" stroke="#593a28" stroke-width="2"/>
+                    <circle cx="0" cy="7" r="7" fill="${petalMain}" stroke="#593a28" stroke-width="2"/>
+                    <circle cx="0" cy="0" r="4.2" fill="#ffd24c" stroke="#593a28" stroke-width="1.6"/>
+                </g>
+                <g transform="translate(88, 24)">
+                    <circle cx="0" cy="-7" r="7" fill="${petalInner}" stroke="#593a28" stroke-width="2"/>
+                    <circle cx="7" cy="0" r="7" fill="${petalInner}" stroke="#593a28" stroke-width="2"/>
+                    <circle cx="-7" cy="0" r="7" fill="${petalInner}" stroke="#593a28" stroke-width="2"/>
+                    <circle cx="0" cy="7" r="7" fill="${petalInner}" stroke="#593a28" stroke-width="2"/>
+                    <circle cx="0" cy="0" r="4.2" fill="#ffd24c" stroke="#593a28" stroke-width="1.6"/>
+                </g>
+                <path d="M68 12 C64 7, 58 9, 58 14 C58 19, 68 25, 68 25 C68 25, 78 19, 78 14 C78 9, 72 7, 68 12 Z" fill="#ff4d6d" stroke="#593a28" stroke-width="1.8"/>
+            </g>
+        `;
+    }
+
+    return `
+        <svg viewBox="0 0 136 106" class="w-full max-w-[144px] h-auto block mx-auto overflow-visible">
+            <ellipse cx="68" cy="95" rx="54" ry="8" fill="rgba(89, 32, 48, 0.25)"/>
+            <rect x="14" y="54" width="108" height="40" rx="18" fill="${potBody}" stroke="#593a28" stroke-width="3"/>
+            <rect x="10" y="47" width="116" height="12" rx="6" fill="${potRim}" stroke="#593a28" stroke-width="2.6"/>
+            <ellipse cx="68" cy="59" rx="44" ry="6" fill="${bothWateredThisStage ? '#6b4423' : '#9c6b3e'}"/>
+            <path d="M68 66 C64 61, 58 63, 58 68 C58 73, 68 79, 68 79 C68 79, 78 73, 78 68 C78 63, 72 61, 68 66 Z" fill="#fff0f3" stroke="#593a28" stroke-width="2"/>
+            ${flowerArt}
+        </svg>
+    `;
+}
+
+function getResolvedCoopPartner() {
+    if (!farmState.playerId || !Array.isArray(farmState.friends) || farmState.friends.length === 0) {
+        return null;
+    }
+    const isVisiting = Boolean(farmState.viewingOwnerId && farmState.viewingOwnerId !== farmState.playerId);
+    if (isVisiting && farmState.viewingIsFriend) {
+        const vf = farmState.friends.find(f => String(f.id) === String(farmState.viewingOwnerId));
+        if (vf) {
+            selectedCoopPartnerId = String(vf.id);
+            return vf;
+        }
+    }
+    if (selectedCoopPartnerId) {
+        const found = farmState.friends.find(f => String(f.id) === String(selectedCoopPartnerId));
+        if (found) return found;
+    }
+    if (farmState.myFarm && farmState.myFarm.activeCoopPartnerId) {
+        const saved = farmState.friends.find(f => String(f.id) === String(farmState.myFarm.activeCoopPartnerId));
+        if (saved) {
+            selectedCoopPartnerId = String(saved.id);
+            return saved;
+        }
+    }
+    selectedCoopPartnerId = String(farmState.friends[0].id);
+    return farmState.friends[0];
+}
+
+function normalizeCoopPotDoc(rawDoc, pairKey, idA, nameA, idB, nameB) {
+    const base = {
+        pairKey,
+        users: {
+            [idA]: { id: idA, name: nameA || `玩家_${idA}` },
+            [idB]: { id: idB, name: nameB || `玩家_${idB}` }
+        },
+        invitedBy: '',
+        paidBy: '',
+        inviteStatus: 'none', // 'none' | 'pending' | 'accepted'
+        unlockVotes: {},
+        unlocked: false,
+        status: 'empty', // 'empty' | 'growing' | 'mature'
+        seedId: '',
+        plantedBy: '',
+        plantedAt: 0,
+        stage: 0, // 1, 2, 3
+        stageStartedAt: 0,
+        wateredStage: {}, // { [uid]: ts }
+        harvestedBy: {},  // { [uid]: ts }
+        completedCount: 0,
+        updatedAt: Date.now()
+    };
+    if (!rawDoc || typeof rawDoc !== 'object') return base;
+    const isUnlocked = Boolean(rawDoc.unlocked);
+    const invBy = String(rawDoc.invitedBy || rawDoc.paidBy || '').trim();
+    const invStatus = isUnlocked ? 'accepted' : (rawDoc.inviteStatus === 'pending' && invBy ? 'pending' : 'none');
+    return {
+        ...base,
+        ...rawDoc,
+        users: (rawDoc.users && typeof rawDoc.users === 'object') ? { ...base.users, ...rawDoc.users } : base.users,
+        invitedBy: invBy,
+        paidBy: String(rawDoc.paidBy || invBy || '').trim(),
+        inviteStatus: invStatus,
+        unlockVotes: (rawDoc.unlockVotes && typeof rawDoc.unlockVotes === 'object') ? { ...rawDoc.unlockVotes } : {},
+        unlocked: isUnlocked,
+        status: ['empty', 'growing', 'mature'].includes(rawDoc.status) ? rawDoc.status : 'empty',
+        seedId: String(rawDoc.seedId || ''),
+        plantedBy: String(rawDoc.plantedBy || ''),
+        plantedAt: Number(rawDoc.plantedAt || 0),
+        stage: Math.max(0, Math.min(3, Math.floor(Number(rawDoc.stage || 0)))),
+        stageStartedAt: Number(rawDoc.stageStartedAt || 0),
+        wateredStage: (rawDoc.wateredStage && typeof rawDoc.wateredStage === 'object') ? { ...rawDoc.wateredStage } : {},
+        harvestedBy: (rawDoc.harvestedBy && typeof rawDoc.harvestedBy === 'object') ? { ...rawDoc.harvestedBy } : {},
+        completedCount: Math.max(0, Math.floor(Number(rawDoc.completedCount || 0))),
+        updatedAt: Number(rawDoc.updatedAt || Date.now())
+    };
+}
+
+function evaluateCoopPotRuntime(doc, idA, idB, nowTs = Date.now()) {
+    const state = {
+        unlocked: Boolean(doc && doc.unlocked),
+        invitedBy: String((doc && doc.invitedBy) || '').trim(),
+        paidBy: String((doc && doc.paidBy) || '').trim(),
+        inviteStatus: (doc && doc.inviteStatus) || 'none',
+        status: (doc && doc.status) || 'empty',
+        seedId: (doc && doc.seedId) || '',
+        stage: (doc && doc.stage) || 0,
+        stageStartedAt: (doc && doc.stageStartedAt) || 0,
+        wateredStage: (doc && doc.wateredStage) ? { ...doc.wateredStage } : {},
+        harvestedBy: (doc && doc.harvestedBy) ? { ...doc.harvestedBy } : {},
+        remainSec: 0,
+        bothWatered: false,
+        needsCloudAdvance: false
+    };
+
+    if (!state.unlocked || state.status === 'empty') {
+        return state;
+    }
+
+    if (state.status === 'growing') {
+        while (state.status === 'growing') {
+            const wA = Boolean(state.wateredStage[idA]);
+            const wB = Boolean(state.wateredStage[idB]);
+            state.bothWatered = wA && wB;
+            if (!state.bothWatered || !state.stageStartedAt) {
+                state.remainSec = 0;
+                break;
+            }
+            const elapsedMs = Math.max(0, nowTs - state.stageStartedAt);
+            if (elapsedMs < COOP_STAGE_DURATION_MS) {
+                state.remainSec = Math.max(1, Math.ceil((COOP_STAGE_DURATION_MS - elapsedMs) / 1000));
+                break;
+            }
+            state.needsCloudAdvance = true;
+            if (state.stage < 3) {
+                state.stage += 1;
+                state.stageStartedAt = 0;
+                state.wateredStage = {};
+                state.bothWatered = false;
+                state.remainSec = 0;
+            } else {
+                state.status = 'mature';
+                state.stageStartedAt = 0;
+                state.remainSec = 0;
+                break;
+            }
+        }
+    }
+
+    return state;
+}
+
+async function fetchCoopPotForPartner(partnerId, partnerName = '', forceRefresh = false) {
+    if (!farmState.playerId || !partnerId) return null;
+    const pk = getCoopPairKey(farmState.playerId, partnerId);
+    if (!pk) return null;
+    if (!forceRefresh && coopPotCache[pk]) {
+        return coopPotCache[pk];
+    }
+    const raw = await fbGet(`${COOP_POTS_NODE}/${pk}`);
+    const norm = normalizeCoopPotDoc(raw, pk, farmState.playerId, farmState.nickname, partnerId, partnerName);
+    coopPotCache[pk] = norm;
+
+    const rt = evaluateCoopPotRuntime(norm, farmState.playerId, partnerId, Date.now());
+    if (rt.needsCloudAdvance && raw) {
+        norm.status = rt.status;
+        norm.stage = rt.stage;
+        norm.stageStartedAt = rt.stageStartedAt;
+        norm.wateredStage = rt.wateredStage;
+        norm.updatedAt = Date.now();
+        fbPatch(`${COOP_POTS_NODE}/${pk}`, {
+            status: norm.status,
+            stage: norm.stage,
+            stageStartedAt: norm.stageStartedAt,
+            wateredStage: norm.wateredStage,
+            updatedAt: norm.updatedAt
+        }).catch(() => {});
+    }
+    return norm;
+}
+
+let _lastCoopPotLoadPairKey = '';
+let _coopModalReadOnlyContext = null; // { ownerId, ownerName, partnerId, partnerName, pairKey }
+
+async function fetchCoopPotByPairIds(idA, nameA, idB, nameB, forceRefresh = false) {
+    const pk = getCoopPairKey(idA, idB);
+    if (!pk) return null;
+    if (!forceRefresh && coopPotCache[pk]) {
+        return coopPotCache[pk];
+    }
+    const raw = await fbGet(`${COOP_POTS_NODE}/${pk}`);
+    const norm = normalizeCoopPotDoc(raw, pk, idA, nameA, idB, nameB);
+    coopPotCache[pk] = norm;
+    return norm;
+}
+
+// 置於花盆 #1 左邊的精簡同心花盆格（自己可操作；其他玩家造訪時點擊亦可展開唯讀查看）
+function buildCoopHeartPotTileHtml(isVisiting, targetFarm, nowTs = Date.now()) {
+    if (isVisiting || farmState.isReadOnlyGuest) {
+        const ownerId = String((targetFarm && targetFarm.ownerId) || farmState.viewingOwnerId || '').trim();
+        const ownerName = (targetFarm && targetFarm.ownerName) || '園主';
+        const ownerPartnerId = String((targetFarm && targetFarm.activeCoopPartnerId) || '').trim();
+
+        // 若造訪者就是園主正在共養的本人搭檔，允許直接開啟雙人互動視窗
+        const isMeCoopPartner = Boolean(!farmState.isReadOnlyGuest && farmState.playerId && ownerId && (
+            ownerPartnerId === String(farmState.playerId) ||
+            (farmState.viewingIsFriend && (!ownerPartnerId || ownerPartnerId === String(farmState.playerId)))
+        ));
+
+        if (isMeCoopPartner) {
+            selectedCoopPartnerId = ownerId;
+            const pk = getCoopPairKey(farmState.playerId, ownerId);
+            if (_lastCoopPotLoadPairKey !== pk || !coopPotCache[pk]) {
+                _lastCoopPotLoadPairKey = pk;
+                fetchCoopPotForPartner(ownerId, ownerName, true).then(() => {
+                    renderSceneryVisualsAndModal();
+                    renderFarmPlots();
+                }).catch(() => {});
+            }
+            const doc = coopPotCache[pk] || normalizeCoopPotDoc(null, pk, farmState.playerId, farmState.nickname, ownerId, ownerName);
+            const rt = evaluateCoopPotRuntime(doc, farmState.playerId, ownerId, nowTs);
+            return renderSingleCoopPotCardHtml(ownerName, rt);
+        }
+
+        // 其他玩家（非好友訪客、純訪客、或其他好友）點擊僅查看該園主的紅線同心花盆狀態
+        if (!ownerId || !ownerPartnerId) {
+            return `
+                <div onclick="openCoopHeartPotReadOnlyModal('${escapeHtml(ownerId)}', '${escapeHtml(ownerName)}', '')" class="garden-plot-card">
+                    <span class="glass-time-tag">💞 同心花盆</span>
+                    ${getCoopHeartPotSvg('', 0, false, false)}
+                    <span class="-mt-1 px-2.5 py-0.5 rounded-full bg-[#ffe6ec] border-2 border-[#5e4332] text-[#8f4452] text-[10px] font-black shadow-[0_2px_0_#5e4332]">
+                        💞 同心花盆
+                    </span>
+                </div>
+            `;
+        }
+
+        const pk = getCoopPairKey(ownerId, ownerPartnerId);
+        if (_lastCoopPotLoadPairKey !== pk || !coopPotCache[pk]) {
+            _lastCoopPotLoadPairKey = pk;
+            fetchCoopPotByPairIds(ownerId, ownerName, ownerPartnerId, '', true).then(() => {
+                renderSceneryVisualsAndModal();
+                renderFarmPlots();
+                const modalEl = document.getElementById('coopHeartPotModal');
+                if (modalEl && !modalEl.classList.contains('hidden') && _coopModalReadOnlyContext) {
+                    renderCoopHeartPotReadOnlyModal();
+                }
+            }).catch(() => {});
+        }
+
+        const doc = coopPotCache[pk] || normalizeCoopPotDoc(null, pk, ownerId, ownerName, ownerPartnerId, '');
+        const partnerDisplayName = (doc.users && doc.users[ownerPartnerId] && doc.users[ownerPartnerId].name) || '有緣搭檔';
+        const rt = evaluateCoopPotRuntime(doc, ownerId, ownerPartnerId, nowTs);
+        return renderVisitorReadOnlyCoopCardHtml(ownerId, ownerName, ownerPartnerId, partnerDisplayName, rt);
+    }
+
+    if (!farmState.playerId) return '';
+
+    const partner = getResolvedCoopPartner();
+    if (!partner) {
+        return `
+            <div onclick="openCoopHeartPotModal()" class="garden-plot-card">
+                <span class="glass-time-tag">💞 同心花盆</span>
+                ${getCoopHeartPotSvg('', 0, false, false)}
+                <span class="-mt-1 px-2.5 py-0.5 rounded-full bg-[#ffe6ec] border-2 border-[#5e4332] text-[#8f4452] text-[10px] font-black shadow-[0_2px_0_#5e4332]">
+                    💞 點擊查看玩法
+                </span>
+            </div>
+        `;
+    }
+
+    const pk = getCoopPairKey(farmState.playerId, partner.id);
+    if (_lastCoopPotLoadPairKey !== pk || !coopPotCache[pk]) {
+        _lastCoopPotLoadPairKey = pk;
+        fetchCoopPotForPartner(partner.id, partner.nickname, true).then(() => {
+            renderSceneryVisualsAndModal();
+            renderFarmPlots();
+            const modalEl = document.getElementById('coopHeartPotModal');
+            if (modalEl && !modalEl.classList.contains('hidden') && !_coopModalReadOnlyContext) {
+                renderCoopHeartPotModal();
+            }
+        }).catch(() => {});
+    }
+
+    const doc = coopPotCache[pk] || normalizeCoopPotDoc(null, pk, farmState.playerId, farmState.nickname, partner.id, partner.nickname);
+    const rt = evaluateCoopPotRuntime(doc, farmState.playerId, partner.id, nowTs);
+    return renderSingleCoopPotCardHtml(partner.nickname, rt);
+}
+
+function renderVisitorReadOnlyCoopCardHtml(ownerId, ownerName, partnerId, partnerName, rt) {
+    let topTag = '💞 同心花盆';
+    const bottomBadge = '💞 同心花盆';
+    let badgeClass = 'bg-[#ffe6ec] text-[#8f4452] border-[#5e4332]';
+    let stageNum = 0;
+    let isMature = false;
+
+    if (rt.unlocked && rt.status === 'growing') {
+        stageNum = rt.stage;
+        topTag = rt.bothWatered ? `💞 ${formatJpRemainTime(rt.remainSec)}` : `💞 第${rt.stage}/3階段`;
+        badgeClass = 'bg-[#e0f2fe] text-[#0369a1] border-[#5e4332]';
+    } else if (rt.unlocked && rt.status === 'mature') {
+        stageNum = 3;
+        isMature = true;
+        topTag = '💞 已完全開花';
+        badgeClass = 'bg-[#ffd6e0] text-[#8f4452] border-[#5e4332]';
+    } else if (rt.unlocked) {
+        topTag = `💞 與${escapeHtml(partnerName)}`;
+    }
+
+    return `
+        <div onclick="openCoopHeartPotReadOnlyModal('${escapeHtml(ownerId)}', '${escapeHtml(ownerName)}', '${escapeHtml(partnerId)}')" class="garden-plot-card">
+            <span class="glass-time-tag">${topTag}</span>
+            ${getCoopHeartPotSvg(rt.seedId, stageNum, isMature, rt.bothWatered)}
+            <span class="-mt-1 px-2.5 py-0.5 rounded-full border-2 text-[10px] font-black shadow-[0_2px_0_#5e4332] ${badgeClass}">
+                ${bottomBadge}
+            </span>
+        </div>
+    `;
+}
+
+function renderSingleCoopPotCardHtml(partnerName, rt) {
+    let topTag = '💞 同心花盆';
+    let bottomBadge = `💞 邀 ${escapeHtml(partnerName)} 共養`;
+    let badgeClass = 'bg-[#ffe6ec] text-[#8f4452] border-[#5e4332]';
+    let stageNum = 0;
+    let isMature = false;
+
+    if (!rt.unlocked) {
+        if (rt.inviteStatus === 'pending') {
+            const iAmInviter = rt.invitedBy === farmState.playerId;
+            topTag = '💞 等待回應';
+            bottomBadge = iAmInviter ? `⏳ 待${escapeHtml(partnerName)}接受` : `💌 ${escapeHtml(partnerName)}邀請你`;
+            badgeClass = 'bg-[#ffe27a] text-[#4a3228] border-[#5e4332] animate-bounce';
+        } else {
+            topTag = '💞 同心花盆';
+            bottomBadge = '💞 點擊邀請好友';
+        }
+    } else if (rt.status === 'empty') {
+        topTag = `💞 與${escapeHtml(partnerName)}`;
+        bottomBadge = '🌱 點擊認領種花';
+        badgeClass = 'bg-[#e4f3d4] text-[#35521c] border-[#5e4332]';
+    } else if (rt.status === 'growing') {
+        stageNum = rt.stage;
+        const seedCfg = getCoopSeedConfig(rt.seedId);
+        const wMe = Boolean(rt.wateredStage[farmState.playerId]);
+        if (rt.bothWatered) {
+            topTag = `💞 ${formatJpRemainTime(rt.remainSec)}`;
+            bottomBadge = `${seedCfg.name}・第${rt.stage}/3階段`;
+            badgeClass = 'bg-[#e0f2fe] text-[#0369a1] border-[#5e4332]';
+        } else {
+            topTag = `💞 第${rt.stage}/3階段`;
+            bottomBadge = wMe ? '💧 等對方澆水' : '💧 點擊澆水(1/2)';
+            badgeClass = wMe
+                ? 'bg-[#fdf9ed] text-[#785c46] border-[#5e4332]'
+                : 'bg-[#ffe27a] text-[#4a3228] border-[#5e4332] animate-bounce';
+        }
+    } else {
+        stageNum = 3;
+        isMature = true;
+        const seedCfg = getCoopSeedConfig(rt.seedId);
+        const hMe = Boolean(rt.harvestedBy[farmState.playerId]);
+        topTag = '💞 已完全開花';
+        bottomBadge = hMe ? '⏳ 等對方採集' : `🧺 採集${seedCfg.name}`;
+        badgeClass = hMe
+            ? 'bg-[#e4f3d4] text-[#35521c] border-[#5e4332]'
+            : 'bg-[#ffd6e0] text-[#8f4452] border-[#5e4332] animate-bounce';
+    }
+
+    return `
+        <div onclick="openCoopHeartPotModal()" class="garden-plot-card">
+            <span class="glass-time-tag">${topTag}</span>
+            ${getCoopHeartPotSvg(rt.seedId, stageNum, isMature, rt.bothWatered)}
+            <span class="-mt-1 px-2.5 py-0.5 rounded-full border-2 text-[10px] font-black shadow-[0_2px_0_#5e4332] ${badgeClass}">
+                ${bottomBadge}
+            </span>
+        </div>
+    `;
+}
+
+function renderCoopHeartPotStage() {
+    renderSceneryVisualsAndModal();
+    renderFarmPlots();
+}
+
+function tickCoopHeartPotStage() {
+    if (!farmState.playerId || farmState.isReadOnlyGuest) return;
+    const partner = getResolvedCoopPartner();
+    if (!partner) return;
+    const pk = getCoopPairKey(farmState.playerId, partner.id);
+    const doc = coopPotCache[pk];
+    if (!doc) return;
+    const rt = evaluateCoopPotRuntime(doc, farmState.playerId, partner.id, Date.now());
+    if (rt.needsCloudAdvance) {
+        doc.status = rt.status;
+        doc.stage = rt.stage;
+        doc.stageStartedAt = rt.stageStartedAt;
+        doc.wateredStage = rt.wateredStage;
+        doc.updatedAt = Date.now();
+        fbPatch(`${COOP_POTS_NODE}/${pk}`, {
+            status: doc.status,
+            stage: doc.stage,
+            stageStartedAt: doc.stageStartedAt,
+            wateredStage: doc.wateredStage,
+            updatedAt: doc.updatedAt
+        }).catch(() => {});
+    }
+    const modalEl = document.getElementById('coopHeartPotModal');
+    if (modalEl && !modalEl.classList.contains('hidden')) {
+        if (_coopModalReadOnlyContext) {
+            renderCoopHeartPotReadOnlyModal();
+        } else {
+            renderCoopHeartPotModal();
+        }
+    }
+}
+
+async function openCoopHeartPotReadOnlyModal(ownerId, ownerName = '園主', partnerId = '') {
+    const oid = String(ownerId || '').trim();
+    const pid = String(partnerId || '').trim();
+    const pk = (oid && pid) ? getCoopPairKey(oid, pid) : '';
+    _coopModalReadOnlyContext = {
+        ownerId: oid,
+        ownerName: ownerName || '園主',
+        partnerId: pid,
+        partnerName: '',
+        pairKey: pk
+    };
+    if (pk) {
+        await fetchCoopPotByPairIds(oid, ownerName, pid, '', true).catch(() => {});
+    }
+    renderCoopHeartPotReadOnlyModal();
+    const el = document.getElementById('coopHeartPotModal');
+    if (el) el.classList.remove('hidden');
+}
+
+function renderCoopHeartPotReadOnlyModal() {
+    const bodyEl = document.getElementById('coopHeartPotModalBody');
+    const ctx = _coopModalReadOnlyContext;
+    if (!bodyEl || !ctx) return;
+
+    const viewingDoc = (farmState.viewingFarm && String(farmState.viewingFarm.ownerId) === ctx.ownerId)
+        ? farmState.viewingFarm
+        : null;
+    const ownerTotalCoop = Math.max(0, Math.floor(Number((viewingDoc && viewingDoc.coopCompletedCount) || 0)));
+    const ownerMs = getCoopMilestoneBonuses(ownerTotalCoop);
+
+    if (!ctx.ownerId || !ctx.partnerId || !ctx.pairKey) {
+        bodyEl.innerHTML = `
+            <div class="px-3 py-2 rounded-xl bg-[#fff3c4] border-2 border-[#6b4430] text-xs font-black text-[#7c4d12] text-center">
+                👀 訪客查看模式（僅供觀賞，無法進行操作）
+            </div>
+            <div class="p-4 rounded-2xl bg-white border-2.5 border-[#6b4430] text-center space-y-2.5">
+                ${getCoopHeartPotSvg('', 0, false, false)}
+                <div class="font-black text-sm text-[#8f4452]">💞「${escapeHtml(ctx.ownerName)}」的紅線同心花盆</div>
+                <p class="text-xs font-bold text-[#5a3e2b] leading-relaxed">
+                    目前尚未與好友開啟雙人共養花朵（累計共養完成 <strong>${ownerMs.coopCount}</strong> 次）。
+                </p>
+            </div>
+        `;
+        return;
+    }
+
+    const doc = coopPotCache[ctx.pairKey] || normalizeCoopPotDoc(null, ctx.pairKey, ctx.ownerId, ctx.ownerName, ctx.partnerId, '');
+    const partnerName = (doc.users && doc.users[ctx.partnerId] && doc.users[ctx.partnerId].name) || '有緣搭檔';
+    const rt = evaluateCoopPotRuntime(doc, ctx.ownerId, ctx.partnerId, Date.now());
+
+    let detailHtml = '';
+    if (!rt.unlocked) {
+        detailHtml = `
+            ${getCoopHeartPotSvg('', 0, false, false)}
+            <div class="font-black text-sm text-[#8f4452]">💞「${escapeHtml(ctx.ownerName)}」的紅線同心花盆</div>
+            <p class="text-xs font-bold text-[#5a3e2b]">目前尚未開啟雙人共養花朵。</p>
+        `;
+    } else if (rt.status === 'empty') {
+        detailHtml = `
+            ${getCoopHeartPotSvg('', 0, false, false)}
+            <div class="font-black text-sm text-[#8f4452]">💞「${escapeHtml(ctx.ownerName)}」＆「${escapeHtml(partnerName)}」的同心花盆</div>
+            <p class="text-xs font-bold text-[#5a3e2b]">目前花盆空置中，等待主人們認領新的並蒂花種！</p>
+        `;
+    } else if (rt.status === 'growing') {
+        const seedCfg = getCoopSeedConfig(rt.seedId);
+        const wOwner = Boolean(rt.wateredStage[ctx.ownerId]);
+        const wPartner = Boolean(rt.wateredStage[ctx.partnerId]);
+        detailHtml = `
+            ${getCoopHeartPotSvg(rt.seedId, rt.stage, false, rt.bothWatered)}
+            <div class="space-y-1">
+                <div class="font-black text-sm text-[#8f4452]">💞「${escapeHtml(ctx.ownerName)}」＆「${escapeHtml(partnerName)}」共養中</div>
+                <span class="inline-block px-3 py-0.5 rounded-full bg-[#ffe6ec] border border-[#593a28] text-xs font-black text-[#8f4452]">
+                    ${seedCfg.icon} ${escapeHtml(seedCfg.name)}・第 ${rt.stage} / 3 階段
+                </span>
+            </div>
+            <div class="grid grid-cols-2 gap-2 text-xs font-black">
+                <div class="p-2 rounded-xl border-2 ${wOwner ? 'bg-[#e0f2fe] border-[#593a28] text-[#0369a1]' : 'bg-[#fdf9ed] border-[#6b4430] text-[#785c46]'}">
+                    ${escapeHtml(ctx.ownerName)}：${wOwner ? '💧 已澆水' : '⏳ 未澆水'}
+                </div>
+                <div class="p-2 rounded-xl border-2 ${wPartner ? 'bg-[#e0f2fe] border-[#593a28] text-[#0369a1]' : 'bg-[#fdf9ed] border-[#6b4430] text-[#785c46]'}">
+                    ${escapeHtml(partnerName)}：${wPartner ? '💧 已澆水' : '⏳ 未澆水'}
+                </div>
+            </div>
+            <div class="p-2.5 rounded-xl bg-[#f5e7cc] border border-[#6b4430] text-xs font-black text-[#5a3e2b]">
+                ${rt.bothWatered ? `⏳ 倒數計時中：剩餘 ${formatJpRemainTime(rt.remainSec)}` : '💧 等待雙方皆澆水後開始 4 小時倒數'}
+            </div>
+        `;
+    } else {
+        const seedCfg = getCoopSeedConfig(rt.seedId);
+        const hOwner = Boolean(rt.harvestedBy[ctx.ownerId]);
+        const hPartner = Boolean(rt.harvestedBy[ctx.partnerId]);
+        detailHtml = `
+            ${getCoopHeartPotSvg(rt.seedId, 3, true, true)}
+            <div class="space-y-1">
+                <div class="font-black text-sm text-[#8f4452]">💞「${escapeHtml(ctx.ownerName)}」＆「${escapeHtml(partnerName)}」共養開花！</div>
+                <span class="inline-block px-3 py-0.5 rounded-full bg-[#ffd24c] border border-[#593a28] text-xs font-black text-[#4a3228]">
+                    ✨ ${seedCfg.icon} ${escapeHtml(seedCfg.name)} 已完全盛開
+                </span>
+            </div>
+            <div class="grid grid-cols-2 gap-2 text-xs font-black">
+                <div class="p-2 rounded-xl border-2 ${hOwner ? 'bg-[#e4f3d4] border-[#593a28] text-[#35521c]' : 'bg-[#fdf9ed] border-[#6b4430] text-[#785c46]'}">
+                    ${escapeHtml(ctx.ownerName)}：${hOwner ? '🧺 已採集' : '⏳ 待採集'}
+                </div>
+                <div class="p-2 rounded-xl border-2 ${hPartner ? 'bg-[#e4f3d4] border-[#593a28] text-[#35521c]' : 'bg-[#fdf9ed] border-[#6b4430] text-[#785c46]'}">
+                    ${escapeHtml(partnerName)}：${hPartner ? '🧺 已採集' : '⏳ 待採集'}
+                </div>
+            </div>
+        `;
+    }
+
+    bodyEl.innerHTML = `
+        <div class="px-3 py-2 rounded-xl bg-[#fff3c4] border-2 border-[#6b4430] text-xs font-black text-[#7c4d12] text-center">
+            👀 訪客查看模式（僅供觀賞，無法進行操作）
+        </div>
+        <div class="p-4 rounded-2xl bg-white border-2.5 border-[#6b4430] space-y-3 text-center">
+            ${detailHtml}
+        </div>
+        <div class="px-3.5 py-2 rounded-xl bg-[#fff8eb] border-2 border-[#6b4430] flex items-center justify-between text-xs font-black text-[#5a3e2b]">
+            <span>🏆 園主累計共養：${ownerMs.coopCount} 次</span>
+            <span>此對完成：${doc.completedCount} 次</span>
+        </div>
+    `;
+}
+
+async function openCoopHeartPotModal() {
+    if (farmState.isReadOnlyGuest) {
+        const ownerId = String((farmState.viewingFarm && farmState.viewingFarm.ownerId) || farmState.viewingOwnerId || '').trim();
+        const ownerName = (farmState.viewingFarm && farmState.viewingFarm.ownerName) || '園主';
+        const partnerId = String((farmState.viewingFarm && farmState.viewingFarm.activeCoopPartnerId) || '').trim();
+        return openCoopHeartPotReadOnlyModal(ownerId, ownerName, partnerId);
+    }
+    _coopModalReadOnlyContext = null;
+    const partner = getResolvedCoopPartner();
+    if (partner) {
+        await fetchCoopPotForPartner(partner.id, partner.nickname, true).catch(() => {});
+    }
+    renderSceneryVisualsAndModal();
+    renderCoopHeartPotModal();
+    const el = document.getElementById('coopHeartPotModal');
+    if (el) el.classList.remove('hidden');
+}
+
+async function onCoopPartnerSelectChange(nextPartnerId) {
+    selectedCoopPartnerId = String(nextPartnerId || '').trim();
+    if (farmState.myFarm && selectedCoopPartnerId) {
+        farmState.myFarm.activeCoopPartnerId = selectedCoopPartnerId;
+        fbPatch(`${FARM_ROOT_NODE}/${farmState.playerId}`, { activeCoopPartnerId: selectedCoopPartnerId }).catch(() => {});
+    }
+    const partner = getResolvedCoopPartner();
+    if (partner) {
+        await fetchCoopPotForPartner(partner.id, partner.nickname, true).catch(() => {});
+    }
+    renderAllFarmUI();
+    renderCoopHeartPotModal();
+}
+
+function renderCoopHeartPotModal() {
+    const bodyEl = document.getElementById('coopHeartPotModalBody');
+    if (!bodyEl) return;
+
+    const myMs = getCoopMilestoneBonuses(farmState.myFarm ? farmState.myFarm.coopCompletedCount : 0);
+
+    const milestoneHtml = `
+        <div class="p-3 rounded-2xl bg-[#fff8eb] border-2 border-[#6b4430] space-y-1.5 text-xs">
+            <div class="flex items-center justify-between font-black text-[#8f4452]">
+                <span>🏆 目前累積 ${myMs.coopCount} 次</span>
+                <span class="text-[11px] text-[#5a3e2b]">經驗 +${myMs.expBonusPct}% ｜ 金幣 +${myMs.coinBonusPct}%</span>
+            </div>
+            <div class="grid grid-cols-2 sm:grid-cols-4 gap-1.5 text-[10px] font-black text-center pt-0.5">
+                <div class="p-1.5 rounded-xl border ${myMs.coopCount >= 5 ? 'bg-[#ffe27a] border-[#593a28] text-[#4a3228]' : 'bg-white border-[#6b4430]/40 text-[#785c46]'}">
+                    5次：經驗 +1% ${myMs.coopCount >= 5 ? '✓' : ''}
+                </div>
+                <div class="p-1.5 rounded-xl border ${myMs.coopCount >= 10 ? 'bg-[#ffe27a] border-[#593a28] text-[#4a3228]' : 'bg-white border-[#6b4430]/40 text-[#785c46]'}">
+                    10次：金幣 +1% ${myMs.coopCount >= 10 ? '✓' : ''}
+                </div>
+                <div class="p-1.5 rounded-xl border ${myMs.coopCount >= 15 ? 'bg-[#ffe27a] border-[#593a28] text-[#4a3228]' : 'bg-white border-[#6b4430]/40 text-[#785c46]'}">
+                    15次：經驗再 +1% ${myMs.coopCount >= 15 ? '✓' : ''}
+                </div>
+                <div class="p-1.5 rounded-xl border ${myMs.coopCount >= 20 ? 'bg-[#ffe27a] border-[#593a28] text-[#4a3228]' : 'bg-white border-[#6b4430]/40 text-[#785c46]'}">
+                    20次：金幣再 +1% ${myMs.coopCount >= 20 ? '✓' : ''}
+                </div>
+            </div>
+        </div>
+    `;
+
+    if (!Array.isArray(farmState.friends) || farmState.friends.length === 0) {
+        bodyEl.innerHTML = `
+            <div class="p-4 rounded-2xl bg-[#fff0f3] border-2 border-[#6b4430] text-center space-y-2">
+                <div class="text-3xl">💌</div>
+                <div class="font-black text-sm text-[#8f4452]">目前尚無已配對好友</div>
+                <p class="text-xs font-bold text-[#5a3e2b] leading-relaxed">
+                    「💞 紅線同心花盆」限已配對好友共同認領！<br>
+                    先到主頁參加月老牽線或在御花園累積 100 次澆水結緣成為好友吧！
+                </p>
+            </div>
+            ${milestoneHtml}
+        `;
+        return;
+    }
+
+    const partner = getResolvedCoopPartner();
+    const pk = getCoopPairKey(farmState.playerId, partner.id);
+    const doc = coopPotCache[pk] || normalizeCoopPotDoc(null, pk, farmState.playerId, farmState.nickname, partner.id, partner.nickname);
+    const rt = evaluateCoopPotRuntime(doc, farmState.playerId, partner.id, Date.now());
+
+    // 可自選要邀請的好友清單，並顯示目前選中搭檔
+    const partnerSelectorHtml = `
+        <div class="p-2.5 rounded-2xl bg-[#f5e7cc] border-2 border-[#6b4430] text-xs">
+            <div class="flex items-center justify-between gap-2">
+                <span class="font-black text-[#5a3e2b] shrink-0">💞 選擇邀請好友：</span>
+                <select onchange="onCoopPartnerSelectChange(this.value)" class="flex-1 min-w-0 px-2.5 py-1.5 rounded-xl border border-[#6b4430] bg-white font-black text-[#8f4452] outline-none">
+                    ${farmState.friends.map(f => `<option value="${escapeHtml(f.id)}" ${String(f.id) === String(partner.id) ? 'selected' : ''}>${escapeHtml(f.nickname)}</option>`).join('')}
+                </select>
+            </div>
+        </div>
+    `;
+
+    let stageSectionHtml = '';
+
+    if (!rt.unlocked) {
+        if (rt.inviteStatus === 'pending') {
+            const iAmInviter = rt.invitedBy === farmState.playerId;
+            stageSectionHtml = `
+                <div class="p-4 rounded-2xl bg-white border-2.5 border-[#6b4430] space-y-3 text-center">
+                    ${getCoopHeartPotSvg('', 0, false, false)}
+                    ${iAmInviter ? `
+                        <div class="space-y-1">
+                            <h4 class="font-black text-sm text-[#8f4452]">💌 已向「${escapeHtml(partner.nickname)}」送出共養邀請</h4>
+                            <p class="text-xs font-bold text-[#5a3e2b] leading-relaxed">
+                                你已支付解鎖費用 <strong>${COOP_UNLOCK_COST_SINGLE} 金幣</strong>（對方無需再付費），等待「${escapeHtml(partner.nickname)}」點擊同心花盆接受邀請即可開始！
+                            </p>
+                        </div>
+                        <button type="button" onclick="cancelOrUnlinkCoopHeartPot('${escapeHtml(partner.id)}')"
+                            class="w-full py-2.5 px-4 rounded-2xl bg-[#f5e6c8] hover:bg-[#efe0c2] border-2.5 border-[#6b4430] text-xs font-black text-[#5a3e2b]">
+                            🔄 手動解除邀請（可改邀請其他好友）
+                        </button>
+                    ` : `
+                        <div class="space-y-1">
+                            <h4 class="font-black text-sm text-[#8f4452]">💞「${escapeHtml(partner.nickname)}」邀請你共養同心花盆！</h4>
+                            <p class="text-xs font-bold text-[#5a3e2b] leading-relaxed">
+                                對方已支付 <strong>${COOP_UNLOCK_COST_SINGLE} 金幣</strong> 開啟費，你<strong>免費（0 金幣）</strong>按下同意即可立即開啟雙人同心花盆！
+                            </p>
+                        </div>
+                        <div class="grid grid-cols-2 gap-2.5 pt-1">
+                            <button type="button" onclick="cancelOrUnlinkCoopHeartPot('${escapeHtml(partner.id)}')"
+                                class="py-2.5 px-3 rounded-2xl bg-[#f5e6c8] hover:bg-[#efe0c2] border-2.5 border-[#6b4430] text-xs font-black text-[#5a3e2b]">
+                                🍃 婉拒 / 解除
+                            </button>
+                            <button type="button" onclick="acceptCoopHeartPotInvite('${escapeHtml(partner.id)}')"
+                                class="py-2.5 px-3 rounded-2xl bg-gradient-to-b from-[#ff9eb5] to-[#e06883] border-2.5 border-[#593a28] text-xs font-black text-white shadow">
+                                💖 免費接受邀請
+                            </button>
+                        </div>
+                    `}
+                </div>
+            `;
+        } else {
+            stageSectionHtml = `
+                <div class="p-4 rounded-2xl bg-white border-2.5 border-[#6b4430] space-y-3 text-center">
+                    ${getCoopHeartPotSvg('', 0, false, false)}
+                    <div class="space-y-1">
+                        <h4 class="font-black text-sm text-[#8f4452]">💞 邀請「${escapeHtml(partner.nickname)}」開啟雙人同心花盆</h4>
+                        <p class="text-xs font-bold text-[#5a3e2b] leading-relaxed">
+                            僅需<strong>其中 1 人花費 ${COOP_UNLOCK_COST_SINGLE} 金幣</strong>發起邀請，對方免費接受後即可共同認領種花！
+                        </p>
+                    </div>
+                    <button type="button" onclick="sendCoopHeartPotInvite('${escapeHtml(partner.id)}')"
+                        class="w-full py-2.5 px-4 rounded-2xl bg-gradient-to-b from-[#ff9eb5] to-[#e06883] border-2.5 border-[#593a28] text-xs font-black text-white shadow">
+                        💌 花費 ${COOP_UNLOCK_COST_SINGLE} 金幣邀請「${escapeHtml(partner.nickname)}」
+                    </button>
+                </div>
+            `;
+        }
+    } else if (rt.status === 'empty') {
+        stageSectionHtml = `
+            <div class="p-4 rounded-2xl bg-white border-2.5 border-[#6b4430] space-y-3">
+                <div class="text-center space-y-1">
+                    ${getCoopHeartPotSvg('', 0, false, false)}
+                    <div class="font-black text-sm text-[#8f4452]">🌱 選擇要與「${escapeHtml(partner.nickname)}」共同認領的花種</div>
+                    <p class="text-[11px] font-bold text-[#6e503b]">
+                        共分 <strong>3 個階段</strong>，每階段需<strong>雙方各澆水 1 次</strong>才開始 <strong>4 小時倒數</strong>；三階段完成後雙方各自採集一次即結算！
+                    </p>
+                </div>
+                <div class="space-y-2">
+                    ${COOP_FLOWER_SEEDS.map(s => {
+                        const finalExp = applyExpBonus(s.rewardExp, farmState.myFarm);
+                        return `
+                            <div class="p-3 rounded-2xl bg-[#fff8eb] border-2 border-[#6b4430] flex items-center justify-between gap-2.5">
+                                <div class="min-w-0">
+                                    <div class="font-black text-xs sm:text-sm text-[#4a3228]">${s.icon} ${escapeHtml(s.name)} <span class="text-[11px] text-[#8f4452]">（播種 ${s.cost} 金幣）</span></div>
+                                    <div class="text-[11px] font-bold text-[#6e503b] mt-0.5">完成雙方各得：+${s.rewardCoins} 金幣、+${finalExp} EXP</div>
+                                </div>
+                                <button type="button" onclick="plantCoopHeartFlower('${escapeHtml(partner.id)}', '${s.id}')"
+                                    class="px-3.5 py-2 rounded-xl bg-gradient-to-b from-[#ff9eb5] to-[#e06883] border-2 border-[#593a28] text-white text-xs font-black shrink-0 shadow-2xs">
+                                    🌱 認領種下
+                                </button>
+                            </div>
+                        `;
+                    }).join('')}
+                </div>
+                <div class="pt-1 border-t border-dashed border-[#6b4430]/30 text-right">
+                    <button type="button" onclick="cancelOrUnlinkCoopHeartPot('${escapeHtml(partner.id)}')"
+                        class="px-3 py-1 rounded-xl bg-[#f5e6c8] hover:bg-[#efe0c2] border border-[#6b4430] text-[11px] font-black text-[#5a3e2b]">
+                        🔄 解除目前共養關係（改邀別人）
+                    </button>
+                </div>
+            </div>
+        `;
+    } else if (rt.status === 'growing') {
+        const seedCfg = getCoopSeedConfig(rt.seedId);
+        const wMe = Boolean(rt.wateredStage[farmState.playerId]);
+        const wPartner = Boolean(rt.wateredStage[partner.id]);
+        stageSectionHtml = `
+            <div class="p-4 rounded-2xl bg-white border-2.5 border-[#6b4430] space-y-3 text-center">
+                ${getCoopHeartPotSvg(rt.seedId, rt.stage, false, rt.bothWatered)}
+                <div>
+                    <span class="px-3 py-0.5 rounded-full bg-[#ffe6ec] border border-[#593a28] text-xs font-black text-[#8f4452]">
+                        ${seedCfg.icon} ${escapeHtml(seedCfg.name)}・目前第 ${rt.stage} / 3 階段
+                    </span>
+                </div>
+                <div class="grid grid-cols-2 gap-2 text-xs font-black">
+                    <div class="p-2 rounded-xl border-2 ${wMe ? 'bg-[#e0f2fe] border-[#593a28] text-[#0369a1]' : 'bg-[#fdf9ed] border-[#6b4430] text-[#785c46]'}">
+                        ${escapeHtml(farmState.nickname)}：${wMe ? '💧 已澆水' : '⏳ 尚未澆水'}
+                    </div>
+                    <div class="p-2 rounded-xl border-2 ${wPartner ? 'bg-[#e0f2fe] border-[#593a28] text-[#0369a1]' : 'bg-[#fdf9ed] border-[#6b4430] text-[#785c46]'}">
+                        ${escapeHtml(partner.nickname)}：${wPartner ? '💧 已澆水' : '⏳ 尚未澆水'}
+                    </div>
+                </div>
+                ${rt.bothWatered ? `
+                    <div class="p-3 rounded-2xl bg-[#e0f2fe]/70 border-2 border-[#0284c7] space-y-1">
+                        <div class="text-xs font-black text-[#0369a1]">⏳ 雙方皆已澆水！第 ${rt.stage} 階段倒數計時中</div>
+                        <div class="text-base font-mono font-black text-[#4a3228]">剩餘 ${formatJpRemainTime(rt.remainSec)}</div>
+                    </div>
+                ` : (!wMe ? `
+                    <button type="button" onclick="waterCoopHeartFlower('${escapeHtml(partner.id)}')"
+                        class="w-full py-2.5 px-4 rounded-2xl bg-[#ffe27a] hover:bg-[#ffeb9e] border-2.5 border-[#593a28] text-xs sm:text-sm font-black text-[#4a3228] shadow">
+                        💧 為第 ${rt.stage} 階段澆水（雙人皆澆水即開始 4 小時倒數）
+                    </button>
+                ` : `
+                    <div class="p-2.5 rounded-xl bg-[#fff0f3] border border-[#e06883] text-xs font-black text-[#8f4452]">
+                        💧 你已完成本階段澆水！等待「${escapeHtml(partner.nickname)}」澆水後就會開始 4 小時倒數囉！
+                    </div>
+                `)}
+                <div class="pt-1 border-t border-dashed border-[#6b4430]/30 text-right">
+                    <button type="button" onclick="cancelOrUnlinkCoopHeartPot('${escapeHtml(partner.id)}')"
+                        class="px-3 py-1 rounded-xl bg-[#f5e6c8] hover:bg-[#efe0c2] border border-[#6b4430] text-[11px] font-black text-[#5a3e2b]">
+                        🔄 解除共養（改邀別人）
+                    </button>
+                </div>
+            </div>
+        `;
+    } else {
+        const seedCfg = getCoopSeedConfig(rt.seedId);
+        const hMe = Boolean(rt.harvestedBy[farmState.playerId]);
+        const hPartner = Boolean(rt.harvestedBy[partner.id]);
+        const finalExp = applyExpBonus(seedCfg.rewardExp, farmState.myFarm);
+        stageSectionHtml = `
+            <div class="p-4 rounded-2xl bg-white border-2.5 border-[#6b4430] space-y-3 text-center">
+                ${getCoopHeartPotSvg(rt.seedId, 3, true, true)}
+                <div>
+                    <span class="px-3 py-0.5 rounded-full bg-[#ffd24c] border border-[#593a28] text-xs font-black text-[#4a3228]">
+                        ✨ ${seedCfg.icon} ${escapeHtml(seedCfg.name)} 三階段圓滿盛開！
+                    </span>
+                </div>
+                <p class="text-xs font-bold text-[#5a3e2b]">
+                    男女雙方各自採集一次後即完成本輪共養，並累計 +1 次雙人共養次數！
+                </p>
+                <div class="grid grid-cols-2 gap-2 text-xs font-black">
+                    <div class="p-2 rounded-xl border-2 ${hMe ? 'bg-[#e4f3d4] border-[#593a28] text-[#35521c]' : 'bg-[#fdf9ed] border-[#6b4430] text-[#785c46]'}">
+                        ${escapeHtml(farmState.nickname)}：${hMe ? '🧺 已採集' : '⏳ 待採集'}
+                    </div>
+                    <div class="p-2 rounded-xl border-2 ${hPartner ? 'bg-[#e4f3d4] border-[#593a28] text-[#35521c]' : 'bg-[#fdf9ed] border-[#6b4430] text-[#785c46]'}">
+                        ${escapeHtml(partner.nickname)}：${hPartner ? '🧺 已採集' : '⏳ 待採集'}
+                    </div>
+                </div>
+                ${!hMe ? `
+                    <button type="button" onclick="harvestCoopHeartFlower('${escapeHtml(partner.id)}')"
+                        class="w-full py-2.5 px-4 rounded-2xl bg-gradient-to-b from-[#ff9eb5] to-[#e06883] border-2.5 border-[#593a28] text-xs sm:text-sm font-black text-white shadow">
+                        🧺 採集我的同心花（+${seedCfg.rewardCoins} 金幣、+${finalExp} EXP）
+                    </button>
+                ` : `
+                    <div class="p-2.5 rounded-xl bg-[#fff0f3] border border-[#e06883] text-xs font-black text-[#8f4452]">
+                        💖 你已領取獎勵！等待「${escapeHtml(partner.nickname)}」也採集一次即算整個完成！
+                    </div>
+                `}
+            </div>
+        `;
+    }
+
+    bodyEl.innerHTML = `
+        ${partnerSelectorHtml}
+        ${stageSectionHtml}
+        ${milestoneHtml}
+    `;
+}
+
+// 發起邀請（僅需發起方 1 人花費 200 金幣）
+async function sendCoopHeartPotInvite(partnerId) {
+    if (isCoopActionBusy || !farmState.myFarm) return;
+    const partner = farmState.friends.find(f => String(f.id) === String(partnerId));
+    if (!partner) return;
+
+    const curCoins = Number(farmState.myFarm.coins || 0);
+    if (curCoins < COOP_UNLOCK_COST_SINGLE) {
+        showFarmToast('🪙 金幣不足', `發起雙人同心花盆邀請需花費 ${COOP_UNLOCK_COST_SINGLE} 金幣，你目前只有 ${curCoins} 金幣！`);
+        return;
+    }
+
+    isCoopActionBusy = true;
+    try {
+        const pk = getCoopPairKey(farmState.playerId, partner.id);
+        const latest = await fetchCoopPotForPartner(partner.id, partner.nickname, true);
+        if (latest.unlocked || latest.inviteStatus === 'pending') {
+            renderCoopHeartPotModal();
+            return;
+        }
+
+        const nowTs = Date.now();
+        latest.invitedBy = farmState.playerId;
+        latest.paidBy = farmState.playerId;
+        latest.inviteStatus = 'pending';
+        latest.unlockVotes = { [farmState.playerId]: nowTs };
+        latest.unlocked = false;
+        latest.updatedAt = nowTs;
+        coopPotCache[pk] = latest;
+
+        farmState.myFarm.coins = curCoins - COOP_UNLOCK_COST_SINGLE;
+        farmState.myFarm.activeCoopPartnerId = String(partner.id);
+        farmState.myFarm.updatedAt = nowTs;
+
+        await Promise.all([
+            fbPut(`${COOP_POTS_NODE}/${pk}`, latest),
+            fbPatch(`${FARM_ROOT_NODE}/${farmState.playerId}`, {
+                coins: farmState.myFarm.coins,
+                activeCoopPartnerId: String(partner.id),
+                updatedAt: nowTs
+            })
+        ]);
+
+        renderAllFarmUI();
+        renderCoopHeartPotModal();
+        showFarmToast(
+            `💌 已向「${partner.nickname}」送出同心花盆邀請！`,
+            `已由你支付 ${COOP_UNLOCK_COST_SINGLE} 金幣（對方免費接受），等待「${partner.nickname}」點擊同心花盆接受邀請即可開啟！`
+        );
+    } finally {
+        isCoopActionBusy = false;
+    }
+}
+
+// 受邀方免費（0 金幣）接受邀請，同步點亮戀人比翼花亭與雙人同心花盆
+async function acceptCoopHeartPotInvite(partnerId) {
+    if (isCoopActionBusy || !farmState.myFarm) return;
+    const partner = farmState.friends.find(f => String(f.id) === String(partnerId));
+    if (!partner) return;
+
+    isCoopActionBusy = true;
+    try {
+        const pk = getCoopPairKey(farmState.playerId, partner.id);
+        const latest = await fetchCoopPotForPartner(partner.id, partner.nickname, true);
+        if (latest.unlocked) {
+            renderCoopHeartPotModal();
+            return;
+        }
+
+        const nowTs = Date.now();
+        latest.inviteStatus = 'accepted';
+        latest.unlockVotes[farmState.playerId] = nowTs;
+        latest.unlocked = true;
+        latest.updatedAt = nowTs;
+        coopPotCache[pk] = latest;
+
+        farmState.myFarm.activeCoopPartnerId = String(partner.id);
+        farmState.myFarm.updatedAt = nowTs;
+
+        await Promise.all([
+            fbPut(`${COOP_POTS_NODE}/${pk}`, latest),
+            fbPatch(`${FARM_ROOT_NODE}/${farmState.playerId}`, {
+                activeCoopPartnerId: String(partner.id),
+                updatedAt: nowTs
+            })
+        ]);
+
+        renderAllFarmUI();
+        renderCoopHeartPotModal();
+        showFarmToast(
+            '💞 雙人同心花盆與戀人比翼花亭已同步開啟！',
+            `你已接受「${partner.nickname}」的邀請，現在可以一起認領種下「並蒂蓮」或「同心櫻」囉！`
+        );
+    } finally {
+        isCoopActionBusy = false;
+    }
+}
+
+// 手動解除邀請或解除目前共養關係，改邀請其他好友（若尚在未接受邀請狀態則退還 200 金幣給出資方）
+async function cancelOrUnlinkCoopHeartPot(partnerId) {
+    if (isCoopActionBusy || !farmState.myFarm) return;
+    const partner = farmState.friends.find(f => String(f.id) === String(partnerId));
+    if (!partner) return;
+
+    const pk = getCoopPairKey(farmState.playerId, partner.id);
+    const latest = await fetchCoopPotForPartner(partner.id, partner.nickname, true);
+    const isPendingRefundable = Boolean(!latest.unlocked && latest.inviteStatus === 'pending' && latest.paidBy === farmState.playerId);
+
+    const confirmMsg = latest.unlocked
+        ? `確定要解除與「${partner.nickname}」的雙人同心花盆共養關係嗎？（解除後可改邀請其他好友，戀人比翼花亭也會同步恢復未開啟狀態）`
+        : (isPendingRefundable
+            ? `確定要取消對「${partner.nickname}」的同心花盆邀請並退還 ${COOP_UNLOCK_COST_SINGLE} 金幣嗎？`
+            : `確定要取消與「${partner.nickname}」的同心花盆邀請嗎？`);
+
+    if (!confirm(confirmMsg)) return;
+
+    isCoopActionBusy = true;
+    try {
+        const nowTs = Date.now();
+        const preservedCompleted = Number(latest.completedCount || 0);
+        const resetDoc = normalizeCoopPotDoc(null, pk, farmState.playerId, farmState.nickname, partner.id, partner.nickname);
+        resetDoc.completedCount = preservedCompleted;
+        resetDoc.updatedAt = nowTs;
+        coopPotCache[pk] = resetDoc;
+
+        const myPatch = {
+            activeCoopPartnerId: '',
+            updatedAt: nowTs
+        };
+        if (isPendingRefundable) {
+            farmState.myFarm.coins = Number(farmState.myFarm.coins || 0) + COOP_UNLOCK_COST_SINGLE;
+            myPatch.coins = farmState.myFarm.coins;
+        }
+        farmState.myFarm.activeCoopPartnerId = '';
+        farmState.myFarm.updatedAt = nowTs;
+
+        await Promise.all([
+            fbPut(`${COOP_POTS_NODE}/${pk}`, resetDoc),
+            fbPatch(`${FARM_ROOT_NODE}/${farmState.playerId}`, myPatch)
+        ]);
+
+        renderAllFarmUI();
+        renderCoopHeartPotModal();
+        showFarmToast(
+            '🔄 已解除同心花盆邀請',
+            isPendingRefundable
+                ? `已取消邀請並退還 ${COOP_UNLOCK_COST_SINGLE} 金幣，現在可在下拉選單改邀其他好友！`
+                : '已解除與對方的共養關係，現在可在上方下拉選單改邀請其他好友！'
+        );
+    } finally {
+        isCoopActionBusy = false;
+    }
+}
+
+async function plantCoopHeartFlower(partnerId, seedId) {
+    if (isCoopActionBusy || !farmState.myFarm) return;
+    const partner = farmState.friends.find(f => String(f.id) === String(partnerId));
+    if (!partner) return;
+
+    const seedCfg = getCoopSeedConfig(seedId);
+    const curCoins = Number(farmState.myFarm.coins || 0);
+    if (curCoins < seedCfg.cost) {
+        showFarmToast('🪙 金幣不足', `認領種下「${seedCfg.name}」需要 ${seedCfg.cost} 金幣，你目前只有 ${curCoins} 金幣！`);
+        return;
+    }
+
+    isCoopActionBusy = true;
+    try {
+        const pk = getCoopPairKey(farmState.playerId, partner.id);
+        const latest = await fetchCoopPotForPartner(partner.id, partner.nickname, true);
+        if (!latest.unlocked) {
+            showFarmToast('🔒 尚未開啟', '請先邀請好友並接受邀請開啟雙人同心花盆！');
+            return;
+        }
+        if (latest.status !== 'empty') {
+            showFarmToast('🌸 花盆已有花朵', '目前同心花盆已經種下花朵囉！');
+            renderCoopHeartPotModal();
+            return;
+        }
+
+        const nowTs = Date.now();
+        latest.status = 'growing';
+        latest.seedId = seedCfg.id;
+        latest.plantedBy = farmState.playerId;
+        latest.plantedAt = nowTs;
+        latest.stage = 1;
+        latest.stageStartedAt = 0;
+        latest.wateredStage = {};
+        latest.harvestedBy = {};
+        latest.updatedAt = nowTs;
+        coopPotCache[pk] = latest;
+
+        farmState.myFarm.coins = curCoins - seedCfg.cost;
+        farmState.myFarm.activeCoopPartnerId = String(partner.id);
+        farmState.myFarm.updatedAt = nowTs;
+
+        await Promise.all([
+            fbPut(`${COOP_POTS_NODE}/${pk}`, latest),
+            fbPatch(`${FARM_ROOT_NODE}/${farmState.playerId}`, {
+                coins: farmState.myFarm.coins,
+                activeCoopPartnerId: String(partner.id),
+                updatedAt: nowTs
+            })
+        ]);
+
+        renderAllFarmUI();
+        renderCoopHeartPotModal();
+        showFarmToast(`💞 成功認領「${seedCfg.name}」！`, `已種下「${seedCfg.name}」（-${seedCfg.cost} 金幣）！快按下澆水並邀請「${partner.nickname}」一起澆水啟動 4 小時倒數吧！`);
+    } finally {
+        isCoopActionBusy = false;
+    }
+}
+
+async function waterCoopHeartFlower(partnerId) {
+    if (isCoopActionBusy || !farmState.myFarm) return;
+    const partner = farmState.friends.find(f => String(f.id) === String(partnerId));
+    if (!partner) return;
+
+    isCoopActionBusy = true;
+    try {
+        const pk = getCoopPairKey(farmState.playerId, partner.id);
+        const latest = await fetchCoopPotForPartner(partner.id, partner.nickname, true);
+        const rt = evaluateCoopPotRuntime(latest, farmState.playerId, partner.id, Date.now());
+        if (rt.status !== 'growing') {
+            renderCoopHeartPotModal();
+            return;
+        }
+        if (rt.wateredStage[farmState.playerId]) {
+            showFarmToast('💧 本階段你已澆過水', '你已經完成本階段澆水，等待搭檔澆水即可開始 4 小時倒數！');
+            return;
+        }
+
+        const nowTs = Date.now();
+        latest.stage = rt.stage;
+        latest.wateredStage = { ...rt.wateredStage, [farmState.playerId]: nowTs };
+        const bothWatered = Boolean(latest.wateredStage[farmState.playerId] && latest.wateredStage[partner.id]);
+        if (bothWatered && !latest.stageStartedAt) {
+            latest.stageStartedAt = nowTs;
+        }
+        latest.updatedAt = nowTs;
+        coopPotCache[pk] = latest;
+
+        await fbPatch(`${COOP_POTS_NODE}/${pk}`, {
+            stage: latest.stage,
+            wateredStage: latest.wateredStage,
+            stageStartedAt: latest.stageStartedAt,
+            updatedAt: nowTs
+        });
+
+        renderAllFarmUI();
+        renderCoopHeartPotModal();
+
+        if (bothWatered) {
+            showFarmToast(`💧 第 ${latest.stage} 階段雙人澆水完成！`, `男女雙方皆已完成澆水，花朵已開始 4 小時倒數計時！`);
+        } else {
+            showFarmToast(`💧 已完成第 ${latest.stage} 階段澆水（1/2）`, `快提醒「${partner.nickname}」也來澆水一次，花朵就會開始倒數 4 小時囉！`);
+        }
+    } finally {
+        isCoopActionBusy = false;
+    }
+}
+
+async function harvestCoopHeartFlower(partnerId) {
+    if (isCoopActionBusy || !farmState.myFarm) return;
+    const partner = farmState.friends.find(f => String(f.id) === String(partnerId));
+    if (!partner) return;
+
+    isCoopActionBusy = true;
+    try {
+        const pk = getCoopPairKey(farmState.playerId, partner.id);
+        const latest = await fetchCoopPotForPartner(partner.id, partner.nickname, true);
+        const rt = evaluateCoopPotRuntime(latest, farmState.playerId, partner.id, Date.now());
+        if (rt.status !== 'mature') {
+            renderCoopHeartPotModal();
+            return;
+        }
+        if (rt.harvestedBy[farmState.playerId]) {
+            showFarmToast('🧺 你已採集過囉', `等待「${partner.nickname}」也採集一次即算整個完成！`);
+            return;
+        }
+
+        const nowTs = Date.now();
+        const seedCfg = getCoopSeedConfig(latest.seedId);
+        const gainCoins = seedCfg.rewardCoins;
+        const gainExp = applyExpBonus(seedCfg.rewardExp, farmState.myFarm);
+
+        latest.harvestedBy = { ...rt.harvestedBy, [farmState.playerId]: nowTs };
+        const bothHarvested = Boolean(latest.harvestedBy[farmState.playerId] && latest.harvestedBy[partner.id]);
+
+        let nextMyCoopCount = Number(farmState.myFarm.coopCompletedCount || 0);
+        if (bothHarvested) {
+            latest.completedCount = Number(latest.completedCount || 0) + 1;
+            latest.status = 'empty';
+            latest.seedId = '';
+            latest.plantedBy = '';
+            latest.plantedAt = 0;
+            latest.stage = 0;
+            latest.stageStartedAt = 0;
+            latest.wateredStage = {};
+            latest.harvestedBy = {};
+            nextMyCoopCount += 1;
+        }
+        latest.updatedAt = nowTs;
+        coopPotCache[pk] = latest;
+
+        farmState.myFarm.coins = Number(farmState.myFarm.coins || 0) + gainCoins;
+        farmState.myFarm.exp = Number(farmState.myFarm.exp || 0) + gainExp;
+        farmState.myFarm.coopCompletedCount = nextMyCoopCount;
+        farmState.myFarm.updatedAt = nowTs;
+
+        const dbTasks = [
+            fbPut(`${COOP_POTS_NODE}/${pk}`, latest),
+            fbPatch(`${FARM_ROOT_NODE}/${farmState.playerId}`, {
+                coins: farmState.myFarm.coins,
+                exp: farmState.myFarm.exp,
+                coopCompletedCount: nextMyCoopCount,
+                updatedAt: nowTs
+            }),
+            syncFarmLightIndex(farmState.playerId, farmState.nickname, farmState.myFarm.exp)
+        ];
+
+        if (bothHarvested) {
+            try {
+                const partnerFarmRaw = await fbGet(`${FARM_ROOT_NODE}/${partner.id}`);
+                const partnerCurCoop = Math.max(0, Math.floor(Number((partnerFarmRaw && partnerFarmRaw.coopCompletedCount) || 0)));
+                dbTasks.push(fbPatch(`${FARM_ROOT_NODE}/${partner.id}`, {
+                    coopCompletedCount: partnerCurCoop + 1,
+                    updatedAt: nowTs
+                }));
+            } catch (e) {}
+        }
+
+        await Promise.all(dbTasks);
+        renderAllFarmUI();
+        renderCoopHeartPotModal();
+
+        if (bothHarvested) {
+            const ms = getCoopMilestoneBonuses(nextMyCoopCount);
+            showFarmToast(
+                `🎊「${seedCfg.name}」雙人共養圓滿完成！`,
+                `獲得 +${gainCoins} 金幣、+${gainExp} EXP！
+雙方皆已採集完成，累計共養達 ${nextMyCoopCount} 次（目前永久加成：經驗 +${ms.expBonusPct}%、金幣 +${ms.coinBonusPct}%）！`
+            );
+        } else {
+            showFarmToast(
+                `🧺 採集「${seedCfg.name}」成功！`,
+                `已獲得 +${gainCoins} 金幣與 +${gainExp} EXP！
+等待「${partner.nickname}」也採集一次後即算整個完成並累計次數！`
+            );
+        }
+    } finally {
+        isCoopActionBusy = false;
+    }
+}
+
+window.openCoopHeartPotModal = openCoopHeartPotModal;
+window.openCoopHeartPotReadOnlyModal = openCoopHeartPotReadOnlyModal;
+window.onCoopPartnerSelectChange = onCoopPartnerSelectChange;
+window.sendCoopHeartPotInvite = sendCoopHeartPotInvite;
+window.acceptCoopHeartPotInvite = acceptCoopHeartPotInvite;
+window.cancelOrUnlinkCoopHeartPot = cancelOrUnlinkCoopHeartPot;
+window.plantCoopHeartFlower = plantCoopHeartFlower;
+window.waterCoopHeartFlower = waterCoopHeartFlower;
+window.harvestCoopHeartFlower = harvestCoopHeartFlower;
+
