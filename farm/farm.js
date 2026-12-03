@@ -1754,8 +1754,8 @@ function formatJpRemainTime(sec) {
     const totalMin = Math.ceil(s / 60);
     const h = Math.floor(totalMin / 60);
     const m = totalMin % 60;
-    if (h > 0) return `${h}時${String(m).padStart(2, '0')}分`;
-    return `${m}分`;
+    if (h > 0) return `剩餘${h}時${String(m).padStart(2, '0')}分`;
+    return `剩餘${m}分`;
 }
 
 function formatSeedGrowDurationLabel(sec) {
@@ -1987,7 +1987,10 @@ async function executePlotTileClickInternal(plotIdx) {
     }
 }
 
-function renderFarmPlots() {
+let _lastFarmPlotsStructSig = '';
+let _lastFarmPlotsViewerKey = '';
+
+function renderFarmPlots(forceFullRebuild = false) {
     const grid = document.getElementById('farmPlotsGrid');
     const titleEl = document.getElementById('farmBoardTitle');
     const backBtn = document.getElementById('backToMyFarmBtn');
@@ -2047,7 +2050,7 @@ function renderFarmPlots() {
                     <span class="glass-time-tag">🔒 花盆 #${i + 1}</span>
                     ${getLockedPotSvg()}
                     <span class="-mt-1 px-1.5 sm:px-2.5 py-0.5 rounded-full border-2 text-[9px] sm:text-[10px] font-black shadow-[0_2px_0_#5e4332] max-w-full truncate ${canUnlock
-                        ? 'bg-[#ffe27a] text-[#4a3228] border-[#5e4332] animate-bounce'
+                        ? 'bg-[#ffe27a] text-[#4a3228] border-[#5e4332]'
                         : 'bg-[#ebe2d3] text-[#785c46] border-[#6b4430]'}">
                         ${isVisiting ? '未解鎖' : `Lv.${rule.reqLevel} & ${rule.reqCoins}金幣解鎖`}
                     </span>
@@ -2110,8 +2113,8 @@ function renderFarmPlots() {
             let badgeStyle = isVisiting
                 ? (alreadyStolenByMe || reachHalfCap
                     ? 'bg-[#e5d4b7] text-[#785c46] border-[#5e4332]'
-                    : 'bg-[#fce38a] text-[#5a3e2b] border-[#5e4332] animate-bounce')
-                : 'bg-[#ffd6e0] text-[#8f4452] border-[#5e4332] animate-bounce';
+                    : 'bg-[#fce38a] text-[#5a3e2b] border-[#5e4332]')
+                : 'bg-[#ffd6e0] text-[#8f4452] border-[#5e4332]';
 
             tilesHtml.push(`
                 <div onclick="handlePlotTileClick(${i})" class="garden-plot-card">
@@ -2125,6 +2128,55 @@ function renderFarmPlots() {
         }
     }
 
+    const viewerKey = `${farmState.playerId || ''}|${farmState.viewingOwnerId || ''}|${farmState.viewingIsFriend ? 1 : 0}|${farmState.selectedSeedId || ''}|${farmState.activeTool || ''}|${myLevel}|${myCoins}`;
+    const structSigParts = [];
+    [0, 1, 2].forEach(s => {
+        const unlockedSlots = getUnlockedCoopPotSlots(targetFarm);
+        const slotField = getCoopSlotFieldName(s);
+        const partnerId = String((targetFarm && targetFarm[slotField]) || selectedCoopPartnerIds[s] || '');
+        const ownerId = String((targetFarm && targetFarm.ownerId) || farmState.playerId || '');
+        const pk = (ownerId && partnerId) ? getCoopPairKey(ownerId, partnerId) : '';
+        const cdoc = pk ? coopPotCache[pk] : null;
+        if (!unlockedSlots[`s${s}`]) {
+            structSigParts.push(`c${s}:locked`);
+        } else if (!cdoc) {
+            structSigParts.push(`c${s}:none:${partnerId}`);
+        } else {
+            const crt = evaluateCoopPotRuntime(cdoc, ownerId, partnerId, nowTs);
+            structSigParts.push(`c${s}:${crt.unlocked ? 1 : 0}:${crt.inviteStatus}:${crt.status}:${crt.seedId}:${crt.stage}:${crt.bothWatered ? 1 : 0}:${Object.keys(crt.wateredStage || {}).length}:${Object.keys(crt.harvestedBy || {}).length}`);
+        }
+    });
+    for (let i = 0; i < FARM_PLOTS_COUNT; i++) {
+        const p = targetFarm.plots[`p${i}`] || {};
+        if (!p.unlocked) {
+            structSigParts.push(`p${i}:locked`);
+        } else {
+            const pr = computePlotProgress(p, nowTs, targetFarm);
+            const tier = pr.state === 'growing' ? (pr.pct < 50 ? 'g1' : 'g2') : pr.state;
+            const stCnt = p.stolenBy ? Object.keys(p.stolenBy).length : 0;
+            structSigParts.push(`p${i}:${tier}:${p.seedId || ''}:${pr.waterersCount}:${pr.reductionPct}:${stCnt}`);
+        }
+    }
+    const nextStructSig = structSigParts.join(';');
+
+    if (!forceFullRebuild && grid.children.length > 0 && viewerKey === _lastFarmPlotsViewerKey && nextStructSig === _lastFarmPlotsStructSig) {
+        const tempWrap = document.createElement('div');
+        tempWrap.innerHTML = tilesHtml.join('');
+        const nextTags = tempWrap.querySelectorAll('.glass-time-tag');
+        const curTags = grid.querySelectorAll('.glass-time-tag');
+        if (nextTags.length === curTags.length) {
+            for (let idx = 0; idx < curTags.length; idx++) {
+                const nextTxt = nextTags[idx].textContent;
+                if (curTags[idx].textContent !== nextTxt) {
+                    curTags[idx].textContent = nextTxt;
+                }
+            }
+            return;
+        }
+    }
+
+    _lastFarmPlotsViewerKey = viewerKey;
+    _lastFarmPlotsStructSig = nextStructSig;
     grid.innerHTML = tilesHtml.join('');
 }
 
@@ -5241,7 +5293,7 @@ function buildSingleSlotCoopHeartPotTileHtml(slotIdx, isVisiting, targetFarm, no
                 <span class="glass-time-tag">🔒 同心 #${s + 1}</span>
                 ${getLockedCoopHeartPotSvg(s)}
                 <span class="-mt-1 px-1.5 sm:px-2.5 py-0.5 rounded-full border-2 text-[9px] sm:text-[10px] font-black shadow-[0_2px_0_#5e4332] max-w-full truncate ${canUnlock
-                    ? 'bg-[#ffe27a] text-[#4a3228] border-[#5e4332] animate-bounce'
+                    ? 'bg-[#ffe27a] text-[#4a3228] border-[#5e4332]'
                     : 'bg-[#ebe2d3] text-[#785c46] border-[#6b4430]'}">
                     ${rule.cost} 金幣解鎖
                 </span>
@@ -5386,7 +5438,7 @@ function renderSingleCoopPotCardHtml(slotIdx, partnerName, rt) {
             const iAmInviter = rt.invitedBy === farmState.playerId;
             topTag = `💞 #${potNum} 等待回應`;
             bottomBadge = iAmInviter ? `⏳ 待${escapeHtml(partnerName)}接受` : `💌 ${escapeHtml(partnerName)}邀請你`;
-            badgeClass = 'bg-[#ffe27a] text-[#4a3228] border-[#5e4332] animate-bounce';
+            badgeClass = 'bg-[#ffe27a] text-[#4a3228] border-[#5e4332]';
         } else {
             topTag = `💞 同心 #${potNum}`;
             bottomBadge = '💞 點擊邀請好友';
@@ -5408,7 +5460,7 @@ function renderSingleCoopPotCardHtml(slotIdx, partnerName, rt) {
             bottomBadge = wMe ? '💧 等對方澆水' : '💧 點擊澆水(1/2)';
             badgeClass = wMe
                 ? 'bg-[#fdf9ed] text-[#785c46] border-[#5e4332]'
-                : 'bg-[#ffe27a] text-[#4a3228] border-[#5e4332] animate-bounce';
+                : 'bg-[#ffe27a] text-[#4a3228] border-[#5e4332]';
         }
     } else {
         stageNum = rt.totalStages;
@@ -5419,7 +5471,7 @@ function renderSingleCoopPotCardHtml(slotIdx, partnerName, rt) {
         bottomBadge = hMe ? '⏳ 等對方採集' : `🧺 採集${seedCfg.name}`;
         badgeClass = hMe
             ? 'bg-[#e4f3d4] text-[#35521c] border-[#5e4332]'
-            : 'bg-[#ffd6e0] text-[#8f4452] border-[#5e4332] animate-bounce';
+            : 'bg-[#ffd6e0] text-[#8f4452] border-[#5e4332]';
     }
 
     return `
@@ -5563,7 +5615,7 @@ function renderCoopHeartPotReadOnlyModal() {
                 </div>
             </div>
             <div class="p-2.5 rounded-xl bg-[#f5e7cc] border border-[#6b4430] text-xs font-black text-[#5a3e2b]">
-                ${rt.bothWatered ? `⏳ 倒數計時中：${rt.remainSec <= 60 ? '剩餘1分' : '剩餘 ' + formatJpRemainTime(rt.remainSec)}` : '💧 等待雙方皆澆水後開始 4 小時倒數'}
+                ${rt.bothWatered ? `⏳ 倒數計時中：${formatJpRemainTime(rt.remainSec)}` : '💧 等待雙方皆澆水後開始 4 小時倒數'}
             </div>
         `;
     } else {
@@ -5919,7 +5971,7 @@ function renderCoopHeartPotModal() {
                 ${rt.bothWatered ? `
                     <div class="p-3 rounded-2xl bg-[#e0f2fe]/70 border-2 border-[#0284c7] space-y-1">
                         <div class="text-xs font-black text-[#0369a1]">⏳ 雙方皆已澆水！第 ${rt.stage} 階段倒數計時中</div>
-                        <div class="text-base font-mono font-black text-[#4a3228]">${rt.remainSec <= 60 ? '剩餘1分' : '剩餘 ' + formatJpRemainTime(rt.remainSec)}</div>
+                        <div class="text-base font-mono font-black text-[#4a3228]">${formatJpRemainTime(rt.remainSec)}</div>
                     </div>
                 ` : (!wMe ? `
                     <button type="button" onclick="waterCoopHeartFlower('${escapeHtml(partner.id)}')"
