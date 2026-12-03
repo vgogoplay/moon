@@ -857,8 +857,8 @@ function renderSceneryVisualsAndModal() {
                 <div class="p-3.5 rounded-2xl border-2.5 border-[#6b4430] bg-[#fff8eb] space-y-2.5">
                     <div class="flex items-center justify-between gap-2">
                         <div class="font-black text-xs sm:text-sm text-[#8f4452]">⛩️ ${escapeHtml(item.name)}（所有人共同解鎖）</div>
-                        <span class="px-2.5 py-0.5 rounded-full bg-[#ffe27a] border border-[#593a28] text-xs font-black text-[#4a3228] shrink-0">
-                            進度 ${toriiInfo.progressPct}%
+                        <span class="px-3 py-1 rounded-full bg-[#ffe27a] border-2 border-[#593a28] text-sm sm:text-base font-black text-[#4a3228] shrink-0">
+                            贊助進度 ${toriiInfo.progressPct}%
                         </span>
                     </div>
                     <div class="w-full h-3 rounded-full bg-[#e2cfb0] border border-[#593a28] overflow-hidden">
@@ -1749,12 +1749,12 @@ function petGuardCat() {
 
 function formatJpRemainTime(sec) {
     const s = Math.max(0, Math.floor(Number(sec) || 0));
-    const h = Math.floor(s / 3600);
-    const m = Math.floor((s % 3600) / 60);
-    const rem = s % 60;
-    if (h > 0) return `${h}時${String(m).padStart(2, '0')}分${String(rem).padStart(2, '0')}秒`;
-    if (m > 0) return `${m}分${String(rem).padStart(2, '0')}秒`;
-    return `${rem}秒`;
+    if (s <= 0) return '0分';
+    const totalMin = Math.ceil(s / 60);
+    const h = Math.floor(totalMin / 60);
+    const m = totalMin % 60;
+    if (h > 0) return `${h}時${String(m).padStart(2, '0')}分`;
+    return `${m}分`;
 }
 
 function formatSeedGrowDurationLabel(sec) {
@@ -2075,17 +2075,18 @@ function renderFarmPlots() {
                 </div>
             `);
         } else if (prog.state === 'growing') {
-            const waterTag = prog.waterersCount > 0
-                ? `・${prog.waterersCount}/${MAX_PLOT_WATERERS}人澆水(-${prog.reductionPct}%)`
-                : '';
             const isWaterCapFull = prog.waterersCount >= MAX_PLOT_WATERERS;
-            const myWaterBadge = alreadyWateredByMe ? '✓已澆' : (isWaterCapFull ? '已滿10人' : '💧可澆水');
+            const firstLineText = alreadyWateredByMe
+                ? `(✅已澆)${prog.seed.name}`
+                : (isWaterCapFull ? `${prog.seed.name}` : `(💧澆水)${prog.seed.name}`);
+            const waterRatioLine = `${prog.waterersCount}/${MAX_PLOT_WATERERS}人澆水(-${prog.reductionPct}%)`;
             tilesHtml.push(`
                 <div onclick="handlePlotTileClick(${i})" class="garden-plot-card">
                     <span class="glass-time-tag">${formatJpRemainTime(prog.remainSec)}</span>
                     ${getPlotIllustrationSvg(plot.seedId, 'growing', prog.pct, isWet)}
-                    <span class="-mt-1 px-1.5 sm:px-2.5 py-0.5 rounded-full bg-[#fdf9ed]/95 border-2 border-[#5e4332] text-[#5a3e2b] text-[9px] sm:text-[10px] font-extrabold max-w-full truncate">
-                        ${prog.seed.name}${waterTag} (${myWaterBadge})
+                    <span class="-mt-1 px-2 sm:px-3 py-0.5 rounded-xl bg-[#fdf9ed]/95 border-2 border-[#5e4332] text-[#5a3e2b] text-[9px] sm:text-[10px] font-extrabold max-w-full text-center leading-tight">
+                        <span class="block truncate">${firstLineText}</span>
+                        <span class="block truncate text-[#6e503b]">${waterRatioLine}</span>
                     </span>
                 </div>
             `);
