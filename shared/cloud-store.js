@@ -1550,15 +1550,15 @@ const CloudSync = {
     PLAYER_SYNC_ENABLED: true,
     PLAYER_HOT_NODES: ['yuelao_system_batch', 'yuelao_custom_activities', UNMATCHED_PAIRS_CLOUD_NODE, DAILY_NUMBER_MATCH_KEY],
     PLAYER_COLD_NODES: ['yuelao_wish_wall', 'yuelao_mailbox', 'yuelao_reports', 'yuelao_forum_index'],
-    PLAYER_HOT_INTERVAL_MS: 75000,   // P2：熱門節點每 75 秒 + 隨機抖動檢查一次
-    PLAYER_COLD_INTERVAL_MS: 240000, // 冷門節點每 4 分鐘檢查一次（3~5 分鐘區間）
+    PLAYER_HOT_INTERVAL_MS: 120000,  // P2：熱門節點每 120 秒（2 分鐘）+ 隨機抖動檢查一次
+    PLAYER_COLD_INTERVAL_MS: 300000, // 冷門節點每 5 分鐘檢查一次
     PLAYER_USER_INDEX_INTERVAL_MS: 1800000, // 男女比例與 MBTI 統計索引每 30 分鐘檢查一次
     lastUserIndexPolledAt: 0,
     PLAYER_IDLE_TIMEOUT_MS: 180000,  // 超過 3 分鐘無滑動／點擊／輸入即自動暫停輪詢
     BACKEND_POLL_INTERVAL_MS: 60000, // P2：後台僅輪詢當前頁面所需節點，每 60 秒檢查一次
     BACKEND_IDLE_TIMEOUT_MS: 300000, // 後台超過 5 分鐘無操作自動暫停輪詢
     PLAYER_LONG_IDLE_RELOAD_MS: 300000, // 前台超過 5 分鐘未操作，回來時自動重整回首頁
-    FRONTEND_BUILD_VERSION: '20261202jp65',
+    FRONTEND_BUILD_VERSION: '20261203opt1',
     _versionReloadTriggered: false,
     ETAG_STORAGE_KEY: 'yuelao_cloud_etags_v1',
     etagCache: null,
@@ -1568,7 +1568,7 @@ const CloudSync = {
     _hiddenRoomPath: '',
     activeRoomEs: null,
     activeRoomFallbackTimer: null,
-    _chatIndexUnsupported: true,
+    _chatIndexUnsupported: false,
     playerTimersStarted: false,
     lastUserActivityAt: Date.now(),
     isPlayerIdlePaused: false,
@@ -2319,8 +2319,7 @@ const CloudSync = {
 
     pollPlayerCold() {
         const coldDyn = [
-            `${PUBLIC_STATS_KEY}/gender`,
-            CHAT_META_KEY
+            `${PUBLIC_STATS_KEY}/gender`
         ];
         return this.pollPlayerNodes([...this.PLAYER_COLD_NODES, ...coldDyn]);
     },
@@ -5449,9 +5448,9 @@ const YuelaoImageHelper = {
             throw new Error('原始圖片檔案過大（超過 15MB），請選擇較小的照片');
         }
 
-        const maxBytes = Number(options.maxBytes) || (50 * 1024); // 預設壓縮後上限 50 KB
-        const startMaxSide = Number(options.maxSide) || 600;
-        const startQuality = Number(options.quality) || 0.50;
+        const maxBytes = Number(options.maxBytes) || (28 * 1024); // 預設壓縮後上限 28 KB（節省資料庫下載流量）
+        const startMaxSide = Number(options.maxSide) || 480;
+        const startQuality = Number(options.quality) || 0.42;
 
         const objectUrl = URL.createObjectURL(file);
         try {
@@ -5470,9 +5469,9 @@ const YuelaoImageHelper = {
 
             const steps = [
                 { maxSide: startMaxSide, quality: startQuality },
-                { maxSide: Math.min(startMaxSide, 500), quality: 0.42 },
-                { maxSide: Math.min(startMaxSide, 420), quality: 0.35 },
-                { maxSide: 360, quality: 0.30 }
+                { maxSide: Math.min(startMaxSide, 420), quality: 0.36 },
+                { maxSide: Math.min(startMaxSide, 360), quality: 0.30 },
+                { maxSide: 300, quality: 0.25 }
             ];
 
             let bestDataUrl = '';
@@ -5513,7 +5512,7 @@ const YuelaoImageHelper = {
             }
 
             if (!bestDataUrl || bestBytes > maxBytes) {
-                throw new Error('圖片細節過多，壓縮後仍超過 50KB 上限，請裁切或換一張照片');
+                throw new Error(`圖片細節過多，壓縮後仍超過 ${Math.round(maxBytes / 1024)}KB 上限，請裁切或換一張照片`);
             }
 
             return {

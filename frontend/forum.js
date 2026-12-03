@@ -77,9 +77,9 @@ async function handleForumPostImageSelected(inputEl) {
             throw new Error('圖片壓縮模組尚未載入，請重新整理頁面後再試');
         }
         const compressed = await YuelaoImageHelper.compressImageFile(file, {
-            maxSide: 600,
-            quality: 0.50,
-            maxBytes: 50 * 1024
+            maxSide: 480,
+            quality: 0.42,
+            maxBytes: 28 * 1024
         });
         pendingForumPostImageData = compressed.dataUrl;
         updateForumPostImagePreviewUI();
@@ -125,9 +125,9 @@ async function handleEditPostImageSelected(inputEl) {
             throw new Error('圖片壓縮模組尚未載入，請重新整理頁面後再試');
         }
         const compressed = await YuelaoImageHelper.compressImageFile(file, {
-            maxSide: 600,
-            quality: 0.50,
-            maxBytes: 50 * 1024
+            maxSide: 480,
+            quality: 0.42,
+            maxBytes: 28 * 1024
         });
         pendingEditPostImageData = compressed.dataUrl;
         editPostImageChanged = true;

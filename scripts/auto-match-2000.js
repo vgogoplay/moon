@@ -504,27 +504,66 @@ async function main() {
     ]);
 
     const sys = (sysRaw && typeof sysRaw === 'object') ? sysRaw : {};
-    const autoBatch = calcAutoBatchNumber(tpeNow);
-    const currentBatch = Math.max(1, autoBatch + Number(sys.batchOffset || 0));
-    const sched = getBatchScheduleInfo(currentBatch);
+    const batchOffset = Number(sys.batchOffset || 0);
+
+    // 回溯找出「過去 24 小時內最近一場已過 20:00 的開獎場次」（防止 GitHub Actions 排程延遲跨過午夜導致漏跑）
+    function resolveTargetDrawSlot(nowTpe, offset) {
+        const curMinutes = nowTpe.getHours() * 60 + nowTpe.getMinutes();
+        const isManual = Boolean((process.env.FORCE_RUN_SESSION || '').trim());
+        // 若為排程自動觸發且今日為開獎日但尚未到 19:55，回溯至上一場；手動觸發則可直接抓今日場次
+        const startOffsetDays = (!isManual && [2, 4, 6].includes(nowTpe.getDay()) && curMinutes < (19 * 60 + 55)) ? 1 : 0;
+        for (let d = startOffsetDays; d <= 2; d++) {
+            const candidateDate = new Date(nowTpe);
+            candidateDate.setHours(20, 0, 0, 0);
+            candidateDate.setDate(candidateDate.getDate() - d);
+            const dow = candidateDate.getDay();
+            if ([2, 4, 6].includes(dow)) {
+                const diffMs = nowTpe.getTime() - candidateDate.getTime();
+                // 手動觸發當日場次允許提前；自動排程只抓「已過 20:00（含 5 分鐘緩衝）且在 24 小時內」的場次
+                if ((d === 0 && isManual) || (diffMs >= -5 * 60 * 1000 && diffMs <= 24 * 60 * 60 * 1000)) {
+                    const bNum = Math.max(1, calcAutoBatchNumber(candidateDate) + offset);
+                    const bSched = getBatchScheduleInfo(bNum);
+                    const sessLabel = dow === 2 ? bSched.tueLabel : (dow === 4 ? bSched.thuLabel : bSched.satLabel);
+                    return {
+                        drawDate: candidateDate,
+                        sessionLabel: sessLabel,
+                        dateKey: `${candidateDate.toDateString()}_2000`
+                    };
+                }
+            }
+        }
+        return null;
+    }
 
     let targetSession = (process.env.FORCE_RUN_SESSION || '').trim();
+    let dateKey = `${tpeNow.toDateString()}_2000`;
+
     if (!targetSession) {
-        if (![2, 4, 6].includes(dayOfWeek)) {
-            console.log('ℹ️ 今日非週二、週四或週六開獎日，結束執行。');
+        const slot = resolveTargetDrawSlot(tpeNow, batchOffset);
+        if (!slot) {
+            console.log('ℹ️ 過去 24 小時內無待開獎的週二、週四或週六 20:00 場次，結束執行。');
             return;
         }
-        targetSession = dayOfWeek === 2 ? sched.tueLabel : (dayOfWeek === 4 ? sched.thuLabel : sched.satLabel);
+        targetSession = slot.sessionLabel;
+        dateKey = slot.dateKey;
+    } else {
+        targetSession = normalizeSessionLabel(targetSession);
+        // 若手動指定場次日期，同步對齊該場次日期的 dateKey
+        const mDate = targetSession.match(/(\d{1,2})\/(\d{1,2})/);
+        if (mDate) {
+            const dObj = new Date(tpeNow.getFullYear(), parseInt(mDate[1], 10) - 1, parseInt(mDate[2], 10), 20, 0, 0, 0);
+            if (!isNaN(dObj.getTime())) dateKey = `${dObj.toDateString()}_2000`;
+        }
     }
+
     targetSession = normalizeSessionLabel(targetSession);
     const batchName = extractBatchLabel(targetSession);
-    const dateKey = `${tpeNow.toDateString()}_2000`;
 
     console.log(`🎯 目標配對場次：【${targetSession}】（dateKey: ${dateKey}）`);
 
     const executedMap = (autoLogRaw && typeof autoLogRaw === 'object') ? { ...autoLogRaw } : {};
     if (!process.env.FORCE_RUN_SESSION && executedMap[dateKey]) {
-        console.log(`✅ 今日 (${dateKey}) 已完成過自動配對（雲端鎖定已存在），不重複執行。`);
+        console.log(`✅ 場次 (${dateKey}) 已完成過自動配對（雲端鎖定已存在），不重複執行。`);
         return;
     }
 

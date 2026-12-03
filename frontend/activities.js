@@ -514,11 +514,16 @@ function handleApplyClick() {
 
     const schedCheck = getBatchScheduleInfo(getCurrentBatchNumber());
     const nowCheckTs = Date.now();
+    const settleWin = (typeof getRegularDrawSettlementWindow === 'function') ? getRegularDrawSettlementWindow(nowCheckTs) : null;
+    if (settleWin && settleWin.inSettlement) {
+        showMiniNotice('🌙 20:00 開獎結算中', '本場次已於 19:50 截止並正在進行 20:00 開獎結算，將於 20:10 準時開放報名下一場喔！');
+        return;
+    }
     const isTueClosed = (typeof isRegularSessionRegistrationClosed === 'function') && isRegularSessionRegistrationClosed(schedCheck.tueLabel, nowCheckTs);
     const isThuClosed = (typeof isRegularSessionRegistrationClosed === 'function') && isRegularSessionRegistrationClosed(schedCheck.thuLabel, nowCheckTs);
     const isSatClosed = (typeof isRegularSessionRegistrationClosed === 'function') && isRegularSessionRegistrationClosed(schedCheck.satLabel, nowCheckTs);
     if (isTueClosed && isThuClosed && isSatClosed) {
-        showMiniNotice('⏳ 本期場次已截止報名', `${schedCheck.batchPrefix}（${schedCheck.tueDisplayLabel}、${schedCheck.thuDisplayLabel}、${schedCheck.satDisplayLabel}）皆已過 20:00 截止時間，請靜待下一期開放報名！`);
+        showMiniNotice('⏳ 本期場次已截止報名', `${schedCheck.batchPrefix}（${schedCheck.tueDisplayLabel}、${schedCheck.thuDisplayLabel}、${schedCheck.satDisplayLabel}）皆已過 19:50 截止時間，請靜待下一期開放報名！`);
         return;
     }
 
@@ -632,9 +637,9 @@ function renderRegisterModalSessionOptions(nowTs = Date.now()) {
         if (isClosed) {
             const closedStatusText = wasRegistered
                 ? '✅ 已報名並結束（計入本週已使用 1 場）'
-                : '🚫 已截止報名（20:00 已過）';
+                : '🚫 已截止報名（19:50 已過）';
             return `
-                <label data-session-closed="1" ${wasRegistered ? 'data-closed-registered="1"' : ''} title="${wasRegistered ? '此場次已報名並結束，已計入本週場次額度' : '此場次已於當日 20:00 截止報名，無法再勾選'}" class="flex items-center gap-2.5 p-3 rounded-2xl border ${wasRegistered ? 'border-amber-200 bg-amber-50/60 text-gray-500' : 'border-gray-200 bg-gray-100/90 text-gray-400 opacity-80'} cursor-not-allowed select-none">
+                <label data-session-closed="1" ${wasRegistered ? 'data-closed-registered="1"' : ''} title="${wasRegistered ? '此場次已報名並結束，已計入本週場次額度' : '此場次已於當日 19:50 截止報名，無法再勾選'}" class="flex items-center gap-2.5 p-3 rounded-2xl border ${wasRegistered ? 'border-amber-200 bg-amber-50/60 text-gray-500' : 'border-gray-200 bg-gray-100/90 text-gray-400 opacity-80'} cursor-not-allowed select-none">
                     <input type="checkbox" name="regSessionCheck" value="${opt}" ${wasRegistered ? 'checked' : ''} disabled data-time-closed="1" class="w-4 h-4 accent-amber-500 cursor-not-allowed">
                     <div class="min-w-0">
                         <div class="font-bold text-xs ${wasRegistered ? 'text-gray-600' : 'text-gray-400 line-through'}">${displayOpt}</div>
@@ -649,7 +654,7 @@ function renderRegisterModalSessionOptions(nowTs = Date.now()) {
                 <input type="checkbox" name="regSessionCheck" value="${opt}" ${checked ? 'checked' : ''} onchange="onRegSessionCheckChange()" class="accent-[#c96a7b] w-4 h-4">
                 <div class="min-w-0">
                     <div data-session-title="1" class="font-bold text-xs text-[#8f4452]">${displayOpt}</div>
-                    <div data-session-sub="1" class="text-[10px] text-emerald-700 font-semibold mt-0.5">🟢 開放報名中（當日 20:00 截止）</div>
+                    <div data-session-sub="1" class="text-[10px] text-emerald-700 font-semibold mt-0.5">🟢 開放報名中（19:50 截止・20:00 開獎）</div>
                 </div>
             </label>
         `;
@@ -673,12 +678,18 @@ function openRegisterModal() {
 
     const sched = getBatchScheduleInfo(getCurrentBatchNumber());
     const nowTs = Date.now();
+    const settleWin = (typeof getRegularDrawSettlementWindow === 'function') ? getRegularDrawSettlementWindow(nowTs) : null;
+    if (settleWin && settleWin.inSettlement) {
+        closeRegisterModal();
+        showMiniNotice('🌙 20:00 開獎結算中', '本場次正在進行 20:00 開獎結算，將於 20:10 準時開放報名下一場喔！');
+        return;
+    }
     const isTueClosed = (typeof isRegularSessionRegistrationClosed === 'function') && isRegularSessionRegistrationClosed(sched.tueLabel, nowTs);
     const isThuClosed = (typeof isRegularSessionRegistrationClosed === 'function') && isRegularSessionRegistrationClosed(sched.thuLabel, nowTs);
     const isSatClosed = (typeof isRegularSessionRegistrationClosed === 'function') && isRegularSessionRegistrationClosed(sched.satLabel, nowTs);
     if (isTueClosed && isThuClosed && isSatClosed) {
         closeRegisterModal();
-        showMiniNotice('⏳ 本期場次已截止報名', `${sched.batchPrefix}（${sched.tueDisplayLabel}、${sched.thuDisplayLabel}、${sched.satDisplayLabel}）皆已過 20:00 截止時間，請靜待下一期開放報名！`);
+        showMiniNotice('⏳ 本期場次已截止報名', `${sched.batchPrefix}（${sched.tueDisplayLabel}、${sched.thuDisplayLabel}、${sched.satDisplayLabel}）皆已過 19:50 截止時間，請靜待下一期開放報名！`);
         return;
     }
 
@@ -1179,7 +1190,7 @@ window.onRegSessionCheckChange = function() {
             if (titleEl) titleEl.className = 'font-bold text-xs text-[#8f4452]';
             if (subEl) {
                 subEl.className = 'text-[10px] text-emerald-700 font-semibold mt-0.5';
-                subEl.textContent = '🟢 開放報名中（當日 20:00 截止）';
+                subEl.textContent = '🟢 開放報名中（19:50 截止・20:00 開獎）';
             }
         }
     });
@@ -1310,6 +1321,12 @@ async function confirmRegistration() {
     }
 
     const nowSubmitTs = Date.now();
+    const submitSettleWin = (typeof getRegularDrawSettlementWindow === 'function') ? getRegularDrawSettlementWindow(nowSubmitTs) : null;
+    if (submitSettleWin && submitSettleWin.inSettlement) {
+        closeRegisterModal();
+        showMiniNotice('🌙 20:00 開獎結算中', '本場次正在進行 20:00 開獎結算，請於 20:10 後再報名下一場喔！');
+        return;
+    }
     const rawCheckedSessions = Array.from(document.querySelectorAll('input[name="regSessionCheck"]:not(:disabled):checked')).map(cb => cb.value);
     const blockedClosedSessions = rawCheckedSessions.filter(s =>
         (typeof isRegularSessionRegistrationClosed === 'function') && isRegularSessionRegistrationClosed(s, nowSubmitTs)
@@ -1327,7 +1344,7 @@ async function confirmRegistration() {
     }
     if (blockedClosedSessions.length > 0 && selectedSessions.length === 0) {
         renderRegisterModalSessionOptions(nowSubmitTs);
-        showMiniNotice('🚫 該場次已截止報名', `【${blockedClosedSessions.map(s => typeof formatSessionDisplayLabel === 'function' ? formatSessionDisplayLabel(s) : s).join('、')}】已超過 20:00 報名截止時間，請改選其他尚未截止的場次！`);
+        showMiniNotice('🚫 該場次已截止報名', `【${blockedClosedSessions.map(s => typeof formatSessionDisplayLabel === 'function' ? formatSessionDisplayLabel(s) : s).join('、')}】已超過 19:50 報名截止時間，請改選其他尚未截止的場次！`);
         return;
     }
 
@@ -1912,15 +1929,20 @@ function refreshAllUI() {
         } else {
             alertBox.innerHTML = `有報名選擇場次的玩家才會進入配對池，未報名不會配對！`;
         }
+    } else if (typeof getRegularDrawSettlementWindow === 'function' && getRegularDrawSettlementWindow(nowRefreshTs)) {
+        badge.textContent = '🌙 20:00 開獎結算中';
+        applyBtn.disabled = true;
+        applyBtn.textContent = '🌙 20:00 開獎中（20:10 開放報名下一場）';
+        alertBox.innerHTML = `<span class="text-[#c96a7b] font-bold">🌙 本場次已於 19:50 截止並正在進行 20:00 開獎結算！</span><br>將於 <strong>20:10</strong> 準時開放報名下一場，請稍候片刻。`;
     } else if (isAllBatchSessionsClosed) {
         badge.textContent = `⏳ ${sched.batchPrefix}已截止報名`;
         applyBtn.disabled = true;
         applyBtn.textContent = `⏳ ${sched.batchPrefix}已截止報名（請靜待下期開放）`;
-        alertBox.innerHTML = `<span class="text-gray-500 font-bold">${sched.tueDisplayLabel}、${sched.thuDisplayLabel} 與 ${sched.satDisplayLabel} 皆已過 20:00 截止報名</span>，請靜待下一期開放報名！`;
+        alertBox.innerHTML = `<span class="text-gray-500 font-bold">${sched.tueDisplayLabel}、${sched.thuDisplayLabel} 與 ${sched.satDisplayLabel} 皆已過 19:50 截止報名</span>，請靜待下一期開放報名！`;
     } else if (currentBatchSessions.length > 0) {
         const criteriaSummary = formatCriteriaSummaryText(appState.exactMatchCriteria || {}, appState.mustMatchKeys || []);
         const closedHint = closedBatchSessionLabels.length > 0
-            ? `<br><span class="text-[11px] text-gray-400">（${closedBatchSessionLabels.join('、')} 已於 20:00 截止報名）</span>`
+            ? `<br><span class="text-[11px] text-gray-400">（${closedBatchSessionLabels.join('、')} 已於 19:50 截止報名）</span>`
             : '';
         badge.textContent = `⏳ 已報名 (${currentBatchSessions.length}場)`;
         applyBtn.disabled = false;
@@ -1939,7 +1961,7 @@ function refreshAllUI() {
             : '可複選';
         if (closedBatchSessionLabels.length > 0) {
             const closedStrikeHtml = closedBatchSessionLabels.map(lbl => `<span class="text-gray-400 line-through">${lbl}</span>`).join('、');
-            alertBox.innerHTML = `目前開放報名 <strong>${openBatchSessionLabels.join('</strong> 或 <strong>')}</strong>（${closedStrikeHtml} 已於 20:00 截止報名），有報名才會參與配對！`;
+            alertBox.innerHTML = `目前開放報名 <strong>${openBatchSessionLabels.join('</strong> 或 <strong>')}</strong>（${closedStrikeHtml} 已於 19:50 截止報名），有報名才會參與配對！`;
         } else {
             alertBox.innerHTML = `目前開放報名 <strong>${openBatchSessionLabels.join('</strong>、<strong>')}</strong>（${multiHintText}），有報名才會參與配對！`;
         }

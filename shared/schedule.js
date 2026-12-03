@@ -1321,13 +1321,39 @@ function getRegularSessionEndTs(sessionStr) {
     } else {
         targetDate = new Date(info.sat);
     }
-    targetDate.setHours(20, 0, 0, 0);
+    targetDate.setHours(19, 50, 0, 0);
     return targetDate.getTime();
+}
+
+function getRegularSessionDrawTs(sessionStr) {
+    const endTs = getRegularSessionEndTs(sessionStr);
+    return endTs > 0 ? (endTs + 10 * 60 * 1000) : 0; // 19:50 截止 + 10 分鐘 = 20:00 開獎
 }
 
 function isRegularSessionRegistrationClosed(sessionStr, nowTs = Date.now()) {
     const endTs = getRegularSessionEndTs(sessionStr);
     return endTs > 0 && Number(nowTs) >= endTs;
+}
+
+// 20:00 ~ 20:10 開獎結算緩衝期：此時段內暫不開放報名下一場，20:10 準時解鎖
+function getRegularDrawSettlementWindow(nowTs = Date.now()) {
+    const d = new Date(Number(nowTs) || Date.now());
+    const dow = d.getDay();
+    if (![2, 4, 6].includes(dow)) return null;
+    const drawStart = new Date(d);
+    drawStart.setHours(20, 0, 0, 0);
+    const nextOpen = new Date(d);
+    nextOpen.setHours(20, 10, 0, 0);
+    const t = d.getTime();
+    if (t >= drawStart.getTime() && t < nextOpen.getTime()) {
+        return {
+            inSettlement: true,
+            drawStartTs: drawStart.getTime(),
+            nextOpenTs: nextOpen.getTime(),
+            remainSec: Math.max(1, Math.ceil((nextOpen.getTime() - t) / 1000))
+        };
+    }
+    return null;
 }
 
 function getCustomActivityClearRegsTs(act) {
