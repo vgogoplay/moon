@@ -3385,8 +3385,8 @@ function renderHomeDailyNumberMatchCard(forceRender = false) {
             ${statusBadgeHtml}
         </div>
         ${bodyHtml}
-        <p class="text-[11px] text-gray-500 leading-relaxed">
-            💡 <strong>規則：</strong>只會配對<strong>男 ⇄ 女</strong>；只要有異性挑選相同數字即<strong>提早結束</strong>並立即配對開啟聊天室！每天 <strong>19:59</strong> 截止填寫、<strong>20:00</strong> 自動清除數據重新開始。
+        <p class="text-[11px] text-red-600 font-bold leading-relaxed">
+            💡 規則：只會配對男 ⇄ 女；只要有異性『挑選相同數字-即提早結束』並立即配對開啟聊天室！每天 19:59 截止填寫、20:00 自動清除數據重新開始。
         </p>
     `;
 }

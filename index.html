@@ -80,63 +80,6 @@
                 </div>
             </div>
 
-            <!-- 🔢 每日 1~100 幸運數字碰撞配對（男 ⇄ 女挑選相同數字立即配對成好友，19:59 截止、20:00 重置） -->
-            <div id="homeDailyNumberMatchCard" class="glass-card rounded-3xl p-4 sm:p-5 border border-pink-200/90 space-y-3 relative overflow-hidden">
-                <!-- 由 frontend/activities.js 動態渲染 -->
-            </div>
-
-            <!-- 🌸 每日緣分小互動（合併為同一格卡片：預設顯示 💘 每日戀愛2選1，右上角按鈕可切換至 🎋 月老籤） -->
-            <div id="homeDailyInteractiveGrid" class="glass-card rounded-3xl p-5 md:p-6 border border-pink-200/90 flex flex-col justify-between space-y-4 relative overflow-hidden">
-                <div class="flex items-center justify-between gap-2 border-b border-pink-100/90 pb-3">
-                    <div class="inline-flex items-center gap-1 sm:gap-1.5 shrink-0 flex-wrap" role="group" aria-label="切換每日互動功能">
-                        <button type="button" id="dailySwitchBtn_garden" onclick="switchHomeDailyInteractiveMode('garden')"
-                            class="text-xs px-2.5 sm:px-3 py-1 rounded-full bg-white text-[#8f4452] border border-pink-200 font-bold hover:bg-pink-50 transition cursor-pointer whitespace-nowrap">
-                            🌱 御花園
-                        </button>
-                        <button type="button" id="dailySwitchBtn_poll" onclick="switchHomeDailyInteractiveMode('poll')"
-                            class="text-xs px-2.5 sm:px-3 py-1 rounded-full bg-[#c96a7b] text-white border border-[#c96a7b] font-bold shadow-2xs transition cursor-pointer whitespace-nowrap">
-                            💘每日題目
-                        </button>
-                        <button type="button" id="dailySwitchBtn_fortune" onclick="switchHomeDailyInteractiveMode('fortune')"
-                            class="text-xs px-2.5 sm:px-3 py-1 rounded-full bg-white text-[#8f4452] border border-pink-200 font-bold hover:bg-pink-50 transition cursor-pointer whitespace-nowrap">
-                            🎋 每日詩籤
-                        </button>
-                    </div>
-                    <div class="ml-auto flex items-center justify-end gap-1.5 text-right shrink-0">
-                        <span id="dailyGardenRankBadge" class="hidden text-[11px] text-[#c96a7b] font-bold whitespace-nowrap"></span>
-                        <span id="dailyPollBadge" class="text-[11px] text-[#c96a7b] font-bold whitespace-nowrap"></span>
-                        <span id="dailyFortuneDateBadge" class="hidden text-[11px] text-gray-400 font-medium whitespace-nowrap"></span>
-                    </div>
-                </div>
-
-                <!-- 切換分頁：🌱 御花園等級排行榜（前 3 名） -->
-                <div id="dailyShrineGardenPanel" class="hidden flex-1 flex flex-col justify-between space-y-2.5 pt-1">
-                    <div id="dailyShrineGardenRankBody" class="space-y-2">
-                        <div class="p-3 rounded-2xl bg-pink-50/70 border border-pink-100 text-center text-xs text-gray-500">
-                            ⏳ 讀取御花園等級排行榜中...
-                        </div>
-                    </div>
-                    <button type="button" id="enterMyShrineGardenBtn" onclick="openShrineGardenPortal()"
-                        class="w-full py-2.5 px-4 rounded-xl btn-sakura text-xs font-bold shadow-2xs flex items-center justify-center gap-1.5">
-                        <span>🌱 進入我的御花園</span>
-                    </button>
-                </div>
-
-                <!-- 預設分頁：💘 每日戀愛2選1（題目） -->
-                <div id="dailyLovePollPanel" class="flex-1 flex flex-col justify-between">
-                    <div id="dailyLovePollBody" class="flex-1 flex flex-col justify-between space-y-3.5">
-                        <!-- 由 frontend/activities.js 動態渲染今日投票題目與男女比例 -->
-                    </div>
-                </div>
-
-                <!-- 切換分頁：🎋 每日月老戀愛籤（月老籤） -->
-                <div id="dailyFortunePanel" class="hidden flex-1 flex flex-col justify-center">
-                    <div id="dailyFortuneCardBody" class="flex-1 flex flex-col justify-center">
-                        <!-- 由 frontend/activities.js 動態渲染抽籤前 / 抽籤後精緻籤詩卡 -->
-                    </div>
-                </div>
-            </div>
-
             <!-- 報名與活動排程主控制台 -->
             <div class="glass-card rounded-3xl p-4 sm:p-5 md:p-6 text-center space-y-3.5">
                 <div class="inline-flex flex-col items-center justify-center gap-1 px-4 py-2.5 rounded-2xl bg-gradient-to-r from-pink-50 to-rose-50 border border-pink-200 text-[#8f4452] shadow-sm">
@@ -153,10 +96,13 @@
 
                 <div id="registrationAlertBox" class="max-w-lg mx-auto p-3 rounded-2xl bg-white/80 border border-pink-100 text-xs text-gray-600 leading-relaxed"></div>
 
-                <div class="pt-0.5 flex justify-center">
-                    <button id="mainApplyBtn" type="button" onclick="handleApplyClick()" class="btn-sakura px-5 py-2 rounded-xl font-bold text-xs sm:text-sm shadow-md tracking-wider">
+                <div class="pt-0.5 flex flex-col items-center gap-2">
+                    <button id="mainApplyBtn" type="button" onclick="handleApplyClick()" class="btn-sakura px-6 py-2.5 rounded-xl font-bold text-xs sm:text-sm shadow-md tracking-wider">
                         🌸 我要報名參加配對
                     </button>
+                    <p class="text-[11px] text-[#8f4452]/85 font-medium">
+                        ✨ 免下載 App・免費建檔領取紅線・IG 滿 7 天雙方同意才解鎖
+                    </p>
                 </div>
 
                 <!-- 獨立專屬活動區（拆分顯示於常規場次報名按鈕下方，加深分隔線） -->
@@ -335,6 +281,63 @@
                         </div>
                     </div>
                 </div>
+            </div>
+
+            <!-- 🌸 每日緣分小互動（合併為同一格卡片：預設顯示 💘 每日戀愛2選1，右上角按鈕可切換至 🎋 月老籤） -->
+            <div id="homeDailyInteractiveGrid" class="glass-card rounded-3xl p-5 md:p-6 border border-pink-200/90 flex flex-col justify-between space-y-4 relative overflow-hidden">
+                <div class="flex items-center justify-between gap-2 border-b border-pink-100/90 pb-3">
+                    <div class="inline-flex items-center gap-1 sm:gap-1.5 shrink-0 flex-wrap" role="group" aria-label="切換每日互動功能">
+                        <button type="button" id="dailySwitchBtn_garden" onclick="switchHomeDailyInteractiveMode('garden')"
+                            class="text-xs px-2.5 sm:px-3 py-1 rounded-full bg-white text-[#8f4452] border border-pink-200 font-bold hover:bg-pink-50 transition cursor-pointer whitespace-nowrap">
+                            🌱 御花園
+                        </button>
+                        <button type="button" id="dailySwitchBtn_poll" onclick="switchHomeDailyInteractiveMode('poll')"
+                            class="text-xs px-2.5 sm:px-3 py-1 rounded-full bg-[#c96a7b] text-white border border-[#c96a7b] font-bold shadow-2xs transition cursor-pointer whitespace-nowrap">
+                            💘每日題目
+                        </button>
+                        <button type="button" id="dailySwitchBtn_fortune" onclick="switchHomeDailyInteractiveMode('fortune')"
+                            class="text-xs px-2.5 sm:px-3 py-1 rounded-full bg-white text-[#8f4452] border border-pink-200 font-bold hover:bg-pink-50 transition cursor-pointer whitespace-nowrap">
+                            🎋 每日詩籤
+                        </button>
+                    </div>
+                    <div class="ml-auto flex items-center justify-end gap-1.5 text-right shrink-0">
+                        <span id="dailyGardenRankBadge" class="hidden text-[11px] text-[#c96a7b] font-bold whitespace-nowrap"></span>
+                        <span id="dailyPollBadge" class="text-[11px] text-[#c96a7b] font-bold whitespace-nowrap"></span>
+                        <span id="dailyFortuneDateBadge" class="hidden text-[11px] text-gray-400 font-medium whitespace-nowrap"></span>
+                    </div>
+                </div>
+
+                <!-- 切換分頁：🌱 御花園等級排行榜（前 3 名） -->
+                <div id="dailyShrineGardenPanel" class="hidden flex-1 flex flex-col justify-between space-y-2.5 pt-1">
+                    <div id="dailyShrineGardenRankBody" class="space-y-2">
+                        <div class="p-3 rounded-2xl bg-pink-50/70 border border-pink-100 text-center text-xs text-gray-500">
+                            ⏳ 讀取御花園等級排行榜中...
+                        </div>
+                    </div>
+                    <button type="button" id="enterMyShrineGardenBtn" onclick="openShrineGardenPortal()"
+                        class="w-full py-2.5 px-4 rounded-xl btn-sakura text-xs font-bold shadow-2xs flex items-center justify-center gap-1.5">
+                        <span>🌱 進入我的御花園</span>
+                    </button>
+                </div>
+
+                <!-- 預設分頁：💘 每日戀愛2選1（題目） -->
+                <div id="dailyLovePollPanel" class="flex-1 flex flex-col justify-between">
+                    <div id="dailyLovePollBody" class="flex-1 flex flex-col justify-between space-y-3.5">
+                        <!-- 由 frontend/activities.js 動態渲染今日投票題目與男女比例 -->
+                    </div>
+                </div>
+
+                <!-- 切換分頁：🎋 每日月老戀愛籤（月老籤） -->
+                <div id="dailyFortunePanel" class="hidden flex-1 flex flex-col justify-center">
+                    <div id="dailyFortuneCardBody" class="flex-1 flex flex-col justify-center">
+                        <!-- 由 frontend/activities.js 動態渲染抽籤前 / 抽籤後精緻籤詩卡 -->
+                    </div>
+                </div>
+            </div>
+
+            <!-- 🔢 每日 1~100 幸運數字碰撞配對（男 ⇄ 女挑選相同數字立即配對成好友，19:59 截止、20:00 重置） -->
+            <div id="homeDailyNumberMatchCard" class="glass-card rounded-3xl p-4 sm:p-5 border border-pink-200/90 space-y-3 relative overflow-hidden">
+                <!-- 由 frontend/activities.js 動態渲染 -->
             </div>
 
             <!-- 首頁下方：原創暖心語錄與紅線小約定 -->
@@ -624,7 +627,7 @@
         </section>
     </main>
 
-    <!-- 底部「功能列表」展開彈出選單 -->
+    <!-- 底部「功能列表」展開彈出選單（御花園 / 討論區 / 祈願牆） -->
     <div id="bottomMoreMenuBackdrop" onclick="closeBottomMoreMenu()" class="hidden fixed inset-0 z-30 bg-black/15"></div>
     <div id="bottomMoreMenuPopup" class="hidden fixed bottom-[70px] left-1/2 -translate-x-1/2 z-40 w-[min(90vw,280px)] rounded-2xl bg-white/95 backdrop-blur-md border-2 border-pink-200 shadow-xl p-2 space-y-1">
         <button type="button" onclick="closeBottomMoreMenu(); openShrineGardenPortal();"
@@ -642,16 +645,11 @@
             <span class="flex items-center gap-3"><span class="text-base">🏮</span><span>祈願牆</span></span>
             <span id="navWishDot" class="hidden w-2.5 h-2.5 rounded-full bg-rose-500"></span>
         </button>
-        <button type="button" onclick="closeBottomMoreMenu(); switchTab('profile');" data-more-tab="profile"
-            class="w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl hover:bg-pink-50 text-[#6e3a43] text-xs sm:text-sm font-bold transition text-left">
-            <span class="text-base">🔐</span>
-            <span>個人設定</span>
-        </button>
     </div>
 
-    <!-- 底部導航列（精簡 3 欄：緣分首頁 / 功能列表 / 好友清單） -->
-    <nav class="fixed bottom-0 inset-x-0 z-30 glass-header border-t border-pink-200/80 px-3 sm:px-4 py-2">
-        <div class="max-w-lg mx-auto grid grid-cols-3 gap-2">
+    <!-- 底部導航列（4 欄：緣分首頁 / 功能列表 / 好友清單 / 個人設定） -->
+    <nav class="fixed bottom-0 inset-x-0 z-30 glass-header border-t border-pink-200/80 px-2 sm:px-4 py-2">
+        <div class="max-w-lg mx-auto grid grid-cols-4 gap-1.5 sm:gap-2">
             <button type="button" onclick="closeBottomMoreMenu(); switchTab('home');" data-tab-btn="home" class="nav-btn active">
                 <span class="text-lg">🌸</span>
                 <span class="text-xs font-medium leading-tight mt-0.5">緣分首頁</span>
@@ -659,12 +657,16 @@
             <button type="button" id="bottomMoreMenuBtn" onclick="toggleBottomMoreMenu()" data-tab-btn="more" class="nav-btn relative" aria-expanded="false">
                 <span class="text-lg">✨</span>
                 <span class="text-xs font-medium leading-tight mt-0.5">功能列表</span>
-                <span id="navMoreDot" class="hidden absolute top-1.5 right-6 sm:right-10 w-2 h-2 rounded-full bg-rose-500"></span>
+                <span id="navMoreDot" class="hidden absolute top-1.5 right-4 sm:right-8 w-2 h-2 rounded-full bg-rose-500"></span>
             </button>
             <button type="button" onclick="closeBottomMoreMenu(); switchTab('friends');" data-tab-btn="friends" class="nav-btn relative">
                 <span class="text-lg">💌</span>
                 <span class="text-xs font-medium leading-tight mt-0.5">好友清單</span>
-                <span id="navFriendDot" class="hidden absolute top-1.5 right-6 sm:right-10 w-2 h-2 rounded-full bg-rose-500"></span>
+                <span id="navFriendDot" class="hidden absolute top-1.5 right-4 sm:right-8 w-2 h-2 rounded-full bg-rose-500"></span>
+            </button>
+            <button type="button" onclick="closeBottomMoreMenu(); switchTab('profile');" data-tab-btn="profile" class="nav-btn">
+                <span class="text-lg">🔐</span>
+                <span class="text-xs font-medium leading-tight mt-0.5">個人設定</span>
             </button>
         </div>
     </nav>
@@ -1205,7 +1207,7 @@
     <script src="frontend/forum.js?v=20261203opt1"></script>
   <script src="frontend/state.js?v=20261202jp98"></script>
     <script src="frontend/profile.js?v=20261202jp93"></script>
-    <script src="frontend/activities.js?v=20261203opt2"></script>
+    <script src="frontend/activities.js?v=20261204opt3"></script>
     <script src="frontend/friends-chat.js?v=20261203opt1"></script>
     <script src="frontend/wishes.js?v=20261129agerange"></script>
 </body>
