@@ -271,16 +271,16 @@ const MAIN_FRONTEND_STATE_KEY = 'yuelao_romance_app_v2';
 const MAIN_TAB_PLAYER_ID_KEY = 'yuelao_tab_player_id';
 const FARM_SESSION_KEY = 'yuelao_farm_player_session_v1';
 
-// 6. 種子共 6 種（第 6 個調整為 24 小時 = 86400 秒，拉長耐玩培養週期）
+// 8 種花種子（短時間低 EXP、長時間高 EXP）
 const FARM_SEEDS = [
-    { id: 'sakura', name: '櫻花樹', icon: '🌸', cost: 8, reward: 13, growSec: 60, desc: '1分鐘成熟・收成 13 金幣' },
-    { id: 'strawberry', name: '戀愛草莓', icon: '🍓', cost: 22, reward: 36, growSec: 300, desc: '5分鐘成熟・收成 36 金幣' },
-    { id: 'sunflower', name: '暖陽向日葵', icon: '🌻', cost: 45, reward: 75, growSec: 900, desc: '15分鐘成熟・收成 75 金幣' },
-    { id: 'rose', name: '紅線玫瑰', icon: '🌹', cost: 80, reward: 135, growSec: 1800, desc: '30分鐘成熟・收成 135 金幣' },
-    { id: 'wisteria', name: '紫藤花瀑', icon: '🍇', cost: 150, reward: 260, growSec: 3600, desc: '1小時成熟・收成 260 金幣' },
-    { id: 'camellia', name: '緋紅山茶花', icon: '🌺', cost: 200, reward: 360, growSec: 14400, desc: '4小時成熟・收成 360 金幣' },
-    { id: 'osmanthus', name: '金桂月桂樹', icon: '🌼', cost: 250, reward: 470, growSec: 28800, desc: '8小時成熟・收成 470 金幣' },
-    { id: 'clover', name: '四葉幸運草', icon: '🍀', cost: 300, reward: 640, growSec: 86400, desc: '24小時成熟・收成 640 金幣' }
+    { id: 'sakura', name: '櫻花樹', icon: '🌸', cost: 8, reward: 13, exp: 1, growSec: 60, desc: '1分鐘成熟・13金幣・+1 EXP' },
+    { id: 'strawberry', name: '戀愛草莓', icon: '🍓', cost: 22, reward: 36, exp: 2, growSec: 300, desc: '5分鐘成熟・36金幣・+2 EXP' },
+    { id: 'sunflower', name: '暖陽向日葵', icon: '🌻', cost: 45, reward: 75, exp: 4, growSec: 900, desc: '15分鐘成熟・75金幣・+4 EXP' },
+    { id: 'rose', name: '紅線玫瑰', icon: '🌹', cost: 80, reward: 135, exp: 7, growSec: 1800, desc: '30分鐘成熟・135金幣・+7 EXP' },
+    { id: 'wisteria', name: '紫藤花瀑', icon: '🍇', cost: 150, reward: 260, exp: 12, growSec: 3600, desc: '1小時成熟・260金幣・+12 EXP' },
+    { id: 'camellia', name: '緋紅山茶花', icon: '🌺', cost: 200, reward: 360, exp: 35, growSec: 14400, desc: '4小時成熟・360金幣・+35 EXP' },
+    { id: 'osmanthus', name: '金桂月桂樹', icon: '🌼', cost: 250, reward: 470, exp: 65, growSec: 28800, desc: '8小時成熟・470金幣・+65 EXP' },
+    { id: 'clover', name: '四葉幸運草', icon: '🍀', cost: 300, reward: 640, exp: 180, growSec: 86400, desc: '24小時成熟・640金幣・+180 EXP' }
 ];
 
 // 花盆 1, 2, 3 預設開放；花盆 4, 5, 6 解鎖等級調整為 5, 10, 15（若擴充第 7 格則為 20）
@@ -511,7 +511,8 @@ const SHRINE_SCENERY_ITEMS = [
     { id: 'fuji', name: '靈峰富士山', defaultUnlocked: false, reqLevel: 25, reqCoins: 30000, coinBonusPct: 3, timeReducePct: 0, desc: '永久效益：採花金幣 +3%' }
 ];
 
-const RANDOM_VISIT_COOLDOWN_MS = 1000;  // 隨機拜訪冷卻 1 秒（無每日次數上限）
+const RANDOM_VISIT_COOLDOWN_MS = 4000;  // 隨機拜訪冷卻 4 秒（3～5 秒區間）
+const DAILY_RANDOM_VISIT_LIMIT = 20;    // 每日隨機拜訪上限 20 次
 
 const FARM_PLOTS_COUNT = 6;
 const SHORT_CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
@@ -530,7 +531,8 @@ let farmState = {
     gender: '',
     friends: [],
     selectedSeedId: 'sakura',
-    activeTool: 'harvest', // 'harvest' (預設採花) | 'plant' | 'water'
+    activeTool: 'smart',   // 智能模式：空盆選種 / 成長中澆水 / 開花採收
+    pendingPlantPlotIdx: -1,
     viewingOwnerId: '',
     viewingIsFriend: true,
     myFarm: null,
@@ -1304,18 +1306,16 @@ function getSeedConfig(seedId) {
 }
 
 // 經驗值升等規則：
-// Lv.1 -> Lv.2: 100 EXP（累計 100）
-// Lv.2 -> Lv.3: 100 EXP（累計 200）
-// Lv.3 -> Lv.4: 100 EXP（累計 300）
-// Lv.4 -> Lv.5: 100 EXP（累計 400）
-// Lv.5 -> Lv.6: 100 EXP（累計 500）
-// Lv.6 -> Lv.7: 130 EXP（累計 630）
-// Lv.7 -> Lv.8: 160 EXP（累計 790）
-// Lv.8 -> Lv.9: 190 EXP（累計 980），之後每升 1 等需求再 +30 EXP（即 Lv.n 升 Lv.n+1 需 100 + (n - 5) * 30）
+// Lv.1 ~ Lv.5：每等 100 EXP
+// Lv.6 ~ Lv.9：每等 +30 EXP（130 / 160 / 190 / 220）
+// Lv.10 ~ Lv.14：每等 +50 EXP（270 / 320 / 370 / 420 / 470）
+// Lv.15 以上：每等 +100 EXP（570 / 670 / 770 ...）
 function getLevelStepExp(level) {
     const lv = Math.max(1, Math.floor(Number(level) || 1));
     if (lv <= 5) return 100;
-    return 100 + (lv - 5) * 30;
+    if (lv <= 9) return 100 + (lv - 5) * 30;
+    if (lv <= 14) return 220 + (lv - 9) * 50;
+    return 470 + (lv - 14) * 100;
 }
 
 function getLevelProgressInfo(expVal) {
@@ -1366,6 +1366,12 @@ function createDefaultFarmProfile(playerId, nickname) {
         guestbook: [],
         snacks: 0,
         coopAccelerators: 0,
+        ranchUnlocked: false,
+        ranchFeederFood: 0,
+        ranchFeederLastTickAt: 0,
+        totalEggsCollected: 0,
+        chickens: [],
+        bagMaterials: {},
         totalWaterGivenCount: 0,
         pets: [],
         pet: null,
@@ -1441,6 +1447,42 @@ function normalizeFarmDoc(rawDoc, playerId, nickname) {
         guestbook: normalizedGb,
         snacks: Math.max(0, Math.floor(Number(rawDoc.snacks || 0))),
         coopAccelerators: Math.max(0, Math.floor(Number(rawDoc.coopAccelerators || 0))),
+        ranchUnlocked: Boolean(rawDoc.ranchUnlocked),
+        ranchFeederFood: Math.max(0, Math.min(10, Number(rawDoc.ranchFeederFood || 0))),
+        ranchFeederLastTickAt: Number(rawDoc.ranchFeederLastTickAt || 0),
+        totalEggsCollected: Math.max(
+            0,
+            Math.floor(Number(rawDoc.totalEggsCollected || 0)),
+            Math.floor(Number((rawDoc.bagMaterials && rawDoc.bagMaterials.ranch_egg) || 0))
+        ),
+        chickens: (() => {
+            const rawList = Array.isArray(rawDoc.chickens)
+                ? rawDoc.chickens
+                : (rawDoc.chickens && typeof rawDoc.chickens === 'object' ? Object.values(rawDoc.chickens) : []);
+            return rawList
+                .filter(c => c && typeof c === 'object')
+                .map((c, idx) => ({
+                    id: String(c.id || `CHK_${Number(c.adoptedAt || Date.now())}_${idx}`),
+                    color: String(c.color || ['white', 'brown'][idx % 2]).trim(),
+                    isGolden: Boolean(c.isGolden || c.color === 'golden_legend'),
+                    name: String(c.name || `小雞 #${idx + 1}`).trim(),
+                    adoptedAt: Number(c.adoptedAt || 0),
+                    expiresAt: Number(c.expiresAt || 0),
+                    lastFedAt: Number(c.lastFedAt || 0),
+                    lastEggAt: Number(c.lastEggAt || c.adoptedAt || 0)
+                }));
+        })(),
+        bagMaterials: (() => {
+            const rawBag = (rawDoc.bagMaterials && typeof rawDoc.bagMaterials === 'object' && !Array.isArray(rawDoc.bagMaterials))
+                ? rawDoc.bagMaterials
+                : {};
+            const out = {};
+            Object.keys(rawBag).forEach(k => {
+                const v = Math.max(0, Math.floor(Number(rawBag[k] || 0)));
+                if (v > 0) out[k] = v;
+            });
+            return out;
+        })(),
         totalWaterGivenCount: Math.max(0, Math.floor(Number(rawDoc.totalWaterGivenCount || 0))),
         pets: (() => {
             const rawList = Array.isArray(rawDoc.pets)
@@ -1453,6 +1495,7 @@ function normalizeFarmDoc(rawDoc, playerId, nickname) {
                     type: p.type,
                     color: String(p.color || '').trim(),
                     name: String(p.name || (p.type === 'dog' ? '小柴' : (p.type === 'rabbit' ? '小白' : '小橘'))).trim(),
+                    adoptCost: Number(p.adoptCost || 0) > 0 ? Math.floor(Number(p.adoptCost)) : getNextPetAdoptionPrice(idx),
                     adoptedAt: Number(p.adoptedAt || 0),
                     expiresAt: Number(p.expiresAt || 0),
                     lastFedAt: Number(p.lastFedAt || 0)
@@ -1669,6 +1712,7 @@ async function enterFarmAsPlayer(playerId) {
     startFarmGrowthTicker();
     checkAndPromptStrangerFriendOffers(true);
     if (typeof checkAndPromptPetExpiration === 'function') checkAndPromptPetExpiration();
+    if (typeof checkAndPromptChickenExpiration === 'function') checkAndPromptChickenExpiration();
 }
 
 async function loginFarmByCodeOrId() {
@@ -1710,64 +1754,40 @@ async function loginFarmByCodeOrId() {
     }
 }
 
-// 4. 種花跟採花合併在一起：點擊「種花/採集」開啟選單（預設採花，選種子即變種花）
+// 智能種採澆系統：空花盆點了直接跳出選種子、種下去點擊直接澆水、開花點擊直接採收
 function onPlantHarvestToolClick() {
     const isVisiting = Boolean(farmState.viewingOwnerId && farmState.viewingOwnerId !== farmState.playerId);
     if (isVisiting) {
-        selectFarmTool('harvest');
-        showFarmToast('🧺 採花模式', '點擊對方已開花的花盆即可採（偷）花喔！');
+        showFarmToast('✨ 智能互動模式', '拜訪好友庭園時：點擊成長中的花盆直接「澆水」、點擊已開花的花盆直接「採花」！');
         return;
     }
+    farmState.pendingPlantPlotIdx = -1;
     renderSeedShop();
     openModalPanel('seedShopModal');
 }
 
-function chooseHarvestModeFromMenu() {
-    selectFarmTool('harvest');
-    renderSeedShop();
-    renderFarmPlots();
-    closeModalPanel('seedShopModal');
-    showFarmToast('🧺 已切換為採花模式', '點擊已開花的花盆即可採收自家花朵或拜訪摘花！');
-}
-
 function selectFarmTool(toolName) {
-    farmState.activeTool = toolName;
+    farmState.activeTool = 'smart';
     const phBtn = document.getElementById('toolBtn_plantHarvest');
-    const waterBtn = document.getElementById('toolBtn_water');
-    if (phBtn) phBtn.classList.toggle('active-tool', toolName === 'plant' || toolName === 'harvest');
-    if (waterBtn) waterBtn.classList.toggle('active-tool', toolName === 'water');
-
-    const isVisiting = Boolean(farmState.viewingOwnerId && farmState.viewingOwnerId !== farmState.playerId);
-    if (isVisiting && toolName === 'plant') {
-        toolName = 'harvest';
-        farmState.activeTool = 'harvest';
-    }
+    if (phBtn) phBtn.classList.add('active-tool');
     const phLabel = document.getElementById('plantHarvestToolLabel');
-    const seed = getSeedConfig(farmState.selectedSeedId);
-    if (phLabel) {
-        phLabel.textContent = (!isVisiting && toolName === 'plant') ? `種${seed.name}` : '採花';
-    }
-
-    const bubble = document.getElementById('catMeowBubble');
-    if (bubble) {
-        if (toolName === 'plant') {
-            bubble.textContent = `喵嗚～目前已選「${seed.name}」種花模式，點擊空花盆即可播種！`;
-        } else if (toolName === 'water') {
-            bubble.textContent = '喵～已拿起水壺「澆水」，自己澆水縮短 1%、幫別人澆水縮短 2%（每朵花最多不同 10 人澆水）！';
-        } else {
-            bubble.textContent = '喵！目前為預設「採花」模式，點擊已開花的花盆即可採收（點左下按鈕可選種子種花）！';
-        }
-    }
+    if (phLabel) phLabel.textContent = '智能種採';
 }
 
-function selectSeed(seedId) {
+async function selectSeed(seedId) {
     farmState.selectedSeedId = seedId;
-    selectFarmTool('plant');
+    const targetPlotIdx = Number(farmState.pendingPlantPlotIdx);
+    farmState.pendingPlantPlotIdx = -1;
     renderSeedShop();
-    renderFarmPlots();
     closeModalPanel('seedShopModal');
+
+    if (Number.isInteger(targetPlotIdx) && targetPlotIdx >= 0 && targetPlotIdx < FARM_PLOTS_COUNT) {
+        await plantSeedOnPlot(targetPlotIdx);
+        return;
+    }
+    renderFarmPlots();
     const seed = getSeedConfig(seedId);
-    showFarmToast('🌱 已切換為種花模式', `目前選中「${seed.name}」（${seed.desc}），點擊空花盆即可種花！`);
+    showFarmToast('🌱 已選擇花種', `已選中「${seed.name}」（${seed.desc}），點擊空花盆即可選擇並種下！`);
 }
 
 function petGuardCat() {
@@ -1809,36 +1829,29 @@ function formatSeedGrowDurationLabel(sec) {
 function renderSeedShop() {
     const grid = document.getElementById('seedShopGrid');
     const hint = document.getElementById('selectedSeedHint');
+    const modalTitle = document.getElementById('seedShopModalTitle');
     const dockLabel = document.getElementById('plantHarvestToolLabel');
-    const harvestBtn = document.getElementById('selectHarvestModeBtn');
-    const harvestTag = document.getElementById('harvestModeActiveTag');
     if (!grid) return;
 
-    const isPlantMode = farmState.activeTool === 'plant';
-    const activeSeed = getSeedConfig(farmState.selectedSeedId);
-
-    if (harvestBtn && harvestTag) {
-        if (!isPlantMode && farmState.activeTool === 'harvest') {
-            harvestBtn.className = 'w-full p-3 rounded-2xl border-2.5 border-[#6b4430] bg-[#ffe27a] hover:bg-[#ffeb9e] shadow-[0_3px_0_#4d2f20] flex items-center justify-between gap-2 text-left transition';
-            harvestTag.classList.remove('hidden');
-        } else {
-            harvestBtn.className = 'w-full p-3 rounded-2xl border-2.5 border-[#6b4430] bg-[#fffdf8] hover:bg-[#fff4d4] shadow-[0_3px_0_#4d2f20] flex items-center justify-between gap-2 text-left transition';
-            harvestTag.classList.add('hidden');
-        }
+    const targetIdx = Number(farmState.pendingPlantPlotIdx);
+    const hasPlotTarget = Number.isInteger(targetIdx) && targetIdx >= 0 && targetIdx < FARM_PLOTS_COUNT;
+    if (modalTitle) {
+        modalTitle.textContent = hasPlotTarget
+            ? `🌱 為第 ${targetIdx + 1} 號花盆選擇花種`
+            : '🌱 選擇要種下的花種';
     }
-
     if (hint) {
-        hint.textContent = isPlantMode
-            ? `目前為種花模式（已選：${activeSeed.name}），也可點選其他花種：`
-            : '選擇下方任一花種袋子，即可切換為「種花模式」：';
+        hint.textContent = hasPlotTarget
+            ? `點選下方任一花種，立即種在第 ${targetIdx + 1} 號花盆（種下後點擊花盆可澆水、開花後點擊可採收）：`
+            : '💡 智能模式：點擊空花盆跳出選種 → 種下後點擊直接澆水 → 開花後點擊直接採收！';
     }
-    const isVisiting = Boolean(farmState.viewingOwnerId && farmState.viewingOwnerId !== farmState.playerId);
     if (dockLabel) {
-        dockLabel.textContent = (!isVisiting && isPlantMode) ? `種${activeSeed.name}` : '採花';
+        dockLabel.textContent = '智能種採';
     }
 
     grid.innerHTML = FARM_SEEDS.map(s => {
-        const isSel = isPlantMode && (s.id === farmState.selectedSeedId);
+        const isSel = s.id === farmState.selectedSeedId;
+        const expVal = Math.max(1, Number(s.exp || 1));
         return `
             <button type="button" onclick="selectSeed('${s.id}')"
                 class="shrine-pouch-btn p-2 sm:p-2.5 text-center flex flex-col items-center ${isSel ? 'selected' : ''}">
@@ -1849,7 +1862,7 @@ function renderSeedShop() {
                     -${s.cost} 金幣
                 </span>
                 <div class="font-black text-xs text-[#5a3e2b] mt-1 leading-tight">${s.name}</div>
-                <div class="text-[10px] text-[#785c46] font-extrabold mt-0.5 leading-tight">+${s.reward}金幣<br>${formatSeedGrowDurationLabel(s.growSec)}</div>
+                <div class="text-[10px] text-[#785c46] font-extrabold mt-0.5 leading-tight">+${s.reward}金幣・+${expVal}EXP<br>${formatSeedGrowDurationLabel(s.growSec)}</div>
             </button>
         `;
     }).join('');
@@ -1973,42 +1986,13 @@ async function executePlotTileClickInternal(plotIdx) {
     }
 
     const prog = computePlotProgress(plot, Date.now(), targetFarm);
-    const tool = farmState.activeTool;
 
-    if (tool === 'water') {
-        if (prog.state === 'growing') {
-            await waterPlot(plotIdx);
-        } else if (prog.state === 'mature') {
-            showFarmToast('✨ 已經開花囉', '這盆花已經完全盛開，切換到「採花」即可收成！');
-        } else {
-            showFarmToast('🪴 還是空花盆', '先用「袋子種花」播下種子後再澆水喔！');
-        }
-        return;
-    }
-
-    if (tool === 'harvest') {
-        if (prog.state === 'mature') {
-            if (isVisiting) {
-                await stealFriendPlot(plotIdx);
-            } else {
-                await harvestMyPlot(plotIdx);
-            }
-        } else if (prog.state === 'empty') {
-            if (!isVisiting) {
-                showFarmToast('🪴 目前為採花模式', '點左下角「採花」開啟選單選擇花種袋子，即可切換為種花模式喔！');
-            } else {
-                showFarmToast('🪴 對方空花盆', '對方這個花盆目前還沒種花，可以去留言板提醒他喔！');
-            }
-        } else {
-            showFarmToast('🌱 還沒開花', '花朵還在成長中，等時間倒數結束後再來採花吧！');
-        }
-        return;
-    }
-
-    // 「種花」模式（已從選單選出花種）
+    // 智能點擊判斷：空盆點了跳出選種子 -> 種下去點擊直接澆水 -> 開花點擊直接採收
     if (prog.state === 'empty') {
         if (!isVisiting) {
-            await plantSeedOnPlot(plotIdx);
+            farmState.pendingPlantPlotIdx = plotIdx;
+            renderSeedShop();
+            openModalPanel('seedShopModal');
         } else {
             showFarmToast('🪴 對方空花盆', '對方這個花盆目前還沒種花，可以去留言板提醒他喔！');
         }
@@ -2110,7 +2094,7 @@ function renderFarmPlots(forceFullRebuild = false) {
                     ${isVisiting
                         ? `<span class="-mt-1 text-[11px] font-extrabold text-[#5a3e2b]/80">尚未種花</span>`
                         : `<span class="-mt-1 px-1.5 sm:px-3 py-0.5 rounded-full bg-[#fdf9ed] border-2 border-[#5e4332] text-[#5a3e2b] text-[9px] sm:text-[11px] font-black shadow-[0_2px_0_#5e4332] max-w-full truncate">
-                               + 種${getSeedConfig(farmState.selectedSeedId).name}
+                               + 點擊選種子
                            </span>`
                     }
                 </div>
@@ -2518,19 +2502,29 @@ function updateRandomVisitBtnUi() {
     const btn = document.getElementById('randomStrangerVisitBtn');
     if (!btn) return;
 
+    const usedToday = getTodayRandomVisitCount();
+    const remainCount = Math.max(0, DAILY_RANDOM_VISIT_LIMIT - usedToday);
     const remainCdMs = Math.max(0, (farmState.lastRandomVisitAt + RANDOM_VISIT_COOLDOWN_MS) - Date.now());
-    if (remainCdMs > 0) {
+    if (remainCount <= 0) {
+        btn.disabled = true;
+        btn.textContent = `今日已滿 (${usedToday}/${DAILY_RANDOM_VISIT_LIMIT})`;
+    } else if (remainCdMs > 0) {
         btn.disabled = true;
         btn.textContent = `冷卻 ${Math.ceil(remainCdMs / 1000)} 秒`;
     } else {
         btn.disabled = false;
-        btn.textContent = '🎲 隨機拜訪';
+        btn.textContent = `🎲 隨機拜訪 (${remainCount}/${DAILY_RANDOM_VISIT_LIMIT})`;
     }
 }
 
-// 隨機訪問非好友的其他玩家（冷卻 5 秒、無次數上限）
+// 隨機訪問非好友的其他玩家（冷卻 4 秒、每日上限 20 次）
 async function visitRandomStrangerGarden() {
     const usedToday = getTodayRandomVisitCount();
+    if (usedToday >= DAILY_RANDOM_VISIT_LIMIT) {
+        showFarmToast('🌙 今日隨機拜訪已達上限（20 次）', `每天最多可隨機串門子 ${DAILY_RANDOM_VISIT_LIMIT} 次，明天 00:00 將自動重置次數喔！`);
+        updateRandomVisitBtnUi();
+        return;
+    }
     const remainCdMs = Math.max(0, (farmState.lastRandomVisitAt + RANDOM_VISIT_COOLDOWN_MS) - Date.now());
     if (remainCdMs > 0) {
         showFarmToast('⏳ 隨機拜訪冷卻中', `請稍候 ${Math.ceil(remainCdMs / 1000)} 秒後再進行下一次隨機拜訪！`);
@@ -2692,6 +2686,8 @@ function renderAllFarmUI() {
     renderSeedShop();
     if (typeof renderCoopHeartPotStage === 'function') renderCoopHeartPotStage();
     renderFarmPlots();
+    if (typeof renderChickenRanchSection === 'function') renderChickenRanchSection();
+    if (typeof updateGardenBagBadge === 'function') updateGardenBagBadge();
     if (typeof renderPatrolPetStage === 'function') renderPatrolPetStage();
     renderFarmFriendsAndLogs();
 }
@@ -2703,6 +2699,7 @@ function startFarmGrowthTicker() {
             if (typeof tickCoopHeartPotStage === 'function') tickCoopHeartPotStage();
             updateToriiPlaqueVisual();
             renderFarmPlots();
+            if (typeof renderChickenRanchSection === 'function') renderChickenRanchSection();
             updateRandomVisitBtnUi();
             if (typeof tickPatrolPetStatus === 'function') tickPatrolPetStatus();
         }
@@ -2922,7 +2919,8 @@ async function harvestMyPlot(plotIdx) {
     const timeStr = new Date(nowTs).toLocaleTimeString('zh-TW', { hour: '2-digit', minute: '2-digit' });
 
     const emptyPlot = { index: plotIdx, unlocked: true, seedId: '', plantedAt: 0, waterCount: 0, wateredBy: {}, stolenBy: {} };
-    const harvestExpGain = applyExpBonus(2, farmState.myFarm);
+    const baseSeedExp = Math.max(1, Number(seed.exp || 1));
+    const harvestExpGain = applyExpBonus(baseSeedExp, farmState.myFarm);
     farmState.myFarm.coins += gainCoins;
     farmState.myFarm.exp = Number(farmState.myFarm.exp || 0) + harvestExpGain;
     farmState.myFarm.harvestCount += 1;
@@ -3718,9 +3716,10 @@ document.addEventListener('DOMContentLoaded', async () => {
 });
 
 
-// ==================== 🐾 御花園守護寵物系統（第1隻500/第2隻700/第3隻900...・主人長壓1秒拖曳・對話出現2秒消失5秒輪迴） ====================
+// ==================== 🐾 御花園守護寵物系統（1~3隻+200/4~6隻+400/7~9隻+600・最多9隻・主人長壓1秒拖曳） ====================
 const PET_BASE_PRICE_COINS = 500;
 const PET_PRICE_STEP_COINS = 200;
+const PET_MAX_COUNT = 9;
 const PET_RENEW_PRICE_COINS = 500;
 const PET_SNACK_PRICE_COINS = 100;
 const PET_LIFESPAN_MS = 7 * 24 * 60 * 60 * 1000;   // 7 天壽命
@@ -3739,9 +3738,21 @@ let suppressPetClickUntil = 0;
 const freeRoamPetCoords = {}; // { [petId]: { xPct, yPct, targetX, targetY, pauseUntil, flip } }
 const petRenewalPromptedIds = new Set();
 
+const PET_TIERED_PRICES = [500, 700, 900, 1300, 1700, 2100, 2700, 3300, 3900];
+
 function getNextPetAdoptionPrice(ownedCount) {
     const n = Math.max(0, Math.floor(Number(ownedCount) || 0));
-    return PET_BASE_PRICE_COINS + n * PET_PRICE_STEP_COINS;
+    if (n < PET_TIERED_PRICES.length) {
+        return PET_TIERED_PRICES[n];
+    }
+    return PET_TIERED_PRICES[PET_TIERED_PRICES.length - 1] + (n - (PET_TIERED_PRICES.length - 1)) * 600;
+}
+
+function getPetRenewCost(pet, idxInList = 0) {
+    if (pet && Number(pet.adoptCost) > 0) {
+        return Math.floor(Number(pet.adoptCost));
+    }
+    return getNextPetAdoptionPrice(Math.max(0, Number(idxInList) || 0));
 }
 
 const PET_COLOR_VARIANTS = {
@@ -4219,6 +4230,9 @@ function tickPatrolPetStatus() {
     const isVisiting = Boolean(farmState.viewingOwnerId && farmState.viewingOwnerId !== farmState.playerId);
     if (!isVisiting) {
         checkAndPromptPetExpiration();
+        if (typeof checkAndPromptChickenExpiration === 'function') {
+            checkAndPromptChickenExpiration();
+        }
     }
 }
 
@@ -4332,6 +4346,10 @@ function startPatrolPetWalkerLoop() {
                 node.style.left = `${coord.xPct.toFixed(2)}%`;
                 node.style.top = `${coord.yPct.toFixed(2)}%`;
             });
+        }
+
+        if (typeof stepRanchChickensWalk === 'function') {
+            stepRanchChickensWalk(dtSec);
         }
 
         patrolPetWalkRafId = requestAnimationFrame(stepFrame);
@@ -4453,7 +4471,7 @@ function renderMyPetsInfoModal() {
     const mySnacks = Math.max(0, Number(farmState.myFarm.snacks || 0));
 
     if (titleEl) {
-        titleEl.textContent = `🐾 我的守護寵物（共 ${myPets.length} 隻）`;
+        titleEl.textContent = `🐾 我的守護寵物（${myPets.length}/${PET_MAX_COUNT} 隻）`;
     }
 
     const petsCardsHtml = myPets.map(pet => {
@@ -4461,10 +4479,12 @@ function renderMyPetsInfoModal() {
         const speciesIcon = pet.type === 'dog' ? '🐶' : (pet.type === 'rabbit' ? '🐰' : '🐱');
         const lifeText = st.isAlive ? '7天' : '已到期';
         const fedText = st.isFed ? '🟢 已餵食' : '⚠️ 需餵食';
+        const petIdxInList = myPets.findIndex(x => String(x.id) === String(pet.id));
+        const petRenewPrice = getPetRenewCost(pet, petIdxInList);
         const actionBtnHtml = !st.isAlive
             ? `<button type="button" onclick="closeModalPanel('petInteractModal'); checkAndPromptPetExpiration(true, '${escapeHtml(String(pet.id))}');"
                    class="w-full py-1.5 px-1.5 rounded-lg bg-gradient-to-b from-[#ff9eb5] to-[#e06883] border-2 border-[#593a28] text-[10px] font-black text-white leading-tight">
-                   💖 500延續7天
+                   💖 ${petRenewPrice}復活7天
                </button>`
             : `<button type="button" onclick="feedMyPatrolPet('${escapeHtml(String(pet.id))}')"
                    class="w-full py-1.5 px-1.5 rounded-lg bg-[#ffe27a] hover:bg-[#ffeb9e] border-2 border-[#593a28] text-[10px] font-black text-[#4a3228] leading-tight">
@@ -4746,14 +4766,17 @@ function renderPetShopModal() {
         </div>
     `;
 
+    const isPetCapReached = ownedCount >= PET_MAX_COUNT;
     const ownedSummaryHtml = ownedCount > 0
         ? `
             <div class="p-3 rounded-2xl bg-[#fff4d4] border-2 border-[#6b4430] text-xs space-y-1">
                 <div class="font-black text-[#5a3e2b]">
-                    🏡 目前已領養 ${ownedCount} 隻寵物（飽和狀態抵擋偷菜機率：${computePetBlockChancePct(ownedCount)}%）
+                    🏡 目前已領養 ${ownedCount} / ${PET_MAX_COUNT} 隻寵物（飽足狀態抵擋偷菜機率：${computePetBlockChancePct(ownedCount)}%）
                 </div>
                 <div class="text-[11px] font-bold text-[#6e503b]">
-                    再領養第 ${nextCount} 隻需 <strong>${nextPrice} 元</strong>，飽足時防偷機率提升至 <strong>${nextChance}%</strong>（最高 100%）！
+                    ${isPetCapReached
+                        ? `🎉 已達目前最多飼養上限（<strong>${PET_MAX_COUNT} 隻</strong>）！`
+                        : `再領養第 ${nextCount} 隻需 <strong>${nextPrice} 元</strong>，飽足時防偷機率提升至 <strong>${nextChance}%</strong>（上限 ${PET_MAX_COUNT} 隻）！`}
                 </div>
             </div>
         `
@@ -4763,10 +4786,17 @@ function renderPetShopModal() {
         <div class="space-y-3">
             ${ownedSummaryHtml}
 
-            <!-- 守護狗狗 / 守護貓咪 / 守護兔子（第1隻500、第2隻700、第3隻900...・7 天壽命） -->
+            ${isPetCapReached ? `
+                <div class="p-4 rounded-2xl bg-[#fff8eb] border-2 border-[#6b4430] text-center space-y-1.5">
+                    <div class="text-2xl">🐾</div>
+                    <div class="text-xs sm:text-sm font-black text-[#8f4452]">守護寵物已達上限（${PET_MAX_COUNT} / ${PET_MAX_COUNT} 隻）</div>
+                    <div class="text-[11px] font-bold text-[#6e503b]">目前御花園最多同時飼養 ${PET_MAX_COUNT} 隻貓狗兔守護寵物喔！</div>
+                </div>
+            ` : `
+            <!-- 守護狗狗 / 守護貓咪 / 守護兔子（1~3隻+200、4~6隻+400、7~9隻+600・最多9隻・7 天壽命） -->
             <div class="p-3 rounded-2xl bg-[#fff8eb] border-2 border-[#6b4430] shadow-[0_2px_0_#4d2f20] space-y-2.5">
                 <div class="flex items-center justify-between">
-                    <span class="text-xs sm:text-sm font-black text-[#8f4452]">🐾 領養第 ${nextCount} 隻守護寵物（7 天）</span>
+                    <span class="text-xs sm:text-sm font-black text-[#8f4452]">🐾 領養第 ${nextCount}/${PET_MAX_COUNT} 隻守護寵物（7 天）</span>
                     <span class="px-2.5 py-0.5 rounded-full bg-[#ffd6e0] border border-[#593a28] text-xs font-black text-[#8f4452]">
                         🪙 ${nextPrice} 元
                     </span>
@@ -4810,6 +4840,7 @@ function renderPetShopModal() {
                     </div>
                 </div>
             </div>
+            `}
         </div>
     `;
 
@@ -4902,6 +4933,10 @@ async function buyGardenPet(petType) {
     }
 
     const myPets = getFarmPetsArray(farmState.myFarm);
+    if (myPets.length >= PET_MAX_COUNT) {
+        showFarmToast('🐾 寵物已達上限', `御花園目前最多同時飼養 ${PET_MAX_COUNT} 隻貓狗兔守護寵物喔！`);
+        return;
+    }
     const adoptCost = getNextPetAdoptionPrice(myPets.length);
     const curCoins = Math.max(0, Number(farmState.myFarm.coins || 0));
     const petShortLabel = petType === 'dog' ? '狗狗' : (petType === 'rabbit' ? '兔子' : '貓咪');
@@ -4917,6 +4952,7 @@ async function buyGardenPet(petType) {
         type: petType,
         color: pickedColor.id,
         name: customName,
+        adoptCost,
         adoptedAt: nowTs,
         expiresAt: nowTs + PET_LIFESPAN_MS,
         lastFedAt: nowTs
@@ -4928,8 +4964,9 @@ async function buyGardenPet(petType) {
     farmState.myFarm.pet = null;
     farmState.myFarm.updatedAt = nowTs;
 
-    closeModalPanel('petShopModal');
     renderAllFarmUI();
+    renderPetShopModal();
+    renderChickenRanchModal();
 
     await fbPatch(`${FARM_ROOT_NODE}/${farmState.playerId}`, {
         coins: farmState.myFarm.coins,
@@ -4967,6 +5004,8 @@ function checkAndPromptPetExpiration(forceOpen = false, specificPetId = '') {
     const bodyEl = document.getElementById('petRenewModalBody');
     if (!bodyEl) return;
 
+    const expiredIdx = myPets.findIndex(p => String(p.id) === String(expiredPet.id));
+    const renewCost = getPetRenewCost(expiredPet, expiredIdx);
     const speciesText = expiredPet.type === 'dog' ? '🐶 守護狗狗' : (expiredPet.type === 'rabbit' ? '🐰 守護兔子' : '🐱 守護貓咪');
     const curCoins = Math.max(0, Number(farmState.myFarm.coins || 0));
     const safePetId = escapeHtml(String(expiredPet.id));
@@ -4975,10 +5014,10 @@ function checkAndPromptPetExpiration(forceOpen = false, specificPetId = '') {
         <div class="flex justify-center">${getPatrolPetSvg(expiredPet.type, false, 72, expiredPet.color)}</div>
         <p class="text-xs sm:text-sm text-[#4a3228] font-extrabold leading-relaxed">
             你的${speciesText}「<strong>${escapeHtml(expiredPet.name)}</strong>」7 天陪伴時間已經到了！<br>
-            是否要繼續讓牠留在御花園守護花田？
+            是否要復活並繼續讓牠留在御花園守護花田？
         </p>
         <p class="text-[11px] font-bold text-[#6e503b] bg-[#f5e7cc] px-3 py-2 rounded-xl border border-[#6b4430]">
-            🪙 選擇「是」將花費 <strong>${PET_RENEW_PRICE_COINS} 金幣</strong> 延續 <strong>7 天</strong>（目前持有 ${curCoins} 金幣）
+            🪙 選擇「是」將花費 <strong>${renewCost} 金幣</strong> 復活並延續 <strong>7 天</strong>（目前持有 ${curCoins} 金幣）
         </p>
         <div class="grid grid-cols-2 gap-2.5 pt-1">
             <button type="button" onclick="respondPetSevenDayRenewal(false, '${safePetId}')"
@@ -4987,7 +5026,7 @@ function checkAndPromptPetExpiration(forceOpen = false, specificPetId = '') {
             </button>
             <button type="button" onclick="respondPetSevenDayRenewal(true, '${safePetId}')"
                 class="py-2.5 px-3 rounded-2xl bg-gradient-to-b from-[#ff9eb5] to-[#e06883] border-2.5 border-[#593a28] text-xs font-black text-white shadow-xs">
-                💖 是（花 ${PET_RENEW_PRICE_COINS} 延續 7 天）
+                💖 是（花 ${renewCost} 復活 7 天）
             </button>
         </div>
     `;
@@ -5010,6 +5049,7 @@ async function respondPetSevenDayRenewal(accept, petId = '') {
     }
 
     const petObj = myPets[targetIdx];
+    const renewCost = getPetRenewCost(petObj, targetIdx);
     const nowTs = Date.now();
 
     if (!accept) {
@@ -5029,17 +5069,17 @@ async function respondPetSevenDayRenewal(accept, petId = '') {
     }
 
     const curCoins = Math.max(0, Number(farmState.myFarm.coins || 0));
-    if (curCoins < PET_RENEW_PRICE_COINS) {
-        showFarmToast('🪙 金幣不足', `延續 7 天需要 ${PET_RENEW_PRICE_COINS} 金幣，你目前只有 ${curCoins} 金幣！可以先去採花賺取金幣後再點寵物續約喔。`);
+    if (curCoins < renewCost) {
+        showFarmToast('🪙 金幣不足', `復活並延續 7 天需要 ${renewCost} 金幣，你目前只有 ${curCoins} 金幣！可以先去採花賺取金幣後再點寵物復活喔。`);
         return;
     }
 
     const updatedPets = myPets.map((p, i) => i === targetIdx
-        ? { ...p, expiresAt: nowTs + PET_LIFESPAN_MS, lastFedAt: nowTs }
+        ? { ...p, adoptCost: renewCost, expiresAt: nowTs + PET_LIFESPAN_MS, lastFedAt: nowTs }
         : p
     );
 
-    farmState.myFarm.coins = curCoins - PET_RENEW_PRICE_COINS;
+    farmState.myFarm.coins = curCoins - renewCost;
     farmState.myFarm.pets = updatedPets;
     farmState.myFarm.pet = null;
     farmState.myFarm.updatedAt = nowTs;
@@ -5055,8 +5095,8 @@ async function respondPetSevenDayRenewal(accept, petId = '') {
     });
 
     showFarmToast(
-        `💖「${petObj.name}」成功延續 7 天！`,
-        `已花費 ${PET_RENEW_PRICE_COINS} 金幣為「${petObj.name}」延續 7 天守護時間，並順便餵飽肚子囉！`
+        `💖「${petObj.name}」復活成功（延續 7 天）！`,
+        `已花費 ${renewCost} 金幣讓「${petObj.name}」復活並延續 7 天守護時間，並順便餵飽肚子囉！`
     );
 }
 
@@ -6784,3 +6824,1222 @@ window.plantCoopHeartFlower = plantCoopHeartFlower;
 window.waterCoopHeartFlower = waterCoopHeartFlower;
 window.useCoopHeartPotAccelerator = useCoopHeartPotAccelerator;
 window.harvestCoopHeartFlower = harvestCoopHeartFlower;
+
+
+// ==================== 🐔 小牧場（Lv.10 & 10,000 金幣解鎖・買雞 1,000 元/7天・每 6 小時餵食與撿蛋）＆ 🎒 背包系統 ====================
+const RANCH_UNLOCK_REQ_LEVEL = 10;
+const RANCH_UNLOCK_COST_COINS = 10000;
+const CHICKEN_PRICE_COINS = 1000;
+const CHICKEN_BASE_COUNT = 4;
+const CHICKEN_MAX_COUNT = 6;
+const CHICKEN_EXPAND_REQ_EGGS = 20; // 第 5～6 隻雞需「累計撿蛋滿 20 顆」才解鎖上限
+
+function getEffectiveTotalEggsCollected(farmDoc) {
+    if (!farmDoc || typeof farmDoc !== 'object') return 0;
+    const stored = Math.max(0, Math.floor(Number(farmDoc.totalEggsCollected || 0)));
+    const bagEggs = Math.max(0, Math.floor(Number((farmDoc.bagMaterials && farmDoc.bagMaterials.ranch_egg) || 0)));
+    return Math.max(stored, bagEggs);
+}
+
+function getUnlockedChickenCap(farmDoc) {
+    return getEffectiveTotalEggsCollected(farmDoc) >= CHICKEN_EXPAND_REQ_EGGS
+        ? CHICKEN_MAX_COUNT
+        : CHICKEN_BASE_COUNT;
+}
+const CHICKEN_LIFESPAN_MS = 7 * 24 * 60 * 60 * 1000;     // 7 天效期
+const CHICKEN_CYCLE_MS = 6 * 60 * 60 * 1000;            // 一般小雞每 6 小時生蛋 1 次
+const GOLDEN_CHICKEN_EGG_CYCLE_MS = 4 * 60 * 60 * 1000; // 🌟 黃金小雞（10%機率誕生）生蛋更快：每 4 小時生蛋 1 次！
+const GOLDEN_CHICKEN_BIRTH_RATE = 0.10;                 // 購買小雞時 10% 機率誕生「黃金小雞」
+
+// 🥣 雞舍飼料盆計算公式：
+// ・飼料盆上限：10 個食物
+// ・10 個食物可分給 4 隻雞吃滿 8 小時 => 總能量 = 4 隻 × 8 小時 = 32 雞·小時
+// ・每個食物 = 3.2 雞·小時（192 雞·分鐘 = 11,520,000 雞·毫秒）
+const RANCH_FEEDER_MAX_FOOD = 10;
+const RANCH_FOOD_CHICKEN_HOURS = 3.2;
+const RANCH_FOOD_CHICKEN_MS = RANCH_FOOD_CHICKEN_HOURS * 60 * 60 * 1000; // 11,520,000 ms
+
+const BAG_ITEM_CATALOG = {
+    ranch_egg: { name: '🥚 新鮮雞蛋', category: '牧場材料', desc: '小牧場母雞產出的新鮮雞蛋' }
+};
+
+function computeRanchFeederSnapshot(farmDoc, nowTs = Date.now()) {
+    if (!farmDoc || typeof farmDoc !== 'object') {
+        return {
+            foodRemain: 0,
+            foodInt: 0,
+            foodExactText: '0',
+            aliveCount: 0,
+            remainFeederSec: 0,
+            fedUntilTs: 0,
+            changed: false
+        };
+    }
+    const rawChickens = Array.isArray(farmDoc.chickens) ? farmDoc.chickens : [];
+    const aliveChickens = rawChickens.filter(c => Number(c.expiresAt || 0) > nowTs);
+    const aliveCount = aliveChickens.length;
+
+    let food = Math.max(0, Math.min(RANCH_FEEDER_MAX_FOOD, Number(farmDoc.ranchFeederFood || 0)));
+    let lastTick = Number(farmDoc.ranchFeederLastTickAt || 0);
+    let fedUntilTs = 0;
+    let changed = false;
+
+    if (food > 0) {
+        if (!lastTick || lastTick > nowTs) {
+            lastTick = nowTs;
+            changed = true;
+        }
+        const dtMs = Math.max(0, nowTs - lastTick);
+        if (aliveCount > 0 && dtMs > 0) {
+            const totalChickenMsCapacity = food * RANCH_FOOD_CHICKEN_MS;
+            const consumedChickenMs = aliveCount * dtMs;
+            if (consumedChickenMs < totalChickenMsCapacity) {
+                const consumedFood = consumedChickenMs / RANCH_FOOD_CHICKEN_MS;
+                food = Math.max(0, Number((food - consumedFood).toFixed(6)));
+                fedUntilTs = nowTs;
+                lastTick = nowTs;
+                changed = true;
+            } else {
+                const msUntilEmpty = Math.floor(totalChickenMsCapacity / aliveCount);
+                fedUntilTs = lastTick + msUntilEmpty;
+                food = 0;
+                lastTick = fedUntilTs;
+                changed = true;
+            }
+        } else if (aliveCount > 0) {
+            fedUntilTs = nowTs;
+        } else {
+            if (dtMs > 0) {
+                lastTick = nowTs;
+                changed = true;
+            }
+        }
+    } else {
+        fedUntilTs = lastTick > 0 ? lastTick : 0;
+    }
+
+    // 整數食物顆數（10 ~ 1，歸零為 0）
+    const foodInt = food > 1e-6 ? Math.max(1, Math.min(RANCH_FEEDER_MAX_FOOD, Math.ceil(food - 1e-6))) : 0;
+
+    // 食物 10~2 時：依整數顆數 (foodInt / 10) 計算時間，每減少 1 個食物時間才跳動變化 1 次；
+    // 剩下 1 個食物 (0 < food <= 1) 時：才開始隨剩餘量即時倒數！
+    let remainFeederSec = 0;
+    if (foodInt >= 2 && aliveCount > 0) {
+        remainFeederSec = Math.max(1, Math.ceil((foodInt * RANCH_FOOD_CHICKEN_MS) / (aliveCount * 1000)));
+    } else if (foodInt === 1 && aliveCount > 0) {
+        remainFeederSec = Math.max(1, Math.ceil((food * RANCH_FOOD_CHICKEN_MS) / (aliveCount * 1000)));
+    }
+
+    return {
+        foodRemain: food,
+        foodInt,
+        foodExactText: String(foodInt),
+        aliveCount,
+        remainFeederSec,
+        fedUntilTs,
+        changed
+    };
+}
+
+function syncRanchFeederStateIfNeeded(farmDoc, isOwner, nowTs = Date.now()) {
+    const snap = computeRanchFeederSnapshot(farmDoc, nowTs);
+    if (snap.changed && farmDoc) {
+        farmDoc.ranchFeederFood = snap.foodRemain;
+        farmDoc.ranchFeederLastTickAt = snap.foodRemain > 0 ? nowTs : snap.fedUntilTs;
+        if (isOwner && farmState.playerId && !farmState.isReadOnlyGuest) {
+            fbPatch(`${FARM_ROOT_NODE}/${farmState.playerId}`, {
+                ranchFeederFood: snap.foodRemain,
+                ranchFeederLastTickAt: farmDoc.ranchFeederLastTickAt
+            }).catch(() => {});
+        }
+    }
+    return snap;
+}
+
+function getChickenEggCycleMs(chicken) {
+    const isGold = Boolean(chicken && (chicken.isGolden || chicken.color === 'golden_legend'));
+    return isGold ? GOLDEN_CHICKEN_EGG_CYCLE_MS : CHICKEN_CYCLE_MS;
+}
+
+function getChickenRuntimeState(chicken, nowTs = Date.now(), feederSnap = null) {
+    const isGolden = Boolean(chicken && (chicken.isGolden || chicken.color === 'golden_legend'));
+    const expiresAt = Number(chicken.expiresAt || 0);
+    const remainLifeMs = Math.max(0, expiresAt - nowTs);
+    const isAlive = remainLifeMs > 0;
+
+    const hasFeederFood = Boolean(feederSnap && feederSnap.foodRemain > 0 && feederSnap.aliveCount > 0);
+    const remainFedMs = hasFeederFood ? (feederSnap.remainFeederSec * 1000) : 0;
+    const isFed = isAlive && hasFeederFood;
+
+    const eggCycleMs = getChickenEggCycleMs(chicken);
+    const lastEggAt = Number(chicken.lastEggAt || chicken.adoptedAt || 0);
+
+    const activeEndTs = isFed
+        ? nowTs
+        : Math.max(lastEggAt, Number((feederSnap && feederSnap.fedUntilTs) || lastEggAt));
+    const eggElapsed = Math.max(0, activeEndTs - lastEggAt);
+    const eggPct = Math.min(100, Math.floor((eggElapsed / eggCycleMs) * 100));
+    const hasEggReady = isAlive && eggElapsed >= eggCycleMs;
+    const remainEggMs = hasEggReady ? 0 : Math.max(0, eggCycleMs - eggElapsed);
+    const isEggPaused = isAlive && !hasEggReady && !isFed;
+
+    return {
+        isGolden,
+        eggCycleMs,
+        isAlive,
+        remainLifeMs,
+        isFed,
+        remainFedMs,
+        hasEggReady,
+        remainEggMs,
+        eggPct,
+        isEggPaused
+    };
+}
+
+const CHICKEN_COLOR_VARIANTS = [
+    { id: 'white', label: '雪白母雞', body: '#fffdf5', bodyHungry: '#ede4d3', wing: '#f7e7c4', comb: '#f25c69', isGolden: false },
+    { id: 'brown', label: '焦糖紅羽雞', body: '#d98a4e', bodyHungry: '#b87b50', wing: '#b86830', comb: '#d93848', isGolden: false },
+    { id: 'golden_legend', label: '🌟 黃金小雞（生蛋快）', body: '#ffd43b', bodyHungry: '#e6be4c', wing: '#fab005', comb: '#ff4d6d', isGolden: true }
+];
+
+function getChickenColorPalette(colorId = '', isGoldenFlag = false) {
+    if (isGoldenFlag || colorId === 'golden_legend' || colorId === 'gold') {
+        return CHICKEN_COLOR_VARIANTS[2];
+    }
+    return CHICKEN_COLOR_VARIANTS.find(c => c.id === colorId) || CHICKEN_COLOR_VARIANTS[0];
+}
+
+function getChickenMiniSvg(hasEgg = false, isFed = true, size = 54, colorId = 'white', isGoldenFlag = false) {
+    const pal = getChickenColorPalette(colorId, isGoldenFlag);
+    const isGold = Boolean(pal.isGolden);
+    const bodyFill = isFed ? pal.body : pal.bodyHungry;
+    return `
+        <svg width="${size}" height="${size}" viewBox="0 0 88 88" class="drop-shadow-md pointer-events-none">
+            <ellipse cx="44" cy="77" rx="23" ry="5.5" fill="rgba(55,35,20,0.24)"/>
+            ${isGold ? `
+                <circle cx="44" cy="48" r="32" fill="rgba(255, 224, 102, 0.28)"/>
+                <text x="16" y="25" font-size="12" font-weight="900" fill="#f59f00">✨</text>
+                <text x="66" y="23" font-size="11" font-weight="900" fill="#f59f00">✨</text>
+            ` : ''}
+            <path d="M36 66 V75 M31 75 H41 M51 66 V75 M46 75 H56" stroke="#e08e26" stroke-width="2.8" stroke-linecap="round"/>
+            <ellipse cx="44" cy="50" rx="23" ry="20" fill="${bodyFill}" stroke="${isGold ? '#8f5b00' : '#593a28'}" stroke-width="2.8"/>
+            <path d="M21 48 C13 43, 14 35, 22 39" fill="${pal.wing}" stroke="${isGold ? '#8f5b00' : '#593a28'}" stroke-width="2.3" stroke-linecap="round"/>
+            <path d="M30 48 C24 53, 29 61, 39 58" fill="${pal.wing}" stroke="${isGold ? '#8f5b00' : '#593a28'}" stroke-width="2.3" stroke-linecap="round"/>
+            ${isGold ? `
+                <polygon points="34,27 37,16 44,23 51,16 54,27" fill="#fff3bf" stroke="#8f5b00" stroke-width="2" stroke-linejoin="round"/>
+            ` : `
+                <path d="M39 29 C38 21, 43 20, 44 26 C46 19, 52 20, 50 28" fill="${pal.comb}" stroke="#593a28" stroke-width="2.2" stroke-linejoin="round"/>
+            `}
+            <circle cx="38" cy="40" r="2.7" fill="#3b2316"/>
+            <circle cx="51" cy="40" r="2.7" fill="#3b2316"/>
+            <circle cx="37.2" cy="39.2" r="0.9" fill="#fff"/>
+            <circle cx="50.2" cy="39.2" r="0.9" fill="#fff"/>
+            <ellipse cx="32" cy="45" rx="3.4" ry="2" fill="#ff8fa3" opacity="0.85"/>
+            <ellipse cx="57" cy="45" rx="3.4" ry="2" fill="#ff8fa3" opacity="0.85"/>
+            <polygon points="41,43 48,43 44.5,49" fill="#ff922b" stroke="#593a28" stroke-width="1.8" stroke-linejoin="round"/>
+            ${!isFed && !hasEgg ? `
+                <text x="64" y="28" font-size="11" font-weight="900" fill="#8c6d53">💤</text>
+            ` : ''}
+            ${hasEgg ? `
+                <g class="anim-float">
+                    <ellipse cx="69" cy="66" rx="9" ry="11.5" fill="${isGold ? '#ffe066' : '#fff8dc'}" stroke="#593a28" stroke-width="2.4"/>
+                    <circle cx="66" cy="62" r="2.2" fill="#ffffff"/>
+                    <text x="69" y="51" text-anchor="middle" font-size="11" font-weight="900" fill="#d97706">✨</text>
+                </g>
+            ` : ''}
+        </svg>
+    `;
+}
+
+function getChickenCoopHouseSvg(size = 86) {
+    return `
+        <svg width="${size}" height="${Math.round(size * 0.88)}" viewBox="0 0 110 96" class="drop-shadow-md shrink-0 pointer-events-none">
+            <ellipse cx="55" cy="88" rx="46" ry="6" fill="rgba(55,35,20,0.22)"/>
+            <rect x="20" y="38" width="70" height="48" rx="6" fill="#e8b878" stroke="#593a28" stroke-width="2.8"/>
+            <line x1="20" y1="54" x2="90" y2="54" stroke="#b88246" stroke-width="2"/>
+            <line x1="20" y1="70" x2="90" y2="70" stroke="#b88246" stroke-width="2"/>
+            <polygon points="10,42 55,12 100,42" fill="#e55b69" stroke="#593a28" stroke-width="2.8" stroke-linejoin="round"/>
+            <polygon points="18,41 55,17 92,41" fill="#ff758f" opacity="0.55"/>
+            <circle cx="55" cy="29" r="6.5" fill="#fffdf5" stroke="#593a28" stroke-width="2"/>
+            <polygon points="59,28 64,29 59,31" fill="#ffb703"/>
+            <path d="M43 86 V63 C43 56, 67 56, 67 63 V86 Z" fill="#593a28"/>
+            <ellipse cx="55" cy="84" rx="14" ry="4.5" fill="#f7ce62" stroke="#593a28" stroke-width="1.8"/>
+        </svg>
+    `;
+}
+
+function getRanchFeederBowlSvg(foodCount = 0, size = 56) {
+    const ratio = Math.max(0, Math.min(1, Number(foodCount || 0) / RANCH_FEEDER_MAX_FOOD));
+    const hasFood = ratio > 0;
+    const moundRy = Math.round(4 + ratio * 10);
+    const moundCy = Math.round(48 - ratio * 5);
+    return `
+        <svg width="${size}" height="${Math.round(size * 0.82)}" viewBox="0 0 84 68" class="drop-shadow-md pointer-events-none">
+            <ellipse cx="42" cy="60" rx="34" ry="5" fill="rgba(55,35,20,0.24)"/>
+            ${hasFood ? `
+                <ellipse cx="42" cy="${moundCy}" rx="26" ry="${moundRy}" fill="#f7b731" stroke="#593a28" stroke-width="2.2"/>
+                <circle cx="33" cy="${moundCy - 2}" r="2.2" fill="#ffe066"/>
+                <circle cx="43" cy="${moundCy - 3}" r="2.5" fill="#ffe066"/>
+                <circle cx="51" cy="${moundCy - 1}" r="2.1" fill="#ffe066"/>
+            ` : ''}
+            <path d="M10 42 H74 L67 58 H17 Z" fill="#d96b43" stroke="#593a28" stroke-width="2.6" stroke-linejoin="round"/>
+            <rect x="8" y="38" width="68" height="7" rx="3.5" fill="#f28c63" stroke="#593a28" stroke-width="2.4"/>
+            <text x="42" y="54" text-anchor="middle" font-size="9" font-weight="900" fill="#fffdf8">飼料盆</text>
+        </svg>
+    `;
+}
+
+const freeRoamChickenCoords = {};
+let _lastRanchStructSig = '';
+
+function ensureChickenRoamCoord(chkId, idx = 0) {
+    if (!freeRoamChickenCoords[chkId]) {
+        const startX = 22 + ((idx * 13) % 58);
+        const startY = 28 + ((idx * 12) % 36);
+        const tx = Math.max(16, Math.min(82, startX + (idx % 2 === 0 ? 16 : -16)));
+        const ty = Math.max(22, Math.min(64, startY + (idx % 2 === 0 ? 10 : -10)));
+        freeRoamChickenCoords[chkId] = {
+            xPct: startX,
+            yPct: startY,
+            targetX: tx,
+            targetY: ty,
+            pauseUntil: Date.now() + 600 + idx * 350,
+            flip: tx < startX
+        };
+    }
+    return freeRoamChickenCoords[chkId];
+}
+
+function stepRanchChickensWalk(dtSec) {
+    const yardEl = document.getElementById('ranchRoamingChickensLayer');
+    if (!yardEl) return;
+    const isVisiting = Boolean(farmState.viewingOwnerId && farmState.viewingOwnerId !== farmState.playerId);
+    const targetFarm = isVisiting ? farmState.viewingFarm : farmState.myFarm;
+    if (!targetFarm || !targetFarm.ranchUnlocked) return;
+
+    const nowMs = Date.now();
+    const feederSnap = computeRanchFeederSnapshot(targetFarm, nowMs);
+    if (feederSnap.foodRemain <= 0) return;
+
+    const chickens = (Array.isArray(targetFarm.chickens) ? targetFarm.chickens : [])
+        .filter(c => Number(c.expiresAt || 0) > nowMs);
+
+    const speedPct = 11.0;
+    chickens.forEach((chk, idx) => {
+        const cid = String(chk.id);
+        const node = yardEl.querySelector(`[data-roam-chk-id="${cid}"]`);
+        if (!node) return;
+        const coord = ensureChickenRoamCoord(cid, idx);
+        if (nowMs < Number(coord.pauseUntil || 0)) return;
+
+        const dx = coord.targetX - coord.xPct;
+        const dy = coord.targetY - coord.yPct;
+        const dist = Math.hypot(dx, dy);
+        if (dist < 0.8) {
+            coord.targetX = 16 + Math.random() * 64;
+            coord.targetY = 22 + Math.random() * 42;
+            coord.pauseUntil = nowMs + 700 + Math.floor(Math.random() * 1100);
+            return;
+        }
+        const step = Math.min(dist, speedPct * dtSec);
+        coord.xPct += (dx / dist) * step;
+        coord.yPct += (dy / dist) * step;
+
+        if (Math.abs(dx) > 0.4) {
+            const wantFlip = dx < 0;
+            if (coord.flip !== wantFlip) {
+                coord.flip = wantFlip;
+                const av = node.querySelector('[data-role="avatar"]');
+                if (av) av.style.transform = `scaleX(${coord.flip ? -1 : 1})`;
+            }
+        }
+        node.style.left = `${coord.xPct.toFixed(2)}%`;
+        node.style.top = `${coord.yPct.toFixed(2)}%`;
+    });
+}
+
+function renderChickenRanchSection() {
+    const secEl = document.getElementById('chickenRanchSection');
+    if (!secEl) return;
+
+    const isVisiting = Boolean(farmState.viewingOwnerId && farmState.viewingOwnerId !== farmState.playerId);
+    const targetFarm = isVisiting ? farmState.viewingFarm : farmState.myFarm;
+    if (!targetFarm) return;
+
+    const unlocked = Boolean(targetFarm.ranchUnlocked);
+    const myLevel = farmState.myFarm ? getPlayerLevel(farmState.myFarm.exp) : 1;
+    const myCoins = farmState.myFarm ? Number(farmState.myFarm.coins || 0) : 0;
+
+    if (!unlocked) {
+        const lockSig = `locked:${isVisiting ? 1 : 0}:${myLevel}:${myCoins}`;
+        if (_lastRanchStructSig === lockSig && secEl.innerHTML.trim() !== '') return;
+        _lastRanchStructSig = lockSig;
+
+        if (isVisiting || farmState.isReadOnlyGuest) {
+            secEl.innerHTML = `
+                <div class="tsukubai-panel rounded-2xl px-3.5 py-2.5 flex items-center justify-between gap-2 opacity-85">
+                    <div class="flex items-center gap-2.5 min-w-0">
+                        ${getChickenCoopHouseSvg(56)}
+                        <div class="min-w-0">
+                            <div class="font-jp-serif text-xs font-black text-[#5a3e2b]">後山小牧場（尚未解鎖）</div>
+                            <div class="text-[10px] font-bold text-[#785c46]">對方尚未開啟小牧場養雞區</div>
+                        </div>
+                    </div>
+                    <span class="px-2.5 py-1 rounded-full bg-[#ebe2d3] border border-[#6b4430] text-[10px] font-black text-[#785c46] shrink-0">🔒 未解鎖</span>
+                </div>
+            `;
+            return;
+        }
+
+        const canUnlock = myLevel >= RANCH_UNLOCK_REQ_LEVEL && myCoins >= RANCH_UNLOCK_COST_COINS;
+        secEl.innerHTML = `
+            <div class="tsukubai-panel rounded-2xl px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2">
+                <div class="flex items-center gap-2.5 min-w-0">
+                    ${getChickenCoopHouseSvg(62)}
+                    <div class="min-w-0">
+                        <div class="font-jp-serif text-xs sm:text-sm font-black text-[#452b20]">🔒 後山小牧場（養雞生蛋・10%誕生黃金小雞）</div>
+                        <div class="text-[10px] sm:text-[11px] font-bold text-[#6e503b]">
+                            解鎖條件：等級達 <strong>Lv.${RANCH_UNLOCK_REQ_LEVEL}</strong> 且花費 <strong>${RANCH_UNLOCK_COST_COINS.toLocaleString()} 金幣</strong>
+                        </div>
+                    </div>
+                </div>
+                <button type="button" onclick="unlockChickenRanch()"
+                    class="px-3 py-1.5 rounded-xl border-2 border-[#593a28] text-xs font-black shrink-0 shadow-2xs ${canUnlock
+                        ? 'bg-[#ffe27a] hover:bg-[#ffeb9e] text-[#4a3228]'
+                        : 'bg-[#ebe2d3] text-[#785c46]'}">
+                    Lv.${RANCH_UNLOCK_REQ_LEVEL} & ${RANCH_UNLOCK_COST_COINS.toLocaleString()}金幣解鎖
+                </button>
+            </div>
+        `;
+        return;
+    }
+
+    const nowTs = Date.now();
+    const feederSnap = syncRanchFeederStateIfNeeded(targetFarm, !isVisiting, nowTs);
+    const chickens = (Array.isArray(targetFarm.chickens) ? targetFarm.chickens : [])
+        .filter(c => Number(c.expiresAt || 0) > nowTs);
+    const readyEggsCount = chickens.filter(c => getChickenRuntimeState(c, nowTs, feederSnap).hasEggReady).length;
+
+    const structSig = `open:${isVisiting ? 1 : 0}:${feederSnap.foodInt}:${feederSnap.aliveCount}:${chickens.map(c => {
+        const st = getChickenRuntimeState(c, nowTs, feederSnap);
+        return `${c.id}_${c.name}_${c.color || 'white'}_${st.isGolden ? 1 : 0}_${st.hasEggReady ? 1 : 0}_${st.isFed ? 1 : 0}`;
+    }).join('|')}`;
+
+    if (_lastRanchStructSig !== structSig || !document.getElementById('ranchRoamingChickensLayer')) {
+        _lastRanchStructSig = structSig;
+
+        const roamingChickensHtml = chickens.map((chk, idx) => {
+            const st = getChickenRuntimeState(chk, nowTs, feederSnap);
+            const coord = ensureChickenRoamCoord(String(chk.id), idx);
+            const clickAction = (!isVisiting && st.hasEggReady)
+                ? `event.stopPropagation(); collectChickenEgg('${escapeHtml(String(chk.id))}');`
+                : `event.stopPropagation(); openChickenRanchModal();`;
+            const nameTagColor = st.isGolden
+                ? 'bg-gradient-to-r from-[#fff3bf] to-[#ffe066] border-[#8f5b00] text-[#7c4d12]'
+                : 'bg-[#fffdf8]/95 border-[#6b4430] text-[#5a3e2b]';
+            const badgeHtml = st.hasEggReady
+                ? `<span class="-mt-1 px-2 py-0.2 rounded-full bg-[#ffe27a] border border-[#593a28] text-[10px] font-black text-[#4a3228] shadow-2xs whitespace-nowrap animate-bounce">🥚 點擊撿蛋</span>`
+                : (!st.isFed
+                    ? `<span class="-mt-1 px-2 py-0.2 rounded-full bg-[#ffe4e6] border border-[#593a28] text-[9px] font-black text-[#be123c] whitespace-nowrap">💤 停產(${st.eggPct}%)</span>`
+                    : `<span class="-mt-1 px-2 py-0.2 rounded-full border text-[9px] font-black whitespace-nowrap ${nameTagColor}">${st.isGolden ? '🌟' : '🐔'} ${escapeHtml(chk.name || `小雞#${idx + 1}`)}</span>`);
+
+            return `
+                <div data-roam-chk-id="${escapeHtml(String(chk.id))}"
+                    onclick="${clickAction}"
+                    style="position: absolute; left: ${coord.xPct.toFixed(2)}%; top: ${coord.yPct.toFixed(2)}%;"
+                    class="cursor-pointer flex flex-col items-center select-none hover:scale-105 transition-transform">
+                    <div data-role="avatar" style="transform: scaleX(${coord.flip ? -1 : 1});">
+                        ${getChickenMiniSvg(st.hasEggReady, st.isFed, 52, chk.color, st.isGolden)}
+                    </div>
+                    ${badgeHtml}
+                </div>
+            `;
+        }).join('');
+
+        const feederTimeTag = feederSnap.foodInt > 0
+            ? (feederSnap.aliveCount > 0 ? `🥣 ${feederSnap.foodInt}/${RANCH_FEEDER_MAX_FOOD} (${formatJpRemainTime(feederSnap.remainFeederSec)})` : `🥣 ${feederSnap.foodInt}/${RANCH_FEEDER_MAX_FOOD}`)
+            : `🥣 0/${RANCH_FEEDER_MAX_FOOD} (已停止生蛋)`;
+
+        secEl.innerHTML = `
+            <div onclick="openChickenRanchModal()"
+                style="background: linear-gradient(180deg, #cde599 0%, #a9ce6c 55%, #8fb852 100%); border: 3px solid #6b422d; box-shadow: 0 4.5px 0 #4a2b1c, inset 0 1.5px 0 rgba(255,255,255,0.75);"
+                class="relative rounded-2xl overflow-hidden cursor-pointer">
+                <div class="px-3 py-1.5 bg-[#f5e7cc]/95 border-b-2 border-[#6b422d] flex flex-wrap items-center justify-between gap-1.5">
+                    <div class="flex items-center gap-1.5 min-w-0">
+                        <span class="font-jp-serif text-xs sm:text-sm font-black text-[#452b20]">🐔 後山小牧場</span>
+                        <span class="px-2 py-0.2 rounded-full bg-white border border-[#6b4430] text-[10px] font-black text-[#8f4452]">
+                            ${chickens.length}/${getUnlockedChickenCap(targetFarm)} 隻
+                        </span>
+                        <span id="ranchHeaderFeederTag" class="px-2 py-0.2 rounded-full ${feederSnap.foodInt > 0 ? 'bg-[#fff3bf] text-[#7c4d12]' : 'bg-[#ffe4e6] text-[#be123c]'} border border-[#6b4430] text-[10px] font-black">
+                            ${feederTimeTag}
+                        </span>
+                    </div>
+                    <div class="flex items-center gap-1.5 shrink-0">
+                        ${readyEggsCount > 0 && !isVisiting ? `
+                            <span class="px-2.5 py-0.5 rounded-full bg-[#ffe27a] border border-[#593a28] text-[10px] font-black text-[#4a3228]">
+                                🥚 可撿蛋 (${readyEggsCount})
+                            </span>
+                        ` : ''}
+                        <span class="px-2.5 py-0.5 rounded-full bg-white border border-[#6b4430] text-[10px] font-black text-[#5a3e2b]">
+                            ${isVisiting ? '查看牧場' : '飼料盆 / 買雞 →'}
+                        </span>
+                    </div>
+                </div>
+
+                <div class="relative h-[196px] sm:h-[224px] w-full overflow-hidden">
+                    <div class="absolute left-2 bottom-2 z-0">
+                        ${getChickenCoopHouseSvg(82)}
+                    </div>
+
+                    <div onclick="event.stopPropagation(); openChickenRanchModal();"
+                        class="absolute left-[84px] bottom-2 z-20 flex flex-col items-center cursor-pointer hover:scale-105 transition-transform"
+                        title="雞飼料盆">
+                        ${getRanchFeederBowlSvg(feederSnap.foodRemain, 52)}
+                        <span id="ranchYardFeederBadge" class="-mt-1 px-1.5 py-0.2 rounded-full ${feederSnap.foodInt > 0 ? 'bg-[#ffe27a] text-[#4a3228]' : 'bg-[#ffe4e6] text-[#be123c]'} border border-[#593a28] text-[9px] font-black shadow-2xs whitespace-nowrap">
+                            🥣 ${feederSnap.foodInt}/${RANCH_FEEDER_MAX_FOOD}
+                        </span>
+                    </div>
+
+                    <div class="absolute right-4 bottom-3 text-xs opacity-80 pointer-events-none">🌼🌱🌼</div>
+                    <div class="absolute left-36 top-3 text-xs opacity-75 pointer-events-none">🍀</div>
+
+                    <div id="ranchRoamingChickensLayer" class="absolute inset-0 z-10">
+                        ${chickens.length > 0 ? roamingChickensHtml : `
+                            <div class="h-full pl-32 pr-3 flex items-center justify-center text-center">
+                                <span class="px-3 py-1.5 rounded-xl bg-[#fffdf8]/90 border-2 border-[#6b4430] text-[11px] font-black text-[#5a3e2b]">
+                                    ${isVisiting ? '牧場草地目前還沒有小雞喔～' : '🐔 點擊小牧場為小雞取名字並購買（1,000元・10%誕生黃金小雞）！'}
+                                </span>
+                            </div>
+                        `}
+                    </div>
+
+                    <div class="absolute inset-x-0 bottom-0 h-2.5 bg-repeat-x opacity-85 pointer-events-none"
+                        style="background-image: repeating-linear-gradient(90deg, #8c5b38 0px, #8c5b38 14px, transparent 14px, transparent 26px); border-top: 2px solid #593a28;"></div>
+                </div>
+            </div>
+        `;
+    } else {
+        const headerTag = document.getElementById('ranchHeaderFeederTag');
+        if (headerTag) {
+            headerTag.textContent = feederSnap.foodInt > 0
+                ? (feederSnap.aliveCount > 0 ? `🥣 ${feederSnap.foodInt}/${RANCH_FEEDER_MAX_FOOD} (${formatJpRemainTime(feederSnap.remainFeederSec)})` : `🥣 ${feederSnap.foodInt}/${RANCH_FEEDER_MAX_FOOD}`)
+                : `🥣 0/${RANCH_FEEDER_MAX_FOOD} (已停止生蛋)`;
+        }
+        const yardBadge = document.getElementById('ranchYardFeederBadge');
+        if (yardBadge) {
+            yardBadge.textContent = `🥣 ${feederSnap.foodInt}/${RANCH_FEEDER_MAX_FOOD}`;
+        }
+    }
+
+    const modalEl = document.getElementById('chickenRanchModal');
+    if (modalEl && !modalEl.classList.contains('hidden')) {
+        const activeTag = document.activeElement ? document.activeElement.tagName : '';
+        if (activeTag !== 'INPUT') {
+            renderChickenRanchModal();
+        }
+    }
+}
+
+async function unlockChickenRanch() {
+    if (farmState.isReadOnlyGuest || !farmState.myFarm) return;
+    if (farmState.viewingOwnerId && farmState.viewingOwnerId !== farmState.playerId) return;
+    if (farmState.myFarm.ranchUnlocked) {
+        openChickenRanchModal();
+        return;
+    }
+
+    const curLevel = getPlayerLevel(farmState.myFarm.exp);
+    const curCoins = Number(farmState.myFarm.coins || 0);
+    if (curLevel < RANCH_UNLOCK_REQ_LEVEL || curCoins < RANCH_UNLOCK_COST_COINS) {
+        showFarmToast(
+            '🔒 小牧場尚未達解鎖條件',
+            `解鎖「🐔 後山小牧場」需要：
+・等級達到 Lv.${RANCH_UNLOCK_REQ_LEVEL}（目前 Lv.${curLevel}）
+・花費 ${RANCH_UNLOCK_COST_COINS.toLocaleString()} 金幣（目前 ${curCoins.toLocaleString()} 金幣）`
+        );
+        return;
+    }
+
+    if (!confirm(`確定要花費 ${RANCH_UNLOCK_COST_COINS.toLocaleString()} 金幣解鎖「🐔 後山小牧場」嗎？`)) {
+        return;
+    }
+
+    const nowTs = Date.now();
+    farmState.myFarm.coins = curCoins - RANCH_UNLOCK_COST_COINS;
+    farmState.myFarm.ranchUnlocked = true;
+    farmState.myFarm.updatedAt = nowTs;
+    farmState.viewingFarm = farmState.myFarm;
+
+    renderAllFarmUI();
+    await fbPatch(`${FARM_ROOT_NODE}/${farmState.playerId}`, {
+        coins: farmState.myFarm.coins,
+        ranchUnlocked: true,
+        updatedAt: nowTs
+    });
+
+    showFarmToast('🎉 後山小牧場解鎖成功！', '已開啟小牧場！點擊「🐔 後山小牧場」即可添放飼料並購買小雞！');
+}
+
+async function buyFoodFromRanchModal(qty = 1) {
+    if (farmState.isReadOnlyGuest || !farmState.myFarm) return;
+    const count = Math.max(1, Math.floor(Number(qty) || 1));
+    const totalCost = count * PET_SNACK_PRICE_COINS;
+    const curCoins = Math.max(0, Number(farmState.myFarm.coins || 0));
+
+    if (curCoins < totalCost) {
+        showFarmToast('🪙 金幣不足', `購買 ${count} 個食物需要 ${totalCost} 金幣，你目前只有 ${curCoins} 金幣！`);
+        return;
+    }
+
+    const nowTs = Date.now();
+    farmState.myFarm.coins = curCoins - totalCost;
+    farmState.myFarm.snacks = Math.max(0, Number(farmState.myFarm.snacks || 0)) + count;
+    farmState.myFarm.updatedAt = nowTs;
+
+    renderAllFarmUI();
+    renderChickenRanchModal();
+
+    await fbPatch(`${FARM_ROOT_NODE}/${farmState.playerId}`, {
+        coins: farmState.myFarm.coins,
+        snacks: farmState.myFarm.snacks,
+        updatedAt: nowTs
+    });
+
+    showFarmToast('🍖 購買食物成功！', `已購買 ${count} 個食物（-${totalCost} 金幣），目前持有 ${farmState.myFarm.snacks} 份！`);
+}
+
+async function addFoodToRanchFeeder(addQty = 1) {
+    if (farmState.isReadOnlyGuest || !farmState.myFarm) return;
+    const nowTs = Date.now();
+    const snap = syncRanchFeederStateIfNeeded(farmState.myFarm, true, nowTs);
+    const curFood = snap.foodRemain;
+    const freeSpace = Math.max(0, RANCH_FEEDER_MAX_FOOD - curFood);
+
+    if (freeSpace < 0.01) {
+        showFarmToast('🥣 雞飼料盆已滿（上限 10 個）', `目前飼料盆已經放滿 ${RANCH_FEEDER_MAX_FOOD} 個食物囉！`);
+        return;
+    }
+
+    const curSnacks = Math.max(0, Number(farmState.myFarm.snacks || 0));
+    if (curSnacks <= 0) {
+        showFarmToast('🍖 持有食物不足', '目前沒有食物囉，請先點「🍖 購買食物」購買再放入飼料盆！');
+        return;
+    }
+
+    const maxAddableWhole = Math.max(1, Math.floor(freeSpace + 1e-6));
+    const wantAdd = addQty === 'fill' ? maxAddableWhole : Math.max(1, Math.floor(Number(addQty) || 1));
+    const actualAdd = Math.min(wantAdd, maxAddableWhole, curSnacks);
+    if (actualAdd <= 0) return;
+
+    const allMyChickens = Array.isArray(farmState.myFarm.chickens) ? [...farmState.myFarm.chickens] : [];
+    let updatedChickens = allMyChickens;
+    let resumedLaying = false;
+
+    if (curFood <= 0 && updatedChickens.length > 0) {
+        const pausedSince = snap.fedUntilTs > 0 ? snap.fedUntilTs : nowTs;
+        const pausedDurationMs = Math.max(0, nowTs - pausedSince);
+        updatedChickens = updatedChickens.map(chk => {
+            if (Number(chk.expiresAt || 0) <= nowTs) return chk;
+            const stBefore = getChickenRuntimeState(chk, nowTs, snap);
+            if (stBefore.hasEggReady) {
+                return chk;
+            }
+            resumedLaying = true;
+            const prevEggAt = Number(chk.lastEggAt || chk.adoptedAt || nowTs);
+            return {
+                ...chk,
+                lastEggAt: prevEggAt + pausedDurationMs
+            };
+        });
+    }
+
+    const nextFood = Math.min(RANCH_FEEDER_MAX_FOOD, Number((curFood + actualAdd).toFixed(6)));
+    farmState.myFarm.snacks = curSnacks - actualAdd;
+    farmState.myFarm.ranchFeederFood = nextFood;
+    farmState.myFarm.ranchFeederLastTickAt = nowTs;
+    farmState.myFarm.chickens = updatedChickens;
+    farmState.myFarm.updatedAt = nowTs;
+
+    renderAllFarmUI();
+    renderChickenRanchModal();
+
+    await fbPatch(`${FARM_ROOT_NODE}/${farmState.playerId}`, {
+        snacks: farmState.myFarm.snacks,
+        ranchFeederFood: nextFood,
+        ranchFeederLastTickAt: nowTs,
+        chickens: updatedChickens,
+        updatedAt: nowTs
+    });
+
+    const afterSnap = computeRanchFeederSnapshot(farmState.myFarm, nowTs);
+    const durationHint = afterSnap.aliveCount > 0
+        ? `目前 ${afterSnap.aliveCount} 隻小雞共可享用約 ${formatJpRemainTime(afterSnap.remainFeederSec)}${resumedLaying ? '，已恢復繼續生蛋囉' : ''}！`
+        : '放入小雞後就會自動開始享用飼料盆並生蛋囉！';
+
+    showFarmToast(
+        `🥣 已放入 ${actualAdd} 個食物至雞飼料盆！`,
+        `目前盆內共有 ${afterSnap.foodInt} / ${RANCH_FEEDER_MAX_FOOD} 個食物（剩餘持有 ${farmState.myFarm.snacks} 份）！
+${durationHint}`
+    );
+}
+
+async function buyRanchChicken() {
+    if (farmState.isReadOnlyGuest || !farmState.myFarm) return;
+    if (!farmState.myFarm.ranchUnlocked) {
+        showFarmToast('🔒 尚未解鎖小牧場', `請先達到 Lv.${RANCH_UNLOCK_REQ_LEVEL} 並花費 ${RANCH_UNLOCK_COST_COINS.toLocaleString()} 金幣解鎖小牧場！`);
+        return;
+    }
+
+    const nameInput = document.getElementById('ranchChickenCustomNameInput');
+    const customName = nameInput ? String(nameInput.value || '').trim() : '';
+    if (!customName) {
+        showFarmToast('✏️ 請先幫小雞取名字', '購買小雞前，請先在輸入框幫你的小雞取個名字喔（最多 8 字）！');
+        if (nameInput) nameInput.focus();
+        return;
+    }
+
+    const nowTs = Date.now();
+    const preSnap = syncRanchFeederStateIfNeeded(farmState.myFarm, true, nowTs);
+    const existing = Array.isArray(farmState.myFarm.chickens) ? farmState.myFarm.chickens : [];
+    const activeChickens = existing.filter(c => Number(c.expiresAt || 0) > nowTs);
+    const totalEggsNow = getEffectiveTotalEggsCollected(farmState.myFarm);
+    const unlockedCap = getUnlockedChickenCap(farmState.myFarm);
+    if (activeChickens.length >= unlockedCap) {
+        if (unlockedCap < CHICKEN_MAX_COUNT) {
+            showFarmToast(
+                '🔒 第 5～6 隻雞舍上限尚未解鎖',
+                `目前牧場上限為 ${CHICKEN_BASE_COUNT} 隻！\n累計撿蛋滿 ${CHICKEN_EXPAND_REQ_EGGS} 顆（目前 ${totalEggsNow}/${CHICKEN_EXPAND_REQ_EGGS} 顆）即可解鎖第 5～6 隻雞上限！`
+            );
+        } else {
+            showFarmToast('🐔 雞舍已滿', `小牧場最多同時飼養 ${CHICKEN_MAX_COUNT} 隻小雞喔！`);
+        }
+        return;
+    }
+
+    const curCoins = Number(farmState.myFarm.coins || 0);
+    if (curCoins < CHICKEN_PRICE_COINS) {
+        showFarmToast('🪙 金幣不足', `購買 1 隻小雞需要 ${CHICKEN_PRICE_COINS} 金幣，你目前只有 ${curCoins} 金幣！`);
+        return;
+    }
+
+    const isGoldenBorn = Math.random() < GOLDEN_CHICKEN_BIRTH_RATE;
+    const normalPool = [CHICKEN_COLOR_VARIANTS[0], CHICKEN_COLOR_VARIANTS[1]];
+    const pickedPal = isGoldenBorn
+        ? CHICKEN_COLOR_VARIANTS[2]
+        : normalPool[Math.floor(Math.random() * normalPool.length)];
+
+    const newChicken = {
+        id: `CHK_${nowTs}_${Math.random().toString(36).slice(2, 6)}`,
+        color: pickedPal.id,
+        isGolden: isGoldenBorn,
+        name: customName,
+        adoptedAt: nowTs,
+        expiresAt: nowTs + CHICKEN_LIFESPAN_MS,
+        lastFedAt: nowTs,
+        lastEggAt: nowTs
+    };
+    const nextChickens = [...existing, newChicken];
+    const nextFeederTick = preSnap.foodRemain > 0 ? nowTs : (preSnap.fedUntilTs || nowTs);
+    farmState.myFarm.coins = curCoins - CHICKEN_PRICE_COINS;
+    farmState.myFarm.chickens = nextChickens;
+    farmState.myFarm.ranchFeederFood = preSnap.foodRemain;
+    farmState.myFarm.ranchFeederLastTickAt = nextFeederTick;
+    farmState.myFarm.updatedAt = nowTs;
+
+    renderAllFarmUI();
+    renderChickenRanchModal();
+
+    await fbPatch(`${FARM_ROOT_NODE}/${farmState.playerId}`, {
+        coins: farmState.myFarm.coins,
+        chickens: nextChickens,
+        ranchFeederFood: preSnap.foodRemain,
+        ranchFeederLastTickAt: nextFeederTick,
+        updatedAt: nowTs
+    });
+
+    const feederWarning = preSnap.foodRemain <= 0
+        ? '\n⚠️ 目前飼料盆是空的，記得先放食物才會開始生蛋喔！'
+        : '\n🥣 飼料盆有食物，小雞已開始開心地進食並計算生蛋倒數！';
+
+    if (isGoldenBorn) {
+        showFarmToast(
+            `🌟 奇蹟誕生！恭喜獲得「黃金小雞」：${customName}！`,
+            `觸發 10% 稀有機率誕生「🌟 黃金小雞」！
+「${customName}」生蛋速度大幅加快（每 4 小時就能生蛋 1 次，7天總金幣收益更高）！${feederWarning}`
+        );
+    } else {
+        showFarmToast(
+            `🐔 歡迎「${customName}（${pickedPal.label}）」加入牧場！`,
+            `已花費 ${CHICKEN_PRICE_COINS} 金幣購入「${customName}」（效期 7 天）！${feederWarning}`
+        );
+    }
+}
+
+function openChickenRanchModal() {
+    renderChickenRanchModal();
+    openModalPanel('chickenRanchModal');
+}
+
+function renderChickenRanchModal() {
+    const bodyEl = document.getElementById('chickenRanchModalBody');
+    if (!bodyEl) return;
+
+    const isVisiting = Boolean(farmState.viewingOwnerId && farmState.viewingOwnerId !== farmState.playerId);
+    const targetFarm = isVisiting ? farmState.viewingFarm : farmState.myFarm;
+    if (!targetFarm) return;
+
+    const nowTs = Date.now();
+    const feederSnap = syncRanchFeederStateIfNeeded(targetFarm, !isVisiting, nowTs);
+    const rawChickens = Array.isArray(targetFarm.chickens) ? targetFarm.chickens : [];
+    const chickens = rawChickens.filter(c => Number(c.expiresAt || 0) > nowTs);
+    const expiredChickens = !isVisiting ? rawChickens.filter(c => Number(c.expiresAt || 0) <= nowTs) : [];
+    const mySnacks = farmState.myFarm ? Math.max(0, Number(farmState.myFarm.snacks || 0)) : 0;
+
+    // 🥣 雞飼料盆專屬面板（不顯示剩餘多久；乾淨排版顯示 雞飼料盆(10/10個食物)）
+    const feederStatusSubText = feederSnap.foodInt > 0
+        ? '🟢 飼料充足，小雞正常產蛋中'
+        : '⚠️ 飼料盆已空，放入食物恢復產蛋';
+
+    const feederBoxHtml = `
+        <div class="p-3.5 rounded-2xl bg-gradient-to-br from-[#fff8eb] to-[#ffefc2] border-2 border-[#6b4430] space-y-2.5">
+            <div class="flex items-center justify-between gap-2">
+                <div class="flex items-center gap-2.5 min-w-0">
+                    ${getRanchFeederBowlSvg(feederSnap.foodRemain, 52)}
+                    <div class="min-w-0">
+                        <div class="font-black text-xs sm:text-sm text-[#4a3228] whitespace-nowrap">
+                            🥣 雞飼料盆(${feederSnap.foodInt}/${RANCH_FEEDER_MAX_FOOD}個食物)
+                        </div>
+                        <div class="text-[11px] font-bold ${feederSnap.foodInt > 0 ? 'text-emerald-700' : 'text-[#be123c]'} mt-0.5">${feederStatusSubText}</div>
+                    </div>
+                </div>
+                <span class="px-2.5 py-1 rounded-full bg-white border border-[#6b4430] text-[10px] font-black text-[#5a3e2b] shrink-0">
+                    持有 ${mySnacks} 份
+                </span>
+            </div>
+
+            <!-- 食物容量進度條（依 foodInt / 10 顯示） -->
+            <div class="w-full h-3 rounded-full bg-[#e2cfb0] border border-[#593a28] overflow-hidden">
+                <div class="h-full bg-gradient-to-r from-[#ffca3a] to-[#f77f00] transition-all duration-300"
+                    style="width: ${Math.min(100, Math.round((feederSnap.foodInt / RANCH_FEEDER_MAX_FOOD) * 100))}%"></div>
+            </div>
+
+            ${!isVisiting ? `
+                <div class="grid grid-cols-2 gap-1.5 sm:gap-2">
+                    <button type="button" onclick="addFoodToRanchFeeder(1)"
+                        class="py-2 px-2 rounded-xl bg-white hover:bg-[#fffdf8] border-2 border-[#593a28] text-xs font-black text-[#4a3228] shadow-2xs">
+                        🥣 放入食物
+                    </button>
+                    <button type="button" onclick="addFoodToRanchFeeder('fill')"
+                        class="py-2 px-2 rounded-xl bg-gradient-to-b from-[#ffe27a] to-[#f4c44e] hover:brightness-105 border-2 border-[#593a28] text-xs font-black text-[#4a3228] shadow-2xs">
+                        ⚡ 一鍵放入
+                    </button>
+                    <button type="button" onclick="buyFoodFromRanchModal(1)"
+                        class="py-2 px-2 rounded-xl bg-[#fff0f3] hover:bg-[#ffe0e8] border-2 border-[#593a28] text-xs font-black text-[#8f4452] shadow-2xs">
+                        🍖 購買食物(${PET_SNACK_PRICE_COINS})
+                    </button>
+                    <button type="button" onclick="buyFoodFromRanchModal(5)"
+                        class="py-2 px-2 rounded-xl bg-[#fff0f3] hover:bg-[#ffe0e8] border-2 border-[#593a28] text-xs font-black text-[#8f4452] shadow-2xs">
+                        🍖 購買5個(${PET_SNACK_PRICE_COINS * 5})
+                    </button>
+                </div>
+            ` : ''}
+        </div>
+    `;
+
+    const totalEggsCount = getEffectiveTotalEggsCollected(targetFarm);
+    const unlockedCap = getUnlockedChickenCap(targetFarm);
+    const isExpandUnlocked = unlockedCap >= CHICKEN_MAX_COUNT;
+
+    const adoptChickenBoxHtml = (!isVisiting && chickens.length < unlockedCap) ? `
+        <div class="p-3.5 rounded-2xl bg-[#fff8eb] border-2 border-[#6b4430] space-y-2.5">
+            <div class="flex items-center justify-between gap-2">
+                <span class="font-black text-xs sm:text-sm text-[#8f4452]">🐔 購買新小雞（效期 7 天・上限 ${unlockedCap} 隻）</span>
+                <span class="px-2.5 py-0.5 rounded-full bg-[#ffe27a] border border-[#593a28] text-xs font-black text-[#4a3228]">
+                    🪙 1,000 元
+                </span>
+            </div>
+            <div class="text-[11px] font-bold text-[#6e503b] leading-relaxed">
+                ・一般小雞每 <strong>6 小時</strong>生蛋 1 次；購買時有 <strong class="text-[#d97706]">10% 機率誕生「🌟 黃金小雞」</strong>（每 <strong>4 小時</strong>極速生蛋 + 金幣收益更高）！
+            </div>
+            <div>
+                <label class="block text-[11px] font-black text-[#5a3e2b] mb-1">✏️ 請先幫你的小雞取名字（最多 8 字）：</label>
+                <input type="text" id="ranchChickenCustomNameInput" maxlength="8" placeholder="例如：咕咕、黃金寶、小黃..."
+                    class="w-full px-3 py-2 rounded-xl border-2 border-[#6b4430] bg-white text-xs font-bold text-[#4a3228] outline-none">
+            </div>
+            <button type="button" onclick="buyRanchChicken()"
+                class="w-full py-2.5 px-3 rounded-xl bg-gradient-to-b from-[#ffe27a] to-[#f4c44e] hover:brightness-105 border-2 border-[#593a28] text-xs sm:text-sm font-black text-[#4a3228] shadow-2xs">
+                🐔 購買小雞（1,000 金幣）
+            </button>
+        </div>
+    ` : ((!isVisiting && !isExpandUnlocked) ? `
+        <div class="p-3.5 rounded-2xl bg-[#f7efe0] border-2 border-dashed border-[#6b4430] space-y-1.5 text-center">
+            <div class="font-black text-xs sm:text-sm text-[#5a3e2b]">🔒 解鎖第 5～6 隻雞上限條件</div>
+            <div class="text-[11px] font-bold text-[#6e503b]">
+                累計撿蛋滿 <strong class="text-[#d64550]">${CHICKEN_EXPAND_REQ_EGGS} 顆</strong> 即可解鎖飼養第 5～6 隻小雞！
+            </div>
+            <div class="inline-block px-3 py-1 rounded-full bg-white border border-[#6b4430] text-[11px] font-black text-[#8f4452]">
+                🥚 目前進度：${totalEggsCount} / ${CHICKEN_EXPAND_REQ_EGGS} 顆
+            </div>
+        </div>
+    ` : '');
+
+    const expiredCardsHtml = expiredChickens.map((chk, idx) => {
+        const isGold = Boolean(chk && (chk.isGolden || chk.color === 'golden_legend'));
+        const safeId = escapeHtml(String(chk.id));
+        return `
+            <div class="p-2 rounded-2xl bg-[#f5efe6] border-2 border-dashed border-[#a68a72] flex flex-col items-center text-center space-y-1 opacity-90">
+                <div class="w-full flex items-center justify-between text-[9px] font-black text-[#785c46]">
+                    <span>${isGold ? '🌟黃金' : '🐔一般'}</span>
+                    <span class="px-1.5 py-0.2 rounded-full bg-rose-100 border border-rose-400 text-rose-700">已到期</span>
+                </div>
+                <div class="shrink-0 my-0.5 grayscale opacity-70">${getChickenMiniSvg(false, false, 48, chk.color, isGold)}</div>
+                <div class="w-full font-black text-[11px] text-[#5a3e2b] truncate">
+                    ${escapeHtml(chk.name || `小雞#${idx + 1}`)}
+                </div>
+                <button type="button" onclick="checkAndPromptChickenExpiration(true, '${safeId}')"
+                    class="w-full py-1 px-1 rounded-lg bg-gradient-to-b from-[#ff9eb5] to-[#e06883] border-2 border-[#593a28] text-[10px] font-black text-white shadow-2xs">
+                    💖 ${CHICKEN_PRICE_COINS}復活7天
+                </button>
+            </div>
+        `;
+    }).join('');
+
+    if (chickens.length === 0 && expiredChickens.length === 0) {
+        bodyEl.innerHTML = `
+            ${feederBoxHtml}
+            <div class="flex justify-center gap-3 py-1">
+                ${getChickenMiniSvg(false, true, 64, 'white', false)}
+                ${getChickenMiniSvg(true, true, 64, 'golden_legend', true)}
+            </div>
+            ${adoptChickenBoxHtml || `
+                <div class="p-4 rounded-2xl bg-[#fff8eb] border-2 border-[#6b4430] text-center text-xs font-black text-[#5a3e2b]">
+                    對方的小牧場目前還沒有小雞喔！
+                </div>
+            `}
+        `;
+        return;
+    }
+
+    // 1x3 的方式顯示小雞列表（最多 6 隻，自動排列為 2 列 × 3 欄）
+    const cardsHtml = chickens.map((chk, idx) => {
+        const st = getChickenRuntimeState(chk, nowTs, feederSnap);
+        const remainDays = Math.max(1, Math.ceil(st.remainLifeMs / (24 * 60 * 60 * 1000)));
+        const eggStatusShort = st.hasEggReady
+            ? '🥚 可撿蛋'
+            : (st.isEggPaused
+                ? `💤 停產(${st.eggPct}%)`
+                : `⏳ ${formatJpRemainTime(Math.ceil(st.remainEggMs / 1000))}`);
+
+        return `
+            <div class="p-2 rounded-2xl ${st.isGolden ? 'bg-gradient-to-b from-[#fffbeb] to-[#fff3bf] border-[#d97706]' : 'bg-white border-[#6b4430]'} border-2 flex flex-col items-center text-center space-y-1">
+                <div class="w-full flex items-center justify-between text-[9px] font-black text-[#785c46]">
+                    <span>${st.isGolden ? '🌟黃金' : '🐔一般'}</span>
+                    <span class="px-1.5 py-0.2 rounded-full bg-[#f5e7cc] border border-[#6b4430]/50 text-[#5a3e2b]">剩${remainDays}天</span>
+                </div>
+                <div class="shrink-0 my-0.5">${getChickenMiniSvg(st.hasEggReady, st.isFed, 48, chk.color, st.isGolden)}</div>
+                <div class="w-full font-black text-[11px] text-[#4a3228] truncate">
+                    ${escapeHtml(chk.name || `小雞#${idx + 1}`)}
+                </div>
+                <div class="w-full text-[10px] font-black truncate ${st.hasEggReady ? 'text-[#d64550]' : (st.isEggPaused ? 'text-amber-700' : 'text-[#5a3e2b]')}">
+                    ${eggStatusShort}
+                </div>
+                ${!isVisiting && st.hasEggReady ? `
+                    <button type="button" onclick="collectChickenEgg('${escapeHtml(String(chk.id))}')"
+                        class="w-full py-1 px-1.5 rounded-lg bg-gradient-to-b from-[#ffe27a] to-[#f4c44e] border-2 border-[#593a28] text-[10px] font-black text-[#4a3228] shadow-2xs">
+                        🧺 撿蛋
+                    </button>
+                ` : `
+                    <div class="w-full py-0.5 rounded-lg text-[9px] font-bold ${st.isFed ? 'bg-emerald-50 text-emerald-700' : 'bg-rose-50 text-rose-600'}">
+                        ${st.isFed ? '🟢 進食中' : '⚠️ 需餵食'}
+                    </div>
+                `}
+            </div>
+        `;
+    }).join('');
+
+    bodyEl.innerHTML = `
+        ${feederBoxHtml}
+        <div class="flex flex-wrap items-center justify-between gap-1.5 px-3.5 py-2 rounded-xl bg-[#f5e7cc] border-2 border-[#6b4430] text-xs font-black text-[#5a3e2b]">
+            <span>🐔 飼養：${chickens.length}/${unlockedCap} 隻</span>
+            <span>🥚 累計撿蛋：${totalEggsCount}${!isExpandUnlocked ? `/${CHICKEN_EXPAND_REQ_EGGS}` : ''} 顆</span>
+            <span>🍖 食物：${mySnacks} 份</span>
+        </div>
+        <div class="grid grid-cols-3 gap-1.5 sm:gap-2">${cardsHtml}${expiredCardsHtml}</div>
+        ${adoptChickenBoxHtml}
+    `;
+}
+
+async function feedRanchChicken(chickenId) {
+    return addFoodToRanchFeeder(1);
+}
+
+async function collectChickenEgg(chickenId) {
+    if (farmState.isReadOnlyGuest || !farmState.myFarm) return;
+    const nowTs = Date.now();
+    const feederSnap = syncRanchFeederStateIfNeeded(farmState.myFarm, true, nowTs);
+    const chickens = Array.isArray(farmState.myFarm.chickens) ? [...farmState.myFarm.chickens] : [];
+    const target = chickens.find(c => String(c.id) === String(chickenId) && Number(c.expiresAt || 0) > nowTs);
+    if (!target) return;
+
+    const st = getChickenRuntimeState(target, nowTs, feederSnap);
+    if (!st.hasEggReady) {
+        if (st.isEggPaused) {
+            showFarmToast('💤 目前已停止生蛋', `「${target.name}」目前進度停在 ${st.eggPct}%，請先在雞飼料盆放入食物才會繼續生蛋喔！`);
+        } else {
+            const eggHours = Math.round(st.eggCycleMs / (60 * 60 * 1000));
+            showFarmToast('⏳ 還沒生蛋喔', `每 ${eggHours} 小時生蛋 1 次，還需等待 ${formatJpRemainTime(Math.ceil(st.remainEggMs / 1000))}！`);
+        }
+        return;
+    }
+
+    target.lastEggAt = nowTs;
+    const coinGain = st.isGolden
+        ? (st.isFed ? (165 + Math.floor(Math.random() * 31)) : (85 + Math.floor(Math.random() * 21)))
+        : (st.isFed ? (180 + Math.floor(Math.random() * 61)) : (90 + Math.floor(Math.random() * 31)));
+    const eggMatKey = 'ranch_egg';
+    const eggMatLabel = '🥚 新鮮雞蛋';
+
+    if (!farmState.myFarm.bagMaterials || typeof farmState.myFarm.bagMaterials !== 'object') {
+        farmState.myFarm.bagMaterials = {};
+    }
+    const prevTotalEggs = getEffectiveTotalEggsCollected(farmState.myFarm);
+    const nextTotalEggs = prevTotalEggs + 1;
+    const justUnlockedMoreChickens = (prevTotalEggs < CHICKEN_EXPAND_REQ_EGGS && nextTotalEggs >= CHICKEN_EXPAND_REQ_EGGS);
+
+    const nextEggQty = Math.max(0, Number(farmState.myFarm.bagMaterials[eggMatKey] || 0)) + 1;
+    farmState.myFarm.bagMaterials[eggMatKey] = nextEggQty;
+    farmState.myFarm.totalEggsCollected = nextTotalEggs;
+    farmState.myFarm.coins = Number(farmState.myFarm.coins || 0) + coinGain;
+    farmState.myFarm.chickens = chickens;
+    farmState.myFarm.updatedAt = nowTs;
+
+    renderAllFarmUI();
+    renderChickenRanchModal();
+
+    await fbPatch(`${FARM_ROOT_NODE}/${farmState.playerId}`, {
+        coins: farmState.myFarm.coins,
+        totalEggsCollected: nextTotalEggs,
+        chickens,
+        [`bagMaterials/${eggMatKey}`]: nextEggQty,
+        updatedAt: nowTs
+    });
+
+    const unlockHint = justUnlockedMoreChickens
+        ? `\n🎉 恭喜累計撿蛋達 ${CHICKEN_EXPAND_REQ_EGGS} 顆，已解鎖第 5～6 隻雞飼養上限！`
+        : '';
+    const nextCycleHint = feederSnap.foodRemain <= 0
+        ? '\n⚠️ 目前飼料盆已空，下一輪生蛋已暫停，記得放入食物讓小雞繼續生蛋！'
+        : '';
+
+    showFarmToast(
+        '🥚 撿蛋成功！',
+        `從「${target.name}」的雞窩撿到蛋，獲得 +${coinGain} 金幣，並將「${eggMatLabel} ×1」收進背包囉（累計 ${nextTotalEggs} 顆）！${unlockHint}${nextCycleHint}`
+    );
+}
+
+const chickenRenewalPromptedIds = new Set();
+
+function checkAndPromptChickenExpiration(forceOpen = false, specificChickenId = '') {
+    if (farmState.isReadOnlyGuest || !farmState.myFarm) return;
+    const isVisiting = Boolean(farmState.viewingOwnerId && farmState.viewingOwnerId !== farmState.playerId);
+    if (isVisiting && !forceOpen) return;
+
+    // 若寵物續約視窗正開啟中且非手動點擊，先等寵物視窗處理完再跳小雞視窗
+    const renewModalEl = document.getElementById('petRenewModal');
+    if (!forceOpen && renewModalEl && !renewModalEl.classList.contains('hidden')) return;
+
+    const allChickens = Array.isArray(farmState.myFarm.chickens) ? farmState.myFarm.chickens : [];
+    const nowTs = Date.now();
+    const expiredChk = specificChickenId
+        ? allChickens.find(c => String(c.id) === String(specificChickenId) && Number(c.expiresAt || 0) <= nowTs)
+        : allChickens.find(c => Number(c.expiresAt || 0) <= nowTs);
+    if (!expiredChk) return;
+
+    const promptKey = `CHK_${farmState.playerId}_${expiredChk.id}_${expiredChk.expiresAt}`;
+    if (!forceOpen && chickenRenewalPromptedIds.has(promptKey)) return;
+    chickenRenewalPromptedIds.add(promptKey);
+
+    const bodyEl = document.getElementById('petRenewModalBody');
+    if (!bodyEl) return;
+
+    const isGold = Boolean(expiredChk.isGolden || expiredChk.color === 'golden_legend');
+    const speciesText = isGold ? '🌟 黃金小雞' : '🐔 小雞';
+    const curCoins = Math.max(0, Number(farmState.myFarm.coins || 0));
+    const safeChkId = escapeHtml(String(expiredChk.id));
+
+    bodyEl.innerHTML = `
+        <div class="flex justify-center">${getChickenMiniSvg(false, true, 72, expiredChk.color, isGold)}</div>
+        <p class="text-xs sm:text-sm text-[#4a3228] font-extrabold leading-relaxed">
+            你的${speciesText}「<strong>${escapeHtml(expiredChk.name)}</strong>」7 天飼養時間已經到了！<br>
+            是否要復活並繼續讓牠留在後山小牧場生蛋？
+        </p>
+        <p class="text-[11px] font-bold text-[#6e503b] bg-[#f5e7cc] px-3 py-2 rounded-xl border border-[#6b4430]">
+            🪙 選擇「是」將花費 <strong>${CHICKEN_PRICE_COINS} 金幣</strong> 復活並延續 <strong>7 天</strong>（目前持有 ${curCoins} 金幣）
+        </p>
+        <div class="grid grid-cols-2 gap-2.5 pt-1">
+            <button type="button" onclick="respondChickenSevenDayRenewal(false, '${safeChkId}')"
+                class="py-2.5 px-3 rounded-2xl bg-[#f5e6c8] hover:bg-[#efe0c2] border-2.5 border-[#6b4430] text-xs font-black text-[#5a3e2b]">
+                否（讓牠離開）
+            </button>
+            <button type="button" onclick="respondChickenSevenDayRenewal(true, '${safeChkId}')"
+                class="py-2.5 px-3 rounded-2xl bg-gradient-to-b from-[#ff9eb5] to-[#e06883] border-2.5 border-[#593a28] text-xs font-black text-white shadow-xs">
+                💖 是（花 ${CHICKEN_PRICE_COINS} 復活 7 天）
+            </button>
+        </div>
+    `;
+    openModalPanel('petRenewModal');
+}
+
+async function respondChickenSevenDayRenewal(accept, chickenId = '') {
+    if (!farmState.myFarm) {
+        closeModalPanel('petRenewModal');
+        return;
+    }
+
+    const allChickens = Array.isArray(farmState.myFarm.chickens) ? [...farmState.myFarm.chickens] : [];
+    const targetIdx = chickenId
+        ? allChickens.findIndex(c => String(c.id) === String(chickenId))
+        : allChickens.findIndex(c => Number(c.expiresAt || 0) <= Date.now());
+    if (targetIdx < 0) {
+        closeModalPanel('petRenewModal');
+        return;
+    }
+
+    const chkObj = allChickens[targetIdx];
+    const nowTs = Date.now();
+
+    if (!accept) {
+        const remainingChickens = allChickens.filter((_, i) => i !== targetIdx);
+        farmState.myFarm.chickens = remainingChickens;
+        farmState.myFarm.updatedAt = nowTs;
+        closeModalPanel('petRenewModal');
+        renderAllFarmUI();
+        await fbPatch(`${FARM_ROOT_NODE}/${farmState.playerId}`, {
+            chickens: remainingChickens,
+            updatedAt: nowTs
+        });
+        showFarmToast('🍃 溫馨道別', `「${chkObj.name}」開心地揮揮翅膀離開了小牧場！`);
+        return;
+    }
+
+    const curCoins = Math.max(0, Number(farmState.myFarm.coins || 0));
+    if (curCoins < CHICKEN_PRICE_COINS) {
+        showFarmToast('🪙 金幣不足', `復活並延續 7 天需要 ${CHICKEN_PRICE_COINS} 金幣，你目前只有 ${curCoins} 金幣！可以先去採花或撿蛋賺取金幣後再點小雞復活喔。`);
+        return;
+    }
+
+    const updatedChickens = allChickens.map((c, i) => i === targetIdx
+        ? { ...c, expiresAt: nowTs + CHICKEN_LIFESPAN_MS, lastFedAt: nowTs, lastEggAt: nowTs }
+        : c
+    );
+
+    farmState.myFarm.coins = curCoins - CHICKEN_PRICE_COINS;
+    farmState.myFarm.chickens = updatedChickens;
+    farmState.myFarm.updatedAt = nowTs;
+
+    closeModalPanel('petRenewModal');
+    renderAllFarmUI();
+
+    await fbPatch(`${FARM_ROOT_NODE}/${farmState.playerId}`, {
+        coins: farmState.myFarm.coins,
+        chickens: updatedChickens,
+        updatedAt: nowTs
+    });
+
+    showFarmToast(
+        `💖「${chkObj.name}」復活成功（延續 7 天）！`,
+        `已花費 ${CHICKEN_PRICE_COINS} 金幣讓「${chkObj.name}」復活並延續 7 天飼養時間囉！`
+    );
+}
+
+window.checkAndPromptChickenExpiration = checkAndPromptChickenExpiration;
+window.respondChickenSevenDayRenewal = respondChickenSevenDayRenewal;
+
+// ==================== 🎒 御花園背包（僅材料區・目前材料僅有雞蛋） ====================
+const EGG_MATERIAL_KEYS = new Set(['ranch_egg']);
+
+function getFilteredEggBagEntries() {
+    if (!farmState.myFarm || !farmState.myFarm.bagMaterials || typeof farmState.myFarm.bagMaterials !== 'object') {
+        return [];
+    }
+    return Object.entries(farmState.myFarm.bagMaterials)
+        .filter(([k, qty]) => EGG_MATERIAL_KEYS.has(k) && Number(qty || 0) > 0);
+}
+
+function updateGardenBagBadge() {
+    const badge = document.getElementById('dockBagCountBadge');
+    if (!badge || !farmState.myFarm) return;
+    const entries = getFilteredEggBagEntries();
+    const totalCount = entries.reduce((sum, [, v]) => sum + Math.max(0, Number(v || 0)), 0);
+    badge.textContent = String(totalCount);
+    badge.classList.toggle('hidden', totalCount <= 0);
+}
+
+function openGardenBagModal() {
+    if (farmState.isReadOnlyGuest) {
+        showFarmToast('👀 純訪客模式', '請先登入自己的御花園帳號再開啟背包喔！');
+        return;
+    }
+    renderGardenBagModal();
+    openModalPanel('gardenBagModal');
+}
+
+function renderGardenBagModal() {
+    const bodyEl = document.getElementById('gardenBagModalBody');
+    if (!bodyEl || !farmState.myFarm) return;
+
+    const entries = getFilteredEggBagEntries();
+
+    const headerTabHtml = `
+        <div class="p-1.5 rounded-2xl bg-[#f5e7cc] border-2 border-[#6b4430]">
+            <div class="w-full py-2 px-3 rounded-xl bg-gradient-to-b from-[#ffe27a] to-[#f4c44e] border-2 border-[#593a28] text-xs sm:text-sm font-black text-[#4a3228] text-center shadow-2xs">
+                🧺 材料區（${entries.length} 種）
+            </div>
+        </div>
+    `;
+
+    let contentHtml = '';
+    if (entries.length === 0) {
+        contentHtml = `
+            <div class="p-5 rounded-2xl bg-[#fff8eb] border-2 border-dashed border-[#6b4430]/50 text-center space-y-1.5">
+                <div class="text-3xl">🥚</div>
+                <div class="font-black text-xs sm:text-sm text-[#5a3e2b]">材料背包目前還沒有雞蛋喔！</div>
+                <p class="text-[11px] font-bold text-[#785c46] leading-relaxed">
+                    前往「🐔 後山小牧場」飼養小雞並撿取雞蛋，雞蛋材料就會自動放進這裡！
+                </p>
+            </div>
+        `;
+    } else {
+        contentHtml = `
+            <div class="grid grid-cols-2 gap-2">
+                ${entries.map(([key, qty]) => {
+                    const meta = BAG_ITEM_CATALOG[key] || { name: key, category: '牧場材料', desc: '小牧場採集獲得的雞蛋' };
+                    return `
+                        <div class="p-3 rounded-2xl bg-white border-2 border-[#6b4430] space-y-1">
+                            <div class="flex items-center justify-between gap-1">
+                                <span class="font-black text-xs text-[#4a3228] truncate">${escapeHtml(meta.name)}</span>
+                                <span class="px-2 py-0.2 rounded-full bg-[#ffe27a] border border-[#593a28] text-[10px] font-black text-[#4a3228] shrink-0">
+                                    ×${Number(qty)}
+                                </span>
+                            </div>
+                            <div class="text-[10px] font-bold text-[#8f4452]">${escapeHtml(meta.category)}</div>
+                            <div class="text-[10px] font-bold text-[#6e503b] leading-snug">${escapeHtml(meta.desc)}</div>
+                        </div>
+                    `;
+                }).join('')}
+            </div>
+        `;
+    }
+
+    bodyEl.innerHTML = `${headerTabHtml}${contentHtml}`;
+}
+
+window.unlockChickenRanch = unlockChickenRanch;
+window.buyRanchChicken = buyRanchChicken;
+window.openChickenRanchModal = openChickenRanchModal;
+window.buyFoodFromRanchModal = buyFoodFromRanchModal;
+window.addFoodToRanchFeeder = addFoodToRanchFeeder;
+window.feedRanchChicken = feedRanchChicken;
+window.collectChickenEgg = collectChickenEgg;
+window.openGardenBagModal = openGardenBagModal;

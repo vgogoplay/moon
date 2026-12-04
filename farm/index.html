@@ -639,101 +639,38 @@
             </div>
 
             <!-- 3. 核心庭園層：最左前「💞 同心花盆」＋ 6 個個人花盆 -->
-            <div id="farmPlotsStageWrap" class="relative max-w-3xl mx-auto px-3 sm:px-6 pt-3 pb-4">
+            <div id="farmPlotsStageWrap" class="relative max-w-3xl mx-auto px-3 sm:px-6 pt-3 pb-2">
                 <div id="freeRoamingPetsLayer" class="pointer-events-none absolute inset-0 z-20 overflow-visible"></div>
                 <div id="farmPlotsGrid" class="relative z-10 grid grid-cols-3 gap-x-2 sm:gap-x-4 gap-y-4"></div>
             </div>
 
-            <!-- 4. 前景層：和風緋紅野點傘茶屋 ＋ 守園稻荷神使小狐貓 -->
-            <div class="max-w-2xl mx-auto px-3 pt-2 pb-2">
-                <div onclick="petGuardCat()" class="cursor-pointer flex flex-col items-center">
-                    <div class="flex items-end justify-center gap-3 sm:gap-5">
-                        <!-- 野點緋紅和傘與和菓子茶席 -->
-                        <svg width="124" height="90" viewBox="0 0 136 98" class="shrink-0">
-                            <ellipse cx="68" cy="92" rx="46" ry="5" fill="rgba(45, 30, 16, 0.2)"/>
-                            <rect x="65" y="34" width="6" height="54" fill="#7a4c2e" stroke="#593a28" stroke-width="2"/>
-                            <path d="M12 39 Q68 3 124 39 Q68 47 12 39 Z" fill="#e54d5d" stroke="#593a28" stroke-width="2.6" stroke-linejoin="round"/>
-                            <path d="M36 38 Q68 12 100 38" fill="none" stroke="#fff3f5" stroke-width="2.4"/>
-                            <path d="M52 38 Q68 18 84 38" fill="none" stroke="#ffd24c" stroke-width="1.6"/>
-                            <!-- 紅毛氈茶几 -->
-                            <rect x="26" y="72" width="84" height="11" rx="3" fill="#c93b4b" stroke="#593a28" stroke-width="2.3"/>
-                            <rect x="35" y="83" width="8" height="10" fill="#7a4c2e" stroke="#593a28" stroke-width="2"/>
-                            <rect x="93" y="83" width="8" height="10" fill="#7a4c2e" stroke="#593a28" stroke-width="2"/>
-                            <!-- 抹茶碗與三色糰子 -->
-                            <path d="M44 65 H56 L54 72 H46 Z" fill="#6b9c42" stroke="#593a28" stroke-width="1.6"/>
-                            <circle cx="80" cy="68" r="3" fill="#ff9eb5" stroke="#593a28" stroke-width="1.3"/>
-                            <circle cx="85" cy="68" r="3" fill="#fffdf8" stroke="#593a28" stroke-width="1.3"/>
-                            <circle cx="90" cy="68" r="3" fill="#8fd158" stroke="#593a28" stroke-width="1.3"/>
-                        </svg>
-
-                        <!-- 稻荷神使小狐貓 -->
-                        <div class="anim-float flex flex-col items-center">
-                            <svg width="92" height="90" viewBox="0 0 104 100">
-                                <ellipse cx="52" cy="92" rx="28" ry="5.5" fill="rgba(50,30,15,0.22)"/>
-                                <polygon points="27,36 20,12 41,25" fill="#f3a858" stroke="#593a28" stroke-width="2.8" stroke-linejoin="round"/>
-                                <polygon points="77,36 84,12 63,25" fill="#f3a858" stroke="#593a28" stroke-width="2.8" stroke-linejoin="round"/>
-                                <polygon points="39,21 44,9 52,18 60,9 65,21" fill="#ffd24c" stroke="#593a28" stroke-width="2.3" stroke-linejoin="round"/>
-                                <ellipse cx="52" cy="42" rx="26" ry="22" fill="#f7be72" stroke="#593a28" stroke-width="2.8"/>
-                                <rect x="32" y="59" width="40" height="33" rx="14" fill="#fffdf8" stroke="#593a28" stroke-width="2.8"/>
-                                <path d="M33 72 H71 L74 91 H30 Z" fill="#e54d5d" stroke="#593a28" stroke-width="2.5" stroke-linejoin="round"/>
-                                <!-- 胸前金色神鈴 -->
-                                <circle cx="52" cy="65" r="4.5" fill="#ffd24c" stroke="#593a28" stroke-width="1.8"/>
-                                <circle cx="43" cy="40" r="2.6" fill="#4a3228"/>
-                                <circle cx="61" cy="40" r="2.6" fill="#4a3228"/>
-                                <path d="M49 47 Q52 50 55 47" fill="none" stroke="#4a3228" stroke-width="2.3" stroke-linecap="round"/>
-                                <ellipse cx="36" cy="46" rx="4.2" ry="2.3" fill="#ff8fa3" opacity="0.82"/>
-                                <ellipse cx="68" cy="46" rx="4.2" ry="2.3" fill="#ff8fa3" opacity="0.82"/>
-                            </svg>
-                        </div>
-
-                        <!-- 和風雙燈籠架 -->
-                        <svg width="78" height="88" viewBox="0 0 86 96" class="shrink-0 hidden sm:block">
-                            <rect x="39" y="16" width="8" height="75" rx="3" fill="#8c5b38" stroke="#593a28" stroke-width="2.3"/>
-                            <path d="M22 22 H64" stroke="#593a28" stroke-width="4" stroke-linecap="round"/>
-                            <g transform="translate(22, 24)" class="anim-lantern">
-                                <rect x="-8" y="4" width="16" height="22" rx="7" fill="#ff758f" stroke="#593a28" stroke-width="2.2"/>
-                                <line x1="-8" y1="11" x2="8" y2="11" stroke="#593a28" stroke-width="1.5"/>
-                                <line x1="-8" y1="18" x2="8" y2="18" stroke="#593a28" stroke-width="1.5"/>
-                            </g>
-                            <g transform="translate(64, 24)" class="anim-lantern">
-                                <rect x="-8" y="4" width="16" height="22" rx="7" fill="#ffe27a" stroke="#593a28" stroke-width="2.2"/>
-                                <line x1="-8" y1="11" x2="8" y2="11" stroke="#593a28" stroke-width="1.5"/>
-                                <line x1="-8" y1="18" x2="8" y2="18" stroke="#593a28" stroke-width="1.5"/>
-                            </g>
-                        </svg>
-                    </div>
-
-                    <div class="mt-1 px-4 py-1.5 rounded-full bg-gradient-to-b from-[#fffdf8] to-[#f7ebd4] border-2.5 border-[#6b422d] shadow-[0_3.5px_0_#4a2b1c] text-xs font-extrabold text-[#452b20] text-center">
-                        <span id="farmPlayerName" class="text-[#d64550]">園丁小貓</span>：
-                        <span id="catMeowBubble">喵嗚～點「袋子種花」選好花種後，點擊空花盆就能種花囉！</span>
-                    </div>
-                </div>
+            <!-- 3B. 🐔 後山小牧場區（專屬日系木柵欄雞舍草地，購買的小雞會像貓狗一樣在牧場走動與下蛋） -->
+            <div id="chickenRanchSection" class="max-w-2xl mx-auto px-3 pt-1 pb-2">
+                <!-- 由 farm.js 動態渲染小牧場視覺場景與走動小雞 -->
             </div>
+
+
 
         </main>
 
-        <!-- ==================== 底部功能工具列（種花/採集合併 / 澆水 / 寵物[有買才顯示] / 回主頁） ==================== -->
+        <!-- ==================== 底部功能工具列（智能種採澆 / 背包 / 寵物[有買才顯示] / 回主頁） ==================== -->
         <div id="farmBottomDock" class="hidden shrine-bottom-dock">
-            <!-- 1. 種花/採集（預設為採花模式，點擊開啟選單可選回採花或選擇種子變種花） -->
-            <button type="button" id="toolBtn_plantHarvest" onclick="onPlantHarvestToolClick()" class="washi-square-btn dock-3-btn active-tool">
+            <!-- 1. 智能互動（空盆選種 / 成長中澆水 / 開花採收） -->
+            <button type="button" id="toolBtn_plantHarvest" onclick="onPlantHarvestToolClick()" class="washi-square-btn dock-3-btn active-tool" title="點擊花盆自動智能種花/澆水/採收，點此按鈕可挑選預設種子">
                 <svg width="26" height="24" viewBox="0 0 30 28">
                     <path d="M8 13 C8 6, 22 6, 22 13" fill="none" stroke="#593a28" stroke-width="2.4"/>
                     <path d="M5 13 H25 L22 24 H8 Z" fill="#d9a76a" stroke="#593a28" stroke-width="2.3" stroke-linejoin="round"/>
                     <circle cx="12" cy="11" r="3" fill="#ff758f" stroke="#593a28" stroke-width="1.8"/>
                     <circle cx="18" cy="11" r="3" fill="#ffe27a" stroke="#593a28" stroke-width="1.8"/>
                 </svg>
-                <span id="plantHarvestToolLabel" class="text-xs font-black mt-0.5 truncate max-w-[96px]">採花</span>
+                <span id="plantHarvestToolLabel" class="text-[11px] font-black mt-0.5 truncate max-w-[96px]">智能種採</span>
             </button>
 
-            <!-- 2. 澆水 -->
-            <button type="button" id="toolBtn_water" onclick="selectFarmTool('water')" class="washi-square-btn dock-3-btn">
-                <svg width="27" height="24" viewBox="0 0 32 28">
-                    <rect x="10" y="10" width="14" height="13" rx="3" fill="#f5be41" stroke="#593a28" stroke-width="2.2"/>
-                    <path d="M24 12 C29 12, 29 20, 24 20" fill="none" stroke="#593a28" stroke-width="2.3"/>
-                    <path d="M10 16 L3 10" stroke="#593a28" stroke-width="2.5" stroke-linecap="round"/>
-                    <ellipse cx="3" cy="9" rx="2" ry="3.5" fill="#bae6fd" stroke="#593a28" stroke-width="1.8"/>
-                </svg>
-                <span class="text-xs font-black mt-0.5">澆水</span>
+            <!-- 2. 背包（放置材料與道具） -->
+            <button type="button" id="toolBtn_bag" onclick="openGardenBagModal()" class="washi-square-btn dock-3-btn" title="開啟御花園材料與道具背包">
+                <span class="text-xl leading-none">🎒</span>
+                <span class="text-xs font-black mt-0.5">背包</span>
+                <span id="dockBagCountBadge" class="hidden washi-badge">0</span>
             </button>
 
             <!-- 3. 寵物（有買寵物才顯示，點擊查看寵物相關資訊與餵食） -->
@@ -765,32 +702,18 @@
         </div>
     </div>
 
-    <!-- ==================== 彈窗 1：種花/採集選單（預設採花，選種子即切換種花） ==================== -->
+    <!-- ==================== 彈窗 1：選擇花種播種視窗（點擊空花盆自動跳出） ==================== -->
     <div id="seedShopModal" onclick="if(event.target===this) closeModalPanel('seedShopModal')" class="hidden fixed inset-0 bg-black/50 backdrop-blur-xs z-50 flex items-center justify-center p-4">
         <div class="shrine-modal-card max-w-xl w-full max-h-[85vh] flex flex-col overflow-hidden" onclick="event.stopPropagation()">
             <div class="bg-gradient-to-r from-[#ffe6ec] to-[#f8e7c8] border-b-3 border-[#6b4430] px-5 py-3.5 flex items-center justify-between shrink-0">
-                <h3 class="font-jp-serif font-black text-base text-[#5a3e2b]">種花 / 採集選單</h3>
+                <h3 id="seedShopModalTitle" class="font-jp-serif font-black text-base text-[#5a3e2b]">🌱 選擇要種下的花種</h3>
                 <button type="button" onclick="closeModalPanel('seedShopModal')" class="text-[#5a3e2b] hover:text-black font-black text-lg">✕</button>
             </div>
             <div id="seedShopScrollBody" style="overflow-y: auto; -webkit-overflow-scrolling: touch; touch-action: pan-y; overscroll-behavior: contain;" class="p-4 space-y-3 flex-1 min-h-0">
-                <button type="button" id="selectHarvestModeBtn" onclick="chooseHarvestModeFromMenu()"
-                    class="w-full p-3 rounded-2xl border-2.5 border-[#6b4430] bg-[#ffe27a] hover:bg-[#ffeb9e] shadow-[0_3px_0_#4d2f20] flex items-center justify-between gap-2 text-left transition">
-                    <div class="flex items-center gap-2.5">
-                        <span class="text-2xl">🧺</span>
-                        <div>
-                            <div class="text-sm font-black text-[#4a3228]">採花模式（預設）</div>
-                            <div class="text-[11px] font-bold text-[#6e503b]">點擊已開花的花盆進行採收或拜訪摘花</div>
-                        </div>
-                    </div>
-                    <span id="harvestModeActiveTag" class="px-2.5 py-0.5 rounded-full bg-[#fffdf8] border border-[#593a28] text-[10px] font-black text-[#8f4452]">使用中</span>
-                </button>
-
-                <div class="border-t-2 border-dashed border-[#d4bfa0] pt-2">
-                    <p id="selectedSeedHint" class="text-xs font-extrabold text-[#5a3e2b] bg-[#f5e7cc] px-3.5 py-2 rounded-xl border-2 border-[#6b4430] mb-2.5">
-                        選擇下方任一花種袋子，即可切換為「種花模式」：
-                    </p>
-                    <div id="seedShopGrid" class="grid grid-cols-3 gap-2"></div>
-                </div>
+                <p id="selectedSeedHint" class="text-xs font-extrabold text-[#5a3e2b] bg-[#f5e7cc] px-3.5 py-2 rounded-xl border-2 border-[#6b4430]">
+                    💡 點擊空花盆選種子種下 → 成長中點擊直接澆水 → 開花後點擊直接採收！
+                </p>
+                <div id="seedShopGrid" class="grid grid-cols-3 gap-2"></div>
             </div>
         </div>
     </div>
@@ -806,7 +729,7 @@
                 <div class="p-3 rounded-2xl bg-[#fff4d4] border-2.5 border-[#6b4430] space-y-1.5">
                     <div class="flex items-center justify-between gap-2">
                         <div class="min-w-0">
-                            <div class="text-xs font-black text-[#5a3e2b]">🎲 隨機串門子（無次數上限）</div>
+                            <div class="text-xs font-black text-[#5a3e2b]">🎲 隨機串門子（每日上限 20 次）</div>
                         </div>
                         <button type="button" id="randomStrangerVisitBtn" onclick="visitRandomStrangerGarden()"
                             class="px-3.5 py-2 rounded-xl bg-gradient-to-b from-[#ff9eb5] to-[#e06883] border-2 border-[#593a28] text-white text-xs font-black shadow-2xs shrink-0">
@@ -941,6 +864,28 @@
                 <button type="button" onclick="closeModalPanel('coopHeartPotModal')" class="text-[#5a3e2b] hover:text-black font-black text-lg">✕</button>
             </div>
             <div id="coopHeartPotModalBody" class="p-4 sm:p-5 space-y-3.5 max-h-[82vh] overflow-y-auto"></div>
+        </div>
+    </div>
+
+    <!-- ==================== 彈窗 11：🎒 御花園背包（材料與道具） ==================== -->
+    <div id="gardenBagModal" onclick="if(event.target===this) closeModalPanel('gardenBagModal')" class="hidden fixed inset-0 bg-black/50 backdrop-blur-xs z-50 flex items-center justify-center p-4">
+        <div class="shrine-modal-card max-w-lg w-full overflow-hidden" onclick="event.stopPropagation()">
+            <div class="bg-gradient-to-r from-[#ffe6ec] to-[#f8e7c8] border-b-3 border-[#6b4430] px-5 py-3.5 flex items-center justify-between">
+                <h3 class="font-jp-serif font-black text-base text-[#5a3e2b]">🎒 御花園背包・材料區</h3>
+                <button type="button" onclick="closeModalPanel('gardenBagModal')" class="text-[#5a3e2b] hover:text-black font-black text-lg">✕</button>
+            </div>
+            <div id="gardenBagModalBody" class="p-4 sm:p-5 space-y-3.5 max-h-[80vh] overflow-y-auto"></div>
+        </div>
+    </div>
+
+    <!-- ==================== 彈窗 12：🐔 小牧場管理視窗（餵食小雞 / 撿蛋 / 查看狀態） ==================== -->
+    <div id="chickenRanchModal" onclick="if(event.target===this) closeModalPanel('chickenRanchModal')" class="hidden fixed inset-0 bg-black/50 backdrop-blur-xs z-50 flex items-center justify-center p-4">
+        <div class="shrine-modal-card max-w-lg w-full overflow-hidden" onclick="event.stopPropagation()">
+            <div class="bg-gradient-to-r from-[#fff3c4] via-[#ffe6ec] to-[#f8e7c8] border-b-3 border-[#6b4430] px-5 py-3.5 flex items-center justify-between">
+                <h3 class="font-jp-serif font-black text-base text-[#5a3e2b]">🐔 後山小牧場・養雞與撿蛋</h3>
+                <button type="button" onclick="closeModalPanel('chickenRanchModal')" class="text-[#5a3e2b] hover:text-black font-black text-lg">✕</button>
+            </div>
+            <div id="chickenRanchModalBody" class="p-4 sm:p-5 space-y-3.5 max-h-[80vh] overflow-y-auto"></div>
         </div>
     </div>
 
