@@ -1365,6 +1365,7 @@ function createDefaultFarmProfile(playerId, nickname) {
         dailyRandomVisit: { date: '', count: 0 },
         guestbook: [],
         snacks: 0,
+        coopAccelerators: 0,
         totalWaterGivenCount: 0,
         pets: [],
         pet: null,
@@ -1439,6 +1440,7 @@ function normalizeFarmDoc(rawDoc, playerId, nickname) {
         dailyRandomVisit: (rawDoc.dailyRandomVisit && typeof rawDoc.dailyRandomVisit === 'object') ? rawDoc.dailyRandomVisit : { date: '', count: 0 },
         guestbook: normalizedGb,
         snacks: Math.max(0, Math.floor(Number(rawDoc.snacks || 0))),
+        coopAccelerators: Math.max(0, Math.floor(Number(rawDoc.coopAccelerators || 0))),
         totalWaterGivenCount: Math.max(0, Math.floor(Number(rawDoc.totalWaterGivenCount || 0))),
         pets: (() => {
             const rawList = Array.isArray(rawDoc.pets)
@@ -4618,11 +4620,25 @@ async function feedAllMyPatrolPets() {
     );
 }
 
-// 開啟寵物與零食商店彈窗（第1隻500、第2隻700、第3隻900...以此類推）
-function openPetShopModal() {
+// 御花園商店（分「道具」與「寵物」二區）
+const COOP_ACCELERATOR_PRICE_COINS = 3000;
+const COOP_ACCELERATOR_REDUCE_MS = 10 * 60 * 1000; // -10 分鐘
+let currentPetShopCategory = 'items'; // 'items' (道具) | 'pets' (寵物)
+
+function switchPetShopCategory(cat) {
+    currentPetShopCategory = (cat === 'pets') ? 'pets' : 'items';
+    renderPetShopModal();
+}
+window.switchPetShopCategory = switchPetShopCategory;
+
+// 開啟御花園商店彈窗
+function openPetShopModal(defaultCategory = '') {
     if (farmState.isReadOnlyGuest) {
         showFarmToast('👀 純訪客模式', '請先登入自己的御花園帳號再使用商店喔！');
         return;
+    }
+    if (defaultCategory === 'items' || defaultCategory === 'pets') {
+        currentPetShopCategory = defaultCategory;
     }
     renderPetShopModal();
     openModalPanel('petShopModal');
@@ -4634,11 +4650,101 @@ function renderPetShopModal() {
 
     const myCoins = Math.max(0, Number(farmState.myFarm.coins || 0));
     const mySnacks = Math.max(0, Number(farmState.myFarm.snacks || 0));
+    const myCoopAcc = Math.max(0, Number(farmState.myFarm.coopAccelerators || 0));
     const defInfo = getGardenPetDefenseInfo(farmState.myFarm, Date.now());
     const ownedCount = defInfo.allPets.length;
     const nextPrice = getNextPetAdoptionPrice(ownedCount);
     const nextCount = ownedCount + 1;
     const nextChance = computePetBlockChancePct(nextCount);
+
+    const isItemsTab = (currentPetShopCategory === 'items');
+
+    const categoryTabsHtml = `
+        <div class="grid grid-cols-2 gap-2 p-1.5 rounded-2xl bg-[#f5e7cc] border-2 border-[#6b4430]">
+            <button type="button" onclick="switchPetShopCategory('items')"
+                class="py-2 px-3 rounded-xl text-xs sm:text-sm font-black transition flex items-center justify-center gap-1.5 ${isItemsTab
+                    ? 'bg-gradient-to-b from-[#ffe27a] to-[#f4c44e] border-2 border-[#593a28] text-[#4a3228] shadow-2xs'
+                    : 'bg-white/70 hover:bg-white text-[#6e503b] border border-transparent'}">
+                <span>🎒 道具區</span>
+            </button>
+            <button type="button" onclick="switchPetShopCategory('pets')"
+                class="py-2 px-3 rounded-xl text-xs sm:text-sm font-black transition flex items-center justify-center gap-1.5 ${!isItemsTab
+                    ? 'bg-gradient-to-b from-[#ff9eb5] to-[#e06883] border-2 border-[#593a28] text-white shadow-2xs'
+                    : 'bg-white/70 hover:bg-white text-[#6e503b] border border-transparent'}">
+                <span>🐾 寵物區</span>
+            </button>
+        </div>
+    `;
+
+    const itemsSectionHtml = `
+        <div class="space-y-3">
+            <!-- 道具 1：同心花盆澆水加速露（-10分鐘・3000元） -->
+            <div class="p-3 rounded-2xl bg-gradient-to-br from-[#fff5f7] via-white to-[#e0f2fe]/60 border-2 border-[#6b4430] shadow-[0_2px_0_#4d2f20] space-y-2">
+                <div class="flex items-start justify-between gap-2">
+                    <div class="flex items-start gap-2.5 min-w-0">
+                        <span class="text-2xl sm:text-3xl shrink-0 mt-0.5">🧪</span>
+                        <div class="min-w-0 space-y-0.5">
+                            <div class="flex flex-wrap items-center gap-1.5">
+                                <span class="text-xs sm:text-sm font-black text-[#8f4452]">💞 同心花盆甘露（-10分鐘）</span>
+                                <span class="px-2 py-0.5 rounded-full bg-[#ffe6ec] border border-[#8f4452] text-[10px] font-black text-[#8f4452]">
+                                    持有：${myCoopAcc} 瓶
+                                </span>
+                            </div>
+                            <div class="text-[11px] font-bold text-[#4a3228] leading-relaxed">
+                                專用於「💞 紅線同心花盆」！當<strong>雙方澆水完成並開始倒數</strong>時，於同心花盆視窗中使用，可立即縮短 <strong>10 分鐘</strong> 倒數時間。
+                            </div>
+                        </div>
+                    </div>
+                    <span class="px-2.5 py-0.5 rounded-full bg-[#ffe27a] border border-[#593a28] text-xs font-black text-[#4a3228] shrink-0">
+                        🪙 ${COOP_ACCELERATOR_PRICE_COINS} 元
+                    </span>
+                </div>
+                <div class="grid grid-cols-2 gap-1.5 pt-0.5">
+                    <button type="button" onclick="buyCoopAcceleratorItem(1)"
+                        class="py-2 px-2 rounded-xl bg-gradient-to-b from-[#ff9eb5] to-[#e06883] hover:opacity-95 border-2 border-[#593a28] text-xs font-black text-white shadow-2xs">
+                        購買 1 瓶（${COOP_ACCELERATOR_PRICE_COINS} 元）
+                    </button>
+                    <button type="button" onclick="buyCoopAcceleratorItem(3)"
+                        class="py-2 px-2 rounded-xl bg-[#fff0f3] hover:bg-[#ffe0e8] border-2 border-[#593a28] text-xs font-black text-[#8f4452]">
+                        購買 3 瓶（${COOP_ACCELERATOR_PRICE_COINS * 3} 元）
+                    </button>
+                </div>
+            </div>
+
+            <!-- 道具 2：寵物美味零食（100 金幣） -->
+            <div class="p-3 rounded-2xl bg-white border-2 border-[#6b4430] shadow-[0_2px_0_#4d2f20] space-y-2">
+                <div class="flex items-start justify-between gap-2">
+                    <div class="flex items-start gap-2.5 min-w-0">
+                        <span class="text-2xl sm:text-3xl shrink-0 mt-0.5">🍖</span>
+                        <div class="min-w-0 space-y-0.5">
+                            <div class="flex flex-wrap items-center gap-1.5">
+                                <span class="text-xs sm:text-sm font-black text-[#4a3228]">寵物美味零食</span>
+                                <span class="px-2 py-0.5 rounded-full bg-[#fff4d4] border border-[#6b4430] text-[10px] font-black text-[#5a3e2b]">
+                                    持有：${mySnacks} 份
+                                </span>
+                            </div>
+                            <div class="text-[11px] font-bold text-[#6e503b] leading-relaxed">
+                                餵食守護寵物補充體力，每 8 小時需餵食 1 次，吃飽才會抵擋偷菜。
+                            </div>
+                        </div>
+                    </div>
+                    <span class="px-2.5 py-0.5 rounded-full bg-[#ffe27a] border border-[#593a28] text-xs font-black text-[#4a3228] shrink-0">
+                        🪙 ${PET_SNACK_PRICE_COINS} 元
+                    </span>
+                </div>
+                <div class="grid grid-cols-2 gap-1.5 pt-0.5">
+                    <button type="button" onclick="buyPetSnack(1)"
+                        class="py-2 px-2 rounded-xl bg-[#ffe27a] hover:bg-[#ffeb9e] border-2 border-[#593a28] text-xs font-black text-[#4a3228]">
+                        購買 1 份（${PET_SNACK_PRICE_COINS} 元）
+                    </button>
+                    <button type="button" onclick="buyPetSnack(5)"
+                        class="py-2 px-2 rounded-xl bg-[#fff4d4] hover:bg-[#ffe89e] border-2 border-[#593a28] text-xs font-black text-[#4a3228]">
+                        購買 5 份（${PET_SNACK_PRICE_COINS * 5} 元）
+                    </button>
+                </div>
+            </div>
+        </div>
+    `;
 
     const ownedSummaryHtml = ownedCount > 0
         ? `
@@ -4653,89 +4759,107 @@ function renderPetShopModal() {
         `
         : '';
 
-    bodyEl.innerHTML = `
-        <div class="flex items-center justify-between px-3.5 py-2 rounded-xl bg-[#f5e7cc] border-2 border-[#6b4430] text-xs font-black text-[#5a3e2b]">
-            <span>🪙 目前持有金幣：${myCoins}</span>
-            <span>🍖 持有零食：${mySnacks} 份</span>
-        </div>
+    const petsSectionHtml = `
+        <div class="space-y-3">
+            ${ownedSummaryHtml}
 
-        ${ownedSummaryHtml}
+            <!-- 守護狗狗 / 守護貓咪 / 守護兔子（第1隻500、第2隻700、第3隻900...・7 天壽命） -->
+            <div class="p-3 rounded-2xl bg-[#fff8eb] border-2 border-[#6b4430] shadow-[0_2px_0_#4d2f20] space-y-2.5">
+                <div class="flex items-center justify-between">
+                    <span class="text-xs sm:text-sm font-black text-[#8f4452]">🐾 領養第 ${nextCount} 隻守護寵物（7 天）</span>
+                    <span class="px-2.5 py-0.5 rounded-full bg-[#ffd6e0] border border-[#593a28] text-xs font-black text-[#8f4452]">
+                        🪙 ${nextPrice} 元
+                    </span>
+                </div>
 
-        <!-- 零食商品（100 金幣・精簡緊湊框架） -->
-        <div class="p-2.5 rounded-xl bg-white border-2 border-[#6b4430] shadow-[0_2px_0_#4d2f20] space-y-1.5">
-            <div class="flex items-center justify-between gap-2">
-                <div class="flex items-center gap-2 min-w-0">
-                    <span class="text-2xl shrink-0">🍖</span>
-                    <div class="min-w-0">
-                        <div class="text-xs font-black text-[#4a3228]">寵物美味零食</div>
-                        <div class="text-[10px] font-bold text-[#6e503b] truncate">每 8 小時需餵食 1 次，吃飽才會抵擋偷菜</div>
+                <div>
+                    <label class="block text-[11px] font-black text-[#5a3e2b] mb-1">✏️ 請先幫你的寵物命名（最多 8 字）：</label>
+                    <input type="text" id="petShopCustomNameInput" maxlength="8" placeholder="例如：小柴、麻糬、小白..."
+                        class="w-full px-3 py-1.5 rounded-xl border-2 border-[#6b4430] bg-white text-xs font-bold text-[#4a3228] outline-none">
+                </div>
+
+                <div class="grid grid-cols-3 gap-1.5 sm:gap-2">
+                    <div class="p-2 rounded-xl bg-white border-2 border-[#6b4430] flex flex-col items-center text-center space-y-1">
+                        ${getPatrolPetSvg('dog', true, 48)}
+                        <div class="text-[11px] font-black text-[#4a3228]">🐶 守護狗狗</div>
+                        <div class="text-[9px] font-bold text-[#6e503b] leading-snug flex-1">隨機3色・擋偷10%機率反扣金幣給主人</div>
+                        <button type="button" onclick="buyGardenPet('dog')"
+                            class="w-full py-1.5 px-1 rounded-lg bg-gradient-to-b from-[#ff9eb5] to-[#e06883] border-2 border-[#593a28] text-white text-[10px] font-black shadow-2xs">
+                            ${nextPrice} 元領養
+                        </button>
                     </div>
-                </div>
-                <span class="px-2 py-0.5 rounded-full bg-[#ffe27a] border border-[#593a28] text-[11px] font-black text-[#4a3228] shrink-0">
-                    🪙 ${PET_SNACK_PRICE_COINS} 元
-                </span>
-            </div>
-            <div class="grid grid-cols-2 gap-1.5">
-                <button type="button" onclick="buyPetSnack(1)"
-                    class="py-1.5 px-2 rounded-lg bg-[#ffe27a] hover:bg-[#ffeb9e] border-2 border-[#593a28] text-[11px] font-black text-[#4a3228]">
-                    購買 1 份（${PET_SNACK_PRICE_COINS} 金幣）
-                </button>
-                <button type="button" onclick="buyPetSnack(5)"
-                    class="py-1.5 px-2 rounded-lg bg-[#fff4d4] hover:bg-[#ffe89e] border-2 border-[#593a28] text-[11px] font-black text-[#4a3228]">
-                    購買 5 份（${PET_SNACK_PRICE_COINS * 5} 金幣）
-                </button>
-            </div>
-        </div>
 
-        <!-- 守護狗狗 / 守護貓咪 / 守護兔子（第1隻500、第2隻700、第3隻900...・7 天壽命） -->
-        <div class="p-3 rounded-2xl bg-[#fff8eb] border-2 border-[#6b4430] shadow-[0_2px_0_#4d2f20] space-y-2.5">
-            <div class="flex items-center justify-between">
-                <span class="text-xs sm:text-sm font-black text-[#8f4452]">🐾 領養第 ${nextCount} 隻守護寵物（7 天）</span>
-                <span class="px-2.5 py-0.5 rounded-full bg-[#ffd6e0] border border-[#593a28] text-xs font-black text-[#8f4452]">
-                    🪙 ${nextPrice} 元
-                </span>
-            </div>
+                    <div class="p-2 rounded-xl bg-white border-2 border-[#6b4430] flex flex-col items-center text-center space-y-1">
+                        ${getPatrolPetSvg('cat', true, 48)}
+                        <div class="text-[11px] font-black text-[#4a3228]">🐱 守護貓咪</div>
+                        <div class="text-[9px] font-bold text-[#6e503b] leading-snug flex-1">隨機3色・訪客澆水10%機率減時 -3%</div>
+                        <button type="button" onclick="buyGardenPet('cat')"
+                            class="w-full py-1.5 px-1 rounded-lg bg-gradient-to-b from-[#ff9eb5] to-[#e06883] border-2 border-[#593a28] text-white text-[10px] font-black shadow-2xs">
+                            ${nextPrice} 元領養
+                        </button>
+                    </div>
 
-            <div>
-                <label class="block text-[11px] font-black text-[#5a3e2b] mb-1">✏️ 請先幫你的寵物命名（最多 8 字）：</label>
-                <input type="text" id="petShopCustomNameInput" maxlength="8" placeholder="例如：小柴、麻糬、小白..."
-                    class="w-full px-3 py-1.5 rounded-xl border-2 border-[#6b4430] bg-white text-xs font-bold text-[#4a3228] outline-none">
-            </div>
-
-            <div class="grid grid-cols-3 gap-1.5 sm:gap-2">
-                <div class="p-2 rounded-xl bg-white border-2 border-[#6b4430] flex flex-col items-center text-center space-y-1">
-                    ${getPatrolPetSvg('dog', true, 48)}
-                    <div class="text-[11px] font-black text-[#4a3228]">🐶 守護狗狗</div>
-                    <div class="text-[9px] font-bold text-[#6e503b] leading-snug flex-1">隨機3色・擋偷10%機率反扣金幣給主人</div>
-                    <button type="button" onclick="buyGardenPet('dog')"
-                        class="w-full py-1.5 px-1 rounded-lg bg-gradient-to-b from-[#ff9eb5] to-[#e06883] border-2 border-[#593a28] text-white text-[10px] font-black shadow-2xs">
-                        ${nextPrice} 元領養
-                    </button>
-                </div>
-
-                <div class="p-2 rounded-xl bg-white border-2 border-[#6b4430] flex flex-col items-center text-center space-y-1">
-                    ${getPatrolPetSvg('cat', true, 48)}
-                    <div class="text-[11px] font-black text-[#4a3228]">🐱 守護貓咪</div>
-                    <div class="text-[9px] font-bold text-[#6e503b] leading-snug flex-1">隨機3色・訪客澆水10%機率減時 -3%</div>
-                    <button type="button" onclick="buyGardenPet('cat')"
-                        class="w-full py-1.5 px-1 rounded-lg bg-gradient-to-b from-[#ff9eb5] to-[#e06883] border-2 border-[#593a28] text-white text-[10px] font-black shadow-2xs">
-                        ${nextPrice} 元領養
-                    </button>
-                </div>
-
-                <div class="p-2 rounded-xl bg-white border-2 border-[#6b4430] flex flex-col items-center text-center space-y-1">
-                    ${getPatrolPetSvg('rabbit', true, 48)}
-                    <div class="text-[11px] font-black text-[#4a3228]">🐰 守護兔子</div>
-                    <div class="text-[9px] font-bold text-[#6e503b] leading-snug flex-1">隨機3色・兼備狗+貓能力（各 7% 機率）</div>
-                    <button type="button" onclick="buyGardenPet('rabbit')"
-                        class="w-full py-1.5 px-1 rounded-lg bg-gradient-to-b from-[#ff9eb5] to-[#e06883] border-2 border-[#593a28] text-white text-[10px] font-black shadow-2xs">
-                        ${nextPrice} 元領養
-                    </button>
+                    <div class="p-2 rounded-xl bg-white border-2 border-[#6b4430] flex flex-col items-center text-center space-y-1">
+                        ${getPatrolPetSvg('rabbit', true, 48)}
+                        <div class="text-[11px] font-black text-[#4a3228]">🐰 守護兔子</div>
+                        <div class="text-[9px] font-bold text-[#6e503b] leading-snug flex-1">隨機3色・兼備狗+貓能力（各 7% 機率）</div>
+                        <button type="button" onclick="buyGardenPet('rabbit')"
+                            class="w-full py-1.5 px-1 rounded-lg bg-gradient-to-b from-[#ff9eb5] to-[#e06883] border-2 border-[#593a28] text-white text-[10px] font-black shadow-2xs">
+                            ${nextPrice} 元領養
+                        </button>
+                    </div>
                 </div>
             </div>
         </div>
     `;
+
+    bodyEl.innerHTML = `
+        <div class="flex flex-wrap items-center justify-between gap-2 px-3.5 py-2 rounded-xl bg-[#f5e7cc] border-2 border-[#6b4430] text-xs font-black text-[#5a3e2b]">
+            <span>🪙 金幣：${myCoins}</span>
+            <div class="flex items-center gap-2.5">
+                <span>🧪 甘露：${myCoopAcc} 瓶</span>
+                <span>🍖 零食：${mySnacks} 份</span>
+            </div>
+        </div>
+
+        ${categoryTabsHtml}
+
+        ${isItemsTab ? itemsSectionHtml : petsSectionHtml}
+    `;
 }
+
+async function buyCoopAcceleratorItem(qty = 1) {
+    if (!farmState.myFarm) return;
+    const count = Math.max(1, Math.floor(Number(qty) || 1));
+    const totalCost = count * COOP_ACCELERATOR_PRICE_COINS;
+    const curCoins = Math.max(0, Number(farmState.myFarm.coins || 0));
+
+    if (curCoins < totalCost) {
+        showFarmToast('🪙 金幣不足', `購買 ${count} 瓶同心花盆甘露需要 ${totalCost} 元，你目前只有 ${curCoins} 金幣！`);
+        return;
+    }
+
+    const nowTs = Date.now();
+    farmState.myFarm.coins = curCoins - totalCost;
+    farmState.myFarm.coopAccelerators = Math.max(0, Number(farmState.myFarm.coopAccelerators || 0)) + count;
+    farmState.myFarm.updatedAt = nowTs;
+
+    renderAllFarmUI();
+    renderPetShopModal();
+
+    await fbPatch(`${FARM_ROOT_NODE}/${farmState.playerId}`, {
+        coins: farmState.myFarm.coins,
+        coopAccelerators: farmState.myFarm.coopAccelerators,
+        updatedAt: nowTs
+    });
+
+    showFarmToast(
+        '🧪 購買同心花盆甘露成功！',
+        `已購買 ${count} 瓶「💞 同心花盆甘露」（-${totalCost} 元），目前共有 ${farmState.myFarm.coopAccelerators} 瓶！
+當同心花盆雙方澆水並開始倒數時，可立即使用縮短 10 分鐘！`
+    );
+}
+window.buyCoopAcceleratorItem = buyCoopAcceleratorItem;
 
 async function buyPetSnack(qty = 1) {
     if (!farmState.myFarm) return;
@@ -6081,12 +6205,31 @@ function renderCoopHeartPotModal() {
                         ${escapeHtml(partner.nickname)}：${wPartner ? '💧 已澆水' : '⏳ 尚未澆水'}
                     </div>
                 </div>
-                ${rt.bothWatered ? `
-                    <div class="p-3 rounded-2xl bg-[#e0f2fe]/70 border-2 border-[#0284c7] space-y-1">
+                ${rt.bothWatered ? (() => {
+                    const myAccCount = Math.max(0, Number((farmState.myFarm && farmState.myFarm.coopAccelerators) || 0));
+                    return `
+                    <div class="p-3 rounded-2xl bg-[#e0f2fe]/70 border-2 border-[#0284c7] space-y-2">
                         <div class="text-xs font-black text-[#0369a1]">⏳ 雙方皆已澆水！第 ${rt.stage} 階段倒數計時中</div>
                         <div class="text-base font-mono font-black text-[#4a3228]">${formatJpRemainTime(rt.remainSec)}</div>
+                        <div class="pt-1 border-t border-[#0284c7]/25 flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-2">
+                            <span class="text-[11px] font-black text-[#4a3228] text-left">
+                                🧪 同心花盆甘露（-10分鐘）：持有 <strong>${myAccCount}</strong> 瓶
+                            </span>
+                            ${myAccCount > 0 ? `
+                                <button type="button" onclick="useCoopHeartPotAccelerator('${escapeHtml(partner.id)}')"
+                                    class="px-3 py-1.5 rounded-xl bg-gradient-to-b from-[#ff9eb5] to-[#e06883] hover:opacity-95 border-2 border-[#593a28] text-xs font-black text-white shadow-2xs shrink-0">
+                                    ⚡ 使用道具（-10分鐘）
+                                </button>
+                            ` : `
+                                <button type="button" onclick="closeModalPanel('coopHeartPotModal'); openPetShopModal('items');"
+                                    class="px-3 py-1.5 rounded-xl bg-[#ffe27a] hover:bg-[#ffeb9e] border-2 border-[#593a28] text-xs font-black text-[#4a3228] shrink-0">
+                                    🏪 前往道具商店購買（3000元）
+                                </button>
+                            `}
+                        </div>
                     </div>
-                ` : (!wMe ? `
+                `;
+                })() : (!wMe ? `
                     <button type="button" onclick="waterCoopHeartFlower('${escapeHtml(partner.id)}')"
                         class="w-full py-2.5 px-4 rounded-2xl bg-[#ffe27a] hover:bg-[#ffeb9e] border-2.5 border-[#593a28] text-xs sm:text-sm font-black text-[#4a3228] shadow">
                         💧 為第 ${rt.stage} 階段澆水（雙人皆澆水即開始 4 小時倒數）
@@ -6448,6 +6591,79 @@ async function waterCoopHeartFlower(partnerId) {
     }
 }
 
+async function useCoopHeartPotAccelerator(partnerId) {
+    if (isCoopActionBusy || !farmState.myFarm) return;
+    const partner = farmState.friends.find(f => String(f.id) === String(partnerId));
+    if (!partner) return;
+
+    const myAccCount = Math.max(0, Number(farmState.myFarm.coopAccelerators || 0));
+    if (myAccCount <= 0) {
+        showFarmToast('🧪 道具不足', '你目前沒有「💞 同心花盆甘露」，請先到商店的「道具區」花費 3000 元購買！');
+        return;
+    }
+
+    isCoopActionBusy = true;
+    try {
+        const s = activeCoopSlotIndex;
+        const pk = getCoopPairKey(farmState.playerId, partner.id);
+        const nowTs = Date.now();
+        const latest = await fetchCoopPotForPartner(partner.id, partner.nickname, true, s);
+        const rt = evaluateCoopPotRuntime(latest, farmState.playerId, partner.id, nowTs);
+
+        if (rt.status !== 'growing' || !rt.bothWatered || !rt.stageStartedAt) {
+            renderCoopHeartPotModal();
+            showFarmToast('⏳ 尚未進入倒數', '需等雙方皆完成本階段澆水並開始倒數計時後，才能使用「💞 同心花盆甘露（-10分鐘）」喔！');
+            return;
+        }
+
+        // 將本階段開始時間往前推 10 分鐘，立即縮短 10 分鐘倒數，並重新評估是否跨入下一階段或成熟
+        latest.stage = rt.stage;
+        latest.wateredStage = { ...rt.wateredStage };
+        latest.stageStartedAt = Math.max(1, Number(rt.stageStartedAt) - COOP_ACCELERATOR_REDUCE_MS);
+
+        const afterRt = evaluateCoopPotRuntime(latest, farmState.playerId, partner.id, nowTs);
+        if (afterRt.needsCloudAdvance) {
+            latest.status = afterRt.status;
+            latest.stage = afterRt.stage;
+            latest.stageStartedAt = afterRt.stageStartedAt;
+            latest.wateredStage = afterRt.wateredStage;
+        }
+        latest.updatedAt = nowTs;
+        coopPotCache[pk] = latest;
+
+        const nextAccCount = myAccCount - 1;
+        farmState.myFarm.coopAccelerators = nextAccCount;
+        farmState.myFarm.updatedAt = nowTs;
+
+        await Promise.all([
+            fbPatch(`${COOP_POTS_NODE}/${pk}`, {
+                status: latest.status,
+                stage: latest.stage,
+                stageStartedAt: latest.stageStartedAt,
+                wateredStage: latest.wateredStage,
+                updatedAt: nowTs
+            }),
+            fbPatch(`${FARM_ROOT_NODE}/${farmState.playerId}`, {
+                coopAccelerators: nextAccCount,
+                updatedAt: nowTs
+            })
+        ]);
+
+        renderAllFarmUI();
+        renderCoopHeartPotModal();
+
+        if (afterRt.status === 'mature') {
+            showFarmToast('✨ 同心花已完全盛開！', `已使用 1 瓶「💞 同心花盆甘露」（-10分鐘），花朵已完成全部階段盛開，快來採集吧！`);
+        } else if (afterRt.stage > rt.stage) {
+            showFarmToast(`🌱 已推進至第 ${afterRt.stage} 階段！`, `已使用 1 瓶「💞 同心花盆甘露」（-10分鐘），本階段倒數完成並進入第 ${afterRt.stage} 階段（剩餘 ${nextAccCount} 瓶）！`);
+        } else {
+            showFarmToast('⚡ 倒數時間 -10 分鐘！', `已使用 1 瓶「💞 同心花盆甘露」，同心花盆倒數已立即減少 10 分鐘（剩餘 ${nextAccCount} 瓶）！`);
+        }
+    } finally {
+        isCoopActionBusy = false;
+    }
+}
+
 async function harvestCoopHeartFlower(partnerId) {
     if (isCoopActionBusy || !farmState.myFarm) return;
     const partner = farmState.friends.find(f => String(f.id) === String(partnerId));
@@ -6566,4 +6782,5 @@ window.acceptCoopHeartPotInvite = acceptCoopHeartPotInvite;
 window.cancelOrUnlinkCoopHeartPot = cancelOrUnlinkCoopHeartPot;
 window.plantCoopHeartFlower = plantCoopHeartFlower;
 window.waterCoopHeartFlower = waterCoopHeartFlower;
+window.useCoopHeartPotAccelerator = useCoopHeartPotAccelerator;
 window.harvestCoopHeartFlower = harvestCoopHeartFlower;
