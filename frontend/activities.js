@@ -3376,18 +3376,20 @@ function renderHomeDailyNumberMatchCard(forceRender = false) {
     }
 
     cardEl.innerHTML = `
-        <div class="flex flex-wrap items-center justify-between gap-2 border-b border-pink-100/90 pb-2.5">
-            <div class="flex flex-wrap items-center gap-1.5">
-                <span class="text-base sm:text-lg">🔢</span>
-                <h3 class="text-sm sm:text-base font-bold font-serif-jp text-[#8f4452]">每日 1~100 幸運數字配對</h3>
-                ${participantCountBadgeHtml}
+        <div class="space-y-1.5 border-b border-pink-100/90 pb-2.5">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+                <div class="flex flex-wrap items-center gap-1.5">
+                    <span class="text-base sm:text-lg">🔢</span>
+                    <h3 class="text-sm sm:text-base font-bold font-serif-jp text-[#8f4452]">每日 1~100 幸運數字配對</h3>
+                    ${participantCountBadgeHtml}
+                </div>
+                ${statusBadgeHtml}
             </div>
-            ${statusBadgeHtml}
+            <p class="text-[11px] text-black font-bold leading-relaxed">
+                💡 規則：只會配對男 ⇄ 女；只要有異性<span class="text-red-600">『挑選相同數字-即提早結束』</span>並立即配對開啟聊天室！每天 19:59 截止填寫、20:00 自動清除數據重新開始。
+            </p>
         </div>
         ${bodyHtml}
-        <p class="text-[11px] text-black font-bold leading-relaxed">
-            💡 規則：只會配對男 ⇄ 女；只要有異性<span class="text-red-600">『挑選相同數字-即提早結束』</span>並立即配對開啟聊天室！每天 19:59 截止填寫、20:00 自動清除數據重新開始。
-        </p>
     `;
 }
 
