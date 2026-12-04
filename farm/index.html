@@ -824,7 +824,7 @@
         </div>
     </div>
 
-    <!-- ==================== 彈窗 3：庭園留言板（保留近 10 則普通留言 ＋ 最多 3 則釘選永不刪除） ==================== -->
+    <!-- ==================== 彈窗 3：庭園留言板（總上限嚴格 10 則：釘選最多 3 則永不刪除 ＋ 普通留言最多 10 - 釘選數） ==================== -->
     <div id="guestbookModal" onclick="if(event.target===this) closeModalPanel('guestbookModal')" class="hidden fixed inset-0 bg-black/50 backdrop-blur-xs z-50 flex items-center justify-center p-3 sm:p-5">
         <div class="shrine-modal-card max-w-lg sm:max-w-xl w-full overflow-hidden">
             <div class="bg-gradient-to-r from-[#ffe6ec] to-[#f8e7c8] border-b-3 border-[#6b4430] px-5 py-4 flex items-center justify-between">
@@ -832,8 +832,8 @@
                 <button type="button" onclick="closeModalPanel('guestbookModal')" class="text-[#5a3e2b] hover:text-black font-black text-lg">✕</button>
             </div>
             <div class="p-5 space-y-3.5">
-                <p class="text-xs font-bold text-[#785c46]">
-                    📌 一般留言保留最新 10 則（超過自動刪除）；園主可釘選最多 3 則重要留言永久保留！
+                <p id="guestbookRuleHint" class="text-xs font-bold text-[#785c46]">
+                    📌 留言板總上限 10 則（釘選最多 3 則永不刪除 ＋ 普通留言最多 7 則，超過自動刪除最舊普通留言）！
                 </p>
                 <form onsubmit="submitGardenGuestbook(event)" class="flex gap-2">
                     <input type="text" id="guestbookInput" maxlength="60" placeholder="在這個庭園留下一句暖心留言（上限60字）..."

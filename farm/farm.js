@@ -1010,7 +1010,10 @@ function openModalPanel(id) {
     const el = document.getElementById(id);
     if (el) {
         el.classList.remove('hidden');
-        if (id === 'guestbookModal') renderGuestbookModal();
+        if (id === 'guestbookModal') {
+            renderGuestbookModal();
+            syncGuestbookModalFromCloud().catch(() => {});
+        }
     }
 }
 
@@ -1488,17 +1491,36 @@ function normalizeFarmDoc(rawDoc, playerId, nickname) {
     };
 }
 
-// 4. 留言板規則：釘選最多 3 則永不刪除，普通留言保留近 10 則，超過自動刪除
+// 4. 留言板規則：總上限嚴格 10 則（釘選最多 3 則永不刪除 ＋ 普通留言最多 10 - 釘選數，超過自動刪除最舊普通留言）
+const GUESTBOOK_MAX_TOTAL = 10;
+const GUESTBOOK_MAX_PINNED = 3;
+
+function extractRawGuestbookArray(rawGb) {
+    if (Array.isArray(rawGb)) return rawGb.filter(Boolean);
+    if (rawGb && typeof rawGb === 'object') return Object.values(rawGb).filter(Boolean);
+    return [];
+}
+
 function sanitizeGuestbookList(list) {
-    const arr = Array.isArray(list) ? list.filter(item => item && typeof item === 'object' && item.text) : [];
+    const rawArr = extractRawGuestbookArray(list);
+    const seenIds = new Set();
+    const arr = [];
+    for (const item of rawArr) {
+        if (!item || typeof item !== 'object' || !item.text) continue;
+        const idStr = String(item.id || '');
+        if (idStr && seenIds.has(idStr)) continue;
+        if (idStr) seenIds.add(idStr);
+        arr.push(item);
+    }
     const pinned = arr.filter(m => Boolean(m.pinned))
         .sort((a, b) => Number(b.pinnedAt || b.ts || 0) - Number(a.pinnedAt || a.ts || 0))
-        .slice(0, 3);
+        .slice(0, GUESTBOOK_MAX_PINNED);
     const pinnedIds = new Set(pinned.map(m => String(m.id)));
+    const maxNormalCount = Math.max(0, GUESTBOOK_MAX_TOTAL - pinned.length);
     const normal = arr.filter(m => !pinnedIds.has(String(m.id)))
         .map(m => ({ ...m, pinned: false }))
         .sort((a, b) => Number(b.ts || 0) - Number(a.ts || 0))
-        .slice(0, 10);
+        .slice(0, maxNormalCount);
     return [...pinned, ...normal];
 }
 
@@ -1613,7 +1635,11 @@ async function enterFarmAsPlayer(playerId) {
             ? rawFarm.logs.length
             : (rawFarm.logs && typeof rawFarm.logs === 'object' ? Object.keys(rawFarm.logs).length : 0);
         if (prevRawLogsCount !== normalizedFarm.logs.length) {
-            fbPatch(`${FARM_ROOT_NODE}/${pid}`, { logs: normalizedFarm.logs }).catch(() => {});
+            fbPut(`${FARM_ROOT_NODE}/${pid}/logs`, normalizedFarm.logs).catch(() => {});
+        }
+        const prevRawGbCount = extractRawGuestbookArray(rawFarm.guestbook).length;
+        if (prevRawGbCount !== normalizedFarm.guestbook.length || !Array.isArray(rawFarm.guestbook)) {
+            fbPut(`${FARM_ROOT_NODE}/${pid}/guestbook`, normalizedFarm.guestbook).catch(() => {});
         }
     }
     syncFarmLightIndex(pid, nickname, normalizedFarm.exp, true);
@@ -2189,22 +2215,66 @@ function renderFarmPlots(forceFullRebuild = false) {
     grid.innerHTML = tilesHtml.join('');
 }
 
-// 4. 留言板：保留近 10 則普通留言（超過刪除）＋ 園主可釘選最多 3 則永不刪除
+// 4. 留言板：總上限嚴格 10 則（釘選最多 3 則永不刪除 ＋ 普通留言最多 10 - 釘選數，超過自動刪除舊留言）
+async function syncGuestbookModalFromCloud() {
+    if (farmState.isReadOnlyGuest) return;
+    const isVisiting = Boolean(farmState.viewingOwnerId && farmState.viewingOwnerId !== farmState.playerId);
+    const ownerId = isVisiting ? farmState.viewingOwnerId : farmState.playerId;
+    const targetFarm = isVisiting ? farmState.viewingFarm : farmState.myFarm;
+    if (!ownerId || !targetFarm) return;
+
+    const rawFarm = await fbGet(`${FARM_ROOT_NODE}/${ownerId}`);
+    if (!rawFarm || typeof rawFarm !== 'object') return;
+
+    const rawArr = extractRawGuestbookArray(rawFarm.guestbook);
+    const cleanedGb = sanitizeGuestbookList(rawArr);
+
+    if (rawArr.length !== cleanedGb.length || !Array.isArray(rawFarm.guestbook)) {
+        await fbPut(`${FARM_ROOT_NODE}/${ownerId}/guestbook`, cleanedGb).catch(() => {});
+    }
+
+    targetFarm.guestbook = cleanedGb;
+    if (!isVisiting && farmState.myFarm) {
+        farmState.myFarm.guestbook = cleanedGb;
+    }
+
+    const modalEl = document.getElementById('guestbookModal');
+    if (modalEl && !modalEl.classList.contains('hidden')) {
+        renderGuestbookModal();
+    }
+    const gbCountTag = document.getElementById('guestbookCountTag');
+    if (gbCountTag) {
+        gbCountTag.textContent = String(cleanedGb.length);
+    }
+}
+
 function renderGuestbookModal() {
     const isVisiting = Boolean(farmState.viewingOwnerId && farmState.viewingOwnerId !== farmState.playerId);
     const targetFarm = isVisiting ? farmState.viewingFarm : farmState.myFarm;
     if (!targetFarm) return;
 
+    const msgs = sanitizeGuestbookList(targetFarm.guestbook || []);
+    targetFarm.guestbook = msgs;
+    const pinnedCount = msgs.filter(m => m.pinned).length;
+    const normalCount = msgs.length - pinnedCount;
+
     const titleEl = document.getElementById('guestbookModalTitle');
     if (titleEl) {
-        titleEl.textContent = `💬 ${targetFarm.ownerName} 的庭園留言板`;
+        titleEl.textContent = `💬 ${targetFarm.ownerName} 的庭園留言板（${msgs.length}/${GUESTBOOK_MAX_TOTAL}）`;
+    }
+
+    const ruleHintEl = document.getElementById('guestbookRuleHint');
+    if (ruleHintEl) {
+        ruleHintEl.textContent = `📌 留言板總上限 ${GUESTBOOK_MAX_TOTAL} 則（目前釘選 ${pinnedCount}/${GUESTBOOK_MAX_PINNED} 則永不刪除 ＋ 普通 ${normalCount} 則，超過自動刪除最舊普通留言）！`;
+    }
+
+    const gbCountTag = document.getElementById('guestbookCountTag');
+    if (gbCountTag) {
+        gbCountTag.textContent = String(msgs.length);
     }
 
     const listEl = document.getElementById('guestbookMessagesList');
     if (!listEl) return;
-
-    const msgs = sanitizeGuestbookList(targetFarm.guestbook || []);
-    const pinnedCount = msgs.filter(m => m.pinned).length;
 
     if (msgs.length === 0) {
         listEl.innerHTML = `
@@ -2222,7 +2292,7 @@ function renderGuestbookModal() {
                    class="px-2 py-0.5 rounded-full border text-[10px] font-black transition ${isPinned
                        ? 'bg-[#ffe27a] border-[#593a28] text-[#4a3228]'
                        : 'bg-[#f5e7cc] hover:bg-[#ffe27a] border-[#6b4430] text-[#5a3e2b]'}">
-                   ${isPinned ? '📌 已釘選 (取消)' : `📌 釘選 (${pinnedCount}/3)`}
+                   ${isPinned ? '📌 已釘選 (取消)' : `📌 釘選 (${pinnedCount}/${GUESTBOOK_MAX_PINNED})`}
                </button>
                <button type="button" onclick="deleteOwnerGuestbookMsg('${escapeHtml(m.id)}')"
                    class="px-2 py-0.5 rounded-full border border-[#6b4430] bg-[#ffe4e6] hover:bg-[#fecdd3] text-[#be123c] text-[10px] font-black transition"
@@ -2309,10 +2379,10 @@ async function submitGuestbookOwnerReply(msgId) {
     };
 
     const sanitized = sanitizeGuestbookList(list);
-    await fbPatch(`${FARM_ROOT_NODE}/${farmState.playerId}`, {
-        guestbook: sanitized,
-        updatedAt: nowTs
-    });
+    await Promise.all([
+        fbPut(`${FARM_ROOT_NODE}/${farmState.playerId}/guestbook`, sanitized),
+        fbPatch(`${FARM_ROOT_NODE}/${farmState.playerId}`, { updatedAt: nowTs })
+    ]);
 
     farmState.myFarm.guestbook = sanitized;
     farmState.viewingFarm = farmState.myFarm;
@@ -2329,10 +2399,10 @@ async function deleteOwnerGuestbookMsg(msgId) {
     const list = Array.isArray(freshMy.guestbook) ? [...freshMy.guestbook] : [];
     const nextList = sanitizeGuestbookList(list.filter(m => m && String(m.id) !== String(msgId)));
 
-    await fbPatch(`${FARM_ROOT_NODE}/${farmState.playerId}`, {
-        guestbook: nextList,
-        updatedAt: Date.now()
-    });
+    await Promise.all([
+        fbPut(`${FARM_ROOT_NODE}/${farmState.playerId}/guestbook`, nextList),
+        fbPatch(`${FARM_ROOT_NODE}/${farmState.playerId}`, { updatedAt: Date.now() })
+    ]);
 
     farmState.myFarm.guestbook = nextList;
     farmState.viewingFarm = farmState.myFarm;
@@ -2356,8 +2426,8 @@ async function toggleGuestbookPin(msgId) {
         delete targetItem.pinnedAt;
     } else {
         const currentPinned = list.filter(m => m && m.pinned).length;
-        if (currentPinned >= 3) {
-            showFarmToast('📌 釘選已達上限（3 則）', '最多只能釘選 3 則永不刪除的留言喔！請先取消其中一則釘選再設定。');
+        if (currentPinned >= GUESTBOOK_MAX_PINNED) {
+            showFarmToast(`📌 釘選已達上限（${GUESTBOOK_MAX_PINNED} 則）`, `最多只能釘選 ${GUESTBOOK_MAX_PINNED} 則永不刪除的留言喔！請先取消其中一則釘選再設定。`);
             return;
         }
         targetItem.pinned = true;
@@ -2365,10 +2435,10 @@ async function toggleGuestbookPin(msgId) {
     }
 
     const sanitized = sanitizeGuestbookList(list);
-    await fbPatch(`${FARM_ROOT_NODE}/${farmState.playerId}`, {
-        guestbook: sanitized,
-        updatedAt: Date.now()
-    });
+    await Promise.all([
+        fbPut(`${FARM_ROOT_NODE}/${farmState.playerId}/guestbook`, sanitized),
+        fbPatch(`${FARM_ROOT_NODE}/${farmState.playerId}`, { updatedAt: Date.now() })
+    ]);
 
     farmState.myFarm.guestbook = sanitized;
     farmState.viewingFarm = farmState.myFarm;
@@ -2413,11 +2483,11 @@ async function submitGardenGuestbook(e) {
             ? sanitizeVisitorLogsList([{ id: `LOG_${nowTs}_GB`, text: `💬 陌生訪客「${farmState.nickname}」在你的庭園留言板寫下：「${text}」`, time: timeStr, ts: nowTs }, ...(freshTarget.logs || [])], nowTs)
             : freshTarget.logs;
 
-        await fbPatch(`${FARM_ROOT_NODE}/${ownerId}`, {
-            guestbook: nextGuestbook,
-            logs: nextLogs,
-            updatedAt: nowTs
-        });
+        await Promise.all([
+            fbPut(`${FARM_ROOT_NODE}/${ownerId}/guestbook`, nextGuestbook),
+            fbPut(`${FARM_ROOT_NODE}/${ownerId}/logs`, nextLogs),
+            fbPatch(`${FARM_ROOT_NODE}/${ownerId}`, { updatedAt: nowTs })
+        ]);
 
         targetFarm.guestbook = nextGuestbook;
         targetFarm.logs = nextLogs;
@@ -3275,6 +3345,11 @@ async function visitFriendFarm(friendId, friendName, isFriend = true) {
     const normFriendFarm = normalizeFarmDoc(rawFriendFarm, fid, friendName);
     if (!rawFriendFarm) {
         await fbPut(`${FARM_ROOT_NODE}/${fid}`, normFriendFarm);
+    } else {
+        const rawFriendGbLen = extractRawGuestbookArray(rawFriendFarm.guestbook).length;
+        if (rawFriendGbLen !== normFriendFarm.guestbook.length || !Array.isArray(rawFriendFarm.guestbook)) {
+            fbPut(`${FARM_ROOT_NODE}/${fid}/guestbook`, normFriendFarm.guestbook).catch(() => {});
+        }
     }
     farmState.viewingOwnerId = fid;
     farmState.viewingIsFriend = Boolean(isFriend);
