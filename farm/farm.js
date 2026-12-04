@@ -1771,7 +1771,7 @@ function selectFarmTool(toolName) {
     const phBtn = document.getElementById('toolBtn_plantHarvest');
     if (phBtn) phBtn.classList.add('active-tool');
     const phLabel = document.getElementById('plantHarvestToolLabel');
-    if (phLabel) phLabel.textContent = '智能種採';
+    if (phLabel) phLabel.textContent = '動作';
 }
 
 async function selectSeed(seedId) {
@@ -1846,7 +1846,7 @@ function renderSeedShop() {
             : '💡 智能模式：點擊空花盆跳出選種 → 種下後點擊直接澆水 → 開花後點擊直接採收！';
     }
     if (dockLabel) {
-        dockLabel.textContent = '智能種採';
+        dockLabel.textContent = '動作';
     }
 
     grid.innerHTML = FARM_SEEDS.map(s => {
