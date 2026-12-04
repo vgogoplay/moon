@@ -41,20 +41,24 @@
                 </div>
             </div>
 
-            <!-- 頂部固定快捷列（幸運數字 / 討論區 / 祈願牆，往下滑動永遠固定在頂部） -->
-            <div id="homeQuickJumpBar" class="grid grid-cols-3 gap-1.5 pt-1 border-t border-pink-100/80">
-                <button type="button" onclick="closeBottomMoreMenu(); switchTab('lucky-number');" data-top-tab="lucky-number"
-                    class="px-2 py-1 rounded-full bg-white/95 hover:bg-pink-50 border border-pink-200/90 text-[#8f4452] text-[11px] sm:text-xs font-bold shadow-2xs transition truncate active:scale-95">
-                    🔢 幸運數字
-                </button>
-                <button type="button" onclick="closeBottomMoreMenu(); switchTab('forum');" data-top-tab="forum"
-                    class="px-2 py-1 rounded-full bg-white/95 hover:bg-pink-50 border border-pink-200/90 text-[#8f4452] text-[11px] sm:text-xs font-bold shadow-2xs transition truncate active:scale-95">
-                    📋 討論區
-                </button>
-                <button type="button" onclick="closeBottomMoreMenu(); switchTab('wishes');" data-top-tab="wishes"
-                    class="px-2 py-1 rounded-full bg-white/95 hover:bg-pink-50 border border-pink-200/90 text-[#8f4452] text-[11px] sm:text-xs font-bold shadow-2xs transition truncate active:scale-95">
-                    🏮 祈願牆
-                </button>
+            <!-- 頂部固定快捷列（列表：🔢 幸運數字 📋 討論區 🏮 祈願牆） -->
+            <div id="homeQuickJumpBar" class="flex items-center gap-1.5 sm:gap-2 pt-1.5 border-t border-pink-200/90">
+                <span class="text-xs sm:text-[13px] font-extrabold text-[#7a2e3d] whitespace-nowrap shrink-0">列表：</span>
+                <div class="flex-1 min-w-0 grid grid-cols-3 gap-1.5 sm:gap-2">
+                    <button type="button" onclick="closeBottomMoreMenu(); switchTab('lucky-number');" data-top-tab="lucky-number"
+                        class="inline-flex items-center justify-center gap-1 px-2 py-1.5 rounded-full bg-gradient-to-r from-rose-50 via-pink-50 to-amber-50 hover:from-pink-100 hover:to-rose-100 border-2 border-[#c96a7b]/70 text-[#7a2e3d] text-[11px] sm:text-[13px] font-extrabold tracking-wide shadow-sm transition truncate active:scale-95">
+                        <span id="topLuckyNumDot" class="hidden w-2 h-2 rounded-full bg-rose-500 shrink-0"></span>
+                        <span class="truncate">🔢 幸運數字</span>
+                    </button>
+                    <button type="button" onclick="closeBottomMoreMenu(); switchTab('forum');" data-top-tab="forum"
+                        class="px-2 py-1.5 rounded-full bg-gradient-to-r from-rose-50 via-pink-50 to-amber-50 hover:from-pink-100 hover:to-rose-100 border-2 border-[#c96a7b]/70 text-[#7a2e3d] text-[11px] sm:text-[13px] font-extrabold tracking-wide shadow-sm transition truncate active:scale-95">
+                        📋 討論區
+                    </button>
+                    <button type="button" onclick="closeBottomMoreMenu(); switchTab('wishes');" data-top-tab="wishes"
+                        class="px-2 py-1.5 rounded-full bg-gradient-to-r from-rose-50 via-pink-50 to-amber-50 hover:from-pink-100 hover:to-rose-100 border-2 border-[#c96a7b]/70 text-[#7a2e3d] text-[11px] sm:text-[13px] font-extrabold tracking-wide shadow-sm transition truncate active:scale-95">
+                        🏮 祈願牆
+                    </button>
+                </div>
             </div>
         </div>
     </header>
@@ -653,26 +657,38 @@
 
     <!-- 底部「功能列表」展開彈出選單（幸運數字 / 御花園 / 討論區 / 祈願牆） -->
     <div id="bottomMoreMenuBackdrop" onclick="closeBottomMoreMenu()" class="hidden fixed inset-0 z-30 bg-black/15"></div>
-    <div id="bottomMoreMenuPopup" class="hidden fixed bottom-[70px] left-1/2 -translate-x-1/2 z-40 w-[min(90vw,280px)] rounded-2xl bg-white/95 backdrop-blur-md border-2 border-pink-200 shadow-xl p-2 space-y-1">
+    <div id="bottomMoreMenuPopup" class="hidden fixed bottom-[70px] left-1/2 -translate-x-1/2 z-40 w-[min(92vw,310px)] rounded-2xl bg-white/95 backdrop-blur-md border-2 border-pink-200 shadow-xl p-2 space-y-1">
         <button type="button" onclick="closeBottomMoreMenu(); switchTab('lucky-number');" data-more-tab="lucky-number"
-            class="w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl hover:bg-pink-50 text-[#6e3a43] text-xs sm:text-sm font-bold transition text-left">
-            <span class="text-base">🔢</span>
-            <span>幸運數字</span>
+            class="w-full flex items-center justify-between gap-2 px-3.5 py-2.5 rounded-xl hover:bg-pink-50 text-[#6e3a43] text-xs sm:text-sm font-bold transition text-left">
+            <span class="flex items-center gap-2">
+                <span id="navLuckyNumDot" class="hidden w-2.5 h-2.5 rounded-full bg-rose-500 shrink-0"></span>
+                <span class="text-base">🔢</span>
+                <span>幸運數字</span>
+            </span>
+            <span class="text-[11px] text-[#c96a7b] font-semibold">選號碼即配對</span>
         </button>
         <button type="button" onclick="closeBottomMoreMenu(); openShrineGardenPortal();"
-            class="w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl hover:bg-pink-50 text-[#6e3a43] text-xs sm:text-sm font-bold transition text-left">
-            <span class="text-base">🌱</span>
-            <span>御花園</span>
+            class="w-full flex items-center justify-between gap-2 px-3.5 py-2.5 rounded-xl hover:bg-pink-50 text-[#6e3a43] text-xs sm:text-sm font-bold transition text-left">
+            <span class="flex items-center gap-2.5"><span class="text-base">🌱</span><span>御花園</span></span>
+            <span class="text-[11px] text-[#c96a7b] font-semibold">澆水拜訪拿菜</span>
         </button>
         <button type="button" onclick="closeBottomMoreMenu(); switchTab('forum');" data-more-tab="forum"
-            class="w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl hover:bg-pink-50 text-[#6e3a43] text-xs sm:text-sm font-bold transition text-left">
-            <span class="flex items-center gap-3"><span class="text-base">📋</span><span>討論區</span></span>
-            <span id="navForumDot" class="hidden w-2.5 h-2.5 rounded-full bg-rose-500"></span>
+            class="w-full flex items-center justify-between gap-2 px-3.5 py-2.5 rounded-xl hover:bg-pink-50 text-[#6e3a43] text-xs sm:text-sm font-bold transition text-left">
+            <span class="flex items-center gap-2">
+                <span id="navForumDot" class="hidden w-2.5 h-2.5 rounded-full bg-rose-500 shrink-0"></span>
+                <span class="text-base">📋</span>
+                <span>討論區</span>
+            </span>
+            <span class="text-[11px] text-[#c96a7b] font-semibold">聊天心情發文</span>
         </button>
         <button type="button" onclick="closeBottomMoreMenu(); switchTab('wishes');" data-more-tab="wishes"
-            class="w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl hover:bg-pink-50 text-[#6e3a43] text-xs sm:text-sm font-bold transition text-left">
-            <span class="flex items-center gap-3"><span class="text-base">🏮</span><span>祈願牆</span></span>
-            <span id="navWishDot" class="hidden w-2.5 h-2.5 rounded-full bg-rose-500"></span>
+            class="w-full flex items-center justify-between gap-2 px-3.5 py-2.5 rounded-xl hover:bg-pink-50 text-[#6e3a43] text-xs sm:text-sm font-bold transition text-left">
+            <span class="flex items-center gap-2">
+                <span id="navWishDot" class="hidden w-2.5 h-2.5 rounded-full bg-rose-500 shrink-0"></span>
+                <span class="text-base">🏮</span>
+                <span>祈願牆</span>
+            </span>
+            <span class="text-[11px] text-[#c96a7b] font-semibold">寫題目挑對象</span>
         </button>
     </div>
 
@@ -1234,7 +1250,7 @@
     <script src="frontend/forum.js?v=20261203opt1"></script>
     <script src="frontend/state.js?v=20261202jp98"></script>
     <script src="frontend/profile.js?v=20261202jp93"></script>
-    <script src="frontend/activities.js?v=20261204opt7"></script>
+    <script src="frontend/activities.js?v=20261204opt9"></script>
     <script src="frontend/friends-chat.js?v=20261203opt1"></script>
     <script src="frontend/wishes.js?v=20261129agerange"></script>
     <script>
@@ -1257,14 +1273,24 @@
                 topBtns.forEach(btn => {
                     const isMatch = btn.getAttribute('data-top-tab') === tabName;
                     btn.className = isMatch
-                        ? 'px-2 py-1 rounded-full bg-[#c96a7b] text-white border border-[#c96a7b] text-[11px] sm:text-xs font-bold shadow-2xs transition truncate active:scale-95'
-                        : 'px-2 py-1 rounded-full bg-white/95 hover:bg-pink-50 border border-pink-200/90 text-[#8f4452] text-[11px] sm:text-xs font-bold shadow-2xs transition truncate active:scale-95';
+                        ? 'inline-flex items-center justify-center gap-1 px-2 py-1.5 rounded-full bg-gradient-to-r from-[#d97386] to-[#b84d62] text-white border-2 border-[#9e3b4f] text-[11px] sm:text-[13px] font-extrabold tracking-wide shadow-md ring-2 ring-pink-300/70 transition truncate active:scale-95'
+                        : 'inline-flex items-center justify-center gap-1 px-2 py-1.5 rounded-full bg-gradient-to-r from-rose-50 via-pink-50 to-amber-50 hover:from-pink-100 hover:to-rose-100 border-2 border-[#c96a7b]/70 text-[#7a2e3d] text-[11px] sm:text-[13px] font-extrabold tracking-wide shadow-sm transition truncate active:scale-95';
                 });
                 if (tabName === 'lucky-number') {
                     const moreBtn = document.getElementById('bottomMoreMenuBtn');
                     if (moreBtn) moreBtn.classList.add('active');
+                    if (typeof markDailyNumberMatchWinnerSeen === 'function') {
+                        markDailyNumberMatchWinnerSeen();
+                    }
                     if (typeof renderHomeDailyNumberMatchCard === 'function') {
                         renderHomeDailyNumberMatchCard(true);
+                    }
+                    if (typeof startDailyNumberTabAutoPoll === 'function') {
+                        startDailyNumberTabAutoPoll();
+                    }
+                } else {
+                    if (typeof stopDailyNumberTabAutoPoll === 'function') {
+                        stopDailyNumberTabAutoPoll();
                     }
                 }
             };

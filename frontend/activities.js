@@ -2104,6 +2104,8 @@ function refreshAllUI() {
     const isLuckyTabVisible = Boolean(luckyTabEl && !luckyTabEl.classList.contains('hidden'));
     if (isLuckyTabVisible && typeof renderHomeDailyNumberMatchCard === 'function') {
         renderHomeDailyNumberMatchCard();
+    } else if (typeof checkDailyLuckyNumberWinnerBadgeLightweight === 'function') {
+        checkDailyLuckyNumberWinnerBadgeLightweight(false);
     }
     renderFriendsSection();
 }
@@ -3117,9 +3119,212 @@ window.resetDailyLovePollForTest = resetDailyLovePollForTest;
 window.renderDailyLovePollCard = renderDailyLovePollCard;
 
 
-// ==================== 🔢 每日 1~100 幸運數字碰撞配對（19:59 截止、20:00 重置、男 ⇄ 女撞號立即配對） ====================
+// ==================== 🔢 每日 1~100 幸運數字碰撞配對（按需讀取・離開分頁自動停止輪詢・19:59 截止・20:00 重置） ====================
 let lastDailyNumberMatchSig = '';
 let isSubmittingDailyNumber = false;
+let lastDailyNumCloudFetchTs = 0;
+let isFetchingDailyNumCloud = false;
+let dailyNumTabPollTimer = null;
+const DAILY_NUM_FETCH_CACHE_MS = 10000;
+
+async function syncDailyNumberMatchFromCloudOnDemand(forceRefresh = false) {
+    const luckyTabEl = document.getElementById('tab-lucky-number');
+    const isLuckyVisible = Boolean(luckyTabEl && !luckyTabEl.classList.contains('hidden'));
+    if (!isLuckyVisible) return;
+
+    const nowTs = Date.now();
+    if (!forceRefresh && (nowTs - lastDailyNumCloudFetchTs) < DAILY_NUM_FETCH_CACHE_MS) {
+        return;
+    }
+    if (isFetchingDailyNumCloud) return;
+    if (typeof CloudSync === 'undefined' || CloudSync.isLocalSandboxMode() || typeof CloudSync.getNodeOnce !== 'function') {
+        return;
+    }
+
+    isFetchingDailyNumCloud = true;
+    try {
+        const roundInfo = getTaipeiDailyNumberRoundInfo(nowTs);
+        const remoteDoc = await CloudSync.getNodeOnce(DAILY_NUMBER_MATCH_KEY);
+        lastDailyNumCloudFetchTs = Date.now();
+        if (remoteDoc === undefined) return;
+
+        const isSameRound = Boolean(remoteDoc && typeof remoteDoc === 'object' && String(remoteDoc.roundKey || '') === roundInfo.roundKey);
+        const normalizedDoc = isSameRound
+            ? {
+                roundKey: roundInfo.roundKey,
+                status: remoteDoc.status === 'matched' ? 'matched' : 'open',
+                winner: (remoteDoc.winner && typeof remoteDoc.winner === 'object') ? remoteDoc.winner : null,
+                entries: (remoteDoc.entries && typeof remoteDoc.entries === 'object' && !Array.isArray(remoteDoc.entries)) ? remoteDoc.entries : {}
+            }
+            : {
+                roundKey: roundInfo.roundKey,
+                status: 'open',
+                winner: null,
+                entries: {}
+            };
+
+        localStorage.setItem(DAILY_NUMBER_MATCH_KEY, JSON.stringify(normalizedDoc));
+        if (typeof LocalJsonCache !== 'undefined') LocalJsonCache.invalidate(DAILY_NUMBER_MATCH_KEY);
+        if (CloudSync.tree) CloudSync.tree[DAILY_NUMBER_MATCH_KEY] = normalizedDoc;
+
+        updateDailyLuckyNumberDotFromDoc(normalizedDoc);
+        renderHomeDailyNumberMatchCard(true);
+    } catch (e) {
+    } finally {
+        isFetchingDailyNumCloud = false;
+    }
+}
+
+function startDailyNumberTabAutoPoll() {
+    stopDailyNumberTabAutoPoll();
+    syncDailyNumberMatchFromCloudOnDemand(false);
+    dailyNumTabPollTimer = setInterval(() => {
+        if (document.hidden) return;
+        const luckyTabEl = document.getElementById('tab-lucky-number');
+        if (!luckyTabEl || luckyTabEl.classList.contains('hidden')) {
+            stopDailyNumberTabAutoPoll();
+            return;
+        }
+        syncDailyNumberMatchFromCloudOnDemand(true);
+    }, 12000);
+}
+
+function stopDailyNumberTabAutoPoll() {
+    if (dailyNumTabPollTimer) {
+        clearInterval(dailyNumTabPollTimer);
+        dailyNumTabPollTimer = null;
+    }
+}
+
+const DAILY_NUM_SEEN_WINNER_KEY = 'yuelao_daily_num_seen_winner_v1';
+let lastDailyNumBadgeCheckTs = 0;
+let isCheckingDailyNumBadge = false;
+
+function buildDailyNumWinnerSig(roundKey, winnerObj) {
+    if (!roundKey || !winnerObj || typeof winnerObj !== 'object') return '';
+    return `${roundKey}|${winnerObj.number || ''}|${winnerObj.maleId || ''}|${winnerObj.femaleId || ''}`;
+}
+
+function getSeenDailyNumWinnerSig() {
+    try {
+        return String(localStorage.getItem(DAILY_NUM_SEEN_WINNER_KEY) || '').trim();
+    } catch (e) {
+        return '';
+    }
+}
+
+function setDailyLuckyNumberUnreadDotsVisible(isVisible) {
+    const topDot = document.getElementById('topLuckyNumDot');
+    const navDot = document.getElementById('navLuckyNumDot');
+    const moreDot = document.getElementById('navMoreDot');
+    if (topDot) topDot.classList.toggle('hidden', !isVisible);
+    if (navDot) navDot.classList.toggle('hidden', !isVisible);
+    if (moreDot) {
+        if (isVisible) {
+            moreDot.classList.remove('hidden');
+        } else {
+            const forumDot = document.getElementById('navForumDot');
+            const wishDot = document.getElementById('navWishDot');
+            const hasOtherUnread = Boolean(
+                (forumDot && !forumDot.classList.contains('hidden')) ||
+                (wishDot && !wishDot.classList.contains('hidden'))
+            );
+            moreDot.classList.toggle('hidden', !hasOtherUnread);
+        }
+    }
+}
+
+function updateDailyLuckyNumberDotFromDoc(docObj) {
+    const roundInfo = getTaipeiDailyNumberRoundInfo(Date.now());
+    const isMatchedThisRound = Boolean(
+        docObj &&
+        typeof docObj === 'object' &&
+        String(docObj.roundKey || '') === roundInfo.roundKey &&
+        docObj.status === 'matched' &&
+        docObj.winner &&
+        typeof docObj.winner === 'object'
+    );
+    if (!isMatchedThisRound) {
+        setDailyLuckyNumberUnreadDotsVisible(false);
+        return;
+    }
+
+    const luckyTabEl = document.getElementById('tab-lucky-number');
+    const isLuckyTabOpen = Boolean(luckyTabEl && !luckyTabEl.classList.contains('hidden'));
+    const winnerSig = buildDailyNumWinnerSig(roundInfo.roundKey, docObj.winner);
+
+    if (isLuckyTabOpen) {
+        try {
+            localStorage.setItem(DAILY_NUM_SEEN_WINNER_KEY, winnerSig);
+        } catch (e) {}
+        setDailyLuckyNumberUnreadDotsVisible(false);
+        return;
+    }
+
+    const seenSig = getSeenDailyNumWinnerSig();
+    setDailyLuckyNumberUnreadDotsVisible(Boolean(winnerSig && seenSig !== winnerSig));
+}
+
+function markDailyNumberMatchWinnerSeen() {
+    const roundInfo = getTaipeiDailyNumberRoundInfo(Date.now());
+    const localDoc = getLocalDailyNumberMatchState();
+    if (localDoc && String(localDoc.roundKey || '') === roundInfo.roundKey && localDoc.status === 'matched' && localDoc.winner) {
+        const winnerSig = buildDailyNumWinnerSig(roundInfo.roundKey, localDoc.winner);
+        try {
+            if (winnerSig) localStorage.setItem(DAILY_NUM_SEEN_WINNER_KEY, winnerSig);
+        } catch (e) {}
+    }
+    setDailyLuckyNumberUnreadDotsVisible(false);
+}
+
+async function checkDailyLuckyNumberWinnerBadgeLightweight(forceCheck = false) {
+    const localDoc = getLocalDailyNumberMatchState();
+    updateDailyLuckyNumberDotFromDoc(localDoc);
+
+    const nowTs = Date.now();
+    if (!forceCheck && (nowTs - lastDailyNumBadgeCheckTs) < 20000) return;
+    if (isCheckingDailyNumBadge) return;
+    if (typeof CloudSync === 'undefined' || CloudSync.isLocalSandboxMode() || typeof CloudSync.getNodeOnce !== 'function') {
+        return;
+    }
+
+    isCheckingDailyNumBadge = true;
+    try {
+        const roundInfo = getTaipeiDailyNumberRoundInfo(nowTs);
+        const [rKey, rStatus, rWinner] = await Promise.all([
+            CloudSync.getNodeOnce(`${DAILY_NUMBER_MATCH_KEY}/roundKey`),
+            CloudSync.getNodeOnce(`${DAILY_NUMBER_MATCH_KEY}/status`),
+            CloudSync.getNodeOnce(`${DAILY_NUMBER_MATCH_KEY}/winner`)
+        ]);
+        lastDailyNumBadgeCheckTs = Date.now();
+        if (rKey === undefined || rStatus === undefined) return;
+
+        const miniDoc = (String(rKey || '') === roundInfo.roundKey && rStatus === 'matched' && rWinner && typeof rWinner === 'object')
+            ? { roundKey: roundInfo.roundKey, status: 'matched', winner: rWinner }
+            : { roundKey: roundInfo.roundKey, status: 'open', winner: null };
+
+        if (miniDoc.status === 'matched') {
+            const merged = {
+                ...getLocalDailyNumberMatchState(),
+                roundKey: roundInfo.roundKey,
+                status: 'matched',
+                winner: rWinner
+            };
+            localStorage.setItem(DAILY_NUMBER_MATCH_KEY, JSON.stringify(merged));
+            if (typeof LocalJsonCache !== 'undefined') LocalJsonCache.invalidate(DAILY_NUMBER_MATCH_KEY);
+        }
+        updateDailyLuckyNumberDotFromDoc(miniDoc);
+    } catch (e) {
+    } finally {
+        isCheckingDailyNumBadge = false;
+    }
+}
+
+window.markDailyNumberMatchWinnerSeen = markDailyNumberMatchWinnerSeen;
+window.checkDailyLuckyNumberWinnerBadgeLightweight = checkDailyLuckyNumberWinnerBadgeLightweight;
+window.syncDailyNumberMatchFromCloudOnDemand = syncDailyNumberMatchFromCloudOnDemand;
+window.startDailyNumberTabAutoPoll = startDailyNumberTabAutoPoll;
+window.stopDailyNumberTabAutoPoll = stopDailyNumberTabAutoPoll;
 
 function getTaipeiDailyNumberRoundInfo(nowTs = Date.now()) {
     const taipeiMs = Number(nowTs) + (8 * 60 * 60 * 1000);
@@ -3207,6 +3412,7 @@ function resolvePlayerFriendsLimitStatusForDailyNum() {
 function renderHomeDailyNumberMatchCard(forceRender = false) {
     const cardEl = document.getElementById('homeDailyNumberMatchCard');
     if (!cardEl) return;
+    updateDailyLuckyNumberDotFromDoc(getLocalDailyNumberMatchState());
 
     const roundInfo = getTaipeiDailyNumberRoundInfo(Date.now());
     const rawDoc = getLocalDailyNumberMatchState();
