@@ -3489,8 +3489,101 @@ function renderHomeDailyNumberMatchCard(forceRender = false) {
             ? `<span class="text-[11px] px-2.5 py-0.5 rounded-full bg-amber-100 border border-amber-300 text-amber-800 font-bold shrink-0">⏳ 19:59 已截止・20:00 重置</span>`
             : `<span class="text-[11px] px-2.5 py-0.5 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-700 font-bold shrink-0">🟢 開放中（19:59 截止）</span>`);
 
-    let bodyHtml = '';
+    // 1. 填寫欄位（永遠保留在上方：未配對可填寫；已配對時，已填寫者顯示原本登記的數字，未填寫者顯示「今日已有人配對目前禁止填寫」）
+    let entryFieldHtml = '';
+    if (winnerObj) {
+        if (myEntry) {
+            entryFieldHtml = `
+                <div class="p-3.5 rounded-2xl bg-gradient-to-r from-pink-50 to-rose-50 border border-pink-200 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                    <div class="space-y-0.5">
+                        <div class="text-xs sm:text-sm font-bold text-[#8f4452]">
+                            🎫 你今日已登記幸運號碼：<span class="inline-block px-2.5 py-0.5 rounded-lg bg-white border border-pink-300 font-mono text-base text-rose-600">${escapeFateWallHtml(myEntry.number)}</span>
+                        </div>
+                        <p class="text-[11px] text-gray-500">本輪已開獎結束，每天 <strong>20:00</strong> 將自動清除數據並重新開放下一輪！</p>
+                    </div>
+                    <span class="text-[11px] px-3 py-1 rounded-full bg-white border border-pink-200 text-[#c96a7b] font-bold shrink-0 self-start sm:self-center">
+                        🎊 今日已開獎
+                    </span>
+                </div>
+            `;
+        } else {
+            entryFieldHtml = `
+                <div class="p-3.5 rounded-2xl bg-gray-100/90 border border-gray-300 flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
+                    <div class="flex-1 flex items-center gap-2 bg-gray-50 px-3 py-2 rounded-2xl border border-gray-300">
+                        <span class="text-xs font-bold text-gray-600 whitespace-nowrap shrink-0">號碼填寫欄位：</span>
+                        <input type="text" disabled readonly value="今日已有人配對目前禁止填寫"
+                            class="w-full min-w-0 text-xs sm:text-sm font-bold text-center text-rose-600 bg-white border border-gray-300 rounded-xl px-2.5 py-1.5 cursor-not-allowed select-none">
+                    </div>
+                    <button type="button" disabled class="px-5 py-2.5 rounded-2xl bg-gray-300 text-gray-500 text-xs sm:text-sm font-bold shrink-0 whitespace-nowrap cursor-not-allowed">
+                        🚫 禁止填寫
+                    </button>
+                </div>
+            `;
+        }
+    } else if (roundInfo.isCutoffMinute) {
+        entryFieldHtml = `
+            <div class="p-3.5 rounded-2xl bg-amber-50/80 border border-amber-200 text-center space-y-1">
+                <p class="text-xs sm:text-sm font-bold text-amber-900">⏳ 今日 19:59 已截止填寫號碼</p>
+                <p class="text-[11px] text-amber-800/90">將於 <strong>20:00</strong> 自動清除今日數據並重新開始填寫！</p>
+            </div>
+        `;
+    } else if (!myPid) {
+        entryFieldHtml = `
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 p-3 rounded-2xl bg-pink-50/60 border border-pink-200">
+                <p class="text-xs text-[#6e3a43] font-medium">
+                    請先建立個人資料並按「保存」取得玩家 ID 後，即可參加每日 1～100 幸運數字配對！
+                </p>
+                <button type="button" onclick="if(typeof switchTab==='function') switchTab('profile');" class="btn-sakura px-4 py-2 rounded-xl text-xs font-bold shrink-0">
+                    📝 前往建檔
+                </button>
+            </div>
+        `;
+    } else if (isWarned) {
+        entryFieldHtml = `
+            <div class="p-3 rounded-2xl bg-rose-50 border border-rose-200 text-xs text-rose-700 font-bold text-center">
+                ⚠️ 目前警告帳號 不提供配對
+            </div>
+        `;
+    } else if (friendLim.isReachedOrExceeded) {
+        const limitDetailHtml = friendLim.isMale
+            ? `🚫 你目前已有 <strong>${friendLim.currentFriendsCount}</strong> 位好友（男生好友上限為 ${friendLim.maxFriendsLimit} 人），無法參加本活動。<br><span class="font-bold text-rose-800">（・🔒贊助 可增加好友上限）</span>`
+            : `🚫 你目前已有 <strong>${friendLim.currentFriendsCount}</strong> 位好友（已達${friendLim.genderLabel}上限 ${friendLim.maxFriendsLimit} 人），無法參加本活動。`;
+        entryFieldHtml = `
+            <div class="p-3 rounded-2xl bg-rose-50/80 border border-rose-200 text-xs text-rose-700 font-semibold text-center leading-relaxed">
+                ${limitDetailHtml}
+            </div>
+        `;
+    } else if (myEntry) {
+        entryFieldHtml = `
+            <div class="p-3.5 rounded-2xl bg-gradient-to-r from-pink-50 to-rose-50 border border-pink-200 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                <div class="space-y-0.5">
+                    <div class="text-xs sm:text-sm font-bold text-[#8f4452]">
+                        🎫 你今日已登記幸運號碼：<span class="inline-block px-2.5 py-0.5 rounded-lg bg-white border border-pink-300 font-mono text-base text-rose-600">${escapeFateWallHtml(myEntry.number)}</span>
+                    </div>
+                    <p class="text-[11px] text-gray-500">只要有異性玩家也輸入相同數字，雙方將立即配對成功並提早結束本輪！</p>
+                </div>
+                <span class="text-[11px] px-3 py-1 rounded-full bg-white border border-pink-200 text-[#c96a7b] font-bold shrink-0 self-start sm:self-center">
+                    ⏳ 等待有緣人撞號中
+                </span>
+            </div>
+        `;
+    } else {
+        entryFieldHtml = `
+            <form onsubmit="event.preventDefault(); submitDailyLuckyNumber();" class="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
+                <div class="flex-1 flex items-center gap-2 bg-white/90 px-3 py-2 rounded-2xl border border-pink-200">
+                    <label for="dailyLuckyNumberInput" class="text-xs font-bold text-[#8f4452] whitespace-nowrap shrink-0">請輸入 1~100 的號碼：</label>
+                    <input type="number" id="dailyLuckyNumberInput" min="1" max="100" step="1" inputmode="numeric" placeholder="輸入 1 ~ 100"
+                        class="w-full min-w-0 text-sm font-mono font-bold text-center text-[#8f4452] bg-pink-50/50 border border-pink-200 rounded-xl px-2.5 py-1.5 outline-none focus:border-[#c96a7b]" required>
+                </div>
+                <button type="submit" id="dailyLuckyNumberSubmitBtn" class="btn-sakura px-5 py-2.5 rounded-2xl text-xs sm:text-sm font-bold shadow-sm shrink-0 whitespace-nowrap">
+                    💘 送出號碼配對
+                </button>
+            </form>
+        `;
+    }
 
+    // 2. 恭喜配對人的欄位（獨立顯示於填寫欄位下方：有人配對時顯示恭喜配對成功資訊與雙方感言）
+    let winnerFieldHtml = '';
     if (winnerObj) {
         const winNum = escapeFateWallHtml(winnerObj.number);
         const maleName = escapeFateWallHtml(winnerObj.maleName || '男玩家');
@@ -3523,7 +3616,7 @@ function renderHomeDailyNumberMatchCard(forceRender = false) {
             `
             : '';
 
-        bodyHtml = `
+        winnerFieldHtml = `
             <div class="p-3.5 sm:p-4 rounded-2xl bg-gradient-to-r from-rose-50 via-pink-50 to-amber-50 border-2 border-pink-300 text-center space-y-2.5 shadow-2xs">
                 <div class="inline-flex items-center gap-1.5 px-3 py-0.5 rounded-full bg-[#c96a7b] text-white text-xs font-bold shadow-2xs">
                     <span>💘</span>
@@ -3551,67 +3644,9 @@ function renderHomeDailyNumberMatchCard(forceRender = false) {
                 ` : ''}
             </div>
         `;
-    } else if (roundInfo.isCutoffMinute) {
-        bodyHtml = `
-            <div class="p-3.5 rounded-2xl bg-amber-50/80 border border-amber-200 text-center space-y-1">
-                <p class="text-xs sm:text-sm font-bold text-amber-900">⏳ 今日 19:59 已截止填寫號碼</p>
-                <p class="text-[11px] text-amber-800/90">將於 <strong>20:00</strong> 自動清除今日數據並重新開始填寫！</p>
-            </div>
-        `;
-    } else if (!myPid) {
-        bodyHtml = `
-            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 p-3 rounded-2xl bg-pink-50/60 border border-pink-200">
-                <p class="text-xs text-[#6e3a43] font-medium">
-                    請先建立個人資料並按「保存」取得玩家 ID 後，即可參加每日 1～100 幸運數字配對！
-                </p>
-                <button type="button" onclick="if(typeof switchTab==='function') switchTab('profile');" class="btn-sakura px-4 py-2 rounded-xl text-xs font-bold shrink-0">
-                    📝 前往建檔
-                </button>
-            </div>
-        `;
-    } else if (isWarned) {
-        bodyHtml = `
-            <div class="p-3 rounded-2xl bg-rose-50 border border-rose-200 text-xs text-rose-700 font-bold text-center">
-                ⚠️ 目前警告帳號 不提供配對
-            </div>
-        `;
-    } else if (friendLim.isReachedOrExceeded) {
-        const limitDetailHtml = friendLim.isMale
-            ? `🚫 你目前已有 <strong>${friendLim.currentFriendsCount}</strong> 位好友（男生好友上限為 ${friendLim.maxFriendsLimit} 人），無法參加本活動。<br><span class="font-bold text-rose-800">（・🔒贊助 可增加好友上限）</span>`
-            : `🚫 你目前已有 <strong>${friendLim.currentFriendsCount}</strong> 位好友（已達${friendLim.genderLabel}上限 ${friendLim.maxFriendsLimit} 人），無法參加本活動。`;
-        bodyHtml = `
-            <div class="p-3 rounded-2xl bg-rose-50/80 border border-rose-200 text-xs text-rose-700 font-semibold text-center leading-relaxed">
-                ${limitDetailHtml}
-            </div>
-        `;
-    } else if (myEntry) {
-        bodyHtml = `
-            <div class="p-3.5 rounded-2xl bg-gradient-to-r from-pink-50 to-rose-50 border border-pink-200 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-                <div class="space-y-0.5">
-                    <div class="text-xs sm:text-sm font-bold text-[#8f4452]">
-                        🎫 你今日已登記幸運號碼：<span class="inline-block px-2.5 py-0.5 rounded-lg bg-white border border-pink-300 font-mono text-base text-rose-600">${escapeFateWallHtml(myEntry.number)}</span>
-                    </div>
-                    <p class="text-[11px] text-gray-500">只要有異性玩家也輸入相同數字，雙方將立即配對成功並提早結束本輪！</p>
-                </div>
-                <span class="text-[11px] px-3 py-1 rounded-full bg-white border border-pink-200 text-[#c96a7b] font-bold shrink-0 self-start sm:self-center">
-                    ⏳ 等待有緣人撞號中
-                </span>
-            </div>
-        `;
-    } else {
-        bodyHtml = `
-            <form onsubmit="event.preventDefault(); submitDailyLuckyNumber();" class="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
-                <div class="flex-1 flex items-center gap-2 bg-white/90 px-3 py-2 rounded-2xl border border-pink-200">
-                    <label for="dailyLuckyNumberInput" class="text-xs font-bold text-[#8f4452] whitespace-nowrap shrink-0">請輸入 1~100 的號碼：</label>
-                    <input type="number" id="dailyLuckyNumberInput" min="1" max="100" step="1" inputmode="numeric" placeholder="輸入 1 ~ 100"
-                        class="w-full min-w-0 text-sm font-mono font-bold text-center text-[#8f4452] bg-pink-50/50 border border-pink-200 rounded-xl px-2.5 py-1.5 outline-none focus:border-[#c96a7b]" required>
-                </div>
-                <button type="submit" id="dailyLuckyNumberSubmitBtn" class="btn-sakura px-5 py-2.5 rounded-2xl text-xs sm:text-sm font-bold shadow-sm shrink-0 whitespace-nowrap">
-                    💘 送出號碼配對
-                </button>
-            </form>
-        `;
     }
+
+    const bodyHtml = `${entryFieldHtml}${winnerFieldHtml}`;
 
     cardEl.innerHTML = `
         <div class="space-y-1.5 border-b border-pink-100/90 pb-2.5">
