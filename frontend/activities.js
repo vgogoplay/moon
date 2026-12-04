@@ -3197,8 +3197,10 @@ function stopDailyNumberTabAutoPoll() {
 }
 
 const DAILY_NUM_SEEN_WINNER_KEY = 'yuelao_daily_num_seen_winner_v1';
+let checkedDailyNumBadgeRoundKey = '';
 let lastDailyNumBadgeCheckTs = 0;
 let isCheckingDailyNumBadge = false;
+const DAILY_NUM_IDLE_RECHECK_MS = 180000; // 切回前景或點開功能列表時，至少間隔 3 分鐘才補查
 
 function buildDailyNumWinnerSig(roundKey, winnerObj) {
     if (!roundKey || !winnerObj || typeof winnerObj !== 'object') return '';
@@ -3278,11 +3280,33 @@ function markDailyNumberMatchWinnerSeen() {
 }
 
 async function checkDailyLuckyNumberWinnerBadgeLightweight(forceCheck = false) {
+    const nowTs = Date.now();
+    const roundInfo = getTaipeiDailyNumberRoundInfo(nowTs);
     const localDoc = getLocalDailyNumberMatchState();
     updateDailyLuckyNumberDotFromDoc(localDoc);
 
-    const nowTs = Date.now();
-    if (!forceCheck && (nowTs - lastDailyNumBadgeCheckTs) < 20000) return;
+    // 1. 若本地快取已知本輪開獎配對成功，無須再向雲端發送任何請求
+    const alreadyMatchedLocally = Boolean(
+        localDoc &&
+        String(localDoc.roundKey || '') === roundInfo.roundKey &&
+        localDoc.status === 'matched' &&
+        localDoc.winner &&
+        typeof localDoc.winner === 'object'
+    );
+    if (alreadyMatchedLocally) {
+        checkedDailyNumBadgeRoundKey = roundInfo.roundKey;
+        return;
+    }
+
+    // 2. 進站/刷新後同一輪只主動查 1 次；僅在 forceCheck（切回前景或點開功能列表）且超過冷卻時間才補查
+    if (!forceCheck) {
+        if (checkedDailyNumBadgeRoundKey === roundInfo.roundKey) return;
+    } else {
+        if (checkedDailyNumBadgeRoundKey === roundInfo.roundKey && (nowTs - lastDailyNumBadgeCheckTs) < DAILY_NUM_IDLE_RECHECK_MS) {
+            return;
+        }
+    }
+
     if (isCheckingDailyNumBadge) return;
     if (typeof CloudSync === 'undefined' || CloudSync.isLocalSandboxMode() || typeof CloudSync.getNodeOnce !== 'function') {
         return;
@@ -3290,12 +3314,12 @@ async function checkDailyLuckyNumberWinnerBadgeLightweight(forceCheck = false) {
 
     isCheckingDailyNumBadge = true;
     try {
-        const roundInfo = getTaipeiDailyNumberRoundInfo(nowTs);
         const [rKey, rStatus, rWinner] = await Promise.all([
             CloudSync.getNodeOnce(`${DAILY_NUMBER_MATCH_KEY}/roundKey`),
             CloudSync.getNodeOnce(`${DAILY_NUMBER_MATCH_KEY}/status`),
             CloudSync.getNodeOnce(`${DAILY_NUMBER_MATCH_KEY}/winner`)
         ]);
+        checkedDailyNumBadgeRoundKey = roundInfo.roundKey;
         lastDailyNumBadgeCheckTs = Date.now();
         if (rKey === undefined || rStatus === undefined) return;
 
@@ -3319,6 +3343,12 @@ async function checkDailyLuckyNumberWinnerBadgeLightweight(forceCheck = false) {
         isCheckingDailyNumBadge = false;
     }
 }
+
+document.addEventListener('visibilitychange', () => {
+    if (!document.hidden && typeof checkDailyLuckyNumberWinnerBadgeLightweight === 'function') {
+        checkDailyLuckyNumberWinnerBadgeLightweight(true);
+    }
+});
 
 window.markDailyNumberMatchWinnerSeen = markDailyNumberMatchWinnerSeen;
 window.checkDailyLuckyNumberWinnerBadgeLightweight = checkDailyLuckyNumberWinnerBadgeLightweight;
@@ -4001,3 +4031,10 @@ async function submitDailyNumberWinnerQuote() {
 window.submitDailyNumberWinnerQuote = submitDailyNumberWinnerQuote;
 window.renderHomeDailyNumberMatchCard = renderHomeDailyNumberMatchCard;
 window.submitDailyLuckyNumber = submitDailyLuckyNumber;
+
+document.addEventListener('click', (ev) => {
+    const moreBtn = ev.target && ev.target.closest ? ev.target.closest('#bottomMoreMenuBtn') : null;
+    if (moreBtn && typeof checkDailyLuckyNumberWinnerBadgeLightweight === 'function') {
+        checkDailyLuckyNumberWinnerBadgeLightweight(true);
+    }
+});
