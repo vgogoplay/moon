@@ -326,11 +326,24 @@
                     </div>
                 </div>
 
-                <!-- 切換分頁：🌱 御花園等級排行榜（前 3 名） -->
+                <!-- 切換分頁：🌱 御花園排行榜（等級榜 ＆ 雙人榜） -->
                 <div id="dailyShrineGardenPanel" class="hidden flex-1 flex flex-col justify-between space-y-2.5 pt-1">
+                    <div class="flex items-center justify-between gap-1.5">
+                        <div class="inline-flex items-center gap-1 bg-pink-50/90 p-1 rounded-full border border-pink-200" role="group" aria-label="切換御花園榜單">
+                            <button type="button" id="shrineRankTabBtn_level" onclick="switchShrineGardenLeaderboardMode('level')"
+                                class="text-[11px] px-3 py-0.5 rounded-full bg-[#c96a7b] text-white font-bold shadow-2xs transition cursor-pointer">
+                                🌱 等級榜
+                            </button>
+                            <button type="button" id="shrineRankTabBtn_coop" onclick="switchShrineGardenLeaderboardMode('coop')"
+                                class="text-[11px] px-3 py-0.5 rounded-full bg-transparent text-[#8f4452] font-bold hover:bg-white/80 transition cursor-pointer">
+                                💞 雙人榜
+                            </button>
+                        </div>
+                        <span id="shrineRankUpdateLabel" class="text-[10px] text-gray-400">🕒 每 8 小時更新</span>
+                    </div>
                     <div id="dailyShrineGardenRankBody" class="space-y-2">
                         <div class="p-3 rounded-2xl bg-pink-50/70 border border-pink-100 text-center text-xs text-gray-500">
-                            ⏳ 讀取御花園等級排行榜中...
+                            ⏳ 讀取御花園排行榜中...
                         </div>
                     </div>
                     <button type="button" id="enterMyShrineGardenBtn" onclick="openShrineGardenPortal()"

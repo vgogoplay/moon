@@ -681,8 +681,11 @@ async function forceRefreshFrontendLeaderboard() {
     }
 
     try {
-        // 直接從完整御花園節點 yuelao_farm 計算全站最新排名（並同步回填 yuelao_farm_index），確保所有玩家（含早期的測試帳號）都 100% 納入計算
-        const farmMap = await fetchAdminShrineFarmMap();
+        // 直接從完整御花園節點 yuelao_farm 與雙人同心花盆節點 yuelao_coop_pots 計算全站最新等級榜與雙人榜排名
+        const [farmMap, coopMap] = await Promise.all([
+            fetchAdminShrineFarmMap(),
+            adminShrineRequest('yuelao_coop_pots', 'GET').catch(() => ({}))
+        ]);
         adminShrineFarmMapCache = (farmMap && typeof farmMap === 'object') ? farmMap : {};
 
         const list = [];
@@ -709,12 +712,47 @@ async function forceRefreshFrontendLeaderboard() {
 
         list.sort((a, b) => (b.level - a.level) || (b.exp - a.exp));
         const top5 = list.slice(0, 5);
+
+        const coopPairs = [];
+        if (coopMap && typeof coopMap === 'object') {
+            Object.keys(coopMap).forEach(pk => {
+                const cdoc = coopMap[pk];
+                if (!cdoc || typeof cdoc !== 'object') return;
+                const count = Math.max(0, Math.floor(Number(cdoc.completedCount || 0)));
+                if (count <= 0) return;
+                const usersObj = (cdoc.users && typeof cdoc.users === 'object') ? cdoc.users : {};
+                const uids = Object.keys(usersObj).filter(Boolean);
+                let idA = uids[0] || '';
+                let idB = uids[1] || '';
+                if ((!idA || !idB) && pk.includes('__')) {
+                    const parts = pk.split('__');
+                    idA = idA || parts[0] || '';
+                    idB = idB || parts[1] || '';
+                }
+                if (!idA || !idB) return;
+                const nameA = String((usersObj[idA] && usersObj[idA].name) || `玩家_${idA}`);
+                const nameB = String((usersObj[idB] && usersObj[idB].name) || `玩家_${idB}`);
+                coopPairs.push({
+                    pairKey: pk,
+                    idA,
+                    nameA,
+                    idB,
+                    nameB,
+                    completedCount: count,
+                    updatedAt: Number(cdoc.updatedAt || 0)
+                });
+            });
+        }
+        coopPairs.sort((a, b) => (b.completedCount - a.completedCount) || (b.updatedAt - a.updatedAt));
+        const coopTop5 = coopPairs.slice(0, 5);
+
         const slotKey = getAdminTaipei8HourSlotKey();
 
         const writeTasks = [
             putAdminShrineNode('yuelao_farm_leaderboard_8h', {
                 slotKey,
                 top5,
+                coopTop5,
                 forceRefreshedAt: nowTs,
                 updatedAt: nowTs
             })

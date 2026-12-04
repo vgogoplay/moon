@@ -2309,6 +2309,30 @@ window.openShrineGardenPortal = openShrineGardenPortal;
 
 const SHRINE_LEADERBOARD_8H_CACHE_KEY = 'yuelao_shrine_leaderboard_8h_v1';
 const SHRINE_LEADERBOARD_CLOUD_NODE = 'yuelao_farm_leaderboard_8h';
+let currentShrineLeaderboardMode = 'level'; // 'level' (等級榜) | 'coop' (雙人榜)
+
+function syncShrineRankTabButtonsUI(mode) {
+    const activeCls = 'text-[11px] px-3 py-0.5 rounded-full bg-[#c96a7b] text-white font-bold shadow-2xs transition cursor-pointer';
+    const inactiveCls = 'text-[11px] px-3 py-0.5 rounded-full bg-transparent text-[#8f4452] font-bold hover:bg-white/80 transition cursor-pointer';
+    const levelBtn = document.getElementById('shrineRankTabBtn_level');
+    const coopBtn = document.getElementById('shrineRankTabBtn_coop');
+    const updateLabelEl = document.getElementById('shrineRankUpdateLabel');
+    if (levelBtn) levelBtn.className = (mode === 'level') ? activeCls : inactiveCls;
+    if (coopBtn) coopBtn.className = (mode === 'coop') ? activeCls : inactiveCls;
+    if (updateLabelEl) {
+        updateLabelEl.innerHTML = (mode === 'coop')
+            ? '<span class="text-[#8f4452] font-bold mr-1">💞同心花盆</span>🕒 每 8 小時更新'
+            : '🕒 每 8 小時更新';
+    }
+}
+
+function switchShrineGardenLeaderboardMode(mode) {
+    const nextMode = (mode === 'coop') ? 'coop' : 'level';
+    currentShrineLeaderboardMode = nextMode;
+    syncShrineRankTabButtonsUI(nextMode);
+    renderHomeShrineGardenLeaderboard();
+}
+window.switchShrineGardenLeaderboardMode = switchShrineGardenLeaderboardMode;
 
 // 取得台灣時間（UTC+8）每 8 小時時段識別碼（00:00 / 08:00 / 16:00 更新）
 function getTaipei8HourSlotInfo() {
@@ -2340,6 +2364,14 @@ const SHRINE_TOP5_RANK_TITLES = [
     '剛進花園找緣分'
 ];
 
+const SHRINE_COOP_TOP5_TITLES = [
+    '脫單無望只好種田',
+    '每天巡田比約會勤',
+    '曖昧全靠澆水維持',
+    '友情以上花盆未滿',
+    '拜月老不如拜花神'
+];
+
 function renderShrineTop5ItemsHtml(top5, slotInfo) {
     const medals = ['🥇', '🥈', '🥉', '4️⃣', '5️⃣'];
     const titleBadges = [
@@ -2349,7 +2381,7 @@ function renderShrineTop5ItemsHtml(top5, slotInfo) {
         'bg-orange-50 border-orange-200 text-orange-800',
         'bg-emerald-50 border-emerald-200 text-emerald-800'
     ];
-    const rowsHtml = top5.map((item, idx) => {
+    return top5.map((item, idx) => {
         const rankTitle = SHRINE_TOP5_RANK_TITLES[idx] || '';
         const badgeCls = titleBadges[idx] || 'bg-pink-50 border-pink-200 text-[#8f4452]';
         return `
@@ -2369,11 +2401,45 @@ function renderShrineTop5ItemsHtml(top5, slotInfo) {
         </button>
     `;
     }).join('');
+}
 
-    const footerHint = slotInfo
-        ? `<div class="text-[10px] text-gray-400 text-right pt-0.5">🕒 每 8 小時更新</div>`
-        : '';
-    return rowsHtml + footerHint;
+function renderShrineCoopTop5ItemsHtml(coopTop5) {
+    if (!Array.isArray(coopTop5) || coopTop5.length === 0) {
+        return `
+            <div class="p-3 rounded-2xl bg-pink-50/70 border border-pink-100 text-center text-xs text-gray-500">
+                目前還沒有雙人同心花盆共養紀錄，快邀請好友一起種花吧 💞
+            </div>
+        `;
+    }
+    const medals = ['🥇', '🥈', '🥉', '4️⃣', '5️⃣'];
+    const titleBadges = [
+        'bg-amber-100 border-amber-300 text-amber-900',
+        'bg-rose-50 border-rose-200 text-[#8f4452]',
+        'bg-pink-50 border-pink-200 text-[#a84a5c]',
+        'bg-orange-50 border-orange-200 text-orange-800',
+        'bg-emerald-50 border-emerald-200 text-emerald-800'
+    ];
+    return coopTop5.map((item, idx) => {
+        const rankTitle = SHRINE_COOP_TOP5_TITLES[idx] || '';
+        const badgeCls = titleBadges[idx] || 'bg-pink-50 border-pink-200 text-[#8f4452]';
+        const nameA = escapeFateWallHtml(item.nameA || '園丁A');
+        const nameB = escapeFateWallHtml(item.nameB || '園丁B');
+        const count = Math.max(0, Math.floor(Number(item.completedCount || 0)));
+        return `
+        <div class="w-full p-2.5 rounded-2xl bg-white border border-pink-200 flex items-center justify-between gap-1.5 sm:gap-2 text-left shadow-2xs">
+            <div class="flex items-center gap-1.5 sm:gap-2 min-w-0 flex-1">
+                <span class="text-base shrink-0">${medals[idx] || `#${idx + 1}`}</span>
+                <span class="font-bold text-xs sm:text-sm text-[#8f4452] truncate shrink">💞 ${nameA} ＆ ${nameB}</span>
+                ${rankTitle ? `<span class="text-[10px] sm:text-[11px] px-2 py-0.5 rounded-full border ${badgeCls} font-bold shrink-0 whitespace-nowrap">${escapeFateWallHtml(rankTitle)}</span>` : ''}
+            </div>
+            <div class="flex items-center shrink-0">
+                <span class="text-[11px] px-2 py-0.5 rounded-full bg-rose-50 border border-rose-200 text-rose-700 font-mono font-bold whitespace-nowrap">
+                    共${count}次
+                </span>
+            </div>
+        </div>
+    `;
+    }).join('');
 }
 
 async function ensureShrineLeaderboardAuthToken(forceRefresh = false) {
@@ -2471,49 +2537,110 @@ function computeShrineGardenLevelFromExp(expVal) {
     }
 }
 
-// 讀取並渲染御花園等級前 5 名排行榜（每 8 小時自動更新一次：00:00 / 08:00 / 16:00）
+function extractCoopTop5FromMap(coopMap) {
+    if (!coopMap || typeof coopMap !== 'object') return [];
+    const pairs = [];
+    Object.keys(coopMap).forEach(pk => {
+        const doc = coopMap[pk];
+        if (!doc || typeof doc !== 'object') return;
+        const count = Math.max(0, Math.floor(Number(doc.completedCount || 0)));
+        if (count <= 0) return;
+        const usersObj = (doc.users && typeof doc.users === 'object') ? doc.users : {};
+        const uids = Object.keys(usersObj).filter(Boolean);
+        let idA = uids[0] || '';
+        let idB = uids[1] || '';
+        if ((!idA || !idB) && pk.includes('__')) {
+            const parts = pk.split('__');
+            idA = idA || parts[0] || '';
+            idB = idB || parts[1] || '';
+        }
+        if (!idA || !idB) return;
+        const nameA = String((usersObj[idA] && usersObj[idA].name) || `玩家_${idA}`);
+        const nameB = String((usersObj[idB] && usersObj[idB].name) || `玩家_${idB}`);
+        pairs.push({
+            pairKey: pk,
+            idA,
+            nameA,
+            idB,
+            nameB,
+            completedCount: count,
+            updatedAt: Number(doc.updatedAt || 0)
+        });
+    });
+    pairs.sort((a, b) => (b.completedCount - a.completedCount) || (b.updatedAt - a.updatedAt));
+    return pairs.slice(0, 5);
+}
+
+function renderActiveShrineLeaderboardView(levelTop5, coopTop5, slotInfo) {
+    const bodyEl = document.getElementById('dailyShrineGardenRankBody');
+    if (!bodyEl) return;
+    syncShrineRankTabButtonsUI(currentShrineLeaderboardMode);
+    if (currentShrineLeaderboardMode === 'coop') {
+        bodyEl.innerHTML = renderShrineCoopTop5ItemsHtml(coopTop5);
+        return;
+    }
+    if (!Array.isArray(levelTop5) || levelTop5.length === 0) {
+        bodyEl.innerHTML = `
+            <div class="p-3 rounded-2xl bg-pink-50/70 border border-pink-100 text-center text-xs text-gray-500">
+                目前還沒有庭園紀錄，快成為第一位御花園園丁吧 🌸
+            </div>
+        `;
+        return;
+    }
+    bodyEl.innerHTML = renderShrineTop5ItemsHtml(levelTop5, slotInfo);
+}
+
+// 讀取並渲染御花園排行榜（等級榜 ＆ 雙人榜，每 8 小時自動更新一次：00:00 / 08:00 / 16:00）
 async function renderHomeShrineGardenLeaderboard() {
     const bodyEl = document.getElementById('dailyShrineGardenRankBody');
     const badgeEl = document.getElementById('dailyGardenRankBadge');
     if (!bodyEl) return;
 
+    syncShrineRankTabButtonsUI(currentShrineLeaderboardMode);
     const slotInfo = getTaipei8HourSlotInfo();
     if (badgeEl) {
         badgeEl.textContent = '';
     }
 
-    // 1. 先以本地快取秒速墊底顯示（避免網路讀取瞬間空白），同時立刻向雲端核對僅 ~300 Bytes 的 Top5 快照
-    let localCacheObj = null;
+    // 1. 先以本地快取秒速墊底顯示（避免網路讀取瞬間空白），同時向雲端核對 Top5 快照
     try {
         const rawLocal = localStorage.getItem(SHRINE_LEADERBOARD_8H_CACHE_KEY);
         if (rawLocal) {
             const parsed = JSON.parse(rawLocal);
-            if (parsed && parsed.slotKey === slotInfo.slotKey && Array.isArray(parsed.top5) && parsed.top5.length > 0) {
-                localCacheObj = parsed;
-                bodyEl.innerHTML = renderShrineTop5ItemsHtml(parsed.top5, slotInfo);
+            if (parsed && parsed.slotKey === slotInfo.slotKey && Array.isArray(parsed.top5) && Array.isArray(parsed.coopTop5)) {
+                renderActiveShrineLeaderboardView(parsed.top5, parsed.coopTop5, slotInfo);
             }
         }
     } catch (e) {}
 
     try {
-        // 2. 讀取僅約 300 Bytes 的雲端快照節點（不下載全站資料，且管理員按「🏆 刷新前台排行榜」後能立刻同步）
+        // 2. 讀取輕量雲端快照節點（含等級榜 top5 與雙人榜 coopTop5）
         const cloudSnap = await fetchShrineLeaderboardNodeWithAuth(SHRINE_LEADERBOARD_CLOUD_NODE, 'GET');
 
-        if (cloudSnap && cloudSnap.slotKey === slotInfo.slotKey && Array.isArray(cloudSnap.top5) && cloudSnap.top5.length > 0) {
+        if (
+            cloudSnap &&
+            cloudSnap.slotKey === slotInfo.slotKey &&
+            Array.isArray(cloudSnap.top5) &&
+            Array.isArray(cloudSnap.coopTop5)
+        ) {
             try {
                 localStorage.setItem(SHRINE_LEADERBOARD_8H_CACHE_KEY, JSON.stringify({
                     slotKey: slotInfo.slotKey,
                     top5: cloudSnap.top5,
+                    coopTop5: cloudSnap.coopTop5,
                     updatedAt: Number(cloudSnap.updatedAt || Date.now()),
                     cachedAt: Date.now()
                 }));
             } catch (e) {}
-            bodyEl.innerHTML = renderShrineTop5ItemsHtml(cloudSnap.top5, slotInfo);
+            renderActiveShrineLeaderboardView(cloudSnap.top5, cloudSnap.coopTop5, slotInfo);
             return;
         }
 
-        // 3. 跨入新的 8 小時時段時，優先讀取輕量索引 yuelao_farm_index 計算前 5 名
-        let indexMap = await fetchShrineLeaderboardNodeWithAuth('yuelao_farm_index', 'GET');
+        // 3. 跨入新的 8 小時時段或尚未建立雙人榜快照時，讀取輕量索引 yuelao_farm_index 與 yuelao_coop_pots 計算前 5 名
+        const [indexMap, coopMap] = await Promise.all([
+            fetchShrineLeaderboardNodeWithAuth('yuelao_farm_index', 'GET'),
+            fetchShrineLeaderboardNodeWithAuth('yuelao_coop_pots', 'GET')
+        ]);
 
         const list = [];
         if (indexMap && typeof indexMap === 'object') {
@@ -2547,20 +2674,13 @@ async function renderHomeShrineGardenLeaderboard() {
 
         list.sort((a, b) => (b.level - a.level) || (b.exp - a.exp));
         const top5 = list.slice(0, 5);
-
-        if (top5.length === 0) {
-            bodyEl.innerHTML = `
-                <div class="p-3 rounded-2xl bg-pink-50/70 border border-pink-100 text-center text-xs text-gray-500">
-                    目前還沒有庭園紀錄，快成為第一位御花園園丁吧 🌸
-                </div>
-            `;
-            return;
-        }
+        const coopTop5 = extractCoopTop5FromMap(coopMap);
 
         try {
             localStorage.setItem(SHRINE_LEADERBOARD_8H_CACHE_KEY, JSON.stringify({
                 slotKey: slotInfo.slotKey,
                 top5,
+                coopTop5,
                 cachedAt: Date.now()
             }));
         } catch (e) {}
@@ -2568,10 +2688,11 @@ async function renderHomeShrineGardenLeaderboard() {
         fetchShrineLeaderboardNodeWithAuth(SHRINE_LEADERBOARD_CLOUD_NODE, 'PUT', {
             slotKey: slotInfo.slotKey,
             top5,
+            coopTop5,
             updatedAt: Date.now()
         }).catch(() => {});
 
-        bodyEl.innerHTML = renderShrineTop5ItemsHtml(top5, slotInfo);
+        renderActiveShrineLeaderboardView(top5, coopTop5, slotInfo);
     } catch (e) {
         bodyEl.innerHTML = `
             <div class="p-3 rounded-2xl bg-pink-50/70 border border-pink-100 text-center text-xs text-gray-500">
