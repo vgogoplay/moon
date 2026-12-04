@@ -6826,9 +6826,9 @@ window.useCoopHeartPotAccelerator = useCoopHeartPotAccelerator;
 window.harvestCoopHeartFlower = harvestCoopHeartFlower;
 
 
-// ==================== 🐔 小牧場（Lv.10 & 10,000 金幣解鎖・買雞 1,000 元/7天・每 6 小時餵食與撿蛋）＆ 🎒 背包系統 ====================
+// ==================== 🐔 小牧場（Lv.10 & 5,000 金幣解鎖・買雞 1,000 元/7天・每 6 小時餵食與撿蛋）＆ 🎒 背包系統 ====================
 const RANCH_UNLOCK_REQ_LEVEL = 10;
-const RANCH_UNLOCK_COST_COINS = 10000;
+const RANCH_UNLOCK_COST_COINS = 5000;
 const CHICKEN_PRICE_COINS = 1000;
 const CHICKEN_BASE_COUNT = 4;
 const CHICKEN_MAX_COUNT = 6;
