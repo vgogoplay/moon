@@ -7198,7 +7198,7 @@ function renderChickenRanchSection() {
                 <div class="flex items-center gap-2.5 min-w-0">
                     ${getChickenCoopHouseSvg(62)}
                     <div class="min-w-0">
-                        <div class="font-jp-serif text-xs sm:text-sm font-black text-[#452b20]">🔒 後山小牧場（養雞生蛋・10%誕生黃金小雞）</div>
+                        <div class="font-jp-serif text-xs sm:text-sm font-black text-[#452b20]">🔒 後山小牧場（養雞生蛋）</div>
                         <div class="text-[10px] sm:text-[11px] font-bold text-[#6e503b]">
                             解鎖條件：等級達 <strong>Lv.${RANCH_UNLOCK_REQ_LEVEL}</strong> 且花費 <strong>${RANCH_UNLOCK_COST_COINS.toLocaleString()} 金幣</strong>
                         </div>
