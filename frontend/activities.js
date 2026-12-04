@@ -146,8 +146,8 @@ const homeStatsCategoryCache = {
 };
 
 function syncHomeStatsTabButtonsUI(activeDim) {
-    const activeCls = 'text-xs px-3 py-1.5 rounded-full bg-[#c96a7b] text-white border border-[#c96a7b] font-bold shadow-2xs transition cursor-pointer';
-    const inactiveCls = 'text-xs px-3 py-1.5 rounded-full bg-white border border-pink-300 text-[#8f4452] font-bold hover:bg-pink-50 transition cursor-pointer';
+    const activeCls = 'text-[11px] px-2.5 py-1 rounded-full bg-[#c96a7b] text-white border border-[#c96a7b] font-bold shadow-2xs transition cursor-pointer';
+    const inactiveCls = 'text-[11px] px-2.5 py-1 rounded-full bg-white border border-pink-300 text-[#8f4452] font-bold hover:bg-pink-50 transition cursor-pointer';
     ['gender', 'mbti', 'region'].forEach(key => {
         const btn = document.getElementById(`homeStatsTabBtn_${key}`);
         if (btn) btn.className = (key === activeDim) ? activeCls : inactiveCls;
@@ -319,7 +319,7 @@ function renderHomeStatsCharts(forceRender = false) {
     const femaleArc = genderTotal > 0 ? (femaleCount / genderTotal) * circumference : 0;
 
     donutBox.innerHTML = `
-        <svg viewBox="0 0 132 132" class="w-36 h-36 -rotate-90">
+        <svg viewBox="0 0 132 132" class="w-20 h-20 sm:w-24 sm:h-24 -rotate-90">
             <circle cx="66" cy="66" r="${radius}" fill="none" stroke="#fce7f3" stroke-width="16"></circle>
             ${genderTotal > 0 ? `
                 <circle cx="66" cy="66" r="${radius}" fill="none" stroke="#fb7185" stroke-width="16"
@@ -329,8 +329,8 @@ function renderHomeStatsCharts(forceRender = false) {
             ` : ''}
         </svg>
         <div class="absolute inset-0 flex flex-col items-center justify-center text-center pointer-events-none">
-            <span class="text-[10px] text-gray-400 font-medium">已登記人數</span>
-            <span class="text-lg font-bold font-serif-jp text-[#8f4452] leading-tight">${displayTotalCount} 人</span>
+            <span class="text-[9px] text-gray-400 font-medium leading-none">已登記</span>
+            <span class="text-xs sm:text-sm font-bold font-serif-jp text-[#8f4452] leading-tight mt-0.5">${displayTotalCount} 人</span>
         </div>
     `;
 
@@ -369,7 +369,7 @@ function renderHomeStatsCharts(forceRender = false) {
         const untestedArc = mbtiAllTotal > 0 ? (untestedMbtiCount / mbtiAllTotal) * circumference : 0;
 
         ieDonutBox.innerHTML = `
-            <svg viewBox="0 0 132 132" class="w-36 h-36 -rotate-90">
+            <svg viewBox="0 0 132 132" class="w-20 h-20 sm:w-24 sm:h-24 -rotate-90">
                 <circle cx="66" cy="66" r="${radius}" fill="none" stroke="#fce7f3" stroke-width="16"></circle>
                 ${mbtiAllTotal > 0 ? `
                     <circle cx="66" cy="66" r="${radius}" fill="none" stroke="#818cf8" stroke-width="16"
@@ -381,8 +381,8 @@ function renderHomeStatsCharts(forceRender = false) {
                 ` : ''}
             </svg>
             <div class="absolute inset-0 flex flex-col items-center justify-center text-center pointer-events-none">
-                <span class="text-[10px] text-gray-400 font-medium">已登記人數</span>
-                <span class="text-lg font-bold font-serif-jp text-[#8f4452] leading-tight">${mbtiAllTotal} 人</span>
+                <span class="text-[9px] text-gray-400 font-medium leading-none">已登記</span>
+                <span class="text-xs sm:text-sm font-bold font-serif-jp text-[#8f4452] leading-tight mt-0.5">${mbtiAllTotal} 人</span>
             </div>
         `;
     }
@@ -2100,7 +2100,9 @@ function refreshAllUI() {
         if (typeof renderDailyFortuneCard === 'function') renderDailyFortuneCard();
         if (typeof renderDailyLovePollCard === 'function') renderDailyLovePollCard();
     }
-    if (typeof renderHomeDailyNumberMatchCard === 'function') {
+    const luckyTabEl = document.getElementById('tab-lucky-number');
+    const isLuckyTabVisible = Boolean(luckyTabEl && !luckyTabEl.classList.contains('hidden'));
+    if (isLuckyTabVisible && typeof renderHomeDailyNumberMatchCard === 'function') {
         renderHomeDailyNumberMatchCard();
     }
     renderFriendsSection();

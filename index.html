@@ -15,28 +15,46 @@
     <!-- 已停止櫻花飄落動畫 -->
     <style>#sakuraContainer, .sakura-petal, .sakura-bg { display: none !important; animation: none !important; }</style>
 
-    <!-- 頂部品牌與狀態列 -->
+    <!-- 頂部品牌與狀態列（含首頁第 1～3 層固定快速導覽列，往下滑動永遠固定在頂部） -->
     <header class="sticky top-0 z-30 glass-header px-3 py-2">
-        <div class="max-w-4xl mx-auto flex items-center justify-between gap-1.5">
-            <div class="flex items-center gap-2">
-                <span class="text-xl animate-pulse-slow">🌸</span>
-                <div>
-                    <h1 class="text-sm md:text-base font-bold font-serif-jp text-[#8f4452] leading-tight">月老牽線計畫</h1>
-                    <p class="text-[10px] text-[#c96a7b] tracking-wider leading-tight whitespace-nowrap">THREADS 單身七日紅線企劃</p>
+        <div class="max-w-4xl mx-auto space-y-1.5">
+            <div class="flex items-center justify-between gap-1.5">
+                <div class="flex items-center gap-2">
+                    <span class="text-xl animate-pulse-slow">🌸</span>
+                    <div>
+                        <h1 class="text-sm md:text-base font-bold font-serif-jp text-[#8f4452] leading-tight">月老牽線計畫</h1>
+                        <p class="text-[10px] text-[#c96a7b] tracking-wider leading-tight whitespace-nowrap">THREADS 單身七日紅線企劃</p>
+                    </div>
+                </div>
+                <div class="flex items-center gap-1 sm:gap-1.5">
+                    <button type="button" onclick="openMailboxModal()" class="relative text-[11px] px-2.5 py-1 rounded-full bg-white border border-pink-200 text-[#8f4452] hover:bg-pink-50 transition shadow-2xs font-medium">
+                        ✉️ 信件
+                        <span id="mailboxUnreadBadge" class="hidden -top-1.5 -right-1.5 absolute min-w-[16px] h-[16px] px-1 rounded-full bg-rose-500 text-white text-[9px] font-bold flex items-center justify-center shadow">0</span>
+                    </button>
+                    <button type="button" onclick="openReportModal()" class="relative text-[11px] px-2.5 py-1 rounded-full bg-white border border-pink-200 text-[#8f4452] hover:bg-pink-50 transition shadow-2xs font-medium">
+                        📮 回報
+                        <span id="reportReplyUnreadBadge" class="hidden -top-1.5 -right-1.5 absolute min-w-[16px] h-[16px] px-1 rounded-full bg-rose-500 text-white text-[9px] font-bold flex items-center justify-center shadow">0</span>
+                    </button>
+                    <div id="headerStatusBadge" class="hidden sm:block text-[11px] px-2.5 py-1 rounded-full bg-pink-50 border border-pink-200 text-[#8f4452] font-medium">
+                        讀取緣分狀態中...
+                    </div>
                 </div>
             </div>
-            <div class="flex items-center gap-1 sm:gap-1.5">
-                <button type="button" onclick="openMailboxModal()" class="relative text-[11px] px-2.5 py-1 rounded-full bg-white border border-pink-200 text-[#8f4452] hover:bg-pink-50 transition shadow-2xs font-medium">
-                    ✉️ 信件
-                    <span id="mailboxUnreadBadge" class="hidden -top-1.5 -right-1.5 absolute min-w-[16px] h-[16px] px-1 rounded-full bg-rose-500 text-white text-[9px] font-bold flex items-center justify-center shadow">0</span>
+
+            <!-- 頂部固定快捷列（幸運數字 / 討論區 / 祈願牆，往下滑動永遠固定在頂部） -->
+            <div id="homeQuickJumpBar" class="grid grid-cols-3 gap-1.5 pt-1 border-t border-pink-100/80">
+                <button type="button" onclick="closeBottomMoreMenu(); switchTab('lucky-number');" data-top-tab="lucky-number"
+                    class="px-2 py-1 rounded-full bg-white/95 hover:bg-pink-50 border border-pink-200/90 text-[#8f4452] text-[11px] sm:text-xs font-bold shadow-2xs transition truncate active:scale-95">
+                    🔢 幸運數字
                 </button>
-                <button type="button" onclick="openReportModal()" class="relative text-[11px] px-2.5 py-1 rounded-full bg-white border border-pink-200 text-[#8f4452] hover:bg-pink-50 transition shadow-2xs font-medium">
-                    📮 回報
-                    <span id="reportReplyUnreadBadge" class="hidden -top-1.5 -right-1.5 absolute min-w-[16px] h-[16px] px-1 rounded-full bg-rose-500 text-white text-[9px] font-bold flex items-center justify-center shadow">0</span>
+                <button type="button" onclick="closeBottomMoreMenu(); switchTab('forum');" data-top-tab="forum"
+                    class="px-2 py-1 rounded-full bg-white/95 hover:bg-pink-50 border border-pink-200/90 text-[#8f4452] text-[11px] sm:text-xs font-bold shadow-2xs transition truncate active:scale-95">
+                    📋 討論區
                 </button>
-                <div id="headerStatusBadge" class="hidden sm:block text-[11px] px-2.5 py-1 rounded-full bg-pink-50 border border-pink-200 text-[#8f4452] font-medium">
-                    讀取緣分狀態中...
-                </div>
+                <button type="button" onclick="closeBottomMoreMenu(); switchTab('wishes');" data-top-tab="wishes"
+                    class="px-2 py-1 rounded-full bg-white/95 hover:bg-pink-50 border border-pink-200/90 text-[#8f4452] text-[11px] sm:text-xs font-bold shadow-2xs transition truncate active:scale-95">
+                    🏮 祈願牆
+                </button>
             </div>
         </div>
     </header>
@@ -67,10 +85,10 @@
         </div>
 
         <!-- ==================== 分頁 1：緣分首頁與報名 ==================== -->
-        <section id="tab-home" class="tab-view active space-y-6">
+        <section id="tab-home" class="tab-view active space-y-4">
 
-            <!-- 即時緣分動態牆（位於心動時刻下方，以隨機順序跑馬燈呈現，不顯示時間） -->
-            <div id="homeFateWallCard" class="glass-card rounded-2xl px-3.5 py-2.5 md:px-4 md:py-3 border border-pink-200/90 flex items-center gap-2.5 md:gap-3 overflow-hidden shadow-sm">
+            <!-- 即時緣分動態牆（公告通知跑馬燈） -->
+            <div id="homeFateWallCard" class="glass-card rounded-2xl px-3.5 py-2 md:px-4 md:py-2.5 border border-pink-200/90 flex items-center gap-2.5 md:gap-3 overflow-hidden shadow-sm">
                 <div id="homeFateWallMarqueeBox" class="flex-1 min-w-0">
                     <div class="flex items-center justify-between gap-2 min-w-0">
                         <span class="text-xs md:text-sm text-[#6e3a43] font-medium truncate">
@@ -81,7 +99,7 @@
             </div>
 
             <!-- 報名與活動排程主控制台 -->
-            <div class="glass-card rounded-3xl p-4 sm:p-5 md:p-6 text-center space-y-3.5">
+            <div id="homeMainConsoleCard" class="glass-card rounded-3xl p-4 sm:p-5 md:p-6 text-center space-y-3.5">
                 <div class="inline-flex flex-col items-center justify-center gap-1 px-4 py-2.5 rounded-2xl bg-gradient-to-r from-pink-50 to-rose-50 border border-pink-200 text-[#8f4452] shadow-sm">
                     <span class="text-xs font-extrabold text-black tracking-wide"><span class="text-rose-600">每週日-更新下一屆</span>(星期二/四/六）的月老牽線活動</span>
                     <span class="text-xs font-bold text-black"><span class="text-rose-600">⚠️ 每週需「手動」報名下一屆</span>，月老才會知道「弟子＆信女」的心意喔！</span>
@@ -96,13 +114,10 @@
 
                 <div id="registrationAlertBox" class="max-w-lg mx-auto p-3 rounded-2xl bg-white/80 border border-pink-100 text-xs text-gray-600 leading-relaxed"></div>
 
-                <div class="pt-0.5 flex flex-col items-center gap-2">
+                <div class="pt-0.5 flex justify-center">
                     <button id="mainApplyBtn" type="button" onclick="handleApplyClick()" class="btn-sakura px-6 py-2.5 rounded-xl font-bold text-xs sm:text-sm shadow-md tracking-wider">
                         🌸 我要報名參加配對
                     </button>
-                    <p class="text-[11px] text-[#8f4452]/85 font-medium">
-                        ✨ 免下載 App・免費建檔領取紅線・IG 滿 7 天雙方同意才解鎖
-                    </p>
                 </div>
 
                 <!-- 獨立專屬活動區（拆分顯示於常規場次報名按鈕下方，加深分隔線） -->
@@ -113,69 +128,69 @@
                 </div>
             </div>
 
-            <!-- 即時社群數據統計圖表（預設僅讀取男／女人數統計；切換下拉選項時才按需載入 MBTI 或 人數分布地區） -->
-            <div id="homeStatsCard" class="glass-card rounded-3xl p-6 md:p-8 space-y-5">
-                <div class="flex flex-wrap items-center justify-between gap-2 border-b border-pink-100 pb-4">
-                    <div>
-                        <h3 class="text-base md:text-lg font-bold font-serif-jp text-[#8f4452] flex flex-wrap items-center gap-2">
+            <!-- 即時社群數據統計圖表（預設僅讀取男／女人數統計；切換選項時才按需載入 MBTI 或 人數分布地區） -->
+            <div id="homeStatsCard" class="glass-card rounded-2xl p-3 sm:p-4 space-y-2">
+                <div class="flex flex-wrap items-center justify-between gap-1.5 border-b border-pink-100 pb-2">
+                    <div class="min-w-0">
+                        <h3 class="text-sm sm:text-base font-bold font-serif-jp text-[#8f4452] flex flex-wrap items-center gap-1.5">
                             <span>📊 紅線企劃・人數統計</span>
-                            <span id="homeStatsTotalBadge" class="text-xs px-3 py-1 rounded-full bg-pink-100 text-[#8f4452] font-bold">總計 0 人</span>
+                            <span id="homeStatsTotalBadge" class="text-[11px] px-2.5 py-0.5 rounded-full bg-pink-100 text-[#8f4452] font-bold">總計 0 人</span>
                         </h3>
-                        <p class="text-xs text-[#c96a7b] font-semibold mt-1 leading-relaxed">
+                        <p class="text-[11px] text-[#c96a7b] font-semibold mt-0.5 leading-snug">
                             💖 有成功脫單的弟子＆信女 記得回報給管理月老💖 幫你們添加幸福牆 讓大家沾沾喜氣 獻上滿滿的祝福 💖
                         </p>
                     </div>
-                    <div class="inline-flex flex-wrap items-center gap-1.5" role="group" aria-label="切換統計項目">
+                    <div class="inline-flex flex-wrap items-center gap-1" role="group" aria-label="切換統計項目">
                         <button type="button" id="homeStatsTabBtn_gender" onclick="onHomeStatsDimensionChange('gender')"
-                            class="text-xs px-3 py-1.5 rounded-full bg-[#c96a7b] text-white border border-[#c96a7b] font-bold shadow-2xs transition cursor-pointer">
+                            class="text-[11px] px-2.5 py-1 rounded-full bg-[#c96a7b] text-white border border-[#c96a7b] font-bold shadow-2xs transition cursor-pointer">
                             👫 男/女
                         </button>
                         <button type="button" id="homeStatsTabBtn_mbti" onclick="onHomeStatsDimensionChange('mbti')"
-                            class="text-xs px-3 py-1.5 rounded-full bg-white border border-pink-300 text-[#8f4452] font-bold hover:bg-pink-50 transition cursor-pointer">
+                            class="text-[11px] px-2.5 py-1 rounded-full bg-white border border-pink-300 text-[#8f4452] font-bold hover:bg-pink-50 transition cursor-pointer">
                             🧠 MBTI
                         </button>
                         <button type="button" id="homeStatsTabBtn_region" onclick="onHomeStatsDimensionChange('region')"
-                            class="text-xs px-3 py-1.5 rounded-full bg-white border border-pink-300 text-[#8f4452] font-bold hover:bg-pink-50 transition cursor-pointer">
+                            class="text-[11px] px-2.5 py-1 rounded-full bg-white border border-pink-300 text-[#8f4452] font-bold hover:bg-pink-50 transition cursor-pointer">
                             🗺️ 地區
                         </button>
                     </div>
                 </div>
 
                 <!-- 1. 男／女人數統計（首頁預設僅讀取並顯示此區塊） -->
-                <div id="homeStatsPanelGender" class="p-5 rounded-2xl bg-white/85 border border-pink-100 flex flex-col justify-between space-y-4">
+                <div id="homeStatsPanelGender" class="p-2.5 sm:p-3 rounded-xl bg-white/85 border border-pink-100 flex flex-col justify-between space-y-2">
                     <div class="flex items-center justify-between">
-                        <span class="text-sm font-bold text-[#8f4452]">👫 男／女人數統計</span>
-                        <span id="genderRatioSummaryTag" class="text-xs font-bold text-[#c96a7b] bg-pink-50 px-2.5 py-0.5 rounded-full border border-pink-200">
+                        <span class="text-xs font-bold text-[#8f4452]">👫 男／女人數統計</span>
+                        <span id="genderRatioSummaryTag" class="text-[11px] font-bold text-[#c96a7b] bg-pink-50 px-2 py-0.5 rounded-full border border-pink-200">
                             男 0 女 0
                         </span>
                     </div>
 
-                    <div class="flex flex-col sm:flex-row items-center justify-center gap-6 py-1">
-                        <div id="genderDonutChartBox" class="relative w-36 h-36 shrink-0 flex items-center justify-center"></div>
+                    <div class="flex items-center justify-center gap-3 sm:gap-5">
+                        <div id="genderDonutChartBox" class="relative w-20 h-20 sm:w-24 sm:h-24 shrink-0 flex items-center justify-center"></div>
 
-                        <div class="w-full max-w-md space-y-3">
-                            <div class="space-y-1">
-                                <div class="flex items-center justify-between text-xs font-bold">
-                                    <span class="text-sky-700 flex items-center gap-1.5">
-                                        <span class="w-2.5 h-2.5 rounded-full bg-sky-400 inline-block"></span>
+                        <div class="flex-1 max-w-md space-y-1.5">
+                            <div class="space-y-0.5">
+                                <div class="flex items-center justify-between text-[11px] sm:text-xs font-bold">
+                                    <span class="text-sky-700 flex items-center gap-1">
+                                        <span class="w-2 h-2 rounded-full bg-sky-400 inline-block"></span>
                                         男生人數
                                     </span>
                                     <span id="statMaleText" class="text-sky-700 font-mono">0 人 (0%)</span>
                                 </div>
-                                <div class="w-full h-2.5 rounded-full bg-sky-100/80 overflow-hidden">
+                                <div class="w-full h-2 rounded-full bg-sky-100/80 overflow-hidden">
                                     <div id="statMaleBar" class="h-full rounded-full bg-gradient-to-r from-sky-400 to-blue-500 transition-all duration-500" style="width: 0%"></div>
                                 </div>
                             </div>
 
-                            <div class="space-y-1">
-                                <div class="flex items-center justify-between text-xs font-bold">
-                                    <span class="text-rose-700 flex items-center gap-1.5">
-                                        <span class="w-2.5 h-2.5 rounded-full bg-rose-400 inline-block"></span>
+                            <div class="space-y-0.5">
+                                <div class="flex items-center justify-between text-[11px] sm:text-xs font-bold">
+                                    <span class="text-rose-700 flex items-center gap-1">
+                                        <span class="w-2 h-2 rounded-full bg-rose-400 inline-block"></span>
                                         女生人數
                                     </span>
                                     <span id="statFemaleText" class="text-rose-700 font-mono">0 人 (0%)</span>
                                 </div>
-                                <div class="w-full h-2.5 rounded-full bg-rose-100/80 overflow-hidden">
+                                <div class="w-full h-2 rounded-full bg-rose-100/80 overflow-hidden">
                                     <div id="statFemaleBar" class="h-full rounded-full bg-gradient-to-r from-pink-400 to-rose-500 transition-all duration-500" style="width: 0%"></div>
                                 </div>
                             </div>
@@ -183,52 +198,52 @@
                     </div>
                 </div>
 
-                <!-- 2. MBTI 人格統計圖表（切換下拉選項至 MBTI 時才按需讀取） -->
-                <div id="homeStatsPanelMbti" class="hidden p-5 rounded-2xl bg-white/85 border border-pink-100 flex flex-col justify-between space-y-4">
+                <!-- 2. MBTI 人格統計圖表（切換選項至 MBTI 時才按需讀取） -->
+                <div id="homeStatsPanelMbti" class="hidden p-2.5 sm:p-3 rounded-xl bg-white/85 border border-pink-100 flex flex-col justify-between space-y-2">
                     <div class="flex items-center justify-between">
-                        <span class="text-sm font-bold text-[#8f4452]">🧠 MBTI 人格統計圖表</span>
-                        <span id="homeStatsMbtiLoadingTag" class="hidden text-xs font-semibold text-[#c96a7b] animate-pulse">⏳ 讀取統計中...</span>
+                        <span class="text-xs font-bold text-[#8f4452]">🧠 MBTI 人格統計圖表</span>
+                        <span id="homeStatsMbtiLoadingTag" class="hidden text-[11px] font-semibold text-[#c96a7b] animate-pulse">⏳ 讀取統計中...</span>
                     </div>
 
-                    <div class="flex flex-col sm:flex-row items-center justify-center gap-6 py-1">
-                        <div id="ieDonutChartBox" class="relative w-36 h-36 shrink-0 flex items-center justify-center"></div>
+                    <div class="flex items-center justify-center gap-3 sm:gap-5">
+                        <div id="ieDonutChartBox" class="relative w-20 h-20 sm:w-24 sm:h-24 shrink-0 flex items-center justify-center"></div>
 
-                        <div class="w-full max-w-md space-y-2.5">
-                            <div class="space-y-1">
-                                <div class="flex items-center justify-between text-xs font-bold">
-                                    <span class="text-indigo-700 flex items-center gap-1.5">
-                                        <span class="w-2.5 h-2.5 rounded-full bg-indigo-400 inline-block"></span>
+                        <div class="flex-1 max-w-md space-y-1">
+                            <div class="space-y-0.5">
+                                <div class="flex items-center justify-between text-[11px] sm:text-xs font-bold">
+                                    <span class="text-indigo-700 flex items-center gap-1">
+                                        <span class="w-2 h-2 rounded-full bg-indigo-400 inline-block"></span>
                                         I人（內向型）
                                     </span>
                                     <span id="statMbtiIText" class="text-indigo-700 font-mono">0 人 (0%)</span>
                                 </div>
-                                <div class="w-full h-2.5 rounded-full bg-indigo-100/80 overflow-hidden">
+                                <div class="w-full h-1.5 rounded-full bg-indigo-100/80 overflow-hidden">
                                     <div id="statMbtiIBar" class="h-full rounded-full bg-gradient-to-r from-indigo-400 to-purple-500 transition-all duration-500" style="width: 0%"></div>
                                 </div>
                             </div>
 
-                            <div class="space-y-1">
-                                <div class="flex items-center justify-between text-xs font-bold">
-                                    <span class="text-amber-700 flex items-center gap-1.5">
-                                        <span class="w-2.5 h-2.5 rounded-full bg-amber-400 inline-block"></span>
+                            <div class="space-y-0.5">
+                                <div class="flex items-center justify-between text-[11px] sm:text-xs font-bold">
+                                    <span class="text-amber-700 flex items-center gap-1">
+                                        <span class="w-2 h-2 rounded-full bg-amber-400 inline-block"></span>
                                         E人（外向型）
                                     </span>
                                     <span id="statMbtiEText" class="text-amber-700 font-mono">0 人 (0%)</span>
                                 </div>
-                                <div class="w-full h-2.5 rounded-full bg-amber-100/80 overflow-hidden">
+                                <div class="w-full h-1.5 rounded-full bg-amber-100/80 overflow-hidden">
                                     <div id="statMbtiEBar" class="h-full rounded-full bg-gradient-to-r from-amber-400 to-orange-500 transition-all duration-500" style="width: 0%"></div>
                                 </div>
                             </div>
 
-                            <div class="space-y-1">
-                                <div class="flex items-center justify-between text-xs font-bold">
-                                    <span class="text-slate-600 flex items-center gap-1.5">
-                                        <span class="w-2.5 h-2.5 rounded-full bg-slate-400 inline-block"></span>
+                            <div class="space-y-0.5">
+                                <div class="flex items-center justify-between text-[11px] sm:text-xs font-bold">
+                                    <span class="text-slate-600 flex items-center gap-1">
+                                        <span class="w-2 h-2 rounded-full bg-slate-400 inline-block"></span>
                                         不知道 / 沒測過
                                     </span>
                                     <span id="statMbtiUntestedText" class="text-slate-600 font-mono">0 人 (0%)</span>
                                 </div>
-                                <div class="w-full h-2.5 rounded-full bg-slate-100 overflow-hidden">
+                                <div class="w-full h-1.5 rounded-full bg-slate-100 overflow-hidden">
                                     <div id="statMbtiUntestedBar" class="h-full rounded-full bg-gradient-to-r from-slate-400 to-gray-500 transition-all duration-500" style="width: 0%"></div>
                                 </div>
                             </div>
@@ -236,56 +251,56 @@
                     </div>
                 </div>
 
-                <!-- 3. 人數分布地區（北部、中部、南部、東部 4 個個別地區總人數，切換下拉選項時才按需讀取） -->
-                <div id="homeStatsPanelRegion" class="hidden p-5 rounded-2xl bg-white/85 border border-pink-100 flex flex-col justify-between space-y-4">
+                <!-- 3. 人數分布地區（北部、中部、南部、東部 4 個個別地區總人數，切換選項時才按需讀取） -->
+                <div id="homeStatsPanelRegion" class="hidden p-2.5 sm:p-3 rounded-xl bg-white/85 border border-pink-100 flex flex-col justify-between space-y-2">
                     <div class="flex items-center justify-between">
-                        <span class="text-sm font-bold text-[#8f4452]">🗺️ 人數分布地區</span>
-                        <span id="homeStatsRegionLoadingTag" class="hidden text-xs font-semibold text-[#c96a7b] animate-pulse">⏳ 讀取統計中...</span>
+                        <span class="text-xs font-bold text-[#8f4452]">🗺️ 人數分布地區</span>
+                        <span id="homeStatsRegionLoadingTag" class="hidden text-[11px] font-semibold text-[#c96a7b] animate-pulse">⏳ 讀取統計中...</span>
                     </div>
 
-                    <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 pt-1">
-                        <div class="p-4 rounded-2xl bg-sky-50/80 border border-sky-200 text-center space-y-1.5">
-                            <div class="text-xs font-bold text-sky-700">🏙️ 北部</div>
-                            <div id="statRegionNorthCount" class="text-lg md:text-xl font-extrabold font-mono text-sky-800">0 人</div>
-                            <div class="w-full h-1.5 rounded-full bg-sky-100 overflow-hidden">
+                    <div class="grid grid-cols-4 gap-1.5">
+                        <div class="p-2 rounded-xl bg-sky-50/80 border border-sky-200 text-center space-y-0.5">
+                            <div class="text-[11px] font-bold text-sky-700">🏙️ 北部</div>
+                            <div id="statRegionNorthCount" class="text-sm sm:text-base font-extrabold font-mono text-sky-800">0 人</div>
+                            <div class="w-full h-1 rounded-full bg-sky-100 overflow-hidden">
                                 <div id="statRegionNorthBar" class="h-full rounded-full bg-sky-400 transition-all duration-500" style="width: 0%"></div>
                             </div>
-                            <div id="statRegionNorthPct" class="text-[11px] text-sky-600 font-mono">0%</div>
+                            <div id="statRegionNorthPct" class="text-[10px] text-sky-600 font-mono">0%</div>
                         </div>
 
-                        <div class="p-4 rounded-2xl bg-emerald-50/80 border border-emerald-200 text-center space-y-1.5">
-                            <div class="text-xs font-bold text-emerald-700">🌤️ 中部</div>
-                            <div id="statRegionCentralCount" class="text-lg md:text-xl font-extrabold font-mono text-emerald-800">0 人</div>
-                            <div class="w-full h-1.5 rounded-full bg-emerald-100 overflow-hidden">
+                        <div class="p-2 rounded-xl bg-emerald-50/80 border border-emerald-200 text-center space-y-0.5">
+                            <div class="text-[11px] font-bold text-emerald-700">🌤️ 中部</div>
+                            <div id="statRegionCentralCount" class="text-sm sm:text-base font-extrabold font-mono text-emerald-800">0 人</div>
+                            <div class="w-full h-1 rounded-full bg-emerald-100 overflow-hidden">
                                 <div id="statRegionCentralBar" class="h-full rounded-full bg-emerald-400 transition-all duration-500" style="width: 0%"></div>
                             </div>
-                            <div id="statRegionCentralPct" class="text-[11px] text-emerald-600 font-mono">0%</div>
+                            <div id="statRegionCentralPct" class="text-[10px] text-emerald-600 font-mono">0%</div>
                         </div>
 
-                        <div class="p-4 rounded-2xl bg-amber-50/80 border border-amber-200 text-center space-y-1.5">
-                            <div class="text-xs font-bold text-amber-700">☀️ 南部</div>
-                            <div id="statRegionSouthCount" class="text-lg md:text-xl font-extrabold font-mono text-amber-800">0 人</div>
-                            <div class="w-full h-1.5 rounded-full bg-amber-100 overflow-hidden">
+                        <div class="p-2 rounded-xl bg-amber-50/80 border border-amber-200 text-center space-y-0.5">
+                            <div class="text-[11px] font-bold text-amber-700">☀️ 南部</div>
+                            <div id="statRegionSouthCount" class="text-sm sm:text-base font-extrabold font-mono text-amber-800">0 人</div>
+                            <div class="w-full h-1 rounded-full bg-amber-100 overflow-hidden">
                                 <div id="statRegionSouthBar" class="h-full rounded-full bg-amber-400 transition-all duration-500" style="width: 0%"></div>
                             </div>
-                            <div id="statRegionSouthPct" class="text-[11px] text-amber-600 font-mono">0%</div>
+                            <div id="statRegionSouthPct" class="text-[10px] text-amber-600 font-mono">0%</div>
                         </div>
 
-                        <div class="p-4 rounded-2xl bg-purple-50/80 border border-purple-200 text-center space-y-1.5">
-                            <div class="text-xs font-bold text-purple-700">🌊 東部</div>
-                            <div id="statRegionEastCount" class="text-lg md:text-xl font-extrabold font-mono text-purple-800">0 人</div>
-                            <div class="w-full h-1.5 rounded-full bg-purple-100 overflow-hidden">
+                        <div class="p-2 rounded-xl bg-purple-50/80 border border-purple-200 text-center space-y-0.5">
+                            <div class="text-[11px] font-bold text-purple-700">🌊 東部</div>
+                            <div id="statRegionEastCount" class="text-sm sm:text-base font-extrabold font-mono text-purple-800">0 人</div>
+                            <div class="w-full h-1 rounded-full bg-purple-100 overflow-hidden">
                                 <div id="statRegionEastBar" class="h-full rounded-full bg-purple-400 transition-all duration-500" style="width: 0%"></div>
                             </div>
-                            <div id="statRegionEastPct" class="text-[11px] text-purple-600 font-mono">0%</div>
+                            <div id="statRegionEastPct" class="text-[10px] text-purple-600 font-mono">0%</div>
                         </div>
                     </div>
                 </div>
             </div>
 
             <!-- 🌸 每日緣分小互動（合併為同一格卡片：預設顯示 💘 每日戀愛2選1，右上角按鈕可切換至 🎋 月老籤） -->
-            <div id="homeDailyInteractiveGrid" class="glass-card rounded-3xl p-5 md:p-6 border border-pink-200/90 flex flex-col justify-between space-y-4 relative overflow-hidden">
-                <div class="flex items-center justify-between gap-2 border-b border-pink-100/90 pb-3">
+            <div id="homeDailyInteractiveGrid" class="glass-card rounded-3xl p-4 sm:p-5 border border-pink-200/90 flex flex-col justify-between space-y-2.5 relative overflow-hidden">
+                <div class="flex items-center justify-between gap-2 border-b border-pink-100/90 pb-2">
                     <div class="inline-flex items-center gap-1 sm:gap-1.5 shrink-0 flex-wrap" role="group" aria-label="切換每日互動功能">
                         <button type="button" id="dailySwitchBtn_garden" onclick="switchHomeDailyInteractiveMode('garden')"
                             class="text-xs px-2.5 sm:px-3 py-1 rounded-full bg-white text-[#8f4452] border border-pink-200 font-bold hover:bg-pink-50 transition cursor-pointer whitespace-nowrap">
@@ -322,7 +337,7 @@
 
                 <!-- 預設分頁：💘 每日戀愛2選1（題目） -->
                 <div id="dailyLovePollPanel" class="flex-1 flex flex-col justify-between">
-                    <div id="dailyLovePollBody" class="flex-1 flex flex-col justify-between space-y-3.5">
+                    <div id="dailyLovePollBody" class="flex-1 flex flex-col justify-between space-y-2.5">
                         <!-- 由 frontend/activities.js 動態渲染今日投票題目與男女比例 -->
                     </div>
                 </div>
@@ -333,11 +348,6 @@
                         <!-- 由 frontend/activities.js 動態渲染抽籤前 / 抽籤後精緻籤詩卡 -->
                     </div>
                 </div>
-            </div>
-
-            <!-- 🔢 每日 1~100 幸運數字碰撞配對（男 ⇄ 女挑選相同數字立即配對成好友，19:59 截止、20:00 重置） -->
-            <div id="homeDailyNumberMatchCard" class="glass-card rounded-3xl p-4 sm:p-5 border border-pink-200/90 space-y-3 relative overflow-hidden">
-                <!-- 由 frontend/activities.js 動態渲染 -->
             </div>
 
             <!-- 首頁下方：原創暖心語錄與紅線小約定 -->
@@ -625,11 +635,30 @@
             <!-- 電腦版與手機版底部安全留白區塊：確保展開長題目時可完整往下捲動，不被下方導航列遮擋 -->
             <div class="h-24 md:h-28 pointer-events-none" aria-hidden="true"></div>
         </section>
+
+        <!-- ==================== 分頁 5：每日 1~100 幸運數字配對（從「功能列表」點擊進入） ==================== -->
+        <section id="tab-lucky-number" class="tab-view hidden space-y-4 pb-12 md:pb-16">
+            <div class="flex items-center justify-between gap-2 px-1">
+                <button type="button" onclick="switchTab('home')" class="text-xs px-3 py-1.5 rounded-full bg-white border border-pink-200 text-[#8f4452] font-bold hover:bg-pink-50 transition shadow-2xs">
+                    ‹ 返回緣分首頁
+                </button>
+                <span class="text-[11px] text-[#c96a7b] font-bold">✨ 功能列表・每日幸運數字</span>
+            </div>
+            <!-- 🔢 每日 1~100 幸運數字碰撞配對（男 ⇄ 女挑選相同數字立即配對成好友，19:59 截止、20:00 重置） -->
+            <div id="homeDailyNumberMatchCard" class="glass-card rounded-3xl p-4 sm:p-5 border border-pink-200/90 space-y-3 relative overflow-hidden">
+                <!-- 由 frontend/activities.js 動態渲染 -->
+            </div>
+        </section>
     </main>
 
-    <!-- 底部「功能列表」展開彈出選單（御花園 / 討論區 / 祈願牆） -->
+    <!-- 底部「功能列表」展開彈出選單（幸運數字 / 御花園 / 討論區 / 祈願牆） -->
     <div id="bottomMoreMenuBackdrop" onclick="closeBottomMoreMenu()" class="hidden fixed inset-0 z-30 bg-black/15"></div>
     <div id="bottomMoreMenuPopup" class="hidden fixed bottom-[70px] left-1/2 -translate-x-1/2 z-40 w-[min(90vw,280px)] rounded-2xl bg-white/95 backdrop-blur-md border-2 border-pink-200 shadow-xl p-2 space-y-1">
+        <button type="button" onclick="closeBottomMoreMenu(); switchTab('lucky-number');" data-more-tab="lucky-number"
+            class="w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl hover:bg-pink-50 text-[#6e3a43] text-xs sm:text-sm font-bold transition text-left">
+            <span class="text-base">🔢</span>
+            <span>幸運數字</span>
+        </button>
         <button type="button" onclick="closeBottomMoreMenu(); openShrineGardenPortal();"
             class="w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl hover:bg-pink-50 text-[#6e3a43] text-xs sm:text-sm font-bold transition text-left">
             <span class="text-base">🌱</span>
@@ -1001,8 +1030,6 @@
         </div>
     </div>
 
-    
-    
     <!-- 編輯文章/留言 Modal -->
     <div id="editContentModal" class="hidden mini-window !max-w-sm space-y-4 !z-[99]">
         <div class="flex items-center justify-between border-b border-pink-100 pb-2.5">
@@ -1205,10 +1232,43 @@
     <script src="shared/cloud-store.js?v=20261203opt1"></script>
     <!-- 前台功能模組 -->
     <script src="frontend/forum.js?v=20261203opt1"></script>
-  <script src="frontend/state.js?v=20261202jp98"></script>
+    <script src="frontend/state.js?v=20261202jp98"></script>
     <script src="frontend/profile.js?v=20261202jp93"></script>
-    <script src="frontend/activities.js?v=20261204opt4"></script>
+    <script src="frontend/activities.js?v=20261204opt7"></script>
     <script src="frontend/friends-chat.js?v=20261203opt1"></script>
     <script src="frontend/wishes.js?v=20261129agerange"></script>
+    <script>
+        function scrollToHomeSection(targetId) {
+            const el = document.getElementById(targetId);
+            if (!el) return;
+            const headerEl = document.querySelector('header.sticky');
+            const headerH = headerEl ? headerEl.offsetHeight : 82;
+            const offset = headerH + 10;
+            const top = el.getBoundingClientRect().top + window.pageYOffset - offset;
+            window.scrollTo({ top: Math.max(0, top), behavior: 'smooth' });
+        }
+
+        (function wrapSwitchTabForQuickBarAndLuckyNum() {
+            if (typeof window.switchTab !== 'function') return;
+            const origSwitchTab = window.switchTab;
+            window.switchTab = function(tabName) {
+                origSwitchTab.apply(this, arguments);
+                const topBtns = document.querySelectorAll('#homeQuickJumpBar [data-top-tab]');
+                topBtns.forEach(btn => {
+                    const isMatch = btn.getAttribute('data-top-tab') === tabName;
+                    btn.className = isMatch
+                        ? 'px-2 py-1 rounded-full bg-[#c96a7b] text-white border border-[#c96a7b] text-[11px] sm:text-xs font-bold shadow-2xs transition truncate active:scale-95'
+                        : 'px-2 py-1 rounded-full bg-white/95 hover:bg-pink-50 border border-pink-200/90 text-[#8f4452] text-[11px] sm:text-xs font-bold shadow-2xs transition truncate active:scale-95';
+                });
+                if (tabName === 'lucky-number') {
+                    const moreBtn = document.getElementById('bottomMoreMenuBtn');
+                    if (moreBtn) moreBtn.classList.add('active');
+                    if (typeof renderHomeDailyNumberMatchCard === 'function') {
+                        renderHomeDailyNumberMatchCard(true);
+                    }
+                }
+            };
+        })();
+    </script>
 </body>
 </html>
