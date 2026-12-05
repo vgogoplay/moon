@@ -668,9 +668,14 @@
         </section>
     </main>
 
-    <!-- 底部「功能列表」展開彈出選單（幸運數字 / 御花園 / 討論區 / 祈願牆） -->
+    <!-- 底部「功能列表」展開彈出選單（個人資料 / 幸運數字 / 御花園 / 祈願牆） -->
     <div id="bottomMoreMenuBackdrop" onclick="closeBottomMoreMenu()" class="hidden fixed inset-0 z-30 bg-black/15"></div>
-    <div id="bottomMoreMenuPopup" class="hidden fixed bottom-[70px] left-1/2 -translate-x-1/2 z-40 w-[min(92vw,310px)] rounded-2xl bg-white/95 backdrop-blur-md border-2 border-pink-200 shadow-xl p-2 space-y-1">
+    <div id="bottomMoreMenuPopup" class="hidden fixed bottom-[70px] right-2 sm:right-auto sm:left-1/2 sm:translate-x-[15px] z-40 w-[min(92vw,310px)] rounded-2xl bg-white/95 backdrop-blur-md border-2 border-pink-200 shadow-xl p-2 space-y-1">
+        <button type="button" onclick="closeBottomMoreMenu(); switchTab('profile');" data-more-tab="profile"
+            class="w-full flex items-center justify-between gap-2 px-3.5 py-2.5 rounded-xl hover:bg-pink-50 text-[#6e3a43] text-xs sm:text-sm font-bold transition text-left">
+            <span class="flex items-center gap-2.5"><span class="text-base">🔐</span><span>個人資料</span></span>
+            <span class="text-[11px] text-[#c96a7b] font-semibold">檔案隱私設定</span>
+        </button>
         <button type="button" onclick="closeBottomMoreMenu(); switchTab('lucky-number');" data-more-tab="lucky-number"
             class="w-full flex items-center justify-between gap-2 px-3.5 py-2.5 rounded-xl hover:bg-pink-50 text-[#6e3a43] text-xs sm:text-sm font-bold transition text-left">
             <span class="flex items-center gap-2">
@@ -685,15 +690,6 @@
             <span class="flex items-center gap-2.5"><span class="text-base">🌱</span><span>御花園</span></span>
             <span class="text-[11px] text-[#c96a7b] font-semibold">澆水拜訪拿菜</span>
         </button>
-        <button type="button" onclick="closeBottomMoreMenu(); switchTab('forum');" data-more-tab="forum"
-            class="w-full flex items-center justify-between gap-2 px-3.5 py-2.5 rounded-xl hover:bg-pink-50 text-[#6e3a43] text-xs sm:text-sm font-bold transition text-left">
-            <span class="flex items-center gap-2">
-                <span id="navForumDot" class="hidden w-2.5 h-2.5 rounded-full bg-rose-500 shrink-0"></span>
-                <span class="text-base">📋</span>
-                <span>討論區</span>
-            </span>
-            <span class="text-[11px] text-[#c96a7b] font-semibold">聊天心情發文</span>
-        </button>
         <button type="button" onclick="closeBottomMoreMenu(); switchTab('wishes');" data-more-tab="wishes"
             class="w-full flex items-center justify-between gap-2 px-3.5 py-2.5 rounded-xl hover:bg-pink-50 text-[#6e3a43] text-xs sm:text-sm font-bold transition text-left">
             <span class="flex items-center gap-2">
@@ -705,26 +701,27 @@
         </button>
     </div>
 
-    <!-- 底部導航列（4 欄：緣分首頁 / 功能列表 / 好友清單 / 個人設定） -->
+    <!-- 底部導航列（4 欄：首頁 / 討論區 / 好友清單 / 功能列表） -->
     <nav class="fixed bottom-0 inset-x-0 z-30 glass-header border-t border-pink-200/80 px-2 sm:px-4 py-2">
         <div class="max-w-lg mx-auto grid grid-cols-4 gap-1.5 sm:gap-2">
             <button type="button" onclick="closeBottomMoreMenu(); switchTab('home');" data-tab-btn="home" class="nav-btn active">
                 <span class="text-lg">🌸</span>
-                <span class="text-xs font-medium leading-tight mt-0.5">緣分首頁</span>
+                <span class="text-xs font-medium leading-tight mt-0.5">首頁</span>
             </button>
-            <button type="button" id="bottomMoreMenuBtn" onclick="toggleBottomMoreMenu()" data-tab-btn="more" class="nav-btn relative" aria-expanded="false">
-                <span class="text-lg">✨</span>
-                <span class="text-xs font-medium leading-tight mt-0.5">功能列表</span>
-                <span id="navMoreDot" class="hidden absolute top-1.5 right-4 sm:right-8 w-2 h-2 rounded-full bg-rose-500"></span>
+            <button type="button" onclick="closeBottomMoreMenu(); switchTab('forum');" data-tab-btn="forum" class="nav-btn relative">
+                <span class="text-lg">📋</span>
+                <span class="text-xs font-medium leading-tight mt-0.5">討論區</span>
+                <span id="navForumDot" class="hidden absolute top-1.5 right-4 sm:right-8 w-2 h-2 rounded-full bg-rose-500"></span>
             </button>
             <button type="button" onclick="closeBottomMoreMenu(); switchTab('friends');" data-tab-btn="friends" class="nav-btn relative">
                 <span class="text-lg">💌</span>
                 <span class="text-xs font-medium leading-tight mt-0.5">好友清單</span>
                 <span id="navFriendDot" class="hidden absolute top-1.5 right-4 sm:right-8 w-2 h-2 rounded-full bg-rose-500"></span>
             </button>
-            <button type="button" onclick="closeBottomMoreMenu(); switchTab('profile');" data-tab-btn="profile" class="nav-btn">
-                <span class="text-lg">🔐</span>
-                <span class="text-xs font-medium leading-tight mt-0.5">個人設定</span>
+            <button type="button" id="bottomMoreMenuBtn" onclick="toggleBottomMoreMenu()" data-tab-btn="more" class="nav-btn relative" aria-expanded="false">
+                <span class="text-lg">✨</span>
+                <span class="text-xs font-medium leading-tight mt-0.5">功能列表</span>
+                <span id="navMoreDot" class="hidden absolute top-1.5 right-4 sm:right-8 w-2 h-2 rounded-full bg-rose-500"></span>
             </button>
         </div>
     </nav>
@@ -1261,7 +1258,7 @@
     <script src="shared/cloud-store.js?v=20261205opt8"></script>
     <!-- 前台功能模組 -->
     <script src="frontend/forum.js?v=20261203opt1"></script>
-    <script src="frontend/state.js?v=20261202jp98"></script>
+    <script src="frontend/state.js?v=20261205nav1"></script>
     <script src="frontend/profile.js?v=20261205opt8"></script>
     <script src="frontend/activities.js?v=20261205opt8"></script>
     <script src="frontend/friends-chat.js?v=20261203opt1"></script>

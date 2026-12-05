@@ -133,7 +133,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     updateMailboxBadge();
     if (typeof updateReportReplyBadge === 'function') updateReportReplyBadge();
     syncBottomMoreNavIndicators('home');
-    ['navForumDot', 'navWishDot'].forEach(dotId => {
+    ['navWishDot', 'navLuckyNumDot'].forEach(dotId => {
         const el = document.getElementById(dotId);
         if (el && typeof MutationObserver !== 'undefined') {
             new MutationObserver(() => syncBottomMoreNavIndicators()).observe(el, { attributes: true, attributeFilter: ['class'] });
@@ -1017,10 +1017,11 @@ function syncBottomMoreNavIndicators(activeTabName = null) {
     const moreDot = document.getElementById('navMoreDot');
     const forumDot = document.getElementById('navForumDot');
     const wishDot = document.getElementById('navWishDot');
+    const luckyDot = document.getElementById('navLuckyNumDot');
     if (moreDot) {
         const hasSubUnread = Boolean(
-            (forumDot && !forumDot.classList.contains('hidden')) ||
-            (wishDot && !wishDot.classList.contains('hidden'))
+            (wishDot && !wishDot.classList.contains('hidden')) ||
+            (luckyDot && !luckyDot.classList.contains('hidden'))
         );
         moreDot.classList.toggle('hidden', !hasSubUnread);
     }
@@ -1063,7 +1064,7 @@ function switchTab(tabName) {
     document.querySelectorAll('.tab-view').forEach(el => el.classList.add('hidden'));
     document.getElementById(`tab-${tabName}`).classList.remove('hidden');
 
-    const isMoreSubTab = ['forum', 'wishes', 'profile'].includes(tabName);
+    const isMoreSubTab = ['profile', 'lucky-number', 'wishes'].includes(tabName);
     document.querySelectorAll('.nav-btn').forEach(btn => {
         const target = btn.dataset.tabBtn;
         const isActive = (target === tabName) || (target === 'more' && isMoreSubTab);
