@@ -1655,16 +1655,95 @@ function recordPairMatch(userA, userB, targetSession, nowTs, activityId = null, 
     return true;
 }
 
+function computeUserMatchPriorityStats(u, nowTs = Date.now()) {
+    if (!u || typeof u !== 'object') return { tier: 3, activeFriends: 0, consecutiveMisses: 0 };
+    const sevenDaysMs = 7 * 24 * 60 * 60 * 1000;
+    const rawHist = (typeof CloudSync !== 'undefined' && typeof CloudSync.mapToArray === 'function')
+        ? CloudSync.mapToArray(u.matchedHistory)
+        : (Array.isArray(u.matchedHistory) ? u.matchedHistory : []);
+    const activePartnerSet = new Set();
+    const matchedRegularSessions = new Set();
+
+    rawHist.forEach(h => {
+        if (!h || typeof h !== 'object') return;
+        const pid = String(h.partnerId || '').trim();
+        const mAt = Number(h.matchedAt || 0);
+        if (pid && mAt > 0 && (nowTs - mAt) < sevenDaysMs) {
+            activePartnerSet.add(pid);
+        }
+        if (!h.activityId && h.session) {
+            matchedRegularSessions.add(normalizeSessionLabel(h.session));
+        }
+    });
+    if (u.matchedWithId && Number(u.matchedAt || 0) > 0 && (nowTs - Number(u.matchedAt || 0)) < sevenDaysMs) {
+        activePartnerSet.add(String(u.matchedWithId).trim());
+    }
+    if (u.matchedWithId && u.matchedSession && !String(u.matchedSession).includes('幸運數字')) {
+        matchedRegularSessions.add(normalizeSessionLabel(u.matchedSession));
+    }
+
+    const activeFriends = activePartnerSet.size;
+    // 計算歷史常規場次連續未配對次數（由最近報名場次往回推算）
+    const regSessions = Array.isArray(u.registeredSessions)
+        ? u.registeredSessions.map(s => normalizeSessionLabel(s)).filter(Boolean)
+        : [];
+    let consecutiveMisses = 0;
+    for (let i = regSessions.length - 1; i >= 0; i--) {
+        if (matchedRegularSessions.has(regSessions[i])) break;
+        consecutiveMisses++;
+    }
+
+    // 第 1 階層：0 好友（急需破蛋）；第 2 階層：1～2 好友（低好友擴圈）；第 3 階層：3 好友以上
+    const tier = activeFriends === 0 ? 1 : (activeFriends <= 2 ? 2 : 3);
+    return { tier, activeFriends, consecutiveMisses };
+}
+
+function acceptsCandidateRelaxedForStreak(seeker, candidate) {
+    const cGender = resolveUserActualGender(candidate);
+    if (cGender !== '男' && cGender !== '女') return false;
+    const criteria = (seeker.exactMatchCriteria && typeof seeker.exactMatchCriteria === 'object') ? seeker.exactMatchCriteria : {};
+    const mustKeys = Array.isArray(seeker.mustMatchKeys) ? seeker.mustMatchKeys : [];
+
+    const pref = String(seeker.targetGender || '').trim();
+    if ((pref === '男生' || pref === '男') && cGender !== '男') return false;
+    if ((pref === '女生' || pref === '女') && cGender !== '女') return false;
+
+    const critG = String(criteria.gender || '').trim();
+    if ((critG === '男生' || critG === '男') && cGender !== '男') return false;
+    if ((critG === '女生' || critG === '女') && cGender !== '女') return false;
+
+    // 連敗保底放寬：僅保留第 1 項必須條件，放寬第 2 項與選填條件
+    const primaryMust = mustKeys.filter(k => k !== 'gender' && Object.prototype.hasOwnProperty.call(criteria, k)).slice(0, 1);
+    for (const mk of primaryMust) {
+        if (!checkSingleCriterion(mk, criteria[mk], candidate)) return false;
+    }
+    return true;
+}
+
 function findMaximumCompatibilityMatching(pool, adj) {
     const n = pool.length;
     const matchOf = new Array(n).fill(-1);
     if (n < 2) return matchOf;
 
-    // 1. 先依「可配對對象數最少優先（MRV）」進行貪心初始配對，優先保障條件較嚴格的玩家
-    const order = Array.from({ length: n }, (_, idx) => idx).sort((a, b) => adj[a].length - adj[b].length);
+    const nowTs = Date.now();
+    const meta = pool.map(u => {
+        const st = computeUserMatchPriorityStats(u, nowTs);
+        return { ...st, rand: Math.random() };
+    });
+
+    const comparePriority = (a, b) => {
+        if (meta[a].tier !== meta[b].tier) return meta[a].tier - meta[b].tier;
+        if (meta[a].activeFriends !== meta[b].activeFriends) return meta[a].activeFriends - meta[b].activeFriends;
+        if (meta[a].consecutiveMisses !== meta[b].consecutiveMisses) return meta[b].consecutiveMisses - meta[a].consecutiveMisses;
+        if (adj[a].length !== adj[b].length) return adj[a].length - adj[b].length;
+        return meta[a].rand - meta[b].rand;
+    };
+
+    // 1. 階層式優先隨機配對：好友數最少（0 好友 → 1~2 好友 → 3+ 好友）＋ 連續未配對次數多者優先
+    const order = Array.from({ length: n }, (_, idx) => idx).sort(comparePriority);
     order.forEach(u => {
         if (matchOf[u] !== -1) return;
-        const neighbors = [...adj[u]].sort((a, b) => adj[a].length - adj[b].length);
+        const neighbors = [...adj[u]].sort(comparePriority);
         for (let k = 0; k < neighbors.length; k++) {
             const v = neighbors[k];
             if (matchOf[v] === -1) {
@@ -2561,6 +2640,51 @@ function runSessionMatch(isAuto = false, overrideSession = null, options = {}) {
 
                     if (pairCount <= 15) {
                         appendLog(`<span class="text-emerald-400">[配對成功 #${pairCount}]</span> ID:${A.id}（${A.nickname}）⇄ ID:${B.id}（${B.nickname}）`);
+                    }
+                }
+            }
+        }
+
+        // 第二階段連敗保底補位：連續 2 次以上未配對者，放寬選填條件與第 2 項必填條件進行保底配對
+        const streakPool = shuffle(eligiblePool.filter(u => !pairedThisSessionIds.has(String(u.id).trim())));
+        if (streakPool.length >= 2) {
+            const canPairStreak = (A, B) => {
+                if (!A || !B || A.id === B.id) return false;
+                if (typeof isPairUnmatched === 'function' && isPairUnmatched(A.id, B.id)) return false;
+                const histA = (typeof CloudSync !== 'undefined' && typeof CloudSync.mapToArray === 'function') ? CloudSync.mapToArray(A.matchedHistory) : (Array.isArray(A.matchedHistory) ? A.matchedHistory : []);
+                const histB = (typeof CloudSync !== 'undefined' && typeof CloudSync.mapToArray === 'function') ? CloudSync.mapToArray(B.matchedHistory) : (Array.isArray(B.matchedHistory) ? B.matchedHistory : []);
+                if (histA.some(h => String(h.partnerId).trim() === String(B.id).trim()) || String(A.matchedWithId || '').trim() === String(B.id).trim()) return false;
+                if (histB.some(h => String(h.partnerId).trim() === String(A.id).trim()) || String(B.matchedWithId || '').trim() === String(A.id).trim()) return false;
+                const stA = computeUserMatchPriorityStats(A, nowTs);
+                const stB = computeUserMatchPriorityStats(B, nowTs);
+                if (stA.consecutiveMisses < 2 && stB.consecutiveMisses < 2) return false;
+                const okA = stA.consecutiveMisses >= 2 ? acceptsCandidateRelaxedForStreak(A, B) : acceptsCandidate(A, B);
+                const okB = stB.consecutiveMisses >= 2 ? acceptsCandidateRelaxedForStreak(B, A) : acceptsCandidate(B, A);
+                return okA && okB;
+            };
+            const streakAdj = Array.from({ length: streakPool.length }, () => []);
+            for (let i = 0; i < streakPool.length; i++) {
+                for (let j = i + 1; j < streakPool.length; j++) {
+                    if (canPairStreak(streakPool[i], streakPool[j])) {
+                        streakAdj[i].push(j);
+                        streakAdj[j].push(i);
+                    }
+                }
+            }
+            const streakMatchOf = findMaximumCompatibilityMatching(streakPool, streakAdj);
+            for (let i = 0; i < streakPool.length; i++) {
+                const j = streakMatchOf[i];
+                if (j > i) {
+                    const A = streakPool[i];
+                    const B = streakPool[j];
+                    const idA = String(A.id).trim();
+                    const idB = String(B.id).trim();
+                    if (pairedThisSessionIds.has(idA) || pairedThisSessionIds.has(idB)) continue;
+                    if (recordPairMatch(A, B, targetSession, nowTs, '・連敗保底優先')) {
+                        pairedThisSessionIds.add(idA);
+                        pairedThisSessionIds.add(idB);
+                        pairCount++;
+                        appendLog(`<span class="text-amber-300">[連敗保底配對 #${pairCount}]</span> ID:${A.id}（${A.nickname}）⇄ ID:${B.id}（${B.nickname}）`);
                     }
                 }
             }

@@ -316,15 +316,86 @@ function shuffle(arr) {
     return copy;
 }
 
+function computeUserMatchPriorityStats(u, nowTs = Date.now()) {
+    if (!u || typeof u !== 'object') return { tier: 3, activeFriends: 0, consecutiveMisses: 0 };
+    const sevenDaysMs = 7 * 24 * 60 * 60 * 1000;
+    const rawHist = Array.isArray(u.matchedHistory) ? u.matchedHistory : [];
+    const activePartnerSet = new Set();
+    const matchedRegularSessions = new Set();
+
+    rawHist.forEach(h => {
+        if (!h || typeof h !== 'object') return;
+        const pid = String(h.partnerId || '').trim();
+        const mAt = Number(h.matchedAt || 0);
+        if (pid && mAt > 0 && (nowTs - mAt) < sevenDaysMs) {
+            activePartnerSet.add(pid);
+        }
+        if (!h.activityId && h.session) {
+            matchedRegularSessions.add(normalizeSessionLabel(h.session));
+        }
+    });
+    if (u.matchedWithId && Number(u.matchedAt || 0) > 0 && (nowTs - Number(u.matchedAt || 0)) < sevenDaysMs) {
+        activePartnerSet.add(String(u.matchedWithId).trim());
+    }
+    if (u.matchedWithId && u.matchedSession && !String(u.matchedSession).includes('幸運數字')) {
+        matchedRegularSessions.add(normalizeSessionLabel(u.matchedSession));
+    }
+
+    const activeFriends = activePartnerSet.size;
+    const regSessions = Array.isArray(u.registeredSessions) ? u.registeredSessions : [];
+    let consecutiveMisses = 0;
+    for (let i = regSessions.length - 1; i >= 0; i--) {
+        if (matchedRegularSessions.has(regSessions[i])) break;
+        consecutiveMisses++;
+    }
+    const tier = activeFriends === 0 ? 1 : (activeFriends <= 2 ? 2 : 3);
+    return { tier, activeFriends, consecutiveMisses };
+}
+
+function acceptsCandidateRelaxedForStreak(seeker, candidate) {
+    const cGender = resolveUserActualGender(candidate);
+    if (cGender !== '男' && cGender !== '女') return false;
+    const criteria = (seeker.exactMatchCriteria && typeof seeker.exactMatchCriteria === 'object') ? seeker.exactMatchCriteria : {};
+    const mustKeys = Array.isArray(seeker.mustMatchKeys) ? seeker.mustMatchKeys : [];
+
+    const pref = String(seeker.targetGender || '').trim();
+    if ((pref === '男生' || pref === '男') && cGender !== '男') return false;
+    if ((pref === '女生' || pref === '女') && cGender !== '女') return false;
+
+    const critG = String(criteria.gender || '').trim();
+    if ((critG === '男生' || critG === '男') && cGender !== '男') return false;
+    if ((critG === '女生' || critG === '女') && cGender !== '女') return false;
+
+    const primaryMust = mustKeys.filter(k => k !== 'gender' && Object.prototype.hasOwnProperty.call(criteria, k)).slice(0, 1);
+    for (const mk of primaryMust) {
+        if (!checkSingleCriterion(mk, criteria[mk], candidate)) return false;
+    }
+    return true;
+}
+
 function findMaximumCompatibilityMatching(pool, adj) {
     const n = pool.length;
     const matchOf = new Array(n).fill(-1);
     if (n < 2) return matchOf;
 
-    const order = Array.from({ length: n }, (_, idx) => idx).sort((a, b) => adj[a].length - adj[b].length);
+    const nowTs = Date.now();
+    const meta = pool.map(u => {
+        const st = computeUserMatchPriorityStats(u, nowTs);
+        return { ...st, rand: Math.random() };
+    });
+
+    const comparePriority = (a, b) => {
+        if (meta[a].tier !== meta[b].tier) return meta[a].tier - meta[b].tier;
+        if (meta[a].activeFriends !== meta[b].activeFriends) return meta[a].activeFriends - meta[b].activeFriends;
+        if (meta[a].consecutiveMisses !== meta[b].consecutiveMisses) return meta[b].consecutiveMisses - meta[a].consecutiveMisses;
+        if (adj[a].length !== adj[b].length) return adj[a].length - adj[b].length;
+        return meta[a].rand - meta[b].rand;
+    };
+
+    const order = Array.from({ length: n }, (_, idx) => idx).sort(comparePriority);
     order.forEach(u => {
         if (matchOf[u] !== -1) return;
-        const neighbors = [...adj[u]].sort((a, b) => adj[a].length - adj[b].length);
+        const neighbors = [...adj[u]].sort(comparePriority);
         for (const v of neighbors) {
             if (matchOf[v] === -1) {
                 matchOf[u] = v;
@@ -724,6 +795,46 @@ async function main() {
                 pairedThisSessionIds.add(A.id);
                 pairedThisSessionIds.add(B.id);
                 console.log(`💘 [配對成功 #${newPairs.length}] ${A.nickname}(${A.id}) ⇄ ${B.nickname}(${B.id})`);
+            }
+        }
+    }
+
+    // 第二階段連敗保底補位：連續 2 次以上未配對者，放寬選填條件與第 2 項必填條件進行保底配對
+    const streakPool = shuffle(eligiblePool.filter(u => !pairedThisSessionIds.has(u.id)));
+    if (streakPool.length >= 2) {
+        const canPairStreak = (A, B) => {
+            if (!A || !B || A.id === B.id) return false;
+            if (isPairUnmatched(A.id, B.id)) return false;
+            if (A.matchedHistory.some(h => String(h.partnerId).trim() === B.id) || String(A.matchedWithId || '').trim() === B.id) return false;
+            if (B.matchedHistory.some(h => String(h.partnerId).trim() === A.id) || String(B.matchedWithId || '').trim() === A.id) return false;
+            const stA = computeUserMatchPriorityStats(A, nowTs);
+            const stB = computeUserMatchPriorityStats(B, nowTs);
+            if (stA.consecutiveMisses < 2 && stB.consecutiveMisses < 2) return false;
+            const okA = stA.consecutiveMisses >= 2 ? acceptsCandidateRelaxedForStreak(A, B) : acceptsCandidate(A, B);
+            const okB = stB.consecutiveMisses >= 2 ? acceptsCandidateRelaxedForStreak(B, A) : acceptsCandidate(B, A);
+            return okA && okB;
+        };
+        const streakAdj = Array.from({ length: streakPool.length }, () => []);
+        for (let i = 0; i < streakPool.length; i++) {
+            for (let j = i + 1; j < streakPool.length; j++) {
+                if (canPairStreak(streakPool[i], streakPool[j])) {
+                    streakAdj[i].push(j);
+                    streakAdj[j].push(i);
+                }
+            }
+        }
+        const streakMatchOf = findMaximumCompatibilityMatching(streakPool, streakAdj);
+        for (let i = 0; i < streakPool.length; i++) {
+            const j = streakMatchOf[i];
+            if (j > i) {
+                const A = streakPool[i];
+                const B = streakPool[j];
+                if (pairedThisSessionIds.has(A.id) || pairedThisSessionIds.has(B.id)) continue;
+                if (recordPair(A, B, '・連敗保底優先')) {
+                    pairedThisSessionIds.add(A.id);
+                    pairedThisSessionIds.add(B.id);
+                    console.log(`🌟 [連敗保底配對 #${newPairs.length}] ${A.nickname}(${A.id}) ⇄ ${B.nickname}(${B.id})`);
+                }
             }
         }
     }
