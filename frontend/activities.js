@@ -670,7 +670,7 @@ function renderRegisterModalSessionOptions(nowTs = Date.now()) {
     }
 }
 
-function openRegisterModal() {
+async function openRegisterModal() {
     if (!Store.getSystemConfig().registrationOpen) {
         showMiniNotice('🚫 人數已滿 不可報名', '本屆報名名額已滿，目前暫不開放報名。');
         return;
@@ -693,7 +693,22 @@ function openRegisterModal() {
         return;
     }
 
-    renderRegisterModalSessionOptions(nowTs);
+    // 開啟報名視窗前，先向雲端單點同步最新 registeredSessions，避免多標籤頁同時開啟時誤洗掉另一分頁剛報名的場次
+    if (appState && appState.playerId && typeof CloudSync !== 'undefined' && CloudSync.initialized && !CloudSync.isLocalSandboxMode() && typeof CloudSync.getNodeOnce === 'function') {
+        try {
+            const pidStr = String(appState.playerId).trim();
+            const latestSessions = await CloudSync.getNodeOnce(`${USERS_KEY}/${pidStr}/registeredSessions`);
+            if (Array.isArray(latestSessions)) {
+                const normLatest = Array.from(new Set(latestSessions.map(s => normalizeSessionLabel(s)).filter(Boolean)));
+                appState.registeredSessions = appState.isWarnedAccount ? [] : normLatest;
+                if (CloudSync.tree && CloudSync.tree[USERS_KEY] && CloudSync.tree[USERS_KEY][pidStr]) {
+                    CloudSync.tree[USERS_KEY][pidStr].registeredSessions = appState.registeredSessions;
+                }
+            }
+        } catch (e) {}
+    }
+
+    renderRegisterModalSessionOptions(Date.now());
 
     const savedCriteria = appState.exactMatchCriteria || {};
     const savedMustKeys = Array.isArray(appState.mustMatchKeys) ? appState.mustMatchKeys : [];
@@ -2527,10 +2542,10 @@ async function fetchShrineLeaderboardNodeWithAuth(nodePath, method = 'GET', body
 
 function getShrineGardenLevelStepExp(level) {
     const lv = Math.max(1, Math.floor(Number(level) || 1));
-    if (lv <= 4) return 150;
-    if (lv <= 9) return 150 + (lv - 4) * 80;
-    if (lv <= 14) return 550 + (lv - 9) * 150;
-    return 1300 + (lv - 14) * 250;
+    if (lv <= 4) return 100;
+    if (lv <= 9) return 100 + (lv - 4) * 50;
+    if (lv <= 14) return 350 + (lv - 9) * 80;
+    return 750 + (lv - 14) * 120;
 }
 
 function computeShrineGardenLevelFromExp(expVal) {

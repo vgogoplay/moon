@@ -4,10 +4,10 @@ const ADMIN_SHRINE_DB_URL = 'https://moon1-cb403-default-rtdb.asia-southeast1.fi
 
 function getAdminShrineLevelStepExp(level) {
     const lv = Math.max(1, Math.floor(Number(level) || 1));
-    if (lv <= 4) return 150;
-    if (lv <= 9) return 150 + (lv - 4) * 80;
-    if (lv <= 14) return 550 + (lv - 9) * 150;
-    return 1300 + (lv - 14) * 250;
+    if (lv <= 4) return 100;
+    if (lv <= 9) return 100 + (lv - 4) * 50;
+    if (lv <= 14) return 350 + (lv - 9) * 80;
+    return 750 + (lv - 14) * 120;
 }
 
 function computeAdminShrineLevelFromExp(expVal) {

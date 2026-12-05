@@ -614,6 +614,43 @@ function getSinglePairMilestoneBonus(pairCompletedCount) {
     return { count: c, expPct, coinPct };
 }
 
+async function preloadActiveCoopPotsForFarm(farmDoc = null, forceRefresh = false) {
+    const doc = farmDoc || farmState.myFarm;
+    if (!doc || typeof doc !== 'object') return;
+    const ownerId = String(doc.ownerId || '').trim();
+    if (!ownerId || ownerId === '__GUEST_VIEWER__') return;
+    const unlocked = getUnlockedCoopPotSlots(doc);
+    const tasks = [0, 1, 2].map(async s => {
+        if (!unlocked[`s${s}`]) return;
+        const partnerId = getCoopSlotPartnerIdForDoc(doc, s);
+        if (!partnerId || typeof getCoopPairKey !== 'function') return;
+        const pk = getCoopPairKey(ownerId, partnerId);
+        if (!pk) return;
+        if (!forceRefresh && coopPotCache[pk] && typeof coopPotCache[pk].completedCount === 'number') {
+            return;
+        }
+        try {
+            const raw = await fbGet(`${COOP_POTS_NODE}/${pk}`);
+            const friendObj = (Array.isArray(farmState.friends) ? farmState.friends : []).find(f => String(f.id) === partnerId);
+            const partnerName = friendObj ? friendObj.nickname : `好友_${partnerId}`;
+            const norm = normalizeCoopPotDoc(raw, pk, ownerId, doc.ownerName || `玩家_${ownerId}`, partnerId, partnerName);
+            coopPotCache[pk] = norm;
+            if (farmState.myFarm && String(farmState.myFarm.ownerId) === ownerId) {
+                if (!farmState.myFarm.coopSlotCompletedCounts || typeof farmState.myFarm.coopSlotCompletedCounts !== 'object') {
+                    farmState.myFarm.coopSlotCompletedCounts = { s0: 0, s1: 0, s2: 0 };
+                }
+                if (farmState.myFarm.coopSlotCompletedCounts[`s${s}`] !== norm.completedCount) {
+                    farmState.myFarm.coopSlotCompletedCounts[`s${s}`] = norm.completedCount;
+                    fbPatch(`${FARM_ROOT_NODE}/${ownerId}`, {
+                        [`coopSlotCompletedCounts/s${s}`]: norm.completedCount
+                    }).catch(() => {});
+                }
+            }
+        } catch (e) {}
+    });
+    await Promise.all(tasks);
+}
+
 function getCoopSlotPartnerIdForDoc(farmDoc, slotIdx) {
     if (!farmDoc || typeof farmDoc !== 'object') return '';
     const s = Math.max(0, Math.min(2, Math.floor(Number(slotIdx) || 0)));
@@ -714,8 +751,8 @@ function applyExpBonus(baseExp, farmDoc = null) {
     const totalExpPct = ms.expBonusPct + toriiBonus.expPct;
     const raw = Math.max(0, Number(baseExp) || 0);
     if (raw <= 0 || totalExpPct <= 0) return raw;
-    const exactVal = Math.round(raw * (1 + totalExpPct / 100) * 1e6) / 1e6;
-    return Math.max(raw, Math.ceil(exactVal));
+    const exactVal = raw * (1 + totalExpPct / 100);
+    return Math.max(raw, Math.round(exactVal));
 }
 
 function isCoopHeartPotActiveForFarm(farmDoc) {
@@ -1133,10 +1170,24 @@ function getLocalSandboxFarmTree() {
     }
 }
 
-function saveLocalSandboxFarmTree(tree) {
+function safeSetFarmLocalStorage(key, valueStr) {
     try {
-        localStorage.setItem(LOCAL_SANDBOX_FARM_STORE_KEY, JSON.stringify(tree || {}));
-    } catch (e) {}
+        localStorage.setItem(key, valueStr);
+        return true;
+    } catch (e) {
+        try {
+            localStorage.removeItem('yuelao_shrine_leaderboard_8h_v1');
+            localStorage.removeItem('yuelao_cloud_etags_v1');
+            localStorage.setItem(key, valueStr);
+            return true;
+        } catch (e2) {
+            return false;
+        }
+    }
+}
+
+function saveLocalSandboxFarmTree(tree) {
+    safeSetFarmLocalStorage(LOCAL_SANDBOX_FARM_STORE_KEY, JSON.stringify(tree || {}));
 }
 
 function readLocalSandboxPath(tree, path) {
@@ -1310,28 +1361,51 @@ async function fbDelete(path) {
 
 
 let _lastSyncedIndexLevel = -1;
-let _indexExpChangeCounter = 0;
+let _lastSyncedIndexAt = 0;
+let _pendingFarmIndexPayload = null;
 
 async function syncFarmLightIndex(ownerId, ownerName, expVal, forceSync = false) {
     const oid = String(ownerId || '').trim();
     if (!oid || oid === '__GUEST_VIEWER__') return;
     const exp = Math.max(0, Number(expVal || 0));
     const level = getPlayerLevel(exp);
-    _indexExpChangeCounter += 1;
-    const levelUp = (_lastSyncedIndexLevel > 0 && level !== _lastSyncedIndexLevel);
-    if (!forceSync && !levelUp && _lastSyncedIndexLevel !== -1 && (_indexExpChangeCounter % 5 !== 0)) {
+    const nowTs = Date.now();
+    const payload = {
+        id: oid,
+        name: String(ownerName || `玩家_${oid}`),
+        level,
+        exp,
+        updatedAt: nowTs
+    };
+    _pendingFarmIndexPayload = payload;
+
+    const levelChanged = (_lastSyncedIndexLevel > 0 && level !== _lastSyncedIndexLevel);
+    const timeElapsed = (nowTs - _lastSyncedIndexAt) >= 60000;
+    if (!forceSync && !levelChanged && _lastSyncedIndexLevel !== -1 && !timeElapsed) {
         return;
     }
     _lastSyncedIndexLevel = level;
+    _lastSyncedIndexAt = nowTs;
+    _pendingFarmIndexPayload = null;
     try {
-        await fbPatch(`${FARM_INDEX_NODE}/${oid}`, {
-            id: oid,
-            name: String(ownerName || `玩家_${oid}`),
-            level,
-            exp,
-            updatedAt: Date.now()
-        });
-    } catch (e) {}
+        await fbPatch(`${FARM_INDEX_NODE}/${oid}`, payload);
+    } catch (e) {
+        _pendingFarmIndexPayload = payload;
+    }
+}
+
+if (typeof window !== 'undefined' && typeof document !== 'undefined') {
+    const flushPendingFarmIndexOnLeave = () => {
+        if (!_pendingFarmIndexPayload || !_pendingFarmIndexPayload.id) return;
+        const p = { ..._pendingFarmIndexPayload, updatedAt: Date.now() };
+        _pendingFarmIndexPayload = null;
+        _lastSyncedIndexAt = Date.now();
+        fbPatch(`${FARM_INDEX_NODE}/${p.id}`, p).catch(() => {});
+    };
+    document.addEventListener('visibilitychange', () => {
+        if (document.hidden) flushPendingFarmIndexOnLeave();
+    });
+    window.addEventListener('pagehide', flushPendingFarmIndexOnLeave);
 }
 
 function hideFarmInitLoadingMask() {
@@ -1343,17 +1417,17 @@ function getSeedConfig(seedId) {
     return FARM_SEEDS.find(s => s.id === seedId) || FARM_SEEDS[0];
 }
 
-// 經驗值升等規則（拉高高等級級距）：
-// Lv.1 ~ Lv.4：每等 150 EXP
-// Lv.5 ~ Lv.9：每等 +80 EXP（230 / 310 / 390 / 470 / 550）
-// Lv.10 ~ Lv.14：每等 +150 EXP（700 / 850 / 1000 / 1150 / 1300）
-// Lv.15 以上：每等 +250 EXP（1550 / 1800 / 2050 ...）
+// 經驗值升等規則：
+// Lv.1 ~ Lv.4：固定每等 100 EXP（Lv.1→2、Lv.2→3、Lv.3→4、Lv.4→5 皆為 100）
+// Lv.5 ~ Lv.9：每等遞增 +50 EXP（150 / 200 / 250 / 300 / 350）
+// Lv.10 ~ Lv.14：每等遞增 +80 EXP（430 / 510 / 590 / 670 / 750）
+// Lv.15 以上：每等遞增 +120 EXP（870 / 990 / 1110 ...）
 function getLevelStepExp(level) {
     const lv = Math.max(1, Math.floor(Number(level) || 1));
-    if (lv <= 4) return 150;
-    if (lv <= 9) return 150 + (lv - 4) * 80;
-    if (lv <= 14) return 550 + (lv - 9) * 150;
-    return 1300 + (lv - 14) * 250;
+    if (lv <= 4) return 100;
+    if (lv <= 9) return 100 + (lv - 4) * 50;
+    if (lv <= 14) return 350 + (lv - 9) * 80;
+    return 750 + (lv - 14) * 120;
 }
 
 function getLevelProgressInfo(expVal) {
@@ -1745,7 +1819,10 @@ async function enterFarmAsPlayer(playerId) {
     document.getElementById('farmMainSection').classList.remove('hidden');
     document.getElementById('farmBottomDock').classList.remove('hidden');
 
-    await fetchGlobalToriiState(true);
+    await Promise.all([
+        fetchGlobalToriiState(true),
+        preloadActiveCoopPotsForFarm(normalizedFarm, false)
+    ]);
     renderAllFarmUI();
     startFarmGrowthTicker();
     checkAndPromptStrangerFriendOffers(true);
@@ -2163,7 +2240,7 @@ function renderFarmPlots(forceFullRebuild = false) {
             const ownerRemainBase = Math.max(0, prog.seed.reward - totalStolenCoins);
             const ownerBonusPct = getFarmSceneryBonuses(targetFarm).coinBonusPct;
             const ownerFinalCoins = ownerBonusPct > 0
-                ? Math.ceil(Math.round(ownerRemainBase * (1 + ownerBonusPct / 100) * 1e6) / 1e6)
+                ? Math.max(ownerRemainBase, Math.round(ownerRemainBase * (1 + ownerBonusPct / 100)))
                 : ownerRemainBase;
 
             let badgeText = isVisiting
@@ -2619,6 +2696,7 @@ async function visitRandomStrangerGarden() {
             return;
         }
 
+        // 允許連抽重複對象：直接從最近活躍的最多 20 筆候選名單中純隨機抽取
         const picked = candidates[Math.floor(Math.random() * candidates.length)];
         const today = getTodayDateStr();
         const nextDailyCount = usedToday + 1;
@@ -2955,7 +3033,7 @@ async function harvestMyPlot(plotIdx) {
     const baseRemainCoins = Math.max(0, seed.reward - totalStolenCoins);
     const myCoinBonusPct = getFarmSceneryBonuses(farmState.myFarm).coinBonusPct;
     const gainCoins = myCoinBonusPct > 0
-        ? Math.ceil(Math.round(baseRemainCoins * (1 + myCoinBonusPct / 100) * 1e6) / 1e6)
+        ? Math.max(baseRemainCoins, Math.round(baseRemainCoins * (1 + myCoinBonusPct / 100)))
         : baseRemainCoins;
     const nowTs = Date.now();
     const timeStr = new Date(nowTs).toLocaleTimeString('zh-TW', { hour: '2-digit', minute: '2-digit' });
@@ -3396,6 +3474,10 @@ async function visitFriendFarm(friendId, friendName, isFriend = true) {
     farmState.viewingOwnerId = fid;
     farmState.viewingIsFriend = Boolean(isFriend);
     farmState.viewingFarm = normFriendFarm;
+    await Promise.all([
+        fetchGlobalToriiState(false),
+        preloadActiveCoopPotsForFarm(normFriendFarm, false)
+    ]);
     selectFarmTool('harvest');
     renderAllFarmUI();
 }
@@ -3407,6 +3489,7 @@ async function switchToMyFarm() {
     const freshMy = normalizeFarmDoc(await fbGet(`${FARM_ROOT_NODE}/${farmState.playerId}`), farmState.playerId, farmState.nickname);
     farmState.myFarm = freshMy;
     farmState.viewingFarm = freshMy;
+    await preloadActiveCoopPotsForFarm(freshMy, false);
     renderAllFarmUI();
     checkAndPromptStrangerFriendOffers(true);
 }
@@ -3993,7 +4076,7 @@ function buildRandomPetSpeech(pet, isAlive, isFed, isOwner) {
     const activeLines = isOwner
         ? [
             `${sound}～主人記得常回來看我、摸摸我喔！`,
-            `散步巡邏中！長壓我1秒可以拖曳移動位置喔～`,
+            `散步巡邏中！有我在沒人敢偷主人的花喔～`,
             `${sound}！今天花田的空氣好香呀，點我可以跟我互動喔～`,
             `吃飽飽真開心！主人有沒有乖乖幫大家澆水呀？`
           ]
@@ -4137,6 +4220,9 @@ function renderPatrolPetStage() {
             }
         }
     });
+    if (pets.length > 0 && !patrolPetWalkRafId) {
+        startPatrolPetWalkerLoop();
+    }
 }
 
 function tickPatrolPetStatus() {
@@ -4193,23 +4279,54 @@ function runPetSpeechCycleLoop() {
     showPhase();
 }
 
+function hasActiveRoamingCreatures(targetFarm, nowMs = Date.now()) {
+    if (!targetFarm || typeof targetFarm !== 'object') return false;
+    const pets = getFarmPetsArray(targetFarm);
+    const hasLivePet = pets.some(p => {
+        const st = getSinglePetRuntimeState(p, nowMs);
+        return Boolean(st && st.isAlive);
+    });
+    if (hasLivePet) return true;
+    if (targetFarm.ranchUnlocked && Array.isArray(targetFarm.chickens)) {
+        const hasLiveChicken = targetFarm.chickens.some(c => Number(c && c.expiresAt || 0) > nowMs);
+        if (hasLiveChicken) return true;
+    }
+    return false;
+}
+
 function startPatrolPetWalkerLoop() {
     if (patrolPetWalkRafId) {
         cancelAnimationFrame(patrolPetWalkRafId);
         patrolPetWalkRafId = null;
     }
+    const initVisiting = Boolean(farmState.viewingOwnerId && farmState.viewingOwnerId !== farmState.playerId);
+    const initTargetFarm = initVisiting ? farmState.viewingFarm : farmState.myFarm;
+    if (!hasActiveRoamingCreatures(initTargetFarm, Date.now())) {
+        if (patrolPetSpeechCycleTimer) {
+            clearTimeout(patrolPetSpeechCycleTimer);
+            patrolPetSpeechCycleTimer = null;
+        }
+        return;
+    }
+
     patrolPetLastFrameTs = performance.now();
 
     const stepFrame = (nowPerf) => {
         const dtSec = Math.min(0.1, Math.max(0, (nowPerf - patrolPetLastFrameTs) / 1000));
         patrolPetLastFrameTs = nowPerf;
 
+        const isVisiting = Boolean(farmState.viewingOwnerId && farmState.viewingOwnerId !== farmState.playerId);
+        const targetFarm = isVisiting ? farmState.viewingFarm : farmState.myFarm;
+        const nowMs = Date.now();
+
+        if (!hasActiveRoamingCreatures(targetFarm, nowMs)) {
+            patrolPetWalkRafId = null;
+            return;
+        }
+
         const layerEl = document.getElementById('freeRoamingPetsLayer');
         if (layerEl && !document.hidden) {
-            const isVisiting = Boolean(farmState.viewingOwnerId && farmState.viewingOwnerId !== farmState.playerId);
-            const targetFarm = isVisiting ? farmState.viewingFarm : farmState.myFarm;
             const pets = getFarmPetsArray(targetFarm);
-            const nowMs = Date.now();
             const walkSpeedPctPerSec = 12.5; // 輕快散步速度（每秒移動 12.5% 畫面寬高），平順不瞬移
 
             pets.forEach((pet, idx) => {
@@ -4229,7 +4346,6 @@ function startPatrolPetWalkerLoop() {
                 const dist = Math.hypot(dx, dy);
 
                 if (dist < 0.6) {
-                    // 抵達目標點後稍作停頓 1.2～2.6 秒，再選下一個鄰近目標點繼續走
                     const nextPt = pickNextWalkTarget(coord.xPct, coord.yPct);
                     coord.targetX = nextPt.targetX;
                     coord.targetY = nextPt.targetY;
@@ -6222,12 +6338,17 @@ function renderCoopHeartPotModal() {
                         ${escapeHtml(partner.nickname)}：${hPartner ? '🧺 已採集' : '⏳ 待採集'}
                     </div>
                 </div>
-                ${!hMe ? `
+                ${!hMe ? (() => {
+                    const myCoinPctBtn = getFarmSceneryBonuses(farmState.myFarm).coinBonusPct;
+                    const finalCoinsBtn = myCoinPctBtn > 0
+                        ? Math.max(seedCfg.rewardCoins, Math.round(seedCfg.rewardCoins * (1 + myCoinPctBtn / 100)))
+                        : seedCfg.rewardCoins;
+                    return `
                     <button type="button" onclick="harvestCoopHeartFlower('${escapeHtml(partner.id)}')"
                         class="w-full py-2.5 px-4 rounded-2xl bg-gradient-to-b from-[#ff9eb5] to-[#e06883] border-2.5 border-[#593a28] text-xs sm:text-sm font-black text-white shadow">
-                        🧺 採集我的同心花（+${seedCfg.rewardCoins} 金幣、+${finalExp} EXP）
-                    </button>
-                ` : `
+                        🧺 採集我的同心花（+${finalCoinsBtn} 金幣、+${finalExp} EXP）
+                    </button>`;
+                })() : `
                     <div class="p-2.5 rounded-xl bg-[#fff0f3] border border-[#e06883] text-xs font-black text-[#8f4452]">
                         💖 你已領取獎勵！等待「${escapeHtml(partner.nickname)}」也採集一次即算整個完成！
                     </div>
@@ -6637,7 +6758,10 @@ async function harvestCoopHeartFlower(partnerId) {
 
         const nowTs = Date.now();
         const seedCfg = getCoopSeedConfig(latest.seedId);
-        const gainCoins = seedCfg.rewardCoins;
+        const myCoinBonusPct = getFarmSceneryBonuses(farmState.myFarm).coinBonusPct;
+        const gainCoins = myCoinBonusPct > 0
+            ? Math.max(seedCfg.rewardCoins, Math.round(seedCfg.rewardCoins * (1 + myCoinBonusPct / 100)))
+            : seedCfg.rewardCoins;
         const gainExp = applyExpBonus(seedCfg.rewardExp, farmState.myFarm);
 
         latest.harvestedBy = { ...rt.harvestedBy, [farmState.playerId]: nowTs };
