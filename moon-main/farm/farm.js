@@ -271,16 +271,16 @@ const MAIN_FRONTEND_STATE_KEY = 'yuelao_romance_app_v2';
 const MAIN_TAB_PLAYER_ID_KEY = 'yuelao_tab_player_id';
 const FARM_SESSION_KEY = 'yuelao_farm_player_session_v1';
 
-// 8 種花種子（1~15分 +1 EXP、30分~4小時 +5 EXP、8小時~24小時 +20 EXP）
+// 8 種花種子（依成熟時間階梯配置經驗值：1 / 2 / 4 / 6 / 10 / 16 / 26 / 36 EXP）
 const FARM_SEEDS = [
-    { id: 'sakura', name: '櫻花樹', icon: '🌸', cost: 8, reward: 13, exp: 1, growSec: 60, desc: '1分鐘成熟・13金幣・+1 EXP' },
-    { id: 'strawberry', name: '戀愛草莓', icon: '🍓', cost: 22, reward: 36, exp: 1, growSec: 300, desc: '5分鐘成熟・36金幣・+1 EXP' },
-    { id: 'sunflower', name: '暖陽向日葵', icon: '🌻', cost: 45, reward: 75, exp: 1, growSec: 900, desc: '15分鐘成熟・75金幣・+1 EXP' },
-    { id: 'rose', name: '紅線玫瑰', icon: '🌹', cost: 80, reward: 135, exp: 5, growSec: 1800, desc: '30分鐘成熟・135金幣・+5 EXP' },
-    { id: 'wisteria', name: '紫藤花瀑', icon: '🍇', cost: 150, reward: 260, exp: 5, growSec: 3600, desc: '1小時成熟・260金幣・+5 EXP' },
-    { id: 'camellia', name: '緋紅山茶花', icon: '🌺', cost: 200, reward: 360, exp: 5, growSec: 14400, desc: '4小時成熟・360金幣・+5 EXP' },
-    { id: 'osmanthus', name: '金桂月桂樹', icon: '🌼', cost: 250, reward: 470, exp: 20, growSec: 28800, desc: '8小時成熟・470金幣・+20 EXP' },
-    { id: 'clover', name: '四葉幸運草', icon: '🍀', cost: 300, reward: 640, exp: 20, growSec: 86400, desc: '24小時成熟・640金幣・+20 EXP' }
+    { id: 'sakura', name: '櫻花樹', icon: '🌸', cost: 8, reward: 13, exp: 1, growSec: 300, desc: '5分鐘成熟・13金幣・+1 EXP' },
+    { id: 'strawberry', name: '戀愛草莓', icon: '🍓', cost: 22, reward: 36, exp: 2, growSec: 600, desc: '10分鐘成熟・36金幣・+2 EXP' },
+    { id: 'sunflower', name: '暖陽向日葵', icon: '🌻', cost: 45, reward: 75, exp: 4, growSec: 1800, desc: '30分鐘成熟・75金幣・+4 EXP' },
+    { id: 'rose', name: '紅線玫瑰', icon: '🌹', cost: 80, reward: 135, exp: 6, growSec: 3600, desc: '1小時成熟・135金幣・+6 EXP' },
+    { id: 'wisteria', name: '紫藤花瀑', icon: '🍇', cost: 150, reward: 260, exp: 10, growSec: 7200, desc: '2小時成熟・260金幣・+10 EXP' },
+    { id: 'camellia', name: '緋紅山茶花', icon: '🌺', cost: 200, reward: 360, exp: 16, growSec: 14400, desc: '4小時成熟・360金幣・+16 EXP' },
+    { id: 'osmanthus', name: '金桂月桂樹', icon: '🌼', cost: 250, reward: 470, exp: 26, growSec: 28800, desc: '8小時成熟・470金幣・+26 EXP' },
+    { id: 'clover', name: '四葉幸運草', icon: '🍀', cost: 300, reward: 640, exp: 36, growSec: 43200, desc: '12小時成熟・640金幣・+36 EXP' }
 ];
 
 // 花盆 1, 2, 3 預設開放；花盆 4, 5, 6 解鎖等級調整為 5, 10, 15（若擴充第 7 格則為 20）
@@ -296,9 +296,9 @@ const PLOT_UNLOCK_RULES = {
 
 // 神社景觀建築解鎖規則（只有中央朱紅鳥居預設解鎖，含戀人造景「戀人比翼花亭」供雙方共同解鎖雙人同心花盆）
 const GLOBAL_TORII_NODE = 'yuelao_global_torii';
-const TORII_GOAL_COINS = 1500;
+const TORII_GOAL_COINS = 3000;
 const TORII_SPONSOR_OPTIONS = [50, 100];           // 贊助金額選項：50 元、100 元
-const TORII_DURATION_MS = 3 * 24 * 60 * 60 * 1000; // 解鎖後時效 3 天
+const TORII_DURATION_MS = 2 * 24 * 60 * 60 * 1000; // 解鎖後時效 2 天
 
 let globalToriiState = {
     round: 1,
@@ -327,7 +327,7 @@ function normalizeGlobalToriiDoc(rawDoc, nowTs = Date.now()) {
     const round = Math.max(1, Math.floor(Number(rawDoc.round || 1)));
     const unlocked = Boolean(rawDoc.unlocked);
     const expiresAt = Number(rawDoc.expiresAt || 0);
-    // 若已過 3 天時效，自動重置為新一輪未解鎖狀態
+    // 若已過 2 天時效，自動重置為新一輪未解鎖狀態
     if (unlocked && expiresAt > 0 && nowTs >= expiresAt) {
         return {
             round: round + 1,
@@ -383,8 +383,8 @@ function getToriiPlayerBonus(playerIdStr = '', nowTs = Date.now()) {
         ? Math.max(Number(entry.count || 0), donatedCoins > 0 ? 1 : 0)
         : 0;
     const isKing = Boolean(pid && info.kingId && pid === info.kingId);
-    // 沒贊助 0 次：1%；贊助 1 次以上：2%；花王：10%（加金幣 & 減時間）
-    const pct = isKing ? 10 : (sponsorCount >= 1 ? 2 : 1);
+    // 沒贊助 0 次：1%；贊助 1 次以上：2%；花王：5%（加金幣 & 減時間）
+    const pct = isKing ? 5 : (sponsorCount >= 1 ? 2 : 1);
     return { active: true, isKing, sponsorCount, donatedCoins, coinPct: pct, expPct: 0, timeReducePct: pct, info };
 }
 
@@ -395,7 +395,7 @@ async function fetchGlobalToriiState(forceRefresh = false) {
     try {
         const raw = await fbGet(GLOBAL_TORII_NODE);
         const norm = normalizeGlobalToriiDoc(raw, Date.now());
-        // 若遠端已過 3 天時效，同步寫回重置後的下一輪狀態
+        // 若遠端已過 2 天時效，同步寫回重置後的下一輪狀態
         if (raw && raw.unlocked && Number(raw.expiresAt || 0) > 0 && Date.now() >= Number(raw.expiresAt || 0)) {
             fbPut(GLOBAL_TORII_NODE, norm).catch(() => {});
         }
@@ -485,15 +485,15 @@ async function sponsorToriiShrine(amount = 100) {
         if (justUnlocked) {
             showFarmToast(
                 '🎊 朱紅鳥居神社正式解鎖！',
-                `感謝你的關鍵贊助（-${actualDonate} 金幣）！鳥居神社已達 100% 解鎖（時效 3 天）！
-👑 本次花王：「${st.kingName}」（金幣 +10%、時間 -10%）！`
+                `感謝你的關鍵贊助（-${actualDonate} 金幣）！鳥居神社已達 100% 解鎖（時效 2 天）！
+👑 本次花王：「${st.kingName}」（金幣 +5%、時間 -5%）！`
             );
         } else {
             const pct = Math.min(99, Math.floor((nextTotal / TORII_GOAL_COINS) * 100));
             showFarmToast(
                 '⛩️ 贊助鳥居神社成功！',
                 `已贊助 ${actualDonate} 金幣（累計 ${nextUserCnt} 次・共 ${nextUserAmt} 金幣）！
-目前所有人累積解鎖進度：${pct}%（達到 ${TORII_GOAL_COINS} 金幣即刻解鎖 3 天）！`
+目前所有人累積解鎖進度：${pct}%（達到 ${TORII_GOAL_COINS} 金幣即刻解鎖 2 天）！`
             );
         }
     } finally {
@@ -502,7 +502,7 @@ async function sponsorToriiShrine(amount = 100) {
 }
 
 const SHRINE_SCENERY_ITEMS = [
-    { id: 'torii', name: '朱紅鳥居神社', defaultUnlocked: false, isGlobalTorii: true, reqLevel: 1, reqCoins: 1500, coinBonusPct: 1, timeReducePct: 1, desc: '所有人累積贊助 1500 金幣解鎖（時效3天・未贊助 +1%・贊助1次以上 +2%・花王 +10% 金幣與減時間）' },
+    { id: 'torii', name: '朱紅鳥居神社', defaultUnlocked: false, isGlobalTorii: true, reqLevel: 1, reqCoins: 3000, coinBonusPct: 1, timeReducePct: 1, desc: '所有人累積贊助 3000 金幣解鎖（時效2天・未贊助 +1%・贊助1次以上 +2%・花王 +5% 金幣與減時間）' },
     { id: 'loverArch', name: '💞 戀人比翼花亭', defaultUnlocked: false, reqLevel: 1, reqCoins: 0, coinBonusPct: 0, timeReducePct: 0, linkedToCoopPot: true, desc: '與「💞 紅線同心花盆」連動' },
     { id: 'sakuraBig', name: '八重櫻大樹', defaultUnlocked: false, reqLevel: 5, reqCoins: 800, coinBonusPct: 1, timeReducePct: 0, desc: '永久效益：採花金幣 +1%' },
     { id: 'lantern', name: '祈願石燈籠', defaultUnlocked: false, reqLevel: 10, reqCoins: 3000, coinBonusPct: 0, timeReducePct: 1, desc: '永久效益：開花時間 -1%' },
@@ -877,7 +877,7 @@ function renderSceneryVisualsAndModal() {
         if (item.isGlobalTorii) {
             if (toriiInfo.unlocked) {
                 const iAmKing = Boolean(myPid && toriiInfo.kingId === myPid);
-                const myPct = iAmKing ? 10 : (myDonateCount >= 1 ? 2 : 1);
+                const myPct = iAmKing ? 5 : (myDonateCount >= 1 ? 2 : 1);
                 return `
                     <div class="p-3.5 rounded-2xl border-2.5 border-[#d94854] bg-gradient-to-b from-[#fff5f7] to-white space-y-2">
                         <div class="flex items-center justify-between gap-2">
@@ -887,11 +887,11 @@ function renderSceneryVisualsAndModal() {
                             </span>
                         </div>
                         <div class="p-2 rounded-xl bg-[#fff0f3] border border-[#e06883] text-xs font-black text-[#8f4452] text-center">
-                            👑 ${escapeHtml(toriiInfo.kingName)} 為本次的花王（金幣 +10%・時間 -10%）
+                            👑 ${escapeHtml(toriiInfo.kingName)} 為本次的花王（金幣 +5%・時間 -5%）
                         </div>
                         <div class="text-[11px] font-bold text-[#5a3e2b]">
                             ${iAmKing
-                                ? '🎉 恭喜你成為本次花王！目前享有金幣 +10%、開花時間 -10%！'
+                                ? '🎉 恭喜你成為本次花王！目前享有金幣 +5%、開花時間 -5%！'
                                 : `✨ 你目前享有金幣 <strong>+${myPct}%</strong>、開花時間 <strong>-${myPct}%</strong>（本輪贊助 ${myDonateCount} 次・共 ${myDonated} 金幣）`}
                         </div>
                     </div>
@@ -910,8 +910,8 @@ function renderSceneryVisualsAndModal() {
                         <div class="h-full bg-gradient-to-r from-[#ff9eb5] to-[#e06883] transition-all duration-300" style="width: ${toriiInfo.progressPct}%"></div>
                     </div>
                     <div class="text-[11px] font-bold text-[#5a3e2b] leading-relaxed space-y-0.5">
-                        <div>・所有人累積贊助滿 <strong>1500 金幣</strong> 解鎖（時效 <strong>3 天</strong>）</div>
-                        <div>・解鎖效益（加金幣 & 減時間）：未贊助 <strong>1%</strong>｜贊助1次以上 <strong>2%</strong>｜花王 <strong>10%</strong></div>
+                        <div>・所有人累積贊助滿 <strong>3000 金幣</strong> 解鎖（時效 <strong>2 天</strong>）</div>
+                        <div>・解鎖效益（加金幣 & 減時間）：未贊助 <strong>1%</strong>｜贊助1次以上 <strong>2%</strong>｜花王 <strong>5%</strong></div>
                         <div>・我的贊助：<strong>${myDonateCount} 次</strong>（共 ${myDonated} 金幣・持有 ${myCoins} 金幣）</div>
                     </div>
                     <div class="grid grid-cols-2 gap-2">
@@ -1417,17 +1417,17 @@ function getSeedConfig(seedId) {
     return FARM_SEEDS.find(s => s.id === seedId) || FARM_SEEDS[0];
 }
 
-// 經驗值升等規則（拉高高等級級距）：
-// Lv.1 ~ Lv.4：每等 150 EXP
-// Lv.5 ~ Lv.9：每等 +80 EXP（230 / 310 / 390 / 470 / 550）
-// Lv.10 ~ Lv.14：每等 +150 EXP（700 / 850 / 1000 / 1150 / 1300）
-// Lv.15 以上：每等 +250 EXP（1550 / 1800 / 2050 ...）
+// 經驗值升等規則：
+// Lv.1 ~ Lv.4：固定每等 100 EXP（Lv.1→2、Lv.2→3、Lv.3→4、Lv.4→5 皆為 100）
+// Lv.5 ~ Lv.9：每等遞增 +50 EXP（150 / 200 / 250 / 300 / 350）
+// Lv.10 ~ Lv.14：每等遞增 +80 EXP（430 / 510 / 590 / 670 / 750）
+// Lv.15 以上：每等遞增 +120 EXP（870 / 990 / 1110 ...）
 function getLevelStepExp(level) {
     const lv = Math.max(1, Math.floor(Number(level) || 1));
-    if (lv <= 4) return 150;
-    if (lv <= 9) return 150 + (lv - 4) * 80;
-    if (lv <= 14) return 550 + (lv - 9) * 150;
-    return 1300 + (lv - 14) * 250;
+    if (lv <= 4) return 100;
+    if (lv <= 9) return 100 + (lv - 4) * 50;
+    if (lv <= 14) return 350 + (lv - 9) * 80;
+    return 750 + (lv - 14) * 120;
 }
 
 function getLevelProgressInfo(expVal) {
@@ -6888,11 +6888,11 @@ const GOLDEN_CHICKEN_BIRTH_RATE = 0.10;                 // 購買小雞時 10% �
 
 // 🥣 雞舍飼料盆計算公式：
 // ・飼料盆上限：10 個食物
-// ・10 個食物可分給 4 隻雞吃滿 8 小時 => 總能量 = 4 隻 × 8 小時 = 32 雞·小時
-// ・每個食物 = 3.2 雞·小時（192 雞·分鐘 = 11,520,000 雞·毫秒）
+// ・10 個食物可分給 3 隻雞吃滿 6 小時 => 總能量 = 3 隻 × 6 小時 = 18 雞·小時
+// ・每個食物 = 1.8 雞·小時（108 雞·分鐘 = 6,480,000 雞·毫秒）
 const RANCH_FEEDER_MAX_FOOD = 10;
-const RANCH_FOOD_CHICKEN_HOURS = 3.2;
-const RANCH_FOOD_CHICKEN_MS = RANCH_FOOD_CHICKEN_HOURS * 60 * 60 * 1000; // 11,520,000 ms
+const RANCH_FOOD_CHICKEN_HOURS = 1.8;
+const RANCH_FOOD_CHICKEN_MS = RANCH_FOOD_CHICKEN_HOURS * 60 * 60 * 1000; // 6,480,000 ms
 
 const BAG_ITEM_CATALOG = {
     ranch_egg: { name: '🥚 新鮮雞蛋', category: '牧場材料', desc: '小牧場母雞產出的新鮮雞蛋' }
@@ -7695,7 +7695,7 @@ function renderChickenRanchModal() {
                 </span>
             </div>
             <div class="text-[11px] font-bold text-[#6e503b] leading-relaxed">
-                ・一般小雞每 <strong>6 小時</strong>生蛋 1 次；購買時有 <strong class="text-[#d97706]">10% 機率誕生「🌟 黃金小雞」</strong>（每 <strong>4 小時</strong>極速生蛋 + 金幣收益更高）！
+                ・一般小雞每 <strong>6 小時</strong>生蛋 1 次；購買時有 <strong class="text-[#d97706]">10% 機率誕生「🌟 黃金小雞」</strong>（每 <strong>4 小時</strong>極速生蛋 + 單顆金幣收益 +20%）！
             </div>
             <div>
                 <label class="block text-[11px] font-black text-[#5a3e2b] mb-1">✏️ 請先幫你的小雞取名字（最多 8 字）：</label>
@@ -7829,9 +7829,10 @@ async function collectChickenEgg(chickenId) {
     }
 
     target.lastEggAt = nowTs;
+    const baseEggCoins = 180 + Math.floor(Math.random() * 61); // 一般小雞：180～240 金幣（平均 210，飼料盆已空時撿蛋也不減半）
     const coinGain = st.isGolden
-        ? (st.isFed ? (165 + Math.floor(Math.random() * 31)) : (85 + Math.floor(Math.random() * 21)))
-        : (st.isFed ? (180 + Math.floor(Math.random() * 61)) : (90 + Math.floor(Math.random() * 31)));
+        ? Math.round(baseEggCoins * 1.2) // 黃金小雞：比一般小雞 +20%（216～288 金幣，平均 252）
+        : baseEggCoins;
     const eggMatKey = 'ranch_egg';
     const eggMatLabel = '🥚 新鮮雞蛋';
 
