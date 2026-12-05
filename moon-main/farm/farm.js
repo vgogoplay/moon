@@ -614,6 +614,43 @@ function getSinglePairMilestoneBonus(pairCompletedCount) {
     return { count: c, expPct, coinPct };
 }
 
+async function preloadActiveCoopPotsForFarm(farmDoc = null, forceRefresh = false) {
+    const doc = farmDoc || farmState.myFarm;
+    if (!doc || typeof doc !== 'object') return;
+    const ownerId = String(doc.ownerId || '').trim();
+    if (!ownerId || ownerId === '__GUEST_VIEWER__') return;
+    const unlocked = getUnlockedCoopPotSlots(doc);
+    const tasks = [0, 1, 2].map(async s => {
+        if (!unlocked[`s${s}`]) return;
+        const partnerId = getCoopSlotPartnerIdForDoc(doc, s);
+        if (!partnerId || typeof getCoopPairKey !== 'function') return;
+        const pk = getCoopPairKey(ownerId, partnerId);
+        if (!pk) return;
+        if (!forceRefresh && coopPotCache[pk] && typeof coopPotCache[pk].completedCount === 'number') {
+            return;
+        }
+        try {
+            const raw = await fbGet(`${COOP_POTS_NODE}/${pk}`);
+            const friendObj = (Array.isArray(farmState.friends) ? farmState.friends : []).find(f => String(f.id) === partnerId);
+            const partnerName = friendObj ? friendObj.nickname : `好友_${partnerId}`;
+            const norm = normalizeCoopPotDoc(raw, pk, ownerId, doc.ownerName || `玩家_${ownerId}`, partnerId, partnerName);
+            coopPotCache[pk] = norm;
+            if (farmState.myFarm && String(farmState.myFarm.ownerId) === ownerId) {
+                if (!farmState.myFarm.coopSlotCompletedCounts || typeof farmState.myFarm.coopSlotCompletedCounts !== 'object') {
+                    farmState.myFarm.coopSlotCompletedCounts = { s0: 0, s1: 0, s2: 0 };
+                }
+                if (farmState.myFarm.coopSlotCompletedCounts[`s${s}`] !== norm.completedCount) {
+                    farmState.myFarm.coopSlotCompletedCounts[`s${s}`] = norm.completedCount;
+                    fbPatch(`${FARM_ROOT_NODE}/${ownerId}`, {
+                        [`coopSlotCompletedCounts/s${s}`]: norm.completedCount
+                    }).catch(() => {});
+                }
+            }
+        } catch (e) {}
+    });
+    await Promise.all(tasks);
+}
+
 function getCoopSlotPartnerIdForDoc(farmDoc, slotIdx) {
     if (!farmDoc || typeof farmDoc !== 'object') return '';
     const s = Math.max(0, Math.min(2, Math.floor(Number(slotIdx) || 0)));
@@ -714,8 +751,8 @@ function applyExpBonus(baseExp, farmDoc = null) {
     const totalExpPct = ms.expBonusPct + toriiBonus.expPct;
     const raw = Math.max(0, Number(baseExp) || 0);
     if (raw <= 0 || totalExpPct <= 0) return raw;
-    const exactVal = Math.round(raw * (1 + totalExpPct / 100) * 1e6) / 1e6;
-    return Math.max(raw, Math.ceil(exactVal));
+    const exactVal = raw * (1 + totalExpPct / 100);
+    return Math.max(raw, Math.round(exactVal));
 }
 
 function isCoopHeartPotActiveForFarm(farmDoc) {
@@ -1782,7 +1819,10 @@ async function enterFarmAsPlayer(playerId) {
     document.getElementById('farmMainSection').classList.remove('hidden');
     document.getElementById('farmBottomDock').classList.remove('hidden');
 
-    await fetchGlobalToriiState(true);
+    await Promise.all([
+        fetchGlobalToriiState(true),
+        preloadActiveCoopPotsForFarm(normalizedFarm, false)
+    ]);
     renderAllFarmUI();
     startFarmGrowthTicker();
     checkAndPromptStrangerFriendOffers(true);
@@ -2200,7 +2240,7 @@ function renderFarmPlots(forceFullRebuild = false) {
             const ownerRemainBase = Math.max(0, prog.seed.reward - totalStolenCoins);
             const ownerBonusPct = getFarmSceneryBonuses(targetFarm).coinBonusPct;
             const ownerFinalCoins = ownerBonusPct > 0
-                ? Math.ceil(Math.round(ownerRemainBase * (1 + ownerBonusPct / 100) * 1e6) / 1e6)
+                ? Math.max(ownerRemainBase, Math.round(ownerRemainBase * (1 + ownerBonusPct / 100)))
                 : ownerRemainBase;
 
             let badgeText = isVisiting
@@ -2993,7 +3033,7 @@ async function harvestMyPlot(plotIdx) {
     const baseRemainCoins = Math.max(0, seed.reward - totalStolenCoins);
     const myCoinBonusPct = getFarmSceneryBonuses(farmState.myFarm).coinBonusPct;
     const gainCoins = myCoinBonusPct > 0
-        ? Math.ceil(Math.round(baseRemainCoins * (1 + myCoinBonusPct / 100) * 1e6) / 1e6)
+        ? Math.max(baseRemainCoins, Math.round(baseRemainCoins * (1 + myCoinBonusPct / 100)))
         : baseRemainCoins;
     const nowTs = Date.now();
     const timeStr = new Date(nowTs).toLocaleTimeString('zh-TW', { hour: '2-digit', minute: '2-digit' });
@@ -3434,6 +3474,10 @@ async function visitFriendFarm(friendId, friendName, isFriend = true) {
     farmState.viewingOwnerId = fid;
     farmState.viewingIsFriend = Boolean(isFriend);
     farmState.viewingFarm = normFriendFarm;
+    await Promise.all([
+        fetchGlobalToriiState(false),
+        preloadActiveCoopPotsForFarm(normFriendFarm, false)
+    ]);
     selectFarmTool('harvest');
     renderAllFarmUI();
 }
@@ -3445,6 +3489,7 @@ async function switchToMyFarm() {
     const freshMy = normalizeFarmDoc(await fbGet(`${FARM_ROOT_NODE}/${farmState.playerId}`), farmState.playerId, farmState.nickname);
     farmState.myFarm = freshMy;
     farmState.viewingFarm = freshMy;
+    await preloadActiveCoopPotsForFarm(freshMy, false);
     renderAllFarmUI();
     checkAndPromptStrangerFriendOffers(true);
 }
@@ -4031,7 +4076,7 @@ function buildRandomPetSpeech(pet, isAlive, isFed, isOwner) {
     const activeLines = isOwner
         ? [
             `${sound}～主人記得常回來看我、摸摸我喔！`,
-            `散步巡邏中！長壓我1秒可以拖曳移動位置喔～`,
+            `散步巡邏中！有我在沒人敢偷主人的花喔～`,
             `${sound}！今天花田的空氣好香呀，點我可以跟我互動喔～`,
             `吃飽飽真開心！主人有沒有乖乖幫大家澆水呀？`
           ]
@@ -6293,12 +6338,17 @@ function renderCoopHeartPotModal() {
                         ${escapeHtml(partner.nickname)}：${hPartner ? '🧺 已採集' : '⏳ 待採集'}
                     </div>
                 </div>
-                ${!hMe ? `
+                ${!hMe ? (() => {
+                    const myCoinPctBtn = getFarmSceneryBonuses(farmState.myFarm).coinBonusPct;
+                    const finalCoinsBtn = myCoinPctBtn > 0
+                        ? Math.max(seedCfg.rewardCoins, Math.round(seedCfg.rewardCoins * (1 + myCoinPctBtn / 100)))
+                        : seedCfg.rewardCoins;
+                    return `
                     <button type="button" onclick="harvestCoopHeartFlower('${escapeHtml(partner.id)}')"
                         class="w-full py-2.5 px-4 rounded-2xl bg-gradient-to-b from-[#ff9eb5] to-[#e06883] border-2.5 border-[#593a28] text-xs sm:text-sm font-black text-white shadow">
-                        🧺 採集我的同心花（+${seedCfg.rewardCoins} 金幣、+${finalExp} EXP）
-                    </button>
-                ` : `
+                        🧺 採集我的同心花（+${finalCoinsBtn} 金幣、+${finalExp} EXP）
+                    </button>`;
+                })() : `
                     <div class="p-2.5 rounded-xl bg-[#fff0f3] border border-[#e06883] text-xs font-black text-[#8f4452]">
                         💖 你已領取獎勵！等待「${escapeHtml(partner.nickname)}」也採集一次即算整個完成！
                     </div>
@@ -6708,7 +6758,10 @@ async function harvestCoopHeartFlower(partnerId) {
 
         const nowTs = Date.now();
         const seedCfg = getCoopSeedConfig(latest.seedId);
-        const gainCoins = seedCfg.rewardCoins;
+        const myCoinBonusPct = getFarmSceneryBonuses(farmState.myFarm).coinBonusPct;
+        const gainCoins = myCoinBonusPct > 0
+            ? Math.max(seedCfg.rewardCoins, Math.round(seedCfg.rewardCoins * (1 + myCoinBonusPct / 100)))
+            : seedCfg.rewardCoins;
         const gainExp = applyExpBonus(seedCfg.rewardExp, farmState.myFarm);
 
         latest.harvestedBy = { ...rt.harvestedBy, [farmState.playerId]: nowTs };
