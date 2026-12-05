@@ -479,7 +479,7 @@ async function sponsorToriiShrine(amount = 100) {
                 coins: farmState.myFarm.coins,
                 updatedAt: nowTs
             }),
-            syncFarmLightIndex(farmState.playerId, farmState.nickname, farmState.myFarm.exp)
+            syncFarmLightIndex(farmState.playerId, farmState.nickname, farmState.myFarm.exp, bothHarvested, nowTs, nextMyCoopCount)
         ]);
 
         renderAllFarmUI();
@@ -1048,7 +1048,10 @@ function openModalPanel(id) {
         return;
     }
     if (id === 'sceneryUnlockModal') renderSceneryVisualsAndModal();
-    if (id === 'friendsVisitModal') updateRandomVisitBtnUi();
+    if (id === 'friendsVisitModal') {
+        updateRandomVisitBtnUi();
+        renderFriendsModalLeaderboard();
+    }
     const el = document.getElementById(id);
     if (el) {
         el.classList.remove('hidden');
@@ -1388,11 +1391,16 @@ function pruneInactiveFarmLightIndexEntries(staleIds = []) {
     }
 }
 
-async function syncFarmLightIndex(ownerId, ownerName, expVal, forceSync = false, activityTs = 0) {
+async function syncFarmLightIndex(ownerId, ownerName, expVal, forceSync = false, activityTs = 0, coopCountOverride = null) {
     const oid = String(ownerId || '').trim();
     if (!oid || oid === '__GUEST_VIEWER__') return;
     const exp = Math.max(0, Number(expVal || 0));
     const level = getPlayerLevel(exp);
+    const resolvedCoopCount = coopCountOverride !== null
+        ? Math.max(0, Math.floor(Number(coopCountOverride || 0)))
+        : (farmState.myFarm && String(farmState.playerId || '').trim() === oid
+            ? Math.max(0, Math.floor(Number(farmState.myFarm.coopCompletedCount || 0)))
+            : 0);
     const nowTs = Date.now();
     const effectiveTs = Number(activityTs || 0) > 0 ? Number(activityTs) : nowTs;
     const payload = {
@@ -1400,6 +1408,7 @@ async function syncFarmLightIndex(ownerId, ownerName, expVal, forceSync = false,
         name: String(ownerName || `玩家_${oid}`),
         level,
         exp,
+        coopCompletedCount: resolvedCoopCount,
         updatedAt: effectiveTs
     };
     _pendingFarmIndexPayload = payload;
@@ -1827,7 +1836,7 @@ async function enterFarmAsPlayer(playerId) {
     }
     const farmLastActivityTs = Number((rawFarm && rawFarm.updatedAt) || 0) || (!rawFarm ? Date.now() : 0);
     if (farmLastActivityTs > 0 && (Date.now() - farmLastActivityTs) <= FARM_ACTIVE_INDEX_TTL_MS) {
-        syncFarmLightIndex(pid, nickname, normalizedFarm.exp, true, farmLastActivityTs);
+        syncFarmLightIndex(pid, nickname, normalizedFarm.exp, true, farmLastActivityTs, normalizedFarm.coopCompletedCount);
     } else {
         pruneInactiveFarmLightIndexEntries([pid]);
     }
@@ -2809,6 +2818,178 @@ function renderFarmFriendsAndLogs() {
             `).join('');
         }
     }
+}
+
+const FRIENDS_MODAL_LB_8H_NODE = 'yuelao_farm_friends_leaderboard_8h';
+const FRIENDS_MODAL_LB_8H_LOCAL_KEY = 'yuelao_farm_friends_lb_8h_v1';
+const FRIENDS_MODAL_LB_TTL_MS = 8 * 60 * 60 * 1000; // 與前台一致：每 8 小時更新一次共用榜單快照
+let _friendsModalLbCache = { updatedAt: 0, levelTop5: [], coopTop5: [] };
+
+function normalizeFriendsModalLbSnapshot(raw, nowTs = Date.now()) {
+    if (!raw || typeof raw !== 'object') return null;
+    const updatedAt = Number(raw.updatedAt || 0);
+    if (updatedAt <= 0 || (nowTs - updatedAt) >= FRIENDS_MODAL_LB_TTL_MS) return null;
+    const levelTop5 = Array.isArray(raw.levelTop5) ? raw.levelTop5.slice(0, 5) : [];
+    const coopTop5 = Array.isArray(raw.coopTop5) ? raw.coopTop5.slice(0, 5) : [];
+    if (levelTop5.length === 0 && coopTop5.length === 0) return null;
+    return { updatedAt, levelTop5, coopTop5 };
+}
+
+async function fetchFriendsModalLeaderboards(forceRefresh = false) {
+    const nowTs = Date.now();
+
+    // 1. 先檢查記憶體快取（未滿 8 小時直接回傳，0 流量）
+    if (!forceRefresh && normalizeFriendsModalLbSnapshot(_friendsModalLbCache, nowTs)) {
+        return _friendsModalLbCache;
+    }
+
+    // 2. 再檢查本機 localStorage 8 小時快取（同一玩家重整頁面也免抓 Firebase）
+    if (!forceRefresh && typeof localStorage !== 'undefined') {
+        try {
+            const rawLocal = localStorage.getItem(FRIENDS_MODAL_LB_8H_LOCAL_KEY);
+            if (rawLocal) {
+                const parsedLocal = normalizeFriendsModalLbSnapshot(JSON.parse(rawLocal), nowTs);
+                if (parsedLocal) {
+                    _friendsModalLbCache = parsedLocal;
+                    return _friendsModalLbCache;
+                }
+            }
+        } catch (eLocal) {}
+    }
+
+    // 3. 讀取全服共用 8 小時雲端快照（yuelao_farm_friends_leaderboard_8h）
+    if (!forceRefresh) {
+        try {
+            const cloudSnap = await fbGet(FRIENDS_MODAL_LB_8H_NODE);
+            const validSnap = normalizeFriendsModalLbSnapshot(cloudSnap, nowTs);
+            if (validSnap) {
+                _friendsModalLbCache = validSnap;
+                try { localStorage.setItem(FRIENDS_MODAL_LB_8H_LOCAL_KEY, JSON.stringify(validSnap)); } catch (eSave1) {}
+                return _friendsModalLbCache;
+            }
+        } catch (eCloud) {}
+    }
+
+    // 4. 若雲端快照已超過 8 小時或尚未建立，才讀取輕量索引 yuelao_farm_index 重新計算並回寫共用 8 小時快照
+    const activePlayers = [];
+    const staleIndexIds = [];
+
+    try {
+        const idxMap = await fbGet(FARM_INDEX_NODE);
+        if (idxMap && typeof idxMap === 'object') {
+            Object.keys(idxMap).forEach(k => {
+                const item = idxMap[k];
+                if (!item || typeof item !== 'object') return;
+                const uid = String(item.id || k).trim();
+                if (!uid || uid === '__GUEST_VIEWER__') return;
+                if (!isFarmIndexEntryActive(item, nowTs)) {
+                    staleIndexIds.push(uid);
+                    return;
+                }
+                const exp = Math.max(0, Number(item.exp || 0));
+                const level = getPlayerLevel(exp);
+                const coopCount = Math.max(0, Math.floor(Number(item.coopCompletedCount || 0)));
+                activePlayers.push({
+                    id: uid,
+                    nickname: String(item.name || `玩家_${uid}`).trim(),
+                    level,
+                    exp,
+                    coopCount
+                });
+            });
+            if (staleIndexIds.length > 0) {
+                pruneInactiveFarmLightIndexEntries(staleIndexIds);
+            }
+        }
+    } catch (e) {}
+
+    let levelTop5 = activePlayers
+        .slice()
+        .sort((a, b) => (b.level - a.level) || (b.exp - a.exp))
+        .slice(0, 5)
+        .map(p => ({ id: p.id, nickname: p.nickname, level: p.level, exp: p.exp }));
+
+    // 若活躍索引為空，讀取前台 8 小時排行榜快照作為等級前 5 備援（僅取暱稱與等級，不顯示稱號）
+    if (levelTop5.length === 0) {
+        try {
+            const snap = await fbGet('yuelao_farm_leaderboard_8h');
+            if (snap && Array.isArray(snap.top5) && snap.top5.length > 0) {
+                levelTop5 = snap.top5
+                    .filter(p => p && p.id && String(p.id).trim() !== '__GUEST_VIEWER__')
+                    .slice(0, 5)
+                    .map(p => ({
+                        id: String(p.id).trim(),
+                        nickname: String(p.name || p.nickname || `玩家_${p.id}`).trim(),
+                        level: Math.max(1, Number(p.level || 1)),
+                        exp: Math.max(0, Number(p.exp || 0))
+                    }));
+            }
+        } catch (e2) {}
+    }
+
+    const coopTop5 = activePlayers
+        .filter(p => p.coopCount > 0)
+        .sort((a, b) => (b.coopCount - a.coopCount) || (b.level - a.level) || (b.exp - a.exp))
+        .slice(0, 5)
+        .map(p => ({ id: p.id, nickname: p.nickname, coopCount: p.coopCount }));
+
+    const nextSnapshot = { updatedAt: nowTs, levelTop5, coopTop5 };
+    _friendsModalLbCache = nextSnapshot;
+    try { localStorage.setItem(FRIENDS_MODAL_LB_8H_LOCAL_KEY, JSON.stringify(nextSnapshot)); } catch (eSave2) {}
+    if (!farmState.isReadOnlyGuest && (levelTop5.length > 0 || coopTop5.length > 0)) {
+        fbPut(FRIENDS_MODAL_LB_8H_NODE, nextSnapshot).catch(() => {});
+    }
+    return _friendsModalLbCache;
+}
+
+async function renderFriendsModalLeaderboard() {
+    const boxEl = document.getElementById('farmFriendsLeaderboardSection');
+    if (!boxEl) return;
+
+    if (!_friendsModalLbCache.updatedAt) {
+        boxEl.innerHTML = `<div class="p-3 rounded-2xl bg-[#fff8eb] border-2 border-[#6b4430] text-center text-[11px] font-bold text-[#785c46]">⏳ 排行榜載入中...</div>`;
+    }
+
+    const { levelTop5, coopTop5 } = await fetchFriendsModalLeaderboards(false);
+    const medalIcons = ['🥇', '🥈', '🥉', '4.', '5.'];
+
+    const renderRows = (list, type) => {
+        if (!list || list.length === 0) {
+            return `<div class="text-[11px] font-bold text-[#8c6d53] text-center py-2">暫無上榜玩家</div>`;
+        }
+        return list.map((p, idx) => {
+            const rankBadge = medalIcons[idx] || `${idx + 1}.`;
+            const statText = type === 'coop' ? `💞 ${p.coopCount} 次` : `Lv.${p.level}`;
+            return `
+                <div class="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-xl bg-white border border-[#6b4430]/40">
+                    <div class="flex items-center gap-1.5 min-w-0">
+                        <span class="text-xs font-black text-[#8f4452] w-5 shrink-0 text-center">${rankBadge}</span>
+                        <span class="text-xs font-black text-[#4a3228] truncate">${escapeHtml(p.nickname)}</span>
+                    </div>
+                    <span class="text-[11px] font-black text-[#6b4430] bg-[#fff4d4] px-2 py-0.5 rounded-full border border-[#6b4430]/30 shrink-0">${statText}</span>
+                </div>
+            `;
+        }).join('');
+    };
+
+    boxEl.innerHTML = `
+        <div class="grid grid-cols-1 gap-2.5">
+            <div class="p-3 rounded-2xl bg-[#fff8eb] border-2 border-[#6b4430] space-y-1.5">
+                <div class="text-xs font-black text-[#5a3e2b] flex items-center justify-between">
+                    <span>🏆 等級排行榜前 5 名</span>
+                    <span class="text-[10px] font-bold text-[#8c6d53]">每 8 小時更新</span>
+                </div>
+                <div class="space-y-1.5">${renderRows(levelTop5, 'level')}</div>
+            </div>
+            <div class="p-3 rounded-2xl bg-[#fff0f3] border-2 border-[#6b4430] space-y-1.5">
+                <div class="text-xs font-black text-[#8f4452] flex items-center justify-between">
+                    <span>💞 雙人同心排行榜前 5 名</span>
+                    <span class="text-[10px] font-bold text-[#8c6d53]">每 8 小時更新</span>
+                </div>
+                <div class="space-y-1.5">${renderRows(coopTop5, 'coop')}</div>
+            </div>
+        </div>
+    `;
 }
 
 function updatePendingRequestsBadge() {
