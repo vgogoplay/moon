@@ -262,6 +262,7 @@ function getPlotIllustrationSvg(seedId, stage, pct, isWet) {
 const FARM_FIREBASE_DB_URL = 'https://moon1-cb403-default-rtdb.asia-southeast1.firebasedatabase.app';
 const FARM_ROOT_NODE = 'yuelao_farm';
 const FARM_INDEX_NODE = 'yuelao_farm_index';
+const FARM_ACTIVE_INDEX_TTL_MS = 3 * 24 * 60 * 60 * 1000; // 超過 3 天無金幣或經驗變動自動移出活躍索引（保留 yuelao_farm 原始存檔）
 const MAIN_USERS_NODE = 'yuelao_users';
 const MAIN_USER_INDEX_NODE = 'yuelao_user_index';
 const MAIN_PAIR_PROFILES_NODE = 'yuelao_pair_profiles';
@@ -477,7 +478,8 @@ async function sponsorToriiShrine(amount = 100) {
             fbPatch(`${FARM_ROOT_NODE}/${pid}`, {
                 coins: farmState.myFarm.coins,
                 updatedAt: nowTs
-            })
+            }),
+            syncFarmLightIndex(farmState.playerId, farmState.nickname, farmState.myFarm.exp)
         ]);
 
         renderAllFarmUI();
@@ -1026,6 +1028,7 @@ async function unlockSceneryItem(sceneryId) {
     const nowTs = Date.now();
     const timeStr = new Date(nowTs).toLocaleTimeString('zh-TW', { hour: '2-digit', minute: '2-digit' });
     farmState.myFarm.coins = nextCoins;
+    syncFarmLightIndex(farmState.playerId, farmState.nickname, farmState.myFarm.exp);
     farmState.myFarm.unlockedScenery[sceneryId] = true;
     farmState.viewingFarm = farmState.myFarm;
 
@@ -1364,18 +1367,40 @@ let _lastSyncedIndexLevel = -1;
 let _lastSyncedIndexAt = 0;
 let _pendingFarmIndexPayload = null;
 
-async function syncFarmLightIndex(ownerId, ownerName, expVal, forceSync = false) {
+function isFarmIndexEntryActive(item, nowTs = Date.now()) {
+    if (!item || typeof item !== 'object') return false;
+    const updatedAt = Number(item.updatedAt || 0);
+    if (updatedAt <= 0) return false;
+    return (nowTs - updatedAt) <= FARM_ACTIVE_INDEX_TTL_MS;
+}
+
+function pruneInactiveFarmLightIndexEntries(staleIds = []) {
+    if (farmState.isReadOnlyGuest || !Array.isArray(staleIds) || staleIds.length === 0) return;
+    const patch = {};
+    staleIds.forEach(uid => {
+        const cleanId = String(uid || '').trim();
+        if (cleanId && cleanId !== '__GUEST_VIEWER__') {
+            patch[cleanId] = null;
+        }
+    });
+    if (Object.keys(patch).length > 0) {
+        fbPatch(FARM_INDEX_NODE, patch).catch(() => {});
+    }
+}
+
+async function syncFarmLightIndex(ownerId, ownerName, expVal, forceSync = false, activityTs = 0) {
     const oid = String(ownerId || '').trim();
     if (!oid || oid === '__GUEST_VIEWER__') return;
     const exp = Math.max(0, Number(expVal || 0));
     const level = getPlayerLevel(exp);
     const nowTs = Date.now();
+    const effectiveTs = Number(activityTs || 0) > 0 ? Number(activityTs) : nowTs;
     const payload = {
         id: oid,
         name: String(ownerName || `玩家_${oid}`),
         level,
         exp,
-        updatedAt: nowTs
+        updatedAt: effectiveTs
     };
     _pendingFarmIndexPayload = payload;
 
@@ -1800,7 +1825,12 @@ async function enterFarmAsPlayer(playerId) {
             fbPut(`${FARM_ROOT_NODE}/${pid}/guestbook`, normalizedFarm.guestbook).catch(() => {});
         }
     }
-    syncFarmLightIndex(pid, nickname, normalizedFarm.exp, true);
+    const farmLastActivityTs = Number((rawFarm && rawFarm.updatedAt) || 0) || (!rawFarm ? Date.now() : 0);
+    if (farmLastActivityTs > 0 && (Date.now() - farmLastActivityTs) <= FARM_ACTIVE_INDEX_TTL_MS) {
+        syncFarmLightIndex(pid, nickname, normalizedFarm.exp, true, farmLastActivityTs);
+    } else {
+        pruneInactiveFarmLightIndexEntries([pid]);
+    }
 
     farmState.playerId = pid;
     farmState.nickname = nickname;
@@ -2058,6 +2088,7 @@ async function unlockPlotSlot(plotIdx) {
     const nowTs = Date.now();
     const timeStr = new Date(nowTs).toLocaleTimeString('zh-TW', { hour: '2-digit', minute: '2-digit' });
     farmState.myFarm.coins = nextCoins;
+    syncFarmLightIndex(farmState.playerId, farmState.nickname, farmState.myFarm.exp);
     farmState.myFarm.plots[plotKey].unlocked = true;
     farmState.viewingFarm = farmState.myFarm;
 
@@ -2663,6 +2694,8 @@ async function visitRandomStrangerGarden() {
         const allFarmIdxMap = new Map();
         try {
             const farmIdxMap = await fbGetRecentActiveFarmIndexTop20();
+            const nowVisitTs = Date.now();
+            const staleVisitIds = [];
             if (farmIdxMap && typeof farmIdxMap === 'object') {
                 Object.entries(farmIdxMap)
                     .sort((a, b) => Number((b[1] && b[1].updatedAt) || 0) - Number((a[1] && a[1].updatedAt) || 0))
@@ -2670,7 +2703,12 @@ async function visitRandomStrangerGarden() {
                     .forEach(([k, item]) => {
                         if (!item || typeof item !== 'object') return;
                         const uid = String(item.id || k).trim();
-                        if (!uid || friendIdSet.has(uid)) return;
+                        if (!uid || uid === '__GUEST_VIEWER__') return;
+                        if (!isFarmIndexEntryActive(item, nowVisitTs)) {
+                            staleVisitIds.push(uid);
+                            return;
+                        }
+                        if (friendIdSet.has(uid)) return;
                         const exp = Number(item.exp || 0);
                         const updatedAt = Number(item.updatedAt || 0);
                         const entry = {
@@ -2684,6 +2722,9 @@ async function visitRandomStrangerGarden() {
                             activeExpMap.set(uid, entry);
                         }
                     });
+                if (staleVisitIds.length > 0) {
+                    pruneInactiveFarmLightIndexEntries(staleVisitIds);
+                }
             }
         } catch (e0) {}
 
@@ -2850,6 +2891,7 @@ async function plantSeedOnPlot(plotIdx) {
     const nextCoins = farmState.myFarm.coins - seed.cost;
     const timeStr = new Date(nowTs).toLocaleTimeString('zh-TW', { hour: '2-digit', minute: '2-digit' });
     farmState.myFarm.coins = nextCoins;
+    syncFarmLightIndex(farmState.playerId, farmState.nickname, farmState.myFarm.exp);
     farmState.myFarm.plots[plotKey] = nextPlot;
     farmState.viewingFarm = farmState.myFarm;
     renderAllFarmUI();
@@ -3556,8 +3598,10 @@ async function fetchTop5LeaderboardPlayersFromCloud() {
     } catch (e0) {}
 
     const rankMap = new Map();
+    const staleIndexIds = [];
+    const nowTs = Date.now();
 
-    // 2. 次之讀取輕量索引 yuelao_farm_index（極省流量）
+    // 2. 全面改讀輕量索引 yuelao_farm_index（絕不整包下載 yuelao_farm），並排除及清理超過 3 天未活躍的索引項目
     try {
         const idxMap = await fbGet(FARM_INDEX_NODE);
         if (idxMap && typeof idxMap === 'object') {
@@ -3566,6 +3610,10 @@ async function fetchTop5LeaderboardPlayersFromCloud() {
                 if (!item || typeof item !== 'object') return;
                 const uid = String(item.id || k).trim();
                 if (!uid || uid === '__GUEST_VIEWER__') return;
+                if (!isFarmIndexEntryActive(item, nowTs)) {
+                    staleIndexIds.push(uid);
+                    return;
+                }
                 const exp = Math.max(0, Number(item.exp || 0));
                 const level = getPlayerLevel(exp);
                 rankMap.set(uid, {
@@ -3576,32 +3624,11 @@ async function fetchTop5LeaderboardPlayersFromCloud() {
                     rawFarm: null
                 });
             });
+            if (staleIndexIds.length > 0) {
+                pruneInactiveFarmLightIndexEntries(staleIndexIds);
+            }
         }
     } catch (e1) {}
-
-    // 3. 若輕量索引尚未建立，退回讀取 yuelao_farm 並順便補建輕量索引
-    if (rankMap.size === 0) {
-        try {
-            const farmMap = await fbGet(FARM_ROOT_NODE);
-            if (farmMap && typeof farmMap === 'object') {
-                const indexPatch = {};
-                Object.keys(farmMap).forEach(k => {
-                    const item = farmMap[k];
-                    if (!item || typeof item !== 'object') return;
-                    const uid = String(item.ownerId || k).trim();
-                    if (!uid || uid === '__GUEST_VIEWER__') return;
-                    const exp = Math.max(0, Number(item.exp || 0));
-                    const level = getPlayerLevel(exp);
-                    const name = String(item.ownerName || `玩家_${uid}`);
-                    rankMap.set(uid, { id: uid, nickname: name, level, exp, rawFarm: item });
-                    indexPatch[uid] = { id: uid, name, level, exp, updatedAt: Date.now() };
-                });
-                if (Object.keys(indexPatch).length > 0) {
-                    fbPatch(FARM_INDEX_NODE, indexPatch).catch(() => {});
-                }
-            }
-        } catch (e2) {}
-    }
 
     const sorted = Array.from(rankMap.values())
         .sort((a, b) => (b.level - a.level) || (b.exp - a.exp));
@@ -4900,6 +4927,7 @@ async function buyCoopAcceleratorItem(qty = 1) {
 
     const nowTs = Date.now();
     farmState.myFarm.coins = curCoins - totalCost;
+    syncFarmLightIndex(farmState.playerId, farmState.nickname, farmState.myFarm.exp);
     farmState.myFarm.coopAccelerators = Math.max(0, Number(farmState.myFarm.coopAccelerators || 0)) + count;
     farmState.myFarm.updatedAt = nowTs;
 
@@ -4933,6 +4961,7 @@ async function buyPetSnack(qty = 1) {
 
     const nowTs = Date.now();
     farmState.myFarm.coins = curCoins - totalCost;
+    syncFarmLightIndex(farmState.playerId, farmState.nickname, farmState.myFarm.exp);
     farmState.myFarm.snacks = Math.max(0, Number(farmState.myFarm.snacks || 0)) + count;
     farmState.myFarm.updatedAt = nowTs;
 
@@ -4988,6 +5017,7 @@ async function buyGardenPet(petType) {
     const nextPets = [...myPets, newPet];
 
     farmState.myFarm.coins = curCoins - adoptCost;
+    syncFarmLightIndex(farmState.playerId, farmState.nickname, farmState.myFarm.exp);
     farmState.myFarm.pets = nextPets;
     farmState.myFarm.pet = null;
     farmState.myFarm.updatedAt = nowTs;
@@ -5108,6 +5138,7 @@ async function respondPetSevenDayRenewal(accept, petId = '') {
     );
 
     farmState.myFarm.coins = curCoins - renewCost;
+    syncFarmLightIndex(farmState.playerId, farmState.nickname, farmState.myFarm.exp);
     farmState.myFarm.pets = updatedPets;
     farmState.myFarm.pet = null;
     farmState.myFarm.updatedAt = nowTs;
@@ -5538,6 +5569,7 @@ async function unlockCoopHeartPotSlot(slotIdx) {
 
     const nowTs = Date.now();
     farmState.myFarm.coins = curCoins - rule.cost;
+    syncFarmLightIndex(farmState.playerId, farmState.nickname, farmState.myFarm.exp);
     farmState.myFarm.unlockedCoopPotSlots = {
         ...unlockedSlots,
         [`s${s}`]: true
@@ -6411,6 +6443,7 @@ async function sendCoopHeartPotInvite(partnerId) {
         coopPotCache[pk] = latest;
 
         farmState.myFarm.coins = curCoins - COOP_UNLOCK_COST_SINGLE;
+        syncFarmLightIndex(farmState.playerId, farmState.nickname, farmState.myFarm.exp);
         farmState.myFarm[slotField] = String(partner.id);
         farmState.myFarm.coopSlotCompletedCounts[`s${s}`] = Number(latest.completedCount || 0);
         farmState.myFarm.updatedAt = nowTs;
@@ -6520,6 +6553,7 @@ async function cancelOrUnlinkCoopHeartPot(partnerId) {
         };
         if (isPendingRefundable) {
             farmState.myFarm.coins = Number(farmState.myFarm.coins || 0) + COOP_UNLOCK_COST_SINGLE;
+            syncFarmLightIndex(farmState.playerId, farmState.nickname, farmState.myFarm.exp);
             myPatch.coins = farmState.myFarm.coins;
         }
         farmState.myFarm[slotField] = '';
@@ -6592,6 +6626,7 @@ async function plantCoopHeartFlower(partnerId, seedId) {
         coopPotCache[pk] = latest;
 
         farmState.myFarm.coins = curCoins - seedCfg.cost;
+        syncFarmLightIndex(farmState.playerId, farmState.nickname, farmState.myFarm.exp);
         farmState.myFarm[slotField] = String(partner.id);
         farmState.myFarm.coopSlotCompletedCounts[`s${s}`] = Number(latest.completedCount || 0);
         farmState.myFarm.updatedAt = nowTs;
@@ -7407,6 +7442,7 @@ async function unlockChickenRanch() {
 
     const nowTs = Date.now();
     farmState.myFarm.coins = curCoins - RANCH_UNLOCK_COST_COINS;
+    syncFarmLightIndex(farmState.playerId, farmState.nickname, farmState.myFarm.exp);
     farmState.myFarm.ranchUnlocked = true;
     farmState.myFarm.updatedAt = nowTs;
     farmState.viewingFarm = farmState.myFarm;
@@ -7434,6 +7470,7 @@ async function buyFoodFromRanchModal(qty = 1) {
 
     const nowTs = Date.now();
     farmState.myFarm.coins = curCoins - totalCost;
+    syncFarmLightIndex(farmState.playerId, farmState.nickname, farmState.myFarm.exp);
     farmState.myFarm.snacks = Math.max(0, Number(farmState.myFarm.snacks || 0)) + count;
     farmState.myFarm.updatedAt = nowTs;
 
@@ -7582,6 +7619,7 @@ async function buyRanchChicken() {
     const nextChickens = [...existing, newChicken];
     const nextFeederTick = preSnap.foodRemain > 0 ? nowTs : (preSnap.fedUntilTs || nowTs);
     farmState.myFarm.coins = curCoins - CHICKEN_PRICE_COINS;
+    syncFarmLightIndex(farmState.playerId, farmState.nickname, farmState.myFarm.exp);
     farmState.myFarm.chickens = nextChickens;
     farmState.myFarm.ranchFeederFood = preSnap.foodRemain;
     farmState.myFarm.ranchFeederLastTickAt = nextFeederTick;
@@ -7862,13 +7900,16 @@ async function collectChickenEgg(chickenId) {
     renderAllFarmUI();
     renderChickenRanchModal();
 
-    await fbPatch(`${FARM_ROOT_NODE}/${farmState.playerId}`, {
-        coins: farmState.myFarm.coins,
-        totalEggsCollected: nextTotalEggs,
-        chickens,
-        [`bagMaterials/${eggMatKey}`]: nextEggQty,
-        updatedAt: nowTs
-    });
+    await Promise.all([
+        fbPatch(`${FARM_ROOT_NODE}/${farmState.playerId}`, {
+            coins: farmState.myFarm.coins,
+            totalEggsCollected: nextTotalEggs,
+            chickens,
+            [`bagMaterials/${eggMatKey}`]: nextEggQty,
+            updatedAt: nowTs
+        }),
+        syncFarmLightIndex(farmState.playerId, farmState.nickname, farmState.myFarm.exp)
+    ]);
 
     const unlockHint = justUnlockedMoreChickens
         ? `\n🎉 恭喜累計撿蛋達 ${CHICKEN_EXPAND_REQ_EGGS} 顆，已解鎖第 5～6 隻雞飼養上限！`
@@ -7980,6 +8021,7 @@ async function respondChickenSevenDayRenewal(accept, chickenId = '') {
     );
 
     farmState.myFarm.coins = curCoins - CHICKEN_PRICE_COINS;
+    syncFarmLightIndex(farmState.playerId, farmState.nickname, farmState.myFarm.exp);
     farmState.myFarm.chickens = updatedChickens;
     farmState.myFarm.updatedAt = nowTs;
 
