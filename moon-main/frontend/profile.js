@@ -981,9 +981,13 @@ document.getElementById('profileForm').addEventListener('submit', async function
             submitBtn.disabled = true;
             submitBtn.textContent = '檢查暱稱中...';
         }
+        let isDuplicateNick = false;
         try {
-            if (typeof CloudSync !== 'undefined' && typeof CloudSync.fetchPlayerPaths === 'function') {
-                await CloudSync.fetchPlayerPaths([USER_INDEX_KEY]);
+            if (typeof CloudSync !== 'undefined' && typeof CloudSync.checkNicknameDuplicateInCloud === 'function') {
+                isDuplicateNick = await CloudSync.checkNicknameDuplicateInCloud(rawNickname, appState.playerId || '');
+            } else {
+                const localUsers = JSON.parse(localStorage.getItem(USERS_LOCAL_KEY) || '[]');
+                isDuplicateNick = localUsers.some(u => u && u.id && (!appState.playerId || String(u.id).trim() !== String(appState.playerId).trim()) && normalizeNickname(u.nickname) === normalizedNickname);
             }
         } catch (err) {
         } finally {
@@ -993,31 +997,7 @@ document.getElementById('profileForm').addEventListener('submit', async function
             }
         }
 
-        const localUsers = JSON.parse(localStorage.getItem(USERS_LOCAL_KEY) || '[]');
-        const cloudUsersMap = (typeof CloudSync !== 'undefined' && CloudSync.tree && CloudSync.tree[USER_INDEX_KEY] && typeof CloudSync.tree[USER_INDEX_KEY] === 'object')
-            ? CloudSync.tree[USER_INDEX_KEY]
-            : {};
-        const mergedUsersMap = new Map();
-        localUsers.forEach(u => {
-            if (u && u.id) mergedUsersMap.set(String(u.id), u);
-        });
-        Object.entries(cloudUsersMap).forEach(([k, u]) => {
-            if (u && typeof u === 'object') {
-                const uid = String(u.id || k || '').trim();
-                if (uid) mergedUsersMap.set(uid, { ...u, id: uid });
-            }
-        });
-
-        const duplicateUser = Array.from(mergedUsersMap.values()).find(u => {
-            if (!u || !u.id) return false;
-            const uid = String(u.id).trim();
-            if (typeof CloudSync !== 'undefined' && typeof CloudSync.isUserDeleted === 'function' && CloudSync.isUserDeleted(uid)) {
-                return false;
-            }
-            if (appState.playerId && uid === String(appState.playerId).trim()) return false;
-            const existingNickname = normalizeNickname(u.nickname);
-            return existingNickname !== '' && existingNickname === normalizedNickname;
-        });
+        const duplicateUser = isDuplicateNick;
 
         if (duplicateUser) {
             appState.profile = { ...nextProfile };

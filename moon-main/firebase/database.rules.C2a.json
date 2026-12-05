@@ -11,7 +11,10 @@
       ]
     },
     "yuelao_user_index": {
-      ".write": "auth != null"
+      ".write": "auth != null",
+      ".indexOn": [
+        "nickname"
+      ]
     },
     "yuelao_public_stats": {
       ".write": "auth != null"

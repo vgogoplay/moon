@@ -2656,6 +2656,7 @@ async function visitRandomStrangerGarden() {
             return;
         }
 
+        // 允許連抽重複對象：直接從最近活躍的最多 20 筆候選名單中純隨機抽取
         const picked = candidates[Math.floor(Math.random() * candidates.length)];
         const today = getTodayDateStr();
         const nextDailyCount = usedToday + 1;

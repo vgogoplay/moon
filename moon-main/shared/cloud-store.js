@@ -403,49 +403,8 @@ const CloudSync = {
         return Boolean(map[pk] && Date.now() <= Number(map[pk] || 0));
     },
 
-    isRogueCustomMatchEntry(histItem, customActsList = null) {
-        return false; // 已成立的配對絕不自動過濾刪除，僅允許人工解除配對
-        if (!histItem || typeof histItem !== 'object') return false;
-        if (
-            histItem.isForceRepaired ||
-            String(histItem.session || '').includes('・強制補齊') ||
-            String(histItem.matchDetail || '').includes('強制補齊')
-        ) {
-            return false;
-        }
-        const matchedAtTs = Number(histItem.matchedAt || 0);
-        const floorTs = (typeof getCustomActivityAllowedMinTs === 'function')
-            ? getCustomActivityAllowedMinTs(Date.now())
-            : new Date(2026, 10, 18, 0, 0, 0, 0).getTime();
-        // 只檢查在 11/18 00:00 之後才寫入的配對紀錄，不影響 11/18 之前原本正常的歷史配對
-        if (!matchedAtTs || matchedAtTs < floorTs) return false;
-
-        let acts = Array.isArray(customActsList) ? customActsList : null;
-        if (!acts) {
-            if (this.tree && this.tree[CUSTOM_ACTIVITIES_KEY] !== undefined) {
-                acts = this.mapToArray(this.tree[CUSTOM_ACTIVITIES_KEY]);
-            } else {
-                try {
-                    acts = JSON.parse(localStorage.getItem(CUSTOM_ACTIVITIES_KEY) || '[]');
-                } catch (e) {
-                    acts = [];
-                }
-            }
-        }
-        if (!Array.isArray(acts) || acts.length === 0) return false;
-
-        const aid = String(histItem.activityId || '').trim();
-        const sess = String(histItem.session || '').trim();
-        const matchedAct = acts.find(a =>
-            a && ((aid && String(a.id || '').trim() === aid) || (!aid && sess && String(a.name || '').trim() === sess))
-        );
-        if (!matchedAct) return false;
-
-        // 僅攔截「活動日期早於 11/18 截止日」的歷史活動誤配對；
-        // 正常活動在配對完成後可能關閉活動或防呆開關，絕不可因此清除已成立的配對紀錄！
-        if (typeof isCustomActivityBeforeAllowedDate === 'function') {
-            return isCustomActivityBeforeAllowedDate(matchedAct, matchedAtTs);
-        }
+    isRogueCustomMatchEntry() {
+        // 已成立的配對絕不自動過濾刪除，僅允許人工解除配對
         return false;
     },
 
@@ -1558,7 +1517,7 @@ const CloudSync = {
     BACKEND_POLL_INTERVAL_MS: 60000, // P2：後台僅輪詢當前頁面所需節點，每 60 秒檢查一次
     BACKEND_IDLE_TIMEOUT_MS: 300000, // 後台超過 5 分鐘無操作自動暫停輪詢
     PLAYER_LONG_IDLE_RELOAD_MS: 300000, // 前台超過 5 分鐘未操作，回來時自動重整回首頁
-    FRONTEND_BUILD_VERSION: '20261203opt1',
+    FRONTEND_BUILD_VERSION: '20261205opt2',
     _versionReloadTriggered: false,
     ETAG_STORAGE_KEY: 'yuelao_cloud_etags_v1',
     etagCache: null,
@@ -3050,6 +3009,78 @@ const CloudSync = {
         this.applyTreeToLocalStorage();
         if (typeof this.onUpdateCallback === 'function') this.onUpdateCallback();
         return true;
+    },
+
+    // 暱稱查重：優先以 orderBy="nickname"&equalTo 精準查詢（需 yuelao_user_index 的 nickname 索引），避免下載整張索引表
+    async checkNicknameDuplicateInCloud(rawNickname, excludePlayerId = '') {
+        const cleanNick = String(rawNickname || '').trim();
+        const normNick = cleanNick.toLowerCase();
+        const selfId = String(excludePlayerId || '').trim();
+        if (!normNick) return false;
+
+        if (this.isLocalSandboxMode()) {
+            try {
+                const localUsers = JSON.parse(localStorage.getItem(USERS_LOCAL_KEY) || '[]');
+                return Array.isArray(localUsers) && localUsers.some(u => {
+                    if (!u || !u.id) return false;
+                    const uid = String(u.id).trim();
+                    if (selfId && uid === selfId) return false;
+                    if (this.isUserDeleted(uid)) return false;
+                    return String(u.nickname || '').trim().toLowerCase() === normNick;
+                });
+            } catch (e) {
+                return false;
+            }
+        }
+
+        // 1. 先檢查本地快取與記憶體樹
+        const localUsers = JSON.parse(localStorage.getItem(USERS_LOCAL_KEY) || '[]');
+        const hitLocal = (Array.isArray(localUsers) ? localUsers : []).some(u => {
+            if (!u || !u.id) return false;
+            const uid = String(u.id).trim();
+            if (selfId && uid === selfId) return false;
+            if (this.isUserDeleted(uid)) return false;
+            return String(u.nickname || '').trim().toLowerCase() === normNick;
+        });
+        if (hitLocal) return true;
+
+        // 2. 向雲端精準查詢（精確大小寫匹配僅下載 1 筆，省去下載整包索引）
+        const q = `orderBy=${encodeURIComponent('"nickname"')}&equalTo=${encodeURIComponent('"' + cleanNick + '"')}`;
+        const auth = this.authQuery();
+        const url = `${this.dbUrl}/${USER_INDEX_KEY}.json?${q}${auth ? '&' + auth.slice(1) : ''}`;
+        try {
+            const res = await fetch(url, { cache: 'no-store' });
+            if (res.ok) {
+                const data = await res.json();
+                if (data && typeof data === 'object') {
+                    const hitCloud = Object.entries(data).some(([k, u]) => {
+                        if (!u || typeof u !== 'object') return false;
+                        const uid = String(u.id || k || '').trim();
+                        if (!uid || (selfId && uid === selfId)) return false;
+                        if (this.isUserDeleted(uid)) return false;
+                        return String(u.nickname || '').trim().toLowerCase() === normNick;
+                    });
+                    if (hitCloud) return true;
+                }
+                // 若查詢成功且非大小寫變體，直接回傳無重複（僅當含英文字母才需補查大小寫差異）
+                if (!/[a-zA-Z]/.test(cleanNick)) {
+                    return false;
+                }
+            }
+        } catch (e) {}
+
+        // 3. 若 Firebase 規則尚未設定 nickname 索引（HTTP 400）或含英文字母需不分大小寫比對，改用 ETag 條件式讀取公開索引
+        await this.fetchPlayerPaths([USER_INDEX_KEY]);
+        const idxMap = (this.tree && this.tree[USER_INDEX_KEY] && typeof this.tree[USER_INDEX_KEY] === 'object')
+            ? this.tree[USER_INDEX_KEY]
+            : {};
+        return Object.entries(idxMap).some(([k, u]) => {
+            if (!u || typeof u !== 'object') return false;
+            const uid = String(u.id || k || '').trim();
+            if (!uid || (selfId && uid === selfId)) return false;
+            if (this.isUserDeleted(uid)) return false;
+            return String(u.nickname || '').trim().toLowerCase() === normNick;
+        });
     },
 
     // 通行碼還原：以 orderBy 精準查詢單一玩家（需 yuelao_users 的 backupCode 索引）
