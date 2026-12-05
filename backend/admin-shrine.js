@@ -756,11 +756,33 @@ async function forceRefreshFrontendLeaderboard() {
 
         const slotKey = getAdminTaipei8HourSlotKey();
 
+        const friendsLevelTop5 = top5.map(p => ({
+            id: String(p.id || '').trim(),
+            nickname: String(p.name || `玩家_${p.id}`).trim(),
+            level: Math.max(1, Number(p.level || 1)),
+            exp: Math.max(0, Number(p.exp || 0))
+        }));
+        const friendsCoopTop5 = coopTop5.map(c => ({
+            pairKey: String(c.pairKey || '').trim(),
+            idA: String(c.idA || '').trim(),
+            idB: String(c.idB || '').trim(),
+            nameA: String(c.nameA || `玩家_${c.idA}`).trim(),
+            nameB: String(c.nameB || `玩家_${c.idB}`).trim(),
+            coopCount: Math.max(0, Math.floor(Number(c.completedCount || 0))),
+            updatedAt: Number(c.updatedAt || nowTs)
+        }));
+
         const writeTasks = [
             putAdminShrineNode('yuelao_farm_leaderboard_8h', {
                 slotKey,
                 top5,
                 coopTop5,
+                forceRefreshedAt: nowTs,
+                updatedAt: nowTs
+            }),
+            putAdminShrineNode('yuelao_farm_friends_leaderboard_8h', {
+                levelTop5: friendsLevelTop5,
+                coopTop5: friendsCoopTop5,
                 forceRefreshedAt: nowTs,
                 updatedAt: nowTs
             })
@@ -772,6 +794,7 @@ async function forceRefreshFrontendLeaderboard() {
 
         try {
             localStorage.removeItem('yuelao_shrine_leaderboard_8h_v1');
+            localStorage.removeItem('yuelao_farm_friends_lb_8h_v2');
         } catch (e) {}
 
         const summaryLines = top5.length > 0
@@ -817,7 +840,8 @@ async function resetAllShrineGardenData() {
         await Promise.all([
             deleteAdminShrineNode('yuelao_farm'),
             deleteAdminShrineNode('yuelao_farm_index'),
-            deleteAdminShrineNode('yuelao_farm_leaderboard_8h')
+            deleteAdminShrineNode('yuelao_farm_leaderboard_8h'),
+            deleteAdminShrineNode('yuelao_farm_friends_leaderboard_8h').catch(() => {})
         ]);
 
         adminShrineFarmMapCache = {};

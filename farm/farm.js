@@ -2841,23 +2841,29 @@ function normalizeFriendsModalLbSnapshot(raw, nowTs = Date.now()) {
 async function fetchFriendsModalLeaderboards(forceRefresh = false) {
     const nowTs = Date.now();
 
-    // 1. 先檢查記憶體快取（未滿 8 小時直接回傳，0 流量）
-    if (!forceRefresh && normalizeFriendsModalLbSnapshot(_friendsModalLbCache, nowTs)) {
-        return _friendsModalLbCache;
-    }
-
-    // 2. 再檢查本機 localStorage 8 小時快取（同一玩家重整頁面也免抓 Firebase）
-    if (!forceRefresh && typeof localStorage !== 'undefined') {
+    // 1. 讀取本機快取候選（記憶體優先，次之 localStorage）
+    let localCandidate = normalizeFriendsModalLbSnapshot(_friendsModalLbCache, nowTs);
+    if (!localCandidate && typeof localStorage !== 'undefined') {
         try {
             const rawLocal = localStorage.getItem(FRIENDS_MODAL_LB_8H_LOCAL_KEY);
             if (rawLocal) {
-                const parsedLocal = normalizeFriendsModalLbSnapshot(JSON.parse(rawLocal), nowTs);
-                if (parsedLocal) {
-                    _friendsModalLbCache = parsedLocal;
-                    return _friendsModalLbCache;
-                }
+                localCandidate = normalizeFriendsModalLbSnapshot(JSON.parse(rawLocal), nowTs);
             }
         } catch (eLocal) {}
+    }
+
+    // 2. 若有本機快取，先向雲端僅讀取極輕量的 updatedAt 時間戳（約 15 Bytes）確認後台是否按過「刷新前台排行榜」
+    if (!forceRefresh && localCandidate) {
+        try {
+            const remoteUpdatedAt = Number(await fbGet(`${FRIENDS_MODAL_LB_8H_NODE}/updatedAt`) || 0);
+            if (remoteUpdatedAt > 0 && remoteUpdatedAt <= localCandidate.updatedAt) {
+                _friendsModalLbCache = localCandidate;
+                return _friendsModalLbCache;
+            }
+        } catch (eTs) {
+            _friendsModalLbCache = localCandidate;
+            return _friendsModalLbCache;
+        }
     }
 
     // 3. 讀取全服共用 8 小時雲端快照（yuelao_farm_friends_leaderboard_8h）
@@ -4427,7 +4433,7 @@ function renderPatrolPetStage() {
         dockPetBtn.classList.toggle('hidden', myPets.length === 0);
     }
     if (dockPetBadge) {
-        dockPetBadge.textContent = String(myPets.length);
+        dockPetBadge.classList.add('hidden');
     }
     if (dockWrap) {
         dockWrap.style.gridTemplateColumns = myPets.length > 0 ? 'repeat(4, 1fr)' : 'repeat(3, 1fr)';
@@ -8308,11 +8314,7 @@ function getFilteredEggBagEntries() {
 
 function updateGardenBagBadge() {
     const badge = document.getElementById('dockBagCountBadge');
-    if (!badge || !farmState.myFarm) return;
-    const entries = getFilteredEggBagEntries();
-    const totalCount = entries.reduce((sum, [, v]) => sum + Math.max(0, Number(v || 0)), 0);
-    badge.textContent = String(totalCount);
-    badge.classList.toggle('hidden', totalCount <= 0);
+    if (badge) badge.classList.add('hidden');
 }
 
 function openGardenBagModal() {
