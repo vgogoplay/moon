@@ -2821,7 +2821,7 @@ function renderFarmFriendsAndLogs() {
 }
 
 const FRIENDS_MODAL_LB_8H_NODE = 'yuelao_farm_friends_leaderboard_8h';
-const FRIENDS_MODAL_LB_8H_LOCAL_KEY = 'yuelao_farm_friends_lb_8h_v1';
+const FRIENDS_MODAL_LB_8H_LOCAL_KEY = 'yuelao_farm_friends_lb_8h_v2';
 const FRIENDS_MODAL_LB_TTL_MS = 8 * 60 * 60 * 1000; // 與前台一致：每 8 小時更新一次共用榜單快照
 let _friendsModalLbCache = { updatedAt: 0, levelTop5: [], coopTop5: [] };
 
@@ -2831,6 +2831,9 @@ function normalizeFriendsModalLbSnapshot(raw, nowTs = Date.now()) {
     if (updatedAt <= 0 || (nowTs - updatedAt) >= FRIENDS_MODAL_LB_TTL_MS) return null;
     const levelTop5 = Array.isArray(raw.levelTop5) ? raw.levelTop5.slice(0, 5) : [];
     const coopTop5 = Array.isArray(raw.coopTop5) ? raw.coopTop5.slice(0, 5) : [];
+    // 確保雙人同心排行榜為「配對組合（nameA / nameB）」格式；若為舊版單人快照則視為過期重算
+    const hasValidCoopPairs = coopTop5.every(item => item && (item.nameA || item.pairKey));
+    if (!hasValidCoopPairs) return null;
     if (levelTop5.length === 0 && coopTop5.length === 0) return null;
     return { updatedAt, levelTop5, coopTop5 };
 }
@@ -2870,8 +2873,9 @@ async function fetchFriendsModalLeaderboards(forceRefresh = false) {
         } catch (eCloud) {}
     }
 
-    // 4. 若雲端快照已超過 8 小時或尚未建立，才讀取輕量索引 yuelao_farm_index 重新計算並回寫共用 8 小時快照
+    // 4. 若雲端快照已超過 8 小時或尚未建立，讀取輕量索引 yuelao_farm_index 與雙人同心節點 yuelao_coop_pots 重新計算並回寫 8 小時快照
     const activePlayers = [];
+    const activeNameMap = new Map();
     const staleIndexIds = [];
 
     try {
@@ -2882,19 +2886,19 @@ async function fetchFriendsModalLeaderboards(forceRefresh = false) {
                 if (!item || typeof item !== 'object') return;
                 const uid = String(item.id || k).trim();
                 if (!uid || uid === '__GUEST_VIEWER__') return;
+                const nick = String(item.name || `玩家_${uid}`).trim();
+                activeNameMap.set(uid, nick);
                 if (!isFarmIndexEntryActive(item, nowTs)) {
                     staleIndexIds.push(uid);
                     return;
                 }
                 const exp = Math.max(0, Number(item.exp || 0));
                 const level = getPlayerLevel(exp);
-                const coopCount = Math.max(0, Math.floor(Number(item.coopCompletedCount || 0)));
                 activePlayers.push({
                     id: uid,
-                    nickname: String(item.name || `玩家_${uid}`).trim(),
+                    nickname: nick,
                     level,
-                    exp,
-                    coopCount
+                    exp
                 });
             });
             if (staleIndexIds.length > 0) {
@@ -2909,7 +2913,7 @@ async function fetchFriendsModalLeaderboards(forceRefresh = false) {
         .slice(0, 5)
         .map(p => ({ id: p.id, nickname: p.nickname, level: p.level, exp: p.exp }));
 
-    // 若活躍索引為空，讀取前台 8 小時排行榜快照作為等級前 5 備援（僅取暱稱與等級，不顯示稱號）
+    // 若活躍索引為空，讀取前台 8 小時排行榜快照作為等級前 5 備援（僅取暱稱與等級，不顯示前台稱號）
     if (levelTop5.length === 0) {
         try {
             const snap = await fbGet('yuelao_farm_leaderboard_8h');
@@ -2927,11 +2931,43 @@ async function fetchFriendsModalLeaderboards(forceRefresh = false) {
         } catch (e2) {}
     }
 
-    const coopTop5 = activePlayers
-        .filter(p => p.coopCount > 0)
-        .sort((a, b) => (b.coopCount - a.coopCount) || (b.level - a.level) || (b.exp - a.exp))
-        .slice(0, 5)
-        .map(p => ({ id: p.id, nickname: p.nickname, coopCount: p.coopCount }));
+    // 讀取雙人同心花盆節點 yuelao_coop_pots，整理「暱稱A & 暱稱B」雙人前 5 名（不顯示前台稱號）
+    const coopPairList = [];
+    try {
+        const coopMap = await fbGet(COOP_POTS_NODE);
+        if (coopMap && typeof coopMap === 'object') {
+            Object.entries(coopMap).forEach(([pk, doc]) => {
+                if (!doc || typeof doc !== 'object') return;
+                const count = Math.max(0, Math.floor(Number(doc.completedCount || 0)));
+                if (count <= 0) return;
+                const usersObj = (doc.users && typeof doc.users === 'object') ? doc.users : {};
+                const uids = Object.keys(usersObj).filter(u => u && u !== '__GUEST_VIEWER__');
+                let idA = uids[0] || '';
+                let idB = uids[1] || '';
+                if ((!idA || !idB) && pk.includes('__')) {
+                    const parts = pk.split('__').filter(Boolean);
+                    if (!idA && parts[0]) idA = parts[0];
+                    if (!idB && parts[1]) idB = parts[1];
+                }
+                if (!idA || !idB) return;
+                const rawNameA = (usersObj[idA] && usersObj[idA].name) || activeNameMap.get(idA) || `玩家_${idA}`;
+                const rawNameB = (usersObj[idB] && usersObj[idB].name) || activeNameMap.get(idB) || `玩家_${idB}`;
+                coopPairList.push({
+                    pairKey: pk,
+                    idA,
+                    idB,
+                    nameA: String(rawNameA).trim(),
+                    nameB: String(rawNameB).trim(),
+                    coopCount: count,
+                    updatedAt: Number(doc.updatedAt || 0)
+                });
+            });
+        }
+    } catch (e3) {}
+
+    const coopTop5 = coopPairList
+        .sort((a, b) => (b.coopCount - a.coopCount) || (b.updatedAt - a.updatedAt))
+        .slice(0, 5);
 
     const nextSnapshot = { updatedAt: nowTs, levelTop5, coopTop5 };
     _friendsModalLbCache = nextSnapshot;
@@ -2952,21 +2988,54 @@ async function renderFriendsModalLeaderboard() {
 
     const { levelTop5, coopTop5 } = await fetchFriendsModalLeaderboards(false);
     const medalIcons = ['🥇', '🥈', '🥉', '4.', '5.'];
+    const myId = String(farmState.playerId || '').trim();
+    const friendIdSet = new Set((farmState.friends || []).map(f => String(f.id || '').trim()));
 
-    const renderRows = (list, type) => {
+    const renderLevelRows = (list) => {
         if (!list || list.length === 0) {
             return `<div class="text-[11px] font-bold text-[#8c6d53] text-center py-2">暫無上榜玩家</div>`;
         }
         return list.map((p, idx) => {
             const rankBadge = medalIcons[idx] || `${idx + 1}.`;
-            const statText = type === 'coop' ? `💞 ${p.coopCount} 次` : `Lv.${p.level}`;
+            const targetId = String(p.id || '').trim();
+            const isMe = Boolean(myId && targetId === myId);
+            const isFriend = friendIdSet.has(targetId);
+            const isViewing = String(farmState.viewingOwnerId || '').trim() === targetId;
+            const actionBtnHtml = isMe
+                ? `<span class="text-[10px] font-black text-[#8c6d53] px-2 py-1 rounded-lg bg-[#f5e7cc] border border-[#6b4430]/30 shrink-0">我自己</span>`
+                : `<button type="button" onclick="visitFriendFarm('${escapeHtml(targetId)}', '${escapeHtml(p.nickname)}', ${isFriend ? 'true' : 'false'})"
+                    class="px-2.5 py-1 rounded-lg text-[11px] font-black shrink-0 border-2 border-[#593a28] transition ${isViewing
+                        ? 'bg-[#d64550] text-white'
+                        : 'bg-[#ffe27a] hover:bg-[#ffeb9e] text-[#4a3228]'}">
+                    ${isViewing ? '拜訪中' : '拜訪'}
+                </button>`;
             return `
                 <div class="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-xl bg-white border border-[#6b4430]/40">
                     <div class="flex items-center gap-1.5 min-w-0">
                         <span class="text-xs font-black text-[#8f4452] w-5 shrink-0 text-center">${rankBadge}</span>
                         <span class="text-xs font-black text-[#4a3228] truncate">${escapeHtml(p.nickname)}</span>
+                        <span class="text-[10px] font-black text-[#6b4430] bg-[#fff4d4] px-1.5 py-0.5 rounded-full border border-[#6b4430]/30 shrink-0">Lv.${p.level}</span>
                     </div>
-                    <span class="text-[11px] font-black text-[#6b4430] bg-[#fff4d4] px-2 py-0.5 rounded-full border border-[#6b4430]/30 shrink-0">${statText}</span>
+                    ${actionBtnHtml}
+                </div>
+            `;
+        }).join('');
+    };
+
+    const renderCoopRows = (list) => {
+        if (!list || list.length === 0) {
+            return `<div class="text-[11px] font-bold text-[#8c6d53] text-center py-2">暫無上榜組合</div>`;
+        }
+        return list.map((p, idx) => {
+            const rankBadge = medalIcons[idx] || `${idx + 1}.`;
+            const pairTitle = `${p.nameA} & ${p.nameB}`;
+            return `
+                <div class="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-xl bg-white border border-[#6b4430]/40">
+                    <div class="flex items-center gap-1.5 min-w-0">
+                        <span class="text-xs font-black text-[#8f4452] w-5 shrink-0 text-center">${rankBadge}</span>
+                        <span class="text-xs font-black text-[#4a3228] truncate">${escapeHtml(pairTitle)}</span>
+                    </div>
+                    <span class="text-[11px] font-black text-[#8f4452] bg-[#ffe6ec] px-2 py-0.5 rounded-full border border-[#6b4430]/30 shrink-0">💞 ${p.coopCount} 次</span>
                 </div>
             `;
         }).join('');
@@ -2979,14 +3048,14 @@ async function renderFriendsModalLeaderboard() {
                     <span>🏆 等級排行榜前 5 名</span>
                     <span class="text-[10px] font-bold text-[#8c6d53]">每 8 小時更新</span>
                 </div>
-                <div class="space-y-1.5">${renderRows(levelTop5, 'level')}</div>
+                <div class="space-y-1.5">${renderLevelRows(levelTop5)}</div>
             </div>
             <div class="p-3 rounded-2xl bg-[#fff0f3] border-2 border-[#6b4430] space-y-1.5">
                 <div class="text-xs font-black text-[#8f4452] flex items-center justify-between">
                     <span>💞 雙人同心排行榜前 5 名</span>
                     <span class="text-[10px] font-bold text-[#8c6d53]">每 8 小時更新</span>
                 </div>
-                <div class="space-y-1.5">${renderRows(coopTop5, 'coop')}</div>
+                <div class="space-y-1.5">${renderCoopRows(coopTop5)}</div>
             </div>
         </div>
     `;
