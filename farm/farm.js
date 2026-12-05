@@ -6888,11 +6888,11 @@ const GOLDEN_CHICKEN_BIRTH_RATE = 0.10;                 // 購買小雞時 10% �
 
 // 🥣 雞舍飼料盆計算公式：
 // ・飼料盆上限：10 個食物
-// ・10 個食物可分給 4 隻雞吃滿 8 小時 => 總能量 = 4 隻 × 8 小時 = 32 雞·小時
-// ・每個食物 = 3.2 雞·小時（192 雞·分鐘 = 11,520,000 雞·毫秒）
+// ・10 個食物可分給 3 隻雞吃滿 6 小時 => 總能量 = 3 隻 × 6 小時 = 18 雞·小時
+// ・每個食物 = 1.8 雞·小時（108 雞·分鐘 = 6,480,000 雞·毫秒）
 const RANCH_FEEDER_MAX_FOOD = 10;
-const RANCH_FOOD_CHICKEN_HOURS = 3.2;
-const RANCH_FOOD_CHICKEN_MS = RANCH_FOOD_CHICKEN_HOURS * 60 * 60 * 1000; // 11,520,000 ms
+const RANCH_FOOD_CHICKEN_HOURS = 1.8;
+const RANCH_FOOD_CHICKEN_MS = RANCH_FOOD_CHICKEN_HOURS * 60 * 60 * 1000; // 6,480,000 ms
 
 const BAG_ITEM_CATALOG = {
     ranch_egg: { name: '🥚 新鮮雞蛋', category: '牧場材料', desc: '小牧場母雞產出的新鮮雞蛋' }
