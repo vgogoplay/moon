@@ -3449,8 +3449,10 @@ async function stealFriendPlot(plotIdx) {
 
             for (const candidatePet of defInfo.activeFedPets) {
                 const counterRate = candidatePet.type === 'dog' ? 0.1 : (candidatePet.type === 'rabbit' ? 0.07 : 0);
+                const counterMultiplier = (candidatePet.type === 'dog' || candidatePet.type === 'rabbit') ? 2 : 1; // 🐶 狗狗與 🐰 兔子反擊皆反拿 2 倍金額
                 if (counterRate > 0 && Math.random() < counterRate) {
-                    const gainFromThief = Math.min(thiefCurCoins, stealGain);
+                    const targetCounterCoins = stealGain * counterMultiplier;
+                    const gainFromThief = Math.min(thiefCurCoins, targetCounterCoins);
                     if (gainFromThief > 0) {
                         dogCounterAmount = gainFromThief;
                         counterPetObj = candidatePet;
@@ -5117,7 +5119,7 @@ function renderPetShopModal() {
                     <div class="p-2 rounded-xl bg-white border-2 border-[#6b4430] flex flex-col items-center text-center space-y-1">
                         ${getPatrolPetSvg('dog', true, 48)}
                         <div class="text-[11px] font-black text-[#4a3228]">🐶 守護狗狗</div>
-                        <div class="text-[9px] font-bold text-[#6e503b] leading-snug flex-1">隨機3色・擋偷10%機率反扣金幣給主人</div>
+                        <div class="text-[9px] font-bold text-[#6e503b] leading-snug flex-1">隨機3色・擋偷10%機率反扣2倍金幣給主人</div>
                         <button type="button" onclick="buyGardenPet('dog')"
                             class="w-full py-1.5 px-1 rounded-lg bg-gradient-to-b from-[#ff9eb5] to-[#e06883] border-2 border-[#593a28] text-white text-[10px] font-black shadow-2xs">
                             ${nextPrice} 元領養
@@ -5137,7 +5139,7 @@ function renderPetShopModal() {
                     <div class="p-2 rounded-xl bg-white border-2 border-[#6b4430] flex flex-col items-center text-center space-y-1">
                         ${getPatrolPetSvg('rabbit', true, 48)}
                         <div class="text-[11px] font-black text-[#4a3228]">🐰 守護兔子</div>
-                        <div class="text-[9px] font-bold text-[#6e503b] leading-snug flex-1">隨機3色・兼備狗+貓能力（各 7% 機率）</div>
+                        <div class="text-[9px] font-bold text-[#6e503b] leading-snug flex-1">隨機3色・兼備狗+貓能力（各 7%・反扣2倍金幣）</div>
                         <button type="button" onclick="buyGardenPet('rabbit')"
                             class="w-full py-1.5 px-1 rounded-lg bg-gradient-to-b from-[#ff9eb5] to-[#e06883] border-2 border-[#593a28] text-white text-[10px] font-black shadow-2xs">
                             ${nextPrice} 元領養
