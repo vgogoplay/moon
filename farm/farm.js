@@ -7695,7 +7695,7 @@ function renderChickenRanchModal() {
                 </span>
             </div>
             <div class="text-[11px] font-bold text-[#6e503b] leading-relaxed">
-                ・一般小雞每 <strong>6 小時</strong>生蛋 1 次；購買時有 <strong class="text-[#d97706]">10% 機率誕生「🌟 黃金小雞」</strong>（每 <strong>4 小時</strong>極速生蛋 + 金幣收益更高）！
+                ・一般小雞每 <strong>6 小時</strong>生蛋 1 次；購買時有 <strong class="text-[#d97706]">10% 機率誕生「🌟 黃金小雞」</strong>（每 <strong>4 小時</strong>極速生蛋 + 單顆金幣收益 +15%）！
             </div>
             <div>
                 <label class="block text-[11px] font-black text-[#5a3e2b] mb-1">✏️ 請先幫你的小雞取名字（最多 8 字）：</label>
@@ -7829,9 +7829,10 @@ async function collectChickenEgg(chickenId) {
     }
 
     target.lastEggAt = nowTs;
+    const baseEggCoins = 340 + Math.floor(Math.random() * 61); // 一般小雞：340～400 金幣（平均 370，7天28顆約 10,360 元剛好打平買雞1,000+飼料9,333）
     const coinGain = st.isGolden
-        ? (st.isFed ? (165 + Math.floor(Math.random() * 31)) : (85 + Math.floor(Math.random() * 21)))
-        : (st.isFed ? (180 + Math.floor(Math.random() * 61)) : (90 + Math.floor(Math.random() * 31)));
+        ? Math.round(baseEggCoins * 1.15) // 黃金小雞：比一般小雞 +15%（391～460 金幣，平均 425.5）
+        : baseEggCoins;
     const eggMatKey = 'ranch_egg';
     const eggMatLabel = '🥚 新鮮雞蛋';
 
