@@ -1565,7 +1565,8 @@ function normalizeFarmDoc(rawDoc, playerId, nickname) {
         totalEggsCollected: Math.max(
             0,
             Math.floor(Number(rawDoc.totalEggsCollected || 0)),
-            Math.floor(Number((rawDoc.bagMaterials && rawDoc.bagMaterials.ranch_egg) || 0))
+            Math.floor(Number((rawDoc.bagMaterials && rawDoc.bagMaterials.ranch_egg) || 0)) +
+                Math.floor(Number((rawDoc.bagMaterials && rawDoc.bagMaterials.golden_egg) || 0))
         ),
         chickens: (() => {
             const rawList = Array.isArray(rawDoc.chickens)
@@ -6872,7 +6873,8 @@ const CHICKEN_EXPAND_REQ_EGGS = 20; // 第 5～6 隻雞需「累計撿蛋滿 20 
 function getEffectiveTotalEggsCollected(farmDoc) {
     if (!farmDoc || typeof farmDoc !== 'object') return 0;
     const stored = Math.max(0, Math.floor(Number(farmDoc.totalEggsCollected || 0)));
-    const bagEggs = Math.max(0, Math.floor(Number((farmDoc.bagMaterials && farmDoc.bagMaterials.ranch_egg) || 0)));
+    const bagEggs = Math.max(0, Math.floor(Number((farmDoc.bagMaterials && farmDoc.bagMaterials.ranch_egg) || 0))) +
+        Math.max(0, Math.floor(Number((farmDoc.bagMaterials && farmDoc.bagMaterials.golden_egg) || 0)));
     return Math.max(stored, bagEggs);
 }
 
@@ -6894,8 +6896,11 @@ const RANCH_FEEDER_MAX_FOOD = 10;
 const RANCH_FOOD_CHICKEN_HOURS = 1.8;
 const RANCH_FOOD_CHICKEN_MS = RANCH_FOOD_CHICKEN_HOURS * 60 * 60 * 1000; // 6,480,000 ms
 
+const GOLDEN_EGG_DROP_RATE = 0.10; // 🌟 黃金小雞生蛋時 10% 機率產出「黃金蛋」（90% 一般蛋）
+
 const BAG_ITEM_CATALOG = {
-    ranch_egg: { name: '🥚 新鮮雞蛋', category: '牧場材料', desc: '小牧場母雞產出的新鮮雞蛋' }
+    ranch_egg: { name: '🥚 新鮮雞蛋', category: '牧場材料', desc: '小牧場母雞產出的新鮮雞蛋' },
+    golden_egg: { name: '🌟 黃金蛋', category: '稀有牧場材料', desc: '黃金小雞 10% 機率產出的稀有黃金蛋，撿取金幣收益額外提高 15%！' }
 };
 
 function computeRanchFeederSnapshot(farmDoc, nowTs = Date.now()) {
@@ -7695,7 +7700,7 @@ function renderChickenRanchModal() {
                 </span>
             </div>
             <div class="text-[11px] font-bold text-[#6e503b] leading-relaxed">
-                ・一般小雞每 <strong>6 小時</strong>生蛋 1 次；購買時有 <strong class="text-[#d97706]">10% 機率誕生「🌟 黃金小雞」</strong>（每 <strong>4 小時</strong>極速生蛋 + 單顆金幣收益 +15%）！
+                ・一般小雞每 <strong>6 小時</strong>生蛋 1 次；購買時有 <strong class="text-[#d97706]">10% 機率誕生「🌟 黃金小雞」</strong>（每 <strong>4 小時</strong>極速生蛋 + 單顆金幣 +5%，且有 <strong>10% 機率產出「🌟 黃金蛋」</strong>再享金幣 +15% 與稀有道具）！
             </div>
             <div>
                 <label class="block text-[11px] font-black text-[#5a3e2b] mb-1">✏️ 請先幫你的小雞取名字（最多 8 字）：</label>
@@ -7830,11 +7835,15 @@ async function collectChickenEgg(chickenId) {
 
     target.lastEggAt = nowTs;
     const baseEggCoins = 340 + Math.floor(Math.random() * 61); // 一般小雞：340～400 金幣（平均 370，7天28顆約 10,360 元剛好打平買雞1,000+飼料9,333）
-    const coinGain = st.isGolden
-        ? Math.round(baseEggCoins * 1.15) // 黃金小雞：比一般小雞 +15%（391～460 金幣，平均 425.5）
+    const isGoldenEgg = Boolean(st.isGolden && Math.random() < GOLDEN_EGG_DROP_RATE); // 黃金小雞生下的蛋：90% 一般蛋、10% 黃金蛋
+    const goldenChickenCoins = st.isGolden
+        ? Math.round(baseEggCoins * 1.05) // 黃金小雞：比一般小雞 +5%（357～420 金幣，平均 388.5）
         : baseEggCoins;
-    const eggMatKey = 'ranch_egg';
-    const eggMatLabel = '🥚 新鮮雞蛋';
+    const coinGain = isGoldenEgg
+        ? Math.round(goldenChickenCoins * 1.15) // 撿到黃金蛋：收益再提高 15%（411～483 金幣，平均 446.8）
+        : goldenChickenCoins;
+    const eggMatKey = isGoldenEgg ? 'golden_egg' : 'ranch_egg';
+    const eggMatLabel = isGoldenEgg ? '🌟 黃金蛋' : '🥚 新鮮雞蛋';
 
     if (!farmState.myFarm.bagMaterials || typeof farmState.myFarm.bagMaterials !== 'object') {
         farmState.myFarm.bagMaterials = {};
@@ -7869,8 +7878,8 @@ async function collectChickenEgg(chickenId) {
         : '';
 
     showFarmToast(
-        '🥚 撿蛋成功！',
-        `從「${target.name}」的雞窩撿到蛋，獲得 +${coinGain} 金幣，並將「${eggMatLabel} ×1」收進背包囉（累計 ${nextTotalEggs} 顆）！${unlockHint}${nextCycleHint}`
+        isGoldenEgg ? '🌟 奇蹟！撿到稀有「黃金蛋」啦！' : '🥚 撿蛋成功！',
+        `從「${target.name}」的雞窩撿到${isGoldenEgg ? '稀有的「🌟 黃金蛋」（金幣收益額外 +15%）' : '蛋'}，獲得 +${coinGain} 金幣，並將「${eggMatLabel} ×1」收進背包囉（累計 ${nextTotalEggs} 顆）！${unlockHint}${nextCycleHint}`
     );
 }
 
@@ -7993,7 +8002,7 @@ window.checkAndPromptChickenExpiration = checkAndPromptChickenExpiration;
 window.respondChickenSevenDayRenewal = respondChickenSevenDayRenewal;
 
 // ==================== 🎒 御花園背包（僅材料區・目前材料僅有雞蛋） ====================
-const EGG_MATERIAL_KEYS = new Set(['ranch_egg']);
+const EGG_MATERIAL_KEYS = new Set(['ranch_egg', 'golden_egg']);
 
 function getFilteredEggBagEntries() {
     if (!farmState.myFarm || !farmState.myFarm.bagMaterials || typeof farmState.myFarm.bagMaterials !== 'object') {
