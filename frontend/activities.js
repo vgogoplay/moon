@@ -4217,3 +4217,593 @@ document.addEventListener('click', (ev) => {
         checkDailyLuckyNumberWinnerBadgeLightweight(true);
     }
 });
+
+
+// ==================== 🌙 前台 20:00 準點自動補觸發配對引擎（解決 GitHub Actions 排程延遲與無人開後台空窗期） ====================
+let _feAutoMatchInFlight = false;
+let _feAutoMatchPollTimer = null;
+
+function getTaipeiNowForAutoMatch(dateObj = new Date()) {
+    const utcMs = dateObj.getTime() + dateObj.getTimezoneOffset() * 60000;
+    return new Date(utcMs + 8 * 3600000);
+}
+
+function resolvePending2000DrawSlotForFrontend(tpeNow, batchOffset = 0) {
+    const curMinutes = tpeNow.getHours() * 60 + tpeNow.getMinutes();
+    // 週二、四、六當天 20:00 前不觸發；20:00 起或過去 24 小時內漏跑的場次皆可補觸發
+    const startOffsetDays = ([2, 4, 6].includes(tpeNow.getDay()) && curMinutes < 20 * 60) ? 1 : 0;
+    for (let d = startOffsetDays; d <= 1; d++) {
+        const candidateDate = new Date(tpeNow);
+        candidateDate.setHours(20, 0, 0, 0);
+        candidateDate.setDate(candidateDate.getDate() - d);
+        const dow = candidateDate.getDay();
+        if ([2, 4, 6].includes(dow)) {
+            const diffMs = tpeNow.getTime() - candidateDate.getTime();
+            if (diffMs >= 0 && diffMs <= 24 * 60 * 60 * 1000) {
+                const baseSunday = new Date(2026, 10, 8, 0, 0, 0, 0);
+                const curSun = getSundayOfWeek(candidateDate);
+                const diffWeeks = Math.round((curSun.getTime() - baseSunday.getTime()) / (7 * 24 * 60 * 60 * 1000));
+                const bNum = Math.max(1, 1 + diffWeeks + Number(batchOffset || 0));
+                const bSched = getBatchScheduleInfo(bNum);
+                const sessionLabel = dow === 2 ? bSched.tueLabel : (dow === 4 ? bSched.thuLabel : bSched.satLabel);
+                return {
+                    drawDate: candidateDate,
+                    sessionLabel,
+                    dateKey: `${candidateDate.toDateString()}_2000`
+                };
+            }
+        }
+    }
+    return null;
+}
+
+function feResolveUserActualGender(u) {
+    if (!u || typeof u !== 'object') return '';
+    const g = String(u.gender || '').trim();
+    if (g === '男' || g === '男生') return '男';
+    if (g === '女' || g === '女生') return '女';
+    const pid = String(u.id || '').trim();
+    if (pid.startsWith('1')) return '男';
+    if (pid.startsWith('2')) return '女';
+    return '';
+}
+
+function feCheckSingleCriterion(key, desiredVal, candidate) {
+    if (!candidate) return false;
+    if (key === 'mbti') {
+        const want = String(desiredVal || '').trim();
+        if (!want) return false;
+        const candRaw = String(candidate.mbti || '').trim().toUpperCase();
+        const candGroup = String(candidate.mbtiGroup || (
+            (!candRaw || candRaw.includes('不知道') || candRaw.includes('沒測過')) ? '不知道 / 沒測過'
+            : (candRaw.startsWith('I') ? 'I人' : (candRaw.startsWith('E') ? 'E人' : ''))
+        )).trim();
+        if (want === 'I人' || want === 'E人') return candGroup === want;
+        return candRaw === want.toUpperCase();
+    }
+    if (key === 'region') {
+        const regionCities = (typeof REGION_CITIES !== 'undefined' && REGION_CITIES[desiredVal]) ? REGION_CITIES[desiredVal] : [];
+        let candReg = candidate.region || '';
+        if (!candReg && candidate.city && typeof REGION_CITIES !== 'undefined') {
+            for (const [reg, list] of Object.entries(REGION_CITIES)) {
+                if (Array.isArray(list) && list.includes(candidate.city)) { candReg = reg; break; }
+            }
+        }
+        return candReg === desiredVal || regionCities.includes(candidate.city);
+    }
+    if (key === 'gender') {
+        const cGender = feResolveUserActualGender(candidate);
+        if (desiredVal === '女' || desiredVal === '女生') return cGender === '女';
+        if (desiredVal === '男' || desiredVal === '男生') return cGender === '男';
+        return cGender === desiredVal;
+    }
+    if (key === 'ageRange') {
+        const age = Number(candidate.age);
+        if (!age || isNaN(age)) return false;
+        const s = String(desiredVal || '').trim();
+        if (s === '36歲以上') return age >= 36 && age <= 40;
+        const m = s.match(/(\d+)\s*[~～-]\s*(\d+)/);
+        if (m) {
+            const minA = Math.min(Number(m[1]), Number(m[2]));
+            const maxA = Math.max(Number(m[1]), Number(m[2]));
+            return age >= minA && age <= maxA;
+        }
+        return false;
+    }
+    if (key === 'height') {
+        const h = Number(candidate.height);
+        const minH = parseInt(desiredVal, 10);
+        return !isNaN(h) && !isNaN(minH) && h >= minH;
+    }
+    if (key === 'hasPet') {
+        const want = String(desiredVal || '').trim();
+        if (!want) return false;
+        const candPet = String(candidate.hasPet || '').trim();
+        if (!candPet) return false;
+        if (want === '沒有養寵物') return candPet === '沒有養寵物';
+        const m = want.match(/^有養寵物[（(](.+)[）)]$/);
+        const petType = m ? m[1].trim() : (want === '有養寵物' ? '不限' : want);
+        if (petType === '沒有養寵物') return candPet === '沒有養寵物';
+        if (candPet === '沒有養寵物') return false;
+        if (!petType || petType === '不限' || petType.startsWith('不限')) return true;
+        return candPet === petType;
+    }
+    return candidate[key] === desiredVal;
+}
+
+function feAcceptsCandidate(seeker, candidate) {
+    const cGender = feResolveUserActualGender(candidate);
+    if (cGender !== '男' && cGender !== '女') return false;
+    const criteria = (seeker.exactMatchCriteria && typeof seeker.exactMatchCriteria === 'object') ? seeker.exactMatchCriteria : {};
+    const mustKeys = Array.isArray(seeker.mustMatchKeys) ? seeker.mustMatchKeys : [];
+
+    const pref = String(seeker.targetGender || '').trim();
+    if ((pref === '男生' || pref === '男') && cGender !== '男') return false;
+    if ((pref === '女生' || pref === '女') && cGender !== '女') return false;
+
+    const critG = String(criteria.gender || '').trim();
+    if ((critG === '男生' || critG === '男') && cGender !== '男') return false;
+    if ((critG === '女生' || critG === '女') && cGender !== '女') return false;
+
+    const activeKeys = Object.keys(criteria).filter(k => k !== 'gender' && !(k === 'city' && criteria.region));
+    if (activeKeys.length === 0) return true;
+
+    const validMust = mustKeys.filter(k => k !== 'gender' && Object.prototype.hasOwnProperty.call(criteria, k)).slice(0, 2);
+    const mustSet = new Set(validMust);
+    const orKeys = activeKeys.filter(k => !mustSet.has(k));
+
+    for (const mk of validMust) {
+        if (!feCheckSingleCriterion(mk, criteria[mk], candidate)) return false;
+    }
+    if (orKeys.length === 0) return true;
+    return orKeys.some(k => feCheckSingleCriterion(k, criteria[k], candidate));
+}
+
+function feFindMaximumMatching(pool, adj) {
+    const n = pool.length;
+    const matchOf = new Array(n).fill(-1);
+    if (n < 2) return matchOf;
+
+    const order = Array.from({ length: n }, (_, idx) => idx).sort((a, b) => adj[a].length - adj[b].length);
+    order.forEach(u => {
+        if (matchOf[u] !== -1) return;
+        const neighbors = [...adj[u]].sort((a, b) => adj[a].length - adj[b].length);
+        for (const v of neighbors) {
+            if (matchOf[v] === -1) {
+                matchOf[u] = v;
+                matchOf[v] = u;
+                break;
+            }
+        }
+    });
+
+    const p = new Array(n).fill(-1);
+    const base = new Array(n).fill(0);
+    const used = new Array(n).fill(false);
+    const blossom = new Array(n).fill(false);
+
+    const lca = (a, b) => {
+        const visited = new Array(n).fill(false);
+        while (true) {
+            a = base[a]; visited[a] = true;
+            if (matchOf[a] === -1) break;
+            a = p[matchOf[a]];
+        }
+        while (true) {
+            b = base[b];
+            if (visited[b]) return b;
+            b = p[matchOf[b]];
+        }
+    };
+
+    const markPath = (v, b, children) => {
+        while (base[v] !== b) {
+            blossom[base[v]] = blossom[base[matchOf[v]]] = true;
+            p[v] = children;
+            children = matchOf[v];
+            v = p[matchOf[v]];
+        }
+    };
+
+    const findAugmentingPath = (root) => {
+        used.fill(false);
+        p.fill(-1);
+        for (let i = 0; i < n; i++) base[i] = i;
+        const q = [root];
+        used[root] = true;
+        let qHead = 0;
+        while (qHead < q.length) {
+            const v = q[qHead++];
+            for (const to of adj[v]) {
+                if (base[v] === base[to] || matchOf[v] === to) continue;
+                if (to === root || (matchOf[to] !== -1 && p[matchOf[to]] !== -1)) {
+                    const curBase = lca(v, to);
+                    blossom.fill(false);
+                    markPath(v, curBase, to);
+                    markPath(to, curBase, v);
+                    for (let i = 0; i < n; i++) {
+                        if (blossom[base[i]]) {
+                            base[i] = curBase;
+                            if (!used[i]) { used[i] = true; q.push(i); }
+                        }
+                    }
+                } else if (p[to] === -1) {
+                    p[to] = v;
+                    if (matchOf[to] === -1) return to;
+                    const nextV = matchOf[to];
+                    used[nextV] = true;
+                    q.push(nextV);
+                }
+            }
+        }
+        return -1;
+    };
+
+    for (let i = 0; i < n; i++) {
+        if (matchOf[i] === -1 && adj[i].length > 0) {
+            const v = findAugmentingPath(i);
+            let cur = v;
+            while (cur !== -1) {
+                const pv = p[cur];
+                const ppv = matchOf[pv];
+                matchOf[cur] = pv;
+                matchOf[pv] = cur;
+                cur = ppv;
+            }
+        }
+    }
+    return matchOf;
+}
+
+async function checkAndTriggerFrontendAutoMatch2000() {
+    if (_feAutoMatchInFlight) return;
+    if (typeof CloudSync === 'undefined' || !CloudSync.initialized || CloudSync.isLocalSandboxMode()) return;
+    if (typeof CloudSync.isBackendContext === 'function' && CloudSync.isBackendContext()) return;
+    if (!appState || !appState.playerId) return;
+
+    const tpeNow = getTaipeiNowForAutoMatch(new Date());
+    const sysState = (CloudSync.tree && CloudSync.tree[SYSTEM_STATE_KEY]) ? CloudSync.tree[SYSTEM_STATE_KEY] : {};
+    const batchOffset = Number((sysState && sysState.batchOffset) || 0);
+    const slot = resolvePending2000DrawSlotForFrontend(tpeNow, batchOffset);
+    if (!slot) return;
+
+    const localLogKey = typeof AUTO_RUN_LOG_KEY !== 'undefined' ? AUTO_RUN_LOG_KEY : 'yuelao_auto_matched_sessions';
+    try {
+        const localExec = JSON.parse(localStorage.getItem(localLogKey) || '{}');
+        if (localExec && localExec[slot.dateKey]) return;
+    } catch (e) {}
+
+    _feAutoMatchInFlight = true;
+    try {
+        // 1. 先檢查雲端是否已有自動配對完成鎖或該場次結算快照（避免與 GitHub Actions / 後台 / 其他玩家重複觸發）
+        const [remoteExecMap, remoteUsersMap, remoteForceMap, remoteRegHist, remoteSmrMap, remoteUnmatched] = await Promise.all([
+            CloudSync.getNodeOnce(localLogKey).catch(() => null),
+            CloudSync.getNodeOnce(USERS_KEY).catch(() => null),
+            CloudSync.getNodeOnce(FORCE_KEY).catch(() => null),
+            CloudSync.getNodeOnce(REG_HISTORY_KEY).catch(() => null),
+            CloudSync.getNodeOnce(SESSION_MATCH_RESULTS_KEY).catch(() => null),
+            CloudSync.getNodeOnce(UNMATCHED_PAIRS_CLOUD_NODE).catch(() => null)
+        ]);
+
+        if (remoteExecMap && typeof remoteExecMap === 'object' && remoteExecMap[slot.dateKey]) {
+            try { localStorage.setItem(localLogKey, JSON.stringify(remoteExecMap)); } catch (e) {}
+            return;
+        }
+
+        const targetSession = normalizeSessionLabel(slot.sessionLabel);
+        const batchMatch = targetSession.match(/^第\s*\d+\s*屆/);
+        const batchName = batchMatch ? batchMatch[0].replace(/\s+/g, '') : targetSession;
+
+        if (!remoteUsersMap || typeof remoteUsersMap !== 'object') return;
+        const users = Object.entries(remoteUsersMap)
+            .filter(([, u]) => u && typeof u === 'object')
+            .map(([k, u]) => {
+                const rawRegs = Array.isArray(u.registeredSessions)
+                    ? u.registeredSessions
+                    : (u.registeredSessions && typeof u.registeredSessions === 'object' ? Object.values(u.registeredSessions) : []);
+                const rawHist = Array.isArray(u.matchedHistory)
+                    ? u.matchedHistory
+                    : (u.matchedHistory && typeof u.matchedHistory === 'object' ? Object.values(u.matchedHistory) : []);
+                return {
+                    ...u,
+                    id: String(u.id || k).trim(),
+                    registeredSessions: Array.from(new Set(rawRegs.map(s => normalizeSessionLabel(s)).filter(Boolean))),
+                    matchedHistory: rawHist.filter(x => x && typeof x === 'object')
+                };
+            });
+
+        const userById = new Map();
+        users.forEach(u => userById.set(u.id, u));
+
+        const hasUserMatched = (u) => {
+            if (!u) return false;
+            if (u.matchedHistory.some(h => h && !h.activityId && isSameSession(h.session, targetSession))) return true;
+            if (u.matchedWithId && u.matchedSession && isSameSession(u.matchedSession, targetSession)) return true;
+            return false;
+        };
+
+        // 若場次已經有人配對成功或已有結算快照，補上鎖定旗標後直接結束
+        const alreadyHasMatches = users.some(u => hasUserMatched(u));
+        const smrValues = (remoteSmrMap && typeof remoteSmrMap === 'object') ? Object.values(remoteSmrMap) : [];
+        const alreadyHasSnap = smrValues.some(s => s && isSameSession(s.session, targetSession));
+        if (alreadyHasMatches || alreadyHasSnap) {
+            const nextExec = { ...(remoteExecMap && typeof remoteExecMap === 'object' ? remoteExecMap : {}), [slot.dateKey]: true };
+            try { localStorage.setItem(localLogKey, JSON.stringify(nextExec)); } catch (e) {}
+            CloudSync.putNode(localLogKey, nextExec).catch(() => {});
+            return;
+        }
+
+        // 2. 收集本場次所有報名玩家
+        const pairedThisSessionIds = new Set();
+        const sessionRegUserMap = new Map();
+        users.forEach(u => {
+            if (hasUserMatched(u)) pairedThisSessionIds.add(u.id);
+            if (u.registeredSessions.some(s => isSameSession(s, targetSession))) {
+                sessionRegUserMap.set(u.id, u);
+            }
+        });
+        if (remoteRegHist && typeof remoteRegHist === 'object') {
+            Object.values(remoteRegHist).forEach(rec => {
+                if (rec && rec.kind === 'regular' && rec.session && isSameSession(rec.session, targetSession)) {
+                    const pid = String(rec.playerId || '').trim();
+                    const liveU = userById.get(pid);
+                    if (liveU && !sessionRegUserMap.has(pid)) sessionRegUserMap.set(pid, liveU);
+                }
+            });
+        }
+
+        const allSessionUsers = Array.from(sessionRegUserMap.values());
+        const nowTs = Date.now();
+        const mutatedUserIds = new Set();
+        const newPairs = [];
+
+        const forceRules = Array.isArray(remoteForceMap)
+            ? remoteForceMap
+            : (remoteForceMap && typeof remoteForceMap === 'object' ? Object.values(remoteForceMap) : []);
+        const activeBatchRules = forceRules.filter(r => r && String(r.batch || '').replace(/\s+/g, '').startsWith(batchName));
+        const reservedIds = new Set();
+        activeBatchRules.forEach(r => {
+            reservedIds.add(String(r.adminId || '').trim());
+            reservedIds.add(String(r.targetId || '').trim());
+        });
+
+        const recordPair = (userA, userB, matchDetail = '') => {
+            if (!userA || !userB || userA.id === userB.id) return false;
+            const isForce = String(targetSession).includes('強制') || String(matchDetail).includes('強制');
+            if (!isForce && (pairedThisSessionIds.has(userA.id) || pairedThisSessionIds.has(userB.id))) return false;
+            const itemA = { session: targetSession, partnerId: userB.id, partnerName: userB.nickname, matchedAt: nowTs, continueVotes: [] };
+            const itemB = { session: targetSession, partnerId: userA.id, partnerName: userA.nickname, matchedAt: nowTs, continueVotes: [] };
+            if (matchDetail) {
+                itemA.matchDetail = matchDetail;
+                itemB.matchDetail = matchDetail;
+            }
+            userA.matchedHistory.push(itemA);
+            userA.matchedSession = targetSession;
+            userA.matchedWithId = userB.id;
+            userA.matchedWithName = userB.nickname;
+            userA.matchedAt = nowTs;
+
+            userB.matchedHistory.push(itemB);
+            userB.matchedSession = targetSession;
+            userB.matchedWithId = userA.id;
+            userB.matchedWithName = userA.nickname;
+            userB.matchedAt = nowTs;
+
+            mutatedUserIds.add(userA.id);
+            mutatedUserIds.add(userB.id);
+            newPairs.push({ userA, userB });
+            return true;
+        };
+
+        let forceChanged = false;
+        activeBatchRules.forEach(rule => {
+            if (rule.executed) return;
+            const adminIdStr = String(rule.adminId || '').trim();
+            const targetIdStr = String(rule.targetId || '').trim();
+            if (pairedThisSessionIds.has(targetIdStr)) return;
+            const adminUser = userById.get(adminIdStr);
+            const targetUser = userById.get(targetIdStr);
+            if (adminUser && targetUser && !adminUser.isMatchBanned && !targetUser.isMatchBanned) {
+                if (recordPair(adminUser, targetUser, '・強制補齊')) {
+                    pairedThisSessionIds.add(targetIdStr);
+                    rule.executed = true;
+                    forceChanged = true;
+                }
+            }
+        });
+
+        const unmatchedMap = (remoteUnmatched && typeof remoteUnmatched === 'object') ? remoteUnmatched : {};
+        const isPairUnmatched = (idA, idB) => {
+            const pk = [String(idA), String(idB)].sort().join('__');
+            const entry = unmatchedMap[pk];
+            if (!entry) return false;
+            if (entry.permanent) return true;
+            return nowTs <= Number(entry.graceUntil || 0);
+        };
+
+        const eligiblePool = allSessionUsers
+            .filter(u => !u.isWarned && !u.isMatchBanned && !pairedThisSessionIds.has(u.id) && !hasUserMatched(u) && !reservedIds.has(u.id))
+            .sort(() => Math.random() - 0.5);
+
+        const canPair = (A, B) => {
+            if (!A || !B || A.id === B.id) return false;
+            if (isPairUnmatched(A.id, B.id)) return false;
+            if (A.matchedHistory.some(h => String(h.partnerId).trim() === B.id) || String(A.matchedWithId || '').trim() === B.id) return false;
+            if (B.matchedHistory.some(h => String(h.partnerId).trim() === A.id) || String(B.matchedWithId || '').trim() === A.id) return false;
+            return feAcceptsCandidate(A, B) && feAcceptsCandidate(B, A);
+        };
+
+        const adj = Array.from({ length: eligiblePool.length }, () => []);
+        for (let i = 0; i < eligiblePool.length; i++) {
+            for (let j = i + 1; j < eligiblePool.length; j++) {
+                if (canPair(eligiblePool[i], eligiblePool[j])) {
+                    adj[i].push(j);
+                    adj[j].push(i);
+                }
+            }
+        }
+
+        const matchOf = feFindMaximumMatching(eligiblePool, adj);
+        for (let i = 0; i < eligiblePool.length; i++) {
+            const j = matchOf[i];
+            if (j > i) {
+                const A = eligiblePool[i];
+                const B = eligiblePool[j];
+                if (pairedThisSessionIds.has(A.id) || pairedThisSessionIds.has(B.id)) continue;
+                if (recordPair(A, B)) {
+                    pairedThisSessionIds.add(A.id);
+                    pairedThisSessionIds.add(B.id);
+                }
+            }
+        }
+
+        // 先寫入執行鎖，確保只有第一位訪客完成結算、其餘訪客與延遲的 GitHub Actions 絕不重複執行
+        const nextExecMap = { ...(remoteExecMap && typeof remoteExecMap === 'object' ? remoteExecMap : {}), [slot.dateKey]: true };
+        try { localStorage.setItem(localLogKey, JSON.stringify(nextExecMap)); } catch (e) {}
+        await CloudSync.putNode(localLogKey, nextExecMap, { throwOnError: true });
+
+        if (forceChanged) {
+            await CloudSync.putNode(FORCE_KEY, forceRules).catch(() => {});
+        }
+
+        for (const uid of mutatedUserIds) {
+            const uObj = userById.get(uid);
+            if (!uObj) continue;
+            await CloudSync.upsertUser(uObj, true, { isMatchMutation: true });
+        }
+
+        const timeStr = `${String(tpeNow.getHours()).padStart(2, '0')}:${String(tpeNow.getMinutes()).padStart(2, '0')}`;
+        const dateTimeStr = `${tpeNow.getMonth() + 1}/${tpeNow.getDate()} ${timeStr}`;
+
+        for (const { userA, userB } of newPairs) {
+            const pk = [userA.id, userB.id].sort().join('__');
+            if (typeof CloudSync.recordMatchLog === 'function') {
+                CloudSync.recordMatchLog(userA, userB, targetSession, nowTs, '20:00 自動配對');
+            }
+            const initMsgs = {};
+            const sysId = `INIT_${pk}_0`;
+            const sysMsg = {
+                id: sysId,
+                senderId: 'system',
+                senderName: '',
+                text: `🌸【${targetSession}】月老牽線成功！好友名單將保留 7 天（每天 20:00 倒數），現在可以開始聊天囉！`,
+                time: timeStr,
+                dateTime: dateTimeStr,
+                ts: nowTs
+            };
+            initMsgs[sysId] = sysMsg;
+            let lastMsg = sysMsg;
+            let msgCount = 1;
+
+            if (userA.oneSentence) {
+                const mId = `INIT_${pk}_1`;
+                const mObj = { id: mId, senderId: userA.id, senderName: userA.nickname || '', text: userA.oneSentence, time: '20:01', dateTime: dateTimeStr, ts: nowTs + 1 };
+                initMsgs[mId] = mObj;
+                lastMsg = mObj;
+                msgCount++;
+            }
+            if (userB.oneSentence) {
+                const mId = `INIT_${pk}_2`;
+                const mObj = { id: mId, senderId: userB.id, senderName: userB.nickname || '', text: userB.oneSentence, time: '20:01', dateTime: dateTimeStr, ts: nowTs + 2 };
+                initMsgs[mId] = mObj;
+                lastMsg = mObj;
+                msgCount++;
+            }
+            await CloudSync.patchNode(`${CHATS_KEY}/${pk}`, initMsgs).catch(() => {});
+            await CloudSync.patchNode(`${CHAT_META_KEY}/${pk}`, { lastMsg, lastTs: lastMsg.ts, msgCount }).catch(() => {});
+        }
+
+        const docKey = targetSession.replace(/[\/.#$\[\]\s]+/g, '_');
+        const matchedUsers = [];
+        const unmatchedUsers = [];
+        const seenPairs = new Set();
+        const matchedPairs = [];
+
+        allSessionUsers.forEach(regU => {
+            const liveU = userById.get(regU.id) || regU;
+            const histLinks = liveU.matchedHistory.filter(h => !h.activityId && isSameSession(h.session, targetSession));
+            if (histLinks.length > 0) {
+                const firstLink = histLinks[0];
+                const partnerId = String(firstLink.partnerId || '').trim();
+                const partnerU = userById.get(partnerId);
+                const partnerName = (partnerU && partnerU.nickname) || firstLink.partnerName || `玩家_${partnerId}`;
+                matchedUsers.push({
+                    playerId: liveU.id,
+                    nickname: liveU.nickname || `玩家_${liveU.id}`,
+                    gender: liveU.gender || '',
+                    age: liveU.age || '',
+                    region: liveU.region || '',
+                    partnerId,
+                    partnerName,
+                    session: targetSession,
+                    matchedAt: Number(firstLink.matchedAt || nowTs)
+                });
+                if (partnerId) {
+                    const pk = [liveU.id, partnerId].sort().join('__');
+                    if (!seenPairs.has(pk)) {
+                        seenPairs.add(pk);
+                        matchedPairs.push({
+                            idA: liveU.id,
+                            nameA: liveU.nickname || `玩家_${liveU.id}`,
+                            genderA: liveU.gender || '',
+                            idB: partnerId,
+                            nameB: partnerName,
+                            genderB: (partnerU && partnerU.gender) || '',
+                            matchedAt: Number(firstLink.matchedAt || nowTs)
+                        });
+                    }
+                }
+            } else {
+                unmatchedUsers.push({
+                    playerId: liveU.id,
+                    nickname: liveU.nickname || `玩家_${liveU.id}`,
+                    gender: liveU.gender || '',
+                    age: liveU.age || '',
+                    region: liveU.region || ''
+                });
+            }
+        });
+
+        await CloudSync.putNode(`${SESSION_MATCH_RESULTS_KEY}/${docKey}`, {
+            id: docKey,
+            session: targetSession,
+            batchLabel: batchName,
+            executedAtTs: nowTs,
+            executedAtStr: tpeNow.toLocaleString('zh-TW', { hour12: false }),
+            totalRegCount: allSessionUsers.length,
+            maleRegCount: allSessionUsers.filter(u => feResolveUserActualGender(u) === '男').length,
+            femaleRegCount: allSessionUsers.filter(u => feResolveUserActualGender(u) === '女').length,
+            matchedCount: matchedUsers.length,
+            matchedPairCount: matchedPairs.length,
+            unmatchedCount: unmatchedUsers.length,
+            matchedPairs,
+            matchedUsers,
+            unmatchedUsers
+        }).catch(() => {});
+
+        if (typeof syncFromSharedStorage === 'function') {
+            syncFromSharedStorage();
+        }
+    } catch (err) {
+        // 若寫入被 Firebase 規則擋下（尚未更新 rules），寫入本機避免同一分頁每秒重試
+        try {
+            const fallbackExec = JSON.parse(localStorage.getItem(localLogKey) || '{}');
+            fallbackExec[slot.dateKey] = true;
+            localStorage.setItem(localLogKey, JSON.stringify(fallbackExec));
+        } catch (e) {}
+    } finally {
+        _feAutoMatchInFlight = false;
+    }
+}
+
+if (typeof window !== 'undefined') {
+    setTimeout(() => {
+        checkAndTriggerFrontendAutoMatch2000();
+    }, 3500);
+    _feAutoMatchPollTimer = setInterval(() => {
+        const tpe = getTaipeiNowForAutoMatch(new Date());
+        if ([2, 4, 6].includes(tpe.getDay()) && tpe.getHours() === 20 && tpe.getMinutes() <= 30) {
+            checkAndTriggerFrontendAutoMatch2000();
+        }
+    }, 20000);
+}
