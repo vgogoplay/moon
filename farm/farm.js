@@ -271,16 +271,16 @@ const MAIN_FRONTEND_STATE_KEY = 'yuelao_romance_app_v2';
 const MAIN_TAB_PLAYER_ID_KEY = 'yuelao_tab_player_id';
 const FARM_SESSION_KEY = 'yuelao_farm_player_session_v1';
 
-// 8 種花種子（短時間低 EXP、長時間高 EXP）
+// 8 種花種子（1~15分 +1 EXP、30分~4小時 +5 EXP、8小時~24小時 +20 EXP）
 const FARM_SEEDS = [
     { id: 'sakura', name: '櫻花樹', icon: '🌸', cost: 8, reward: 13, exp: 1, growSec: 60, desc: '1分鐘成熟・13金幣・+1 EXP' },
-    { id: 'strawberry', name: '戀愛草莓', icon: '🍓', cost: 22, reward: 36, exp: 2, growSec: 300, desc: '5分鐘成熟・36金幣・+2 EXP' },
-    { id: 'sunflower', name: '暖陽向日葵', icon: '🌻', cost: 45, reward: 75, exp: 4, growSec: 900, desc: '15分鐘成熟・75金幣・+4 EXP' },
-    { id: 'rose', name: '紅線玫瑰', icon: '🌹', cost: 80, reward: 135, exp: 7, growSec: 1800, desc: '30分鐘成熟・135金幣・+7 EXP' },
-    { id: 'wisteria', name: '紫藤花瀑', icon: '🍇', cost: 150, reward: 260, exp: 12, growSec: 3600, desc: '1小時成熟・260金幣・+12 EXP' },
-    { id: 'camellia', name: '緋紅山茶花', icon: '🌺', cost: 200, reward: 360, exp: 35, growSec: 14400, desc: '4小時成熟・360金幣・+35 EXP' },
-    { id: 'osmanthus', name: '金桂月桂樹', icon: '🌼', cost: 250, reward: 470, exp: 65, growSec: 28800, desc: '8小時成熟・470金幣・+65 EXP' },
-    { id: 'clover', name: '四葉幸運草', icon: '🍀', cost: 300, reward: 640, exp: 180, growSec: 86400, desc: '24小時成熟・640金幣・+180 EXP' }
+    { id: 'strawberry', name: '戀愛草莓', icon: '🍓', cost: 22, reward: 36, exp: 1, growSec: 300, desc: '5分鐘成熟・36金幣・+1 EXP' },
+    { id: 'sunflower', name: '暖陽向日葵', icon: '🌻', cost: 45, reward: 75, exp: 1, growSec: 900, desc: '15分鐘成熟・75金幣・+1 EXP' },
+    { id: 'rose', name: '紅線玫瑰', icon: '🌹', cost: 80, reward: 135, exp: 5, growSec: 1800, desc: '30分鐘成熟・135金幣・+5 EXP' },
+    { id: 'wisteria', name: '紫藤花瀑', icon: '🍇', cost: 150, reward: 260, exp: 5, growSec: 3600, desc: '1小時成熟・260金幣・+5 EXP' },
+    { id: 'camellia', name: '緋紅山茶花', icon: '🌺', cost: 200, reward: 360, exp: 5, growSec: 14400, desc: '4小時成熟・360金幣・+5 EXP' },
+    { id: 'osmanthus', name: '金桂月桂樹', icon: '🌼', cost: 250, reward: 470, exp: 20, growSec: 28800, desc: '8小時成熟・470金幣・+20 EXP' },
+    { id: 'clover', name: '四葉幸運草', icon: '🍀', cost: 300, reward: 640, exp: 20, growSec: 86400, desc: '24小時成熟・640金幣・+20 EXP' }
 ];
 
 // 花盆 1, 2, 3 預設開放；花盆 4, 5, 6 解鎖等級調整為 5, 10, 15（若擴充第 7 格則為 20）
@@ -1184,6 +1184,44 @@ function writeLocalSandboxPath(tree, path, value, mode = 'PUT') {
     return cur[last];
 }
 
+async function fbGetRecentActiveFarmIndexTop20() {
+    if (isFarmLocalSandboxMode()) {
+        const tree = getLocalSandboxFarmTree();
+        const rawMap = readLocalSandboxPath(tree, FARM_INDEX_NODE);
+        if (!rawMap || typeof rawMap !== 'object') return null;
+        const sortedEntries = Object.entries(rawMap)
+            .filter(([, v]) => v && typeof v === 'object')
+            .sort((a, b) => Number(b[1].updatedAt || 0) - Number(a[1].updatedAt || 0))
+            .slice(0, 20);
+        return Object.fromEntries(sortedEntries);
+    }
+    const queryStr = `orderBy=${encodeURIComponent('"updatedAt"')}&limitToLast=20`;
+    let token = await ensureFarmFirebaseAuth(false);
+    const buildUrl = (tk) => {
+        const base = `${FARM_FIREBASE_DB_URL}/${encodeFbPath(FARM_INDEX_NODE)}.json`;
+        return tk ? `${base}?auth=${encodeURIComponent(tk)}&${queryStr}` : `${base}?${queryStr}`;
+    };
+    let res = await fetch(buildUrl(token), { method: 'GET', cache: 'no-store' });
+    if (res.status === 401 || res.status === 403) {
+        token = await ensureFarmFirebaseAuth(true);
+        res = await fetch(buildUrl(token), { method: 'GET', cache: 'no-store' });
+    }
+    if (res.status === 400) {
+        // 若 Firebase 規則尚未加上 yuelao_farm_index 的 .indexOn: ["updatedAt"]，退回輕量索引讀取並於前端截取最近活躍前 20 筆
+        const fallbackMap = await fbGet(FARM_INDEX_NODE);
+        if (!fallbackMap || typeof fallbackMap !== 'object') return null;
+        const top20 = Object.entries(fallbackMap)
+            .filter(([, v]) => v && typeof v === 'object')
+            .sort((a, b) => Number(b[1].updatedAt || 0) - Number(a[1].updatedAt || 0))
+            .slice(0, 20);
+        return Object.fromEntries(top20);
+    }
+    if (!res.ok) {
+        throw new Error(`HTTP ${res.status}`);
+    }
+    return await res.json();
+}
+
 async function fbGet(path) {
     if (isFarmLocalSandboxMode()) {
         const tree = getLocalSandboxFarmTree();
@@ -1305,17 +1343,17 @@ function getSeedConfig(seedId) {
     return FARM_SEEDS.find(s => s.id === seedId) || FARM_SEEDS[0];
 }
 
-// 經驗值升等規則：
-// Lv.1 ~ Lv.5：每等 100 EXP
-// Lv.6 ~ Lv.9：每等 +30 EXP（130 / 160 / 190 / 220）
-// Lv.10 ~ Lv.14：每等 +50 EXP（270 / 320 / 370 / 420 / 470）
-// Lv.15 以上：每等 +100 EXP（570 / 670 / 770 ...）
+// 經驗值升等規則（拉高高等級級距）：
+// Lv.1 ~ Lv.4：每等 150 EXP
+// Lv.5 ~ Lv.9：每等 +80 EXP（230 / 310 / 390 / 470 / 550）
+// Lv.10 ~ Lv.14：每等 +150 EXP（700 / 850 / 1000 / 1150 / 1300）
+// Lv.15 以上：每等 +250 EXP（1550 / 1800 / 2050 ...）
 function getLevelStepExp(level) {
     const lv = Math.max(1, Math.floor(Number(level) || 1));
-    if (lv <= 5) return 100;
-    if (lv <= 9) return 100 + (lv - 5) * 30;
-    if (lv <= 14) return 220 + (lv - 9) * 50;
-    return 470 + (lv - 14) * 100;
+    if (lv <= 4) return 150;
+    if (lv <= 9) return 150 + (lv - 4) * 80;
+    if (lv <= 14) return 550 + (lv - 9) * 150;
+    return 1300 + (lv - 14) * 250;
 }
 
 function getLevelProgressInfo(expVal) {
@@ -2542,34 +2580,38 @@ async function visitRandomStrangerGarden() {
         friendIdSet.add(String(farmState.playerId));
         friendIdSet.add('__GUEST_VIEWER__');
 
-        // 1. 僅讀取輕量索引 yuelao_farm_index（每位玩家僅 ~70 Bytes），不下載完整 yuelao_farm / yuelao_users 大節點
+        // 1. 僅抓取最近有活躍的最多 20 筆候選名單（orderBy="updatedAt"&limitToLast=20），避免高流量讀取整張索引表
         const activeExpMap = new Map();
         const allFarmIdxMap = new Map();
         try {
-            const farmIdxMap = await fbGet(FARM_INDEX_NODE);
+            const farmIdxMap = await fbGetRecentActiveFarmIndexTop20();
             if (farmIdxMap && typeof farmIdxMap === 'object') {
-                Object.keys(farmIdxMap).forEach(k => {
-                    const item = farmIdxMap[k];
-                    if (!item || typeof item !== 'object') return;
-                    const uid = String(item.id || k).trim();
-                    if (!uid || friendIdSet.has(uid)) return;
-                    const exp = Number(item.exp || 0);
-                    const entry = {
-                        id: uid,
-                        nickname: String(item.name || `神祕園丁_${uid}`),
-                        exp
-                    };
-                    allFarmIdxMap.set(uid, entry);
-                    if (exp > 1) {
-                        activeExpMap.set(uid, entry);
-                    }
-                });
+                Object.entries(farmIdxMap)
+                    .sort((a, b) => Number((b[1] && b[1].updatedAt) || 0) - Number((a[1] && a[1].updatedAt) || 0))
+                    .slice(0, 20)
+                    .forEach(([k, item]) => {
+                        if (!item || typeof item !== 'object') return;
+                        const uid = String(item.id || k).trim();
+                        if (!uid || friendIdSet.has(uid)) return;
+                        const exp = Number(item.exp || 0);
+                        const updatedAt = Number(item.updatedAt || 0);
+                        const entry = {
+                            id: uid,
+                            nickname: String(item.name || `神祕園丁_${uid}`),
+                            exp,
+                            updatedAt
+                        };
+                        allFarmIdxMap.set(uid, entry);
+                        if (exp > 1 || updatedAt > 0) {
+                            activeExpMap.set(uid, entry);
+                        }
+                    });
             }
         } catch (e0) {}
 
-        let candidates = Array.from(activeExpMap.values());
+        let candidates = Array.from(activeExpMap.values()).slice(0, 20);
         if (candidates.length === 0 && allFarmIdxMap.size > 0) {
-            candidates = Array.from(allFarmIdxMap.values());
+            candidates = Array.from(allFarmIdxMap.values()).slice(0, 20);
         }
 
         if (candidates.length === 0) {
@@ -3733,8 +3775,6 @@ let patrolPetSpeechCycleTimer = null;
 let isPetSpeechVisible = true;
 let activeSpeakingPetId = '';
 let lastSpokenPetId = '';
-let activeDraggingPetId = '';
-let suppressPetClickUntil = 0;
 const freeRoamPetCoords = {}; // { [petId]: { xPct, yPct, targetX, targetY, pauseUntil, flip } }
 const petRenewalPromptedIds = new Set();
 
@@ -3999,136 +4039,11 @@ function ensurePetRoamCoord(petId, idx = 0) {
     return freeRoamPetCoords[petId];
 }
 
-// 綁定主人長壓 1 秒拖曳寵物到花田其他地方（只有主人拖曳才會移動，平時固定停留在原位不瞬移）
-function bindOwnerPetLongPressDrag(node, petId) {
-    let holdTimer = null;
-    let isDragging = false;
-    let startClientX = 0;
-    let startClientY = 0;
-
-    const clearHold = () => {
-        if (holdTimer) {
-            clearTimeout(holdTimer);
-            holdTimer = null;
-        }
-    };
-
-    const getClientXY = (ev) => {
-        if (ev.touches && ev.touches.length > 0) {
-            return { x: ev.touches[0].clientX, y: ev.touches[0].clientY };
-        }
-        return { x: ev.clientX, y: ev.clientY };
-    };
-
-    const onPointerMove = (ev) => {
-        const pt = getClientXY(ev);
-        if (!isDragging) {
-            if (holdTimer && (Math.abs(pt.x - startClientX) > 10 || Math.abs(pt.y - startClientY) > 10)) {
-                clearHold();
-                detachMoveListeners();
-            }
-            return;
-        }
-        if (ev.cancelable) ev.preventDefault();
-
-        const stageWrap = document.getElementById('farmPlotsStageWrap');
-        if (!stageWrap) return;
-        const rect = stageWrap.getBoundingClientRect();
-        if (rect.width <= 0 || rect.height <= 0) return;
-
-        const relX = ((pt.x - rect.left - (node.offsetWidth / 2)) / rect.width) * 100;
-        const relY = ((pt.y - rect.top - (node.offsetHeight / 2)) / rect.height) * 100;
-        const clampedX = Math.max(2, Math.min(82, relX));
-        const clampedY = Math.max(2, Math.min(78, relY));
-
-        const coord = ensurePetRoamCoord(String(petId), 0);
-        if (clampedX < coord.xPct - 0.5) coord.flip = true;
-        else if (clampedX > coord.xPct + 0.5) coord.flip = false;
-        coord.xPct = clampedX;
-        coord.yPct = clampedY;
-        const nextWalk = pickNextWalkTarget(clampedX, clampedY);
-        coord.targetX = nextWalk.targetX;
-        coord.targetY = nextWalk.targetY;
-        coord.pauseUntil = Date.now() + 1800;
-
-        node.style.left = `${clampedX}%`;
-        node.style.top = `${clampedY}%`;
-        const avatarEl = node.querySelector('[data-role="avatar"]');
-        if (avatarEl) {
-            avatarEl.style.transform = `scaleX(${coord.flip ? -1 : 1})`;
-        }
-    };
-
-    const detachMoveListeners = () => {
-        window.removeEventListener('mousemove', onPointerMove);
-        window.removeEventListener('mouseup', onPointerUp);
-        window.removeEventListener('touchmove', onPointerMove);
-        window.removeEventListener('touchend', onPointerUp);
-        window.removeEventListener('touchcancel', onPointerUp);
-    };
-
-    const onPointerUp = () => {
-        clearHold();
-        detachMoveListeners();
-        if (!isDragging) return;
-        isDragging = false;
-        activeDraggingPetId = '';
-        suppressPetClickUntil = Date.now() + 350;
-        node.style.transition = 'transform 0.2s ease';
-        node.style.zIndex = '';
-        node.style.transform = '';
-        const bubbleEl = node.querySelector('[data-role="bubble"]');
-        if (bubbleEl) {
-            bubbleEl.textContent = '✨ 來到新位置啦！';
-            bubbleEl.classList.toggle('hidden', !isPetSpeechVisible);
-        }
-    };
-
-    const onPointerDown = (ev) => {
-        const isVisiting = Boolean(farmState.viewingOwnerId && farmState.viewingOwnerId !== farmState.playerId);
-        if (isVisiting || farmState.isReadOnlyGuest) return;
-        if (ev.button !== undefined && ev.button !== 0) return;
-
-        const pt = getClientXY(ev);
-        startClientX = pt.x;
-        startClientY = pt.y;
-        clearHold();
-        detachMoveListeners();
-
-        window.addEventListener('mousemove', onPointerMove);
-        window.addEventListener('mouseup', onPointerUp);
-        window.addEventListener('touchmove', onPointerMove, { passive: false });
-        window.addEventListener('touchend', onPointerUp);
-        window.addEventListener('touchcancel', onPointerUp);
-
-        holdTimer = setTimeout(() => {
-            isDragging = true;
-            activeDraggingPetId = String(petId);
-            suppressPetClickUntil = Date.now() + 800;
-            node.style.transition = 'none';
-            node.style.zIndex = '40';
-            node.style.transform = 'scale(1.14)';
-            const bubbleEl = node.querySelector('[data-role="bubble"]');
-            if (bubbleEl) {
-                bubbleEl.textContent = '🐾 拖曳移動位置中...';
-                bubbleEl.classList.remove('hidden');
-            }
-        }, 1000);
-    };
-
-    node.addEventListener('mousedown', onPointerDown);
-    node.addEventListener('touchstart', onPointerDown, { passive: true });
-}
-
 function applyPetBubblesVisibility(visible) {
     const layerEl = document.getElementById('freeRoamingPetsLayer');
     if (!layerEl) return;
     layerEl.querySelectorAll('[data-role="bubble"]').forEach(b => {
         const parentId = b.parentElement ? b.parentElement.dataset.roamPetId : '';
-        if (activeDraggingPetId && parentId === activeDraggingPetId) {
-            b.classList.remove('hidden');
-            return;
-        }
         const shouldShow = Boolean(visible && activeSpeakingPetId && parentId === activeSpeakingPetId);
         b.classList.toggle('hidden', !shouldShow);
     });
@@ -4186,7 +4101,6 @@ function renderPatrolPetStage() {
             node.style.transition = 'transform 0.2s ease';
             node.onclick = (e) => {
                 e.stopPropagation();
-                if (Date.now() < suppressPetClickUntil) return;
                 onPatrolPetClick(pid);
             };
             if (!activeSpeakingPetId && isPetSpeechVisible) {
@@ -4209,7 +4123,6 @@ function renderPatrolPetStage() {
                     ${icon} ${escapeHtml(pet.name)}
                 </span>
             `;
-            bindOwnerPetLongPressDrag(node, pid);
             layerEl.appendChild(node);
         } else {
             const avatarEl = node.querySelector('[data-role="avatar"]');
@@ -4249,8 +4162,7 @@ function runPetSpeechCycleLoop() {
             const targetFarm = isVisiting ? farmState.viewingFarm : farmState.myFarm;
             const pets = getFarmPetsArray(targetFarm);
             if (pets.length > 0) {
-                const nonDragging = pets.filter(p => String(p.id) !== activeDraggingPetId);
-                const basePool = nonDragging.length > 0 ? nonDragging : pets;
+                const basePool = pets;
                 const nonRepeatPool = basePool.length > 1
                     ? basePool.filter(p => String(p.id) !== lastSpokenPetId)
                     : basePool;
@@ -4302,7 +4214,6 @@ function startPatrolPetWalkerLoop() {
 
             pets.forEach((pet, idx) => {
                 const pid = String(pet.id);
-                if (activeDraggingPetId && pid === activeDraggingPetId) return;
                 const st = getSinglePetRuntimeState(pet, nowMs);
                 if (!st.isAlive) return;
                 const node = layerEl.querySelector(`[data-roam-pet-id="${pid}"]`);

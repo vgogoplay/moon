@@ -1129,8 +1129,62 @@ document.getElementById('profileForm').addEventListener('submit', async function
             return;
         }
     } else {
+        // 保存既有玩家個人資料前，先向雲端拉取該 pid 最新節點並合併 registeredSessions / extraMatchCredits / matchedHistory，防止舊分頁覆蓋
+        if (appState.playerId && typeof CloudSync !== 'undefined' && CloudSync.initialized && !CloudSync.isLocalSandboxMode() && typeof CloudSync.getNodeOnce === 'function') {
+            try {
+                const latestCloudNode = await CloudSync.getNodeOnce(`${USERS_KEY}/${String(appState.playerId).trim()}`);
+                if (latestCloudNode && typeof latestCloudNode === 'object') {
+                    const cloudSessions = Array.isArray(latestCloudNode.registeredSessions)
+                        ? latestCloudNode.registeredSessions.map(s => normalizeSessionLabel(s)).filter(Boolean)
+                        : [];
+                    const localSessions = Array.isArray(appState.registeredSessions)
+                        ? appState.registeredSessions.map(s => normalizeSessionLabel(s)).filter(Boolean)
+                        : [];
+                    appState.registeredSessions = appState.isWarnedAccount
+                        ? []
+                        : Array.from(new Set([...cloudSessions, ...localSessions]));
+
+                    if (latestCloudNode.extraMatchCredits !== undefined) {
+                        const latestCredits = Math.max(0, parseInt(latestCloudNode.extraMatchCredits, 10) || 0);
+                        appState.extraMatchCredits = latestCredits;
+                        if (appState.profile) appState.profile.extraMatchCredits = latestCredits;
+                    }
+                    if (Array.isArray(latestCloudNode.extraCreditDeductedBatches)) {
+                        appState.extraCreditDeductedBatches = [...latestCloudNode.extraCreditDeductedBatches];
+                    }
+                    if (latestCloudNode.customMaxFriendsLimit !== undefined) {
+                        appState.customMaxFriendsLimit = latestCloudNode.customMaxFriendsLimit;
+                    }
+                    if (latestCloudNode.matchedHistory !== undefined) {
+                        const cloudHist = (typeof CloudSync.normalizeMatchedHistoryList === 'function')
+                            ? CloudSync.normalizeMatchedHistoryList(latestCloudNode.matchedHistory)
+                            : (Array.isArray(latestCloudNode.matchedHistory) ? latestCloudNode.matchedHistory : []);
+                        const localHist = (typeof CloudSync.normalizeMatchedHistoryList === 'function')
+                            ? CloudSync.normalizeMatchedHistoryList(appState.matchedHistory)
+                            : (Array.isArray(appState.matchedHistory) ? appState.matchedHistory : []);
+                        appState.matchedHistory = (typeof CloudSync.normalizeMatchedHistoryList === 'function')
+                            ? CloudSync.normalizeMatchedHistoryList([...cloudHist, ...localHist])
+                            : [...cloudHist, ...localHist];
+                    }
+                    if (latestCloudNode.matchedWithId) {
+                        appState.matchedWithId = latestCloudNode.matchedWithId;
+                        appState.matchedWithName = latestCloudNode.matchedWithName || appState.matchedWithName || null;
+                        appState.matchedSession = latestCloudNode.matchedSession || appState.matchedSession || null;
+                        appState.matchedAt = latestCloudNode.matchedAt || appState.matchedAt || null;
+                    }
+                    if (!CloudSync.tree) CloudSync.tree = {};
+                    if (!CloudSync.tree[USERS_KEY] || typeof CloudSync.tree[USERS_KEY] !== 'object') {
+                        CloudSync.tree[USERS_KEY] = {};
+                    }
+                    CloudSync.tree[USERS_KEY][String(appState.playerId).trim()] = {
+                        ...(CloudSync.tree[USERS_KEY][String(appState.playerId).trim()] || {}),
+                        ...latestCloudNode
+                    };
+                }
+            } catch (syncPreErr) {}
+        }
         hasUnsavedProfileDraft = false;
-        await Store.save(appState, true);
+        await Store.save(appState, true, false, { preserveCloudSessions: true });
     }
     renderProfileForm();
     if (typeof renderHomeStatsCharts === 'function') {
@@ -1422,35 +1476,104 @@ async function restoreFromBackupCode() {
         CloudSync.tree[USERS_KEY][pid] = { ...sanitizedMatchedUser };
     }
 
+    // 還原通行碼時，必須「先」等待雲端完整最新單節點、好友卡片與聊天紀錄拉取並合併，再寫入本地（絕不先推本地舊快照覆蓋雲端）
+    if (typeof CloudSync !== 'undefined' && CloudSync.initialized && !CloudSync.isLocalSandboxMode()) {
+        try {
+            if (typeof CloudSync.fetchPlayerPaths === 'function') {
+                await CloudSync.fetchPlayerPaths([`${USERS_KEY}/${pid}`], { chatLimit: 30, skipEtagPreflight: true });
+                const latestCloudRec = (CloudSync.tree && CloudSync.tree[USERS_KEY] && CloudSync.tree[USERS_KEY][pid] && typeof CloudSync.tree[USERS_KEY][pid] === 'object')
+                    ? CloudSync.tree[USERS_KEY][pid]
+                    : null;
+                if (latestCloudRec) {
+                    matchedUser = { ...matchedUser, ...latestCloudRec, id: pid };
+                    appState.lastSyncedCloudUpdatedAt = latestCloudRec.updatedAt || appState.lastSyncedCloudUpdatedAt || '';
+                    mergeConfessionFromCloud(appState, latestCloudRec);
+                    appState.isWarnedAccount = Boolean(latestCloudRec.isWarned);
+                    appState.warningReason = latestCloudRec.warningReason || '';
+                    appState.isChatBanned = Boolean(latestCloudRec.isChatBanned);
+                    appState.disableConfession = Boolean(latestCloudRec.disableConfession);
+                    appState.profile = { ...freshBase.profile, ...appState.profile, ...latestCloudRec };
+                    delete appState.profile.lastSaveIp;
+                    delete appState.profile.lastSaveIpAt;
+                    if (!appState.profile.region && appState.profile.city) {
+                        appState.profile.region = inferRegionByCity(appState.profile.city);
+                    }
+                    if (!appState.profile.mbtiGroup && appState.profile.mbti) {
+                        appState.profile.mbtiGroup = inferMbtiGroup(appState.profile.mbti);
+                    }
+                    appState.privacy = { ...freshBase.privacy, ...(latestCloudRec.privacy || appState.privacy || {}) };
+                    FIELD_SECTIONS.forEach(sec => {
+                        sec.fields.forEach(f => {
+                            if (f.alwaysOpen) appState.privacy[f.key] = 'open';
+                        });
+                    });
+                    appState.privacy.ig = 'closed';
+
+                    const cloudSess = Array.isArray(latestCloudRec.registeredSessions)
+                        ? latestCloudRec.registeredSessions.map(s => normalizeSessionLabel(s)).filter(Boolean)
+                        : [];
+                    const prevSess = Array.isArray(appState.registeredSessions)
+                        ? appState.registeredSessions.map(s => normalizeSessionLabel(s)).filter(Boolean)
+                        : [];
+                    appState.registeredSessions = appState.isWarnedAccount
+                        ? []
+                        : Array.from(new Set([...cloudSess, ...prevSess]));
+
+                    if (latestCloudRec.extraMatchCredits !== undefined) {
+                        const latestCredits = Math.max(0, parseInt(latestCloudRec.extraMatchCredits, 10) || 0);
+                        appState.extraMatchCredits = latestCredits;
+                        if (appState.profile) appState.profile.extraMatchCredits = latestCredits;
+                    }
+                    if (Array.isArray(latestCloudRec.extraCreditDeductedBatches)) {
+                        appState.extraCreditDeductedBatches = [...latestCloudRec.extraCreditDeductedBatches];
+                    }
+                    if (latestCloudRec.customActivityRegs && typeof latestCloudRec.customActivityRegs === 'object' && !Array.isArray(latestCloudRec.customActivityRegs)) {
+                        appState.customActivityRegs = { ...latestCloudRec.customActivityRegs };
+                    }
+                    if (latestCloudRec.exactMatchCriteria && typeof latestCloudRec.exactMatchCriteria === 'object') {
+                        appState.exactMatchCriteria = { ...latestCloudRec.exactMatchCriteria };
+                    }
+                    appState.mustMatchKeys = Array.isArray(latestCloudRec.mustMatchKeys) ? [...latestCloudRec.mustMatchKeys] : [];
+                    if (latestCloudRec.matchedHistory !== undefined) {
+                        appState.matchedHistory = (typeof CloudSync.normalizeMatchedHistoryList === 'function')
+                            ? CloudSync.normalizeMatchedHistoryList(latestCloudRec.matchedHistory)
+                            : (Array.isArray(latestCloudRec.matchedHistory) ? latestCloudRec.matchedHistory : []);
+                    }
+                    appState.matchedWithId = latestCloudRec.matchedWithId || null;
+                    appState.matchedWithName = latestCloudRec.matchedWithName || null;
+                    appState.matchedSession = latestCloudRec.matchedSession || null;
+                    appState.matchedAt = latestCloudRec.matchedAt || null;
+
+                    const mergedSanitized = { ...latestCloudRec, id: pid };
+                    delete mergedSanitized.lastSaveIp;
+                    delete mergedSanitized.lastSaveIpAt;
+                    if (typeof CloudSync.setSharedPendingUser === 'function') {
+                        CloudSync.setSharedPendingUser(pid, mergedSanitized, 30000);
+                    }
+                    CloudSync.tree[USERS_KEY][pid] = { ...mergedSanitized };
+                }
+
+                const cardPaths = (typeof CloudSync.getFriendCardPaths === 'function') ? CloudSync.getFriendCardPaths() : [];
+                const chatPaths = (typeof CloudSync.playerHotDynamicPaths === 'function') ? CloudSync.playerHotDynamicPaths(true) : [];
+                if (cardPaths.length > 0 || chatPaths.length > 0) {
+                    await CloudSync.fetchPlayerPaths([...cardPaths, ...chatPaths], { chatLimit: 30, skipEtagPreflight: true });
+                }
+                if (typeof CloudSync.composePlayerUsers === 'function') CloudSync.composePlayerUsers();
+                if (typeof CloudSync.applyTreeToLocalStorage === 'function') CloudSync.applyTreeToLocalStorage();
+            }
+        } catch (err) {}
+    }
+
     syncFromSharedStorage();
-    Store.save(appState, Boolean(resolvedOfflineState), !resolvedOfflineState);
+    // 僅在純離線本地備份還原（雲端尚無資料）時才推送雲端；雲端已存在則只寫入本地快取，絕不反向覆蓋雲端
+    const shouldPushRestoredToCloud = Boolean(resolvedOfflineState && !(typeof CloudSync !== 'undefined' && CloudSync.tree && CloudSync.tree[USERS_KEY] && CloudSync.tree[USERS_KEY][pid]));
+    Store.save(appState, shouldPushRestoredToCloud, !shouldPushRestoredToCloud, { preserveCloudSessions: true });
     renderProfileForm();
     refreshAllUI();
     updateMailboxBadge();
     if (typeof updateReportReplyBadge === 'function') updateReportReplyBadge();
     if (typeof updateForumUnreadIndicators === 'function') updateForumUnreadIndicators();
     closeBackupModal();
-
-    if (typeof CloudSync !== 'undefined' && CloudSync.initialized && !CloudSync.isLocalSandboxMode()) {
-        (async () => {
-            try {
-                if (typeof CloudSync.fetchPlayerPaths === 'function') {
-                    await CloudSync.fetchPlayerPaths([`${USERS_KEY}/${pid}`], { chatLimit: 30 });
-                    const cardPaths = (typeof CloudSync.getFriendCardPaths === 'function') ? CloudSync.getFriendCardPaths() : [];
-                    const chatPaths = (typeof CloudSync.playerHotDynamicPaths === 'function') ? CloudSync.playerHotDynamicPaths(true) : [];
-                    if (cardPaths.length > 0 || chatPaths.length > 0) {
-                        await CloudSync.fetchPlayerPaths([...cardPaths, ...chatPaths], { chatLimit: 30 });
-                    }
-                    if (typeof CloudSync.composePlayerUsers === 'function') CloudSync.composePlayerUsers();
-                    if (typeof CloudSync.applyTreeToLocalStorage === 'function') CloudSync.applyTreeToLocalStorage();
-                    syncFromSharedStorage();
-                    renderProfileForm();
-                    refreshAllUI();
-                    updateMailboxBadge();
-                }
-            } catch (err) {}
-        })();
-    }
 
     showMiniNotice(
         '🌸 讀取紀錄成功',

@@ -2,12 +2,20 @@
 
 const ADMIN_SHRINE_DB_URL = 'https://moon1-cb403-default-rtdb.asia-southeast1.firebasedatabase.app';
 
+function getAdminShrineLevelStepExp(level) {
+    const lv = Math.max(1, Math.floor(Number(level) || 1));
+    if (lv <= 4) return 150;
+    if (lv <= 9) return 150 + (lv - 4) * 80;
+    if (lv <= 14) return 550 + (lv - 9) * 150;
+    return 1300 + (lv - 14) * 250;
+}
+
 function computeAdminShrineLevelFromExp(expVal) {
     const totalExp = Math.max(0, Math.floor(Number(expVal) || 0));
     let level = 1;
     let spentExp = 0;
     while (true) {
-        const stepNeed = level <= 5 ? 100 : (100 + (level - 5) * 30);
+        const stepNeed = getAdminShrineLevelStepExp(level);
         if (totalExp < spentExp + stepNeed) return level;
         spentExp += stepNeed;
         level += 1;

@@ -3639,6 +3639,7 @@ const CloudSync = {
         const pid = String(record.id);
         if (!forcePush && this.isUserDeleted(pid)) return;
         const isMatchMutation = Boolean(options && options.isMatchMutation);
+        const isSessionMutation = Boolean(options && options.isSessionMutation);
         const existingTreeUser = (this.tree && this.tree[USERS_KEY] && this.tree[USERS_KEY][pid] && typeof this.tree[USERS_KEY][pid] === 'object')
             ? this.tree[USERS_KEY][pid]
             : null;
@@ -3731,12 +3732,40 @@ const CloudSync = {
         this.lastPushedUsersJson[pid] = serialized;
         this.setSharedPendingUser(pid, cleanRecord, 25000);
         
-        // 核心修復：寫入前強制將最新雲端的配對名單合併進 cleanRecord，徹底斷絕舊網頁覆蓋好友名單的問題
+        // 核心修復：寫入前強制以最新雲端單節點（baseUser）為基準合併 matchedHistory、registeredSessions 與 extraMatchCredits
         if (baseUser) {
             const latestCloudHist = this.normalizeMatchedHistoryList(baseUser.matchedHistory);
             // 即使是 isMatchMutation (例如繼續配對延長天數)，也必須先聯集合併最新雲端名單，避免覆蓋掉單方新配對的好友
             cleanRecord.matchedHistory = this.normalizeMatchedHistoryList([...latestCloudHist, ...cleanRecord.matchedHistory])
                 .filter(h => !this.isPairRecentlyUnmatched(pid, h.partnerId) && !this.isRogueCustomMatchEntry(h));
+
+            // 非明確活動報名／取消操作時，自動保留雲端與本地 registeredSessions 的聯集（警告帳號除外）
+            if (!isSessionMutation && hasInput('registeredSessions')) {
+                if (cleanRecord.isWarned) {
+                    cleanRecord.registeredSessions = [];
+                } else {
+                    const cloudBaseSessions = this.normalizeStringArray(baseUser.registeredSessions)
+                        .map(s => normalizeSessionLabel(s))
+                        .filter(Boolean);
+                    cleanRecord.registeredSessions = Array.from(new Set([
+                        ...cloudBaseSessions,
+                        ...cleanRecord.registeredSessions
+                    ]));
+                }
+            }
+
+            // 寫入時以雲端最新 extraMatchCredits 為準（除非後台明確調整）
+            if (!this.isBackendContext() && baseUser.extraMatchCredits !== undefined) {
+                const cloudCredits = Math.max(0, parseInt(baseUser.extraMatchCredits, 10) || 0);
+                const localCredits = Math.max(0, parseInt(cleanRecord.extraMatchCredits, 10) || 0);
+                cleanRecord.extraMatchCredits = cloudCredits > 0 || !hasInput('extraMatchCredits') ? cloudCredits : localCredits;
+                if (Array.isArray(baseUser.extraCreditDeductedBatches)) {
+                    cleanRecord.extraCreditDeductedBatches = [...baseUser.extraCreditDeductedBatches];
+                }
+                if (baseUser.lastExtraCreditDeductTs !== undefined) {
+                    cleanRecord.lastExtraCreditDeductTs = Number(baseUser.lastExtraCreditDeductTs || 0) || null;
+                }
+            }
                 
             const rawPrimaryId = String(baseUser.matchedWithId || cleanRecord.matchedWithId || '').trim();
             if (rawPrimaryId && !this.isPairRecentlyUnmatched(pid, rawPrimaryId)) {
@@ -3763,7 +3792,13 @@ const CloudSync = {
         if (baseUser) {
             const diffPatch = this.buildRecordPatch(baseUser, cleanRecord, record);
             if (Object.prototype.hasOwnProperty.call(record, 'extraMatchCredits')) {
-                diffPatch.extraMatchCredits = Math.max(0, parseInt(cleanRecord.extraMatchCredits, 10) || 0);
+                const nextCreditsVal = Math.max(0, parseInt(cleanRecord.extraMatchCredits, 10) || 0);
+                const baseCreditsVal = Math.max(0, parseInt(baseUser.extraMatchCredits, 10) || 0);
+                if (nextCreditsVal !== baseCreditsVal) {
+                    diffPatch.extraMatchCredits = nextCreditsVal;
+                } else {
+                    delete diffPatch.extraMatchCredits;
+                }
             }
             if (Object.prototype.hasOwnProperty.call(record, 'extraCreditDeductedBatches')) {
                 diffPatch.extraCreditDeductedBatches = Array.isArray(cleanRecord.extraCreditDeductedBatches) && cleanRecord.extraCreditDeductedBatches.length > 0
@@ -3811,7 +3846,7 @@ const CloudSync = {
             }
         }
         const prevTreeUser = (this.tree && this.tree[USERS_KEY] && this.tree[USERS_KEY][pid]) ? this.tree[USERS_KEY][pid] : null;
-        if (hasInput('registeredSessions') && cleanRecord.registeredSessions.length === 0 && prevTreeUser && prevTreeUser.registeredSessions) {
+        if ((isSessionMutation || cleanRecord.isWarned) && hasInput('registeredSessions') && cleanRecord.registeredSessions.length === 0 && ((baseUser && baseUser.registeredSessions) || (prevTreeUser && prevTreeUser.registeredSessions))) {
             cleanupTasks.push(this.deleteNode(`${USERS_KEY}/${pid}/registeredSessions`));
             cleanupTasks.push(this.deleteNode(`${USERS_KEY}/${pid}/registeredSession`));
         }
@@ -4542,6 +4577,7 @@ const Store = {
             }
         }
 
+        const isSessionMutationSave = Boolean(upsertOptions && upsertOptions.isSessionMutation);
         if (Array.isArray(state.registeredSessions)) {
             state.registeredSessions = Array.from(new Set(state.registeredSessions.map(s => normalizeSessionLabel(s)).filter(Boolean)));
         }
@@ -4609,14 +4645,35 @@ const Store = {
             const resolvedExtraCredits = Math.max(0, parseInt(
                 (cloudTreeRec && cloudTreeRec.extraMatchCredits !== undefined)
                     ? cloudTreeRec.extraMatchCredits
-                    : ((existingRecord && existingRecord.extraMatchCredits !== undefined) ? existingRecord.extraMatchCredits : state.extraMatchCredits),
+                    : ((existingRecord && existingRecord.extraMatchCredits !== undefined)
+                        ? existingRecord.extraMatchCredits
+                        : (state.extraMatchCredits !== undefined ? state.extraMatchCredits : (state.profile && state.profile.extraMatchCredits))),
                 10
             ) || 0);
             if (state.profile) state.profile.extraMatchCredits = resolvedExtraCredits;
             const resolvedDeductedBatches = Array.isArray(cloudTreeRec && cloudTreeRec.extraCreditDeductedBatches)
                 ? cloudTreeRec.extraCreditDeductedBatches
-                : (Array.isArray(existingRecord.extraCreditDeductedBatches) ? existingRecord.extraCreditDeductedBatches : []);
+                : (Array.isArray(existingRecord.extraCreditDeductedBatches)
+                    ? existingRecord.extraCreditDeductedBatches
+                    : (Array.isArray(state.extraCreditDeductedBatches) ? state.extraCreditDeductedBatches : []));
             state.extraMatchCredits = resolvedExtraCredits;
+
+            // 非活動報名異動時，保留雲端樹、本地快取與當前 state.registeredSessions 的聯集，避免舊分頁儲存洗掉新報名場次
+            const cloudTreeSessions = Array.isArray(cloudTreeRec && cloudTreeRec.registeredSessions)
+                ? cloudTreeRec.registeredSessions.map(s => normalizeSessionLabel(s)).filter(Boolean)
+                : [];
+            const existingRecSessions = Array.isArray(existingRecord && existingRecord.registeredSessions)
+                ? existingRecord.registeredSessions.map(s => normalizeSessionLabel(s)).filter(Boolean)
+                : [];
+            const currentStateSessions = Array.isArray(state.registeredSessions)
+                ? state.registeredSessions.map(s => normalizeSessionLabel(s)).filter(Boolean)
+                : [];
+            const finalResolvedSessions = state.isWarnedAccount
+                ? []
+                : (isSessionMutationSave
+                    ? currentStateSessions
+                    : Array.from(new Set([...cloudTreeSessions, ...existingRecSessions, ...currentStateSessions])));
+            state.registeredSessions = finalResolvedSessions;
             const resolvedLockNick = Boolean(
                 (state.profile && state.profile.lockNickname) ||
                 existingRecord.lockNickname ||
@@ -4652,7 +4709,7 @@ const Store = {
                 extraCreditDeductedBatches: resolvedDeductedBatches,
                 readMailIds: Array.isArray(state.readMailIds) ? Array.from(new Set(state.readMailIds.map(String))) : [],
                 b3ThuMaleCleared: Boolean(state.b3ThuMaleCleared || existingRecord.b3ThuMaleCleared || (typeof isMalePlayerRecord === 'function' && isMalePlayerRecord(state))),
-                registeredSessions: state.isWarnedAccount ? [] : (Array.isArray(state.registeredSessions) ? state.registeredSessions : []),
+                registeredSessions: finalResolvedSessions,
                 exactMatchCriteria: state.exactMatchCriteria || {},
                 mustMatchKeys: (typeof normalizeMustMatchKeysList === 'function')
                     ? normalizeMustMatchKeysList(state.mustMatchKeys, state.exactMatchCriteria || {})
