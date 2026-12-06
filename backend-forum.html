@@ -13,6 +13,138 @@
 </head>
 <body data-admin-page="forum">
     <div id="adminLayoutMount" class="space-y-6">
+        <!-- ==================== 0. 🏁 御花園寵物賽跑管理（手動提前開跑結算＆賽後前5名名單） ==================== -->
+        <div class="card-jp rounded-2xl p-5 md:p-6 border-2 border-amber-300 bg-gradient-to-r from-white via-[#fffbeb] to-rose-50/40 space-y-4">
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                <div>
+                    <h2 class="text-base md:text-lg font-bold font-serif-jp text-[#8f4452]">🏁 御花園寵物賽跑管理（手動提前完成比賽＆賽後前 5 名名單）</h2>
+                    <p class="text-xs text-gray-500 mt-0.5">每週三、週六 21:00 截止、21:05 自動結算；後台可隨時<strong>手動提前完成比賽</strong>並檢視各期完整排名與領獎狀態</p>
+                </div>
+                <div class="flex items-center gap-2 self-start sm:self-auto">
+                    <span id="adminPetRaceStatusBadge" class="text-xs px-2.5 py-1 rounded-full bg-amber-100 text-amber-900 font-bold">
+                        讀取賽季中...
+                    </span>
+                    <button type="button" id="adminPetRaceRefreshBtn" onclick="refreshAdminPetRacePanel(true)"
+                        class="px-3 py-1.5 rounded-xl bg-white border border-amber-300 text-xs font-bold text-[#8f4452] hover:bg-amber-50 transition">
+                        ↻ 刷新賽況
+                    </button>
+                </div>
+            </div>
+
+            <div class="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
+                <!-- 左側：當前賽季狀態、報名名單與手動完成比賽按鈕 -->
+                <div class="lg:col-span-6 rounded-2xl border-2 border-amber-200 bg-white p-4 space-y-3">
+                    <div class="flex flex-wrap items-center justify-between gap-2 border-b border-amber-100 pb-2.5">
+                        <div>
+                            <div id="adminPetRaceCurrentTitle" class="text-sm font-bold text-[#8f4452]">載入本期賽事中...</div>
+                            <div id="adminPetRaceCurrentSub" class="text-[11px] text-gray-500 mt-0.5">--</div>
+                        </div>
+                        <div class="flex flex-wrap items-center gap-1.5">
+                            <select id="adminPetRaceTrackOverrideSelect" onchange="adminChangeCurrentSeasonTrack(this.value)"
+                                class="h-8 px-2 admin-input-box text-xs font-bold text-[#8f4452] max-w-[190px]" title="切換本期賽事選項">
+                            </select>
+                            <button type="button" id="adminPetRaceForceSettleBtn" onclick="adminForceSettleCurrentPetRace()"
+                                class="px-3.5 py-2 rounded-xl bg-gradient-to-r from-amber-500 to-rose-500 text-white text-xs font-bold shadow hover:opacity-95 transition">
+                                🏁 手動完成比賽並結算
+                            </button>
+                        </div>
+                    </div>
+
+                    <div class="flex items-center justify-between text-xs font-bold text-[#5e464a]">
+                        <span>📋 本期已報名玩家寵物列表</span>
+                        <span id="adminPetRaceEntryCountBadge" class="px-2 py-0.5 rounded-full bg-pink-50 border border-pink-200 text-[#8f4452]">0 筆報名</span>
+                    </div>
+                    <div id="adminPetRaceEntriesList" class="space-y-1.5 max-h-[260px] overflow-y-auto pr-1">
+                        <div class="p-4 text-center text-xs text-gray-400">載入報名名單中...</div>
+                    </div>
+                </div>
+
+                <!-- 右側：賽後前 5 名名單（可切換歷屆已結算場次） -->
+                <div class="lg:col-span-6 rounded-2xl border-2 border-pink-200 bg-white p-4 space-y-3">
+                    <div class="flex flex-wrap items-center justify-between gap-2 border-b border-pink-100 pb-2.5">
+                        <div>
+                            <div class="text-sm font-bold text-[#8f4452]">🏆 賽後結算名單（前 5 名＆完整名次）</div>
+                            <div id="adminPetRaceSettledMeta" class="text-[11px] text-gray-500 mt-0.5">--</div>
+                        </div>
+                        <select id="adminPetRaceHistorySelect" onchange="onAdminPetRaceSeasonSelect(this.value)"
+                            class="h-8 px-2.5 admin-input-box text-xs font-bold text-[#8f4452] max-w-[210px]">
+                            <option value="">載入已結算場次...</option>
+                        </select>
+                    </div>
+
+                    <div id="adminPetRaceTop5List" class="space-y-2 max-h-[300px] overflow-y-auto pr-1">
+                        <div class="p-6 text-center text-xs text-gray-400">尚無已結算賽事紀錄</div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- ==================== 0.5 🌿 玩家庭園數值查詢與微調（僅修改玩家資料，不主動刷新前台排行榜） ==================== -->
+        <div class="card-jp rounded-2xl p-5 md:p-6 border-2 border-emerald-200 bg-gradient-to-r from-white via-[#f0fdf4]/70 to-amber-50/40 space-y-4">
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                <div>
+                    <h2 class="text-base md:text-lg font-bold font-serif-jp text-[#8f4452]">🌿 玩家庭園數值查詢與微調</h2>
+                    <p class="text-xs text-gray-500 mt-0.5">輸入玩家 ID 或暱稱查詢庭園檔案並微調金幣、經驗值、零食或寵物能力（<strong>儲存後不會更新前台排行榜，等待每 8 小時自然更新</strong>）</p>
+                </div>
+                <span id="adminFarmTuneStatusBadge" class="text-xs px-2.5 py-1 rounded-full bg-emerald-100 text-emerald-900 font-bold self-start sm:self-auto">
+                    尚未查詢玩家
+                </span>
+            </div>
+
+            <form onsubmit="adminLookupPlayerFarm(event)" class="flex flex-wrap items-center gap-2">
+                <input type="text" id="adminFarmLookupInput" placeholder="輸入玩家 ID、5 碼通行碼或暱稱關鍵字..."
+                    class="flex-1 min-w-[220px] p-2.5 admin-input-box text-xs font-bold text-[#4a3228]">
+                <button type="submit" id="adminFarmLookupBtn"
+                    class="px-4 py-2.5 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 text-white text-xs font-bold shadow hover:opacity-95 transition">
+                    🔍 查詢玩家庭園
+                </button>
+            </form>
+
+            <div id="adminFarmTuneBody" class="hidden rounded-2xl border-2 border-emerald-200 bg-white p-4 space-y-4">
+                <div class="flex flex-wrap items-center justify-between gap-2 border-b border-emerald-100 pb-2.5">
+                    <div>
+                        <div id="adminFarmPlayerHeader" class="text-sm font-bold text-[#8f4452]">--</div>
+                        <div id="adminFarmPlayerSub" class="text-[11px] text-gray-500 mt-0.5">--</div>
+                    </div>
+                    <span class="text-[11px] px-2.5 py-1 rounded-full bg-amber-50 border border-amber-200 text-amber-800 font-bold">
+                        ⏳ 僅寫入玩家庭園存檔（不觸發前台排行榜刷新）
+                    </span>
+                </div>
+
+                <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+                    <div class="admin-field-box !border-emerald-200">
+                        <label class="block text-xs font-bold text-[#8f4452] mb-1">🪙 持有金幣</label>
+                        <input type="number" id="adminFarmEditCoins" min="0" step="1" class="w-full p-2 admin-input-box text-xs font-bold text-[#4a3228]">
+                    </div>
+                    <div class="admin-field-box !border-emerald-200">
+                        <label class="block text-xs font-bold text-[#8f4452] mb-1">✨ 累積經驗值（EXP）</label>
+                        <input type="number" id="adminFarmEditExp" min="0" step="1" class="w-full p-2 admin-input-box text-xs font-bold text-[#4a3228]">
+                    </div>
+                    <div class="admin-field-box !border-emerald-200">
+                        <label class="block text-xs font-bold text-[#8f4452] mb-1">🍖 持有寵物零食</label>
+                        <input type="number" id="adminFarmEditSnacks" min="0" step="1" class="w-full p-2 admin-input-box text-xs font-bold text-[#4a3228]">
+                    </div>
+                    <div class="admin-field-box !border-emerald-200">
+                        <label class="block text-xs font-bold text-[#8f4452] mb-1">💞 同心花盆完成次數</label>
+                        <input type="number" id="adminFarmEditCoopCount" min="0" step="1" class="w-full p-2 admin-input-box text-xs font-bold text-[#4a3228]">
+                    </div>
+                </div>
+
+                <div id="adminFarmPetsTuneSection" class="space-y-2">
+                    <div class="text-xs font-bold text-[#5e464a]">🐾 守護寵物能力微調（速度 / 敏捷 / 體力，上限 100）：</div>
+                    <div id="adminFarmPetsTuneList" class="grid grid-cols-1 md:grid-cols-2 gap-2"></div>
+                </div>
+
+                <div class="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-emerald-100">
+                    <span class="text-[11px] text-gray-500">💡 儲存微調後，前台排行榜（每 8 小時更新）與輕量索引均維持原狀不變動。</span>
+                    <button type="button" id="adminFarmSaveBtn" onclick="adminSavePlayerFarmTune()"
+                        class="px-5 py-2.5 rounded-xl bg-gradient-to-r from-[#e79aa8] to-[#c96a7b] text-white text-xs font-bold shadow hover:opacity-95 transition">
+                        💾 儲存庭園微調（不更新排行榜）
+                    </button>
+                </div>
+            </div>
+        </div>
+
         <!-- ==================== 1. 📢 發佈討論區官方公告 ==================== -->
         <div class="card-jp rounded-2xl p-5 md:p-6 border-2 border-rose-200 bg-gradient-to-r from-white to-rose-50/40 space-y-4">
             <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
@@ -248,7 +380,7 @@
     <script src="shared/cloud-store.js?v=20261205opt2"></script>
     <!-- 後台共用狀態與頁面模組 -->
     <script src="backend/state.js?v=20261129agerange"></script>
-    <script src="backend/forum.js?v=20261206ret60"></script>
+    <script src="backend/forum.js?v=20261206raceadm9"></script>
     <!-- 渲染左側選單與登入驗證 -->
     <script src="backend/layout.js?v=20261129agerange"></script>
 </body>
