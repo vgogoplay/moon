@@ -298,7 +298,7 @@
                     </div>
                 </div>
 
-                <!-- 右上：商店 / 手札 / 好友 -->
+                <!-- 右上：商店 / 賽跑 / 好友 -->
                 <div class="flex items-center gap-1.5 shrink-0">
                     <button type="button" id="openPetShopHudBtn" onclick="openPetShopModal()" class="washi-square-btn" title="御花園寵物商店">
                         <svg width="23" height="23" viewBox="0 0 32 32">
@@ -310,15 +310,15 @@
                         <span class="text-[10px] font-black leading-tight mt-0.5">商店</span>
                     </button>
 
-                    <button type="button" onclick="openModalPanel('farmLogsModal')" class="washi-square-btn" title="花園手札">
+                    <button type="button" id="openPetRaceHudBtn" onclick="openPetRaceModalDirect()" class="washi-square-btn" title="週三／週六寵物賽跑大賽">
                         <svg width="23" height="23" viewBox="0 0 32 32">
-                            <rect x="6" y="4" width="20" height="24" rx="4" fill="#fffdf8" stroke="#593a28" stroke-width="2.4"/>
-                            <line x1="11" y1="4" x2="11" y2="28" stroke="#c9935b" stroke-width="2"/>
-                            <line x1="15" y1="11" x2="22" y2="11" stroke="#8c6d53" stroke-width="1.8" stroke-linecap="round"/>
-                            <line x1="15" y1="16" x2="22" y2="16" stroke="#8c6d53" stroke-width="1.8" stroke-linecap="round"/>
-                            <path d="M20 4 V12 L22.2 10.2 L24.5 12 V4" fill="#e55b69" stroke="#593a28" stroke-width="1.6"/>
+                            <path d="M9 6 H23 V13 C23 17.5 19.8 20.5 16 20.5 C12.2 20.5 9 17.5 9 13 Z" fill="#ffd24c" stroke="#593a28" stroke-width="2.2" stroke-linejoin="round"/>
+                            <path d="M9 8 H5.5 C4.5 8 4 9 4.2 10.2 C4.6 12.6 6.5 14.2 9 14.5" fill="none" stroke="#593a28" stroke-width="2" stroke-linecap="round"/>
+                            <path d="M23 8 H26.5 C27.5 8 28 9 27.8 10.2 C27.4 12.6 25.5 14.2 23 14.5" fill="none" stroke="#593a28" stroke-width="2" stroke-linecap="round"/>
+                            <line x1="16" y1="20.5" x2="16" y2="25" stroke="#593a28" stroke-width="2.4"/>
+                            <rect x="10.5" y="24.5" width="11" height="3.5" rx="1.5" fill="#e55b69" stroke="#593a28" stroke-width="1.8"/>
                         </svg>
-                        <span class="text-[10px] font-black leading-tight mt-0.5">手札</span>
+                        <span class="text-[10px] font-black leading-tight mt-0.5">賽跑</span>
                     </button>
 
                     <button type="button" onclick="openModalPanel('friendsVisitModal')" class="washi-square-btn" title="拜訪好友與隨機串門">
@@ -644,9 +644,9 @@
                 <div id="farmPlotsGrid" class="relative z-10 grid grid-cols-3 gap-x-2 sm:gap-x-4 gap-y-4"></div>
             </div>
 
-            <!-- 3B. 🐔 後山小牧場區（專屬日系木柵欄雞舍草地，購買的小雞會像貓狗一樣在牧場走動與下蛋） -->
-            <div id="chickenRanchSection" class="max-w-2xl mx-auto px-3 pt-1 pb-2">
-                <!-- 由 farm.js 動態渲染小牧場視覺場景與走動小雞 -->
+            <!-- 3B. 🐔 後山小牧場區（專屬日系木柵欄雞舍草地，內含雞舍、飼料盆與每日收蛋委託告示牌圖示） -->
+            <div id="chickenRanchSection" class="max-w-2xl mx-auto px-3 pt-1 pb-3">
+                <!-- 由 farm.js 動態渲染小牧場視覺場景、收蛋委託圖示與走動小雞 -->
             </div>
 
 
@@ -670,14 +670,12 @@
             <button type="button" id="toolBtn_bag" onclick="openGardenBagModal()" class="washi-square-btn dock-3-btn" title="開啟御花園材料與道具背包">
                 <span class="text-xl leading-none">🎒</span>
                 <span class="text-xs font-black mt-0.5">背包</span>
-                <span id="dockBagCountBadge" class="hidden washi-badge">0</span>
             </button>
 
             <!-- 3. 寵物（有買寵物才顯示，點擊查看寵物相關資訊與餵食） -->
             <button type="button" id="toolBtn_pet" onclick="openMyPetsInfoModal()" class="hidden washi-square-btn dock-3-btn">
                 <span class="text-xl leading-none">🐾</span>
                 <span class="text-xs font-black mt-0.5">寵物</span>
-                <span id="dockPetCountBadge" class="washi-badge">1</span>
             </button>
 
             <!-- 4. 回主頁 -->
@@ -726,6 +724,16 @@
                 <button type="button" onclick="closeModalPanel('friendsVisitModal')" class="text-[#5a3e2b] hover:text-black font-black text-lg">✕</button>
             </div>
             <div class="p-4 space-y-3 max-h-[75vh] overflow-y-auto">
+                <!-- 陌生訪客手札（置頂於好友視窗最上方：預設顯示 3 則、共 9 則分 3 頁、近 9 筆保留 2 天） -->
+                <div class="p-3 rounded-2xl bg-[#fffdf8] border-2.5 border-[#6b4430] space-y-2">
+                    <div class="flex items-center justify-between gap-2">
+                        <span class="font-jp-serif text-xs font-black text-[#5a3e2b]">📖 陌生訪客手札（近 9 筆・保留 2 天）</span>
+                        <span id="farmLogsCountBadge" class="px-2 py-0.5 rounded-full bg-[#ffe6ec] border border-[#8f4452]/40 text-[10px] font-black text-[#8f4452]">共 0 則</span>
+                    </div>
+                    <div id="farmLogsList" class="space-y-1.5 text-xs font-bold"></div>
+                    <div id="farmLogsPaginationBar" class="flex items-center justify-between gap-2 pt-1 border-t border-dashed border-[#6b4430]/30 text-[11px] font-black text-[#5a3e2b]"></div>
+                </div>
+
                 <div class="p-3 rounded-2xl bg-[#fff4d4] border-2.5 border-[#6b4430] space-y-1.5">
                     <div class="flex items-center justify-between gap-2">
                         <div class="min-w-0">
@@ -743,6 +751,9 @@
 
                 <div class="text-xs font-black text-[#5a3e2b] pt-1">💌 我的七日紅線好友名單：</div>
                 <div id="farmFriendsList" class="space-y-2"></div>
+
+                <div class="text-xs font-black text-[#5a3e2b] pt-2 border-t-2 border-dashed border-[#6b4430]/30">🏅 御花園風雲榜（前 5 名）：</div>
+                <div id="farmFriendsLeaderboardSection" class="space-y-2"></div>
             </div>
         </div>
     </div>
@@ -770,18 +781,7 @@
         </div>
     </div>
 
-    <!-- ==================== 彈窗 4：庭園手札紀錄（僅保留近 10 筆） ==================== -->
-    <div id="farmLogsModal" onclick="if(event.target===this) closeModalPanel('farmLogsModal')" class="hidden fixed inset-0 bg-black/50 backdrop-blur-xs z-50 flex items-center justify-center p-4">
-        <div class="shrine-modal-card max-w-md w-full overflow-hidden">
-            <div class="bg-gradient-to-r from-[#ffe6ec] to-[#f8e7c8] border-b-3 border-[#6b4430] px-5 py-3.5 flex items-center justify-between">
-                <h3 class="font-jp-serif font-black text-base text-[#5a3e2b]">📖 陌生訪客手札（近 10 筆・保留 2 天）</h3>
-                <button type="button" onclick="closeModalPanel('farmLogsModal')" class="text-[#5a3e2b] hover:text-black font-black text-lg">✕</button>
-            </div>
-            <div class="p-4 space-y-2 max-h-[70vh] overflow-y-auto">
-                <div id="farmLogsList" class="space-y-2 text-xs font-bold"></div>
-            </div>
-        </div>
-    </div>
+
 
     <!-- ==================== 彈窗 5：陌生人澆水累積 100 次・庭園主人加好友確認視窗 ==================== -->
     <div id="strangerFriendOfferModal" class="hidden fixed inset-0 bg-black/55 backdrop-blur-xs z-50 flex items-center justify-center p-4">
@@ -889,7 +889,18 @@
         </div>
     </div>
 
+    <!-- ==================== 彈窗 13：📜 每日牧場收蛋委託視窗（點擊牧場內收蛋委託圖示開啟） ==================== -->
+    <div id="dailyEggQuestModal" onclick="if(event.target===this) closeModalPanel('dailyEggQuestModal')" class="hidden fixed inset-0 bg-black/50 backdrop-blur-xs z-50 flex items-center justify-center p-4">
+        <div class="shrine-modal-card max-w-md w-full overflow-hidden" onclick="event.stopPropagation()">
+            <div class="bg-gradient-to-r from-[#fff3c4] via-[#ffe6ec] to-[#f8e7c8] border-b-3 border-[#6b4430] px-5 py-3.5 flex items-center justify-between">
+                <h3 class="font-jp-serif font-black text-base text-[#5a3e2b]">📜 每日牧場收蛋委託</h3>
+                <button type="button" onclick="closeModalPanel('dailyEggQuestModal')" class="text-[#5a3e2b] hover:text-black font-black text-lg">✕</button>
+            </div>
+            <div id="dailyEggQuestModalBody" class="p-4 sm:p-5 space-y-3.5 max-h-[80vh] overflow-y-auto"></div>
+        </div>
+    </div>
+
     <script src="../shared/auth.js?v=20261130jp28"></script>
-    <script src="farm.js?v=20261205opt15"></script>
+    <script src="farm.js?v=20261206opt73"></script>
 </body>
 </html>
