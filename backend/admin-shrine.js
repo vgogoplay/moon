@@ -6,8 +6,8 @@ function getAdminShrineLevelStepExp(level) {
     const lv = Math.max(1, Math.floor(Number(level) || 1));
     if (lv <= 4) return 100;
     if (lv <= 9) return 100 + (lv - 4) * 50;
-    if (lv <= 14) return 350 + (lv - 9) * 80;
-    return 750 + (lv - 14) * 120;
+    if (lv <= 14) return 350 + (lv - 9) * 100;
+    return 850 + (lv - 14) * 200;
 }
 
 function computeAdminShrineLevelFromExp(expVal) {
@@ -719,7 +719,8 @@ async function forceRefreshFrontendLeaderboard() {
         });
 
         list.sort((a, b) => (b.level - a.level) || (b.exp - a.exp));
-        const top5 = list.slice(0, 5);
+        const top10 = list.slice(0, 10);
+        const top5 = top10.slice(0, 5);
 
         const coopPairs = [];
         if (coopMap && typeof coopMap === 'object') {
@@ -752,17 +753,18 @@ async function forceRefreshFrontendLeaderboard() {
             });
         }
         coopPairs.sort((a, b) => (b.completedCount - a.completedCount) || (b.updatedAt - a.updatedAt));
-        const coopTop5 = coopPairs.slice(0, 5);
+        const coopTop10 = coopPairs.slice(0, 10);
+        const coopTop5 = coopTop10.slice(0, 5);
 
         const slotKey = getAdminTaipei8HourSlotKey();
 
-        const friendsLevelTop5 = top5.map(p => ({
+        const friendsLevelTop10 = top10.map(p => ({
             id: String(p.id || '').trim(),
             nickname: String(p.name || `玩家_${p.id}`).trim(),
             level: Math.max(1, Number(p.level || 1)),
             exp: Math.max(0, Number(p.exp || 0))
         }));
-        const friendsCoopTop5 = coopTop5.map(c => ({
+        const friendsCoopTop10 = coopTop10.map(c => ({
             pairKey: String(c.pairKey || '').trim(),
             idA: String(c.idA || '').trim(),
             idB: String(c.idB || '').trim(),
@@ -776,13 +778,17 @@ async function forceRefreshFrontendLeaderboard() {
             putAdminShrineNode('yuelao_farm_leaderboard_8h', {
                 slotKey,
                 top5,
+                top10,
                 coopTop5,
+                coopTop10,
                 forceRefreshedAt: nowTs,
                 updatedAt: nowTs
             }),
             putAdminShrineNode('yuelao_farm_friends_leaderboard_8h', {
-                levelTop5: friendsLevelTop5,
-                coopTop5: friendsCoopTop5,
+                levelTop5: friendsLevelTop10.slice(0, 5),
+                levelTop10: friendsLevelTop10,
+                coopTop5: friendsCoopTop10.slice(0, 5),
+                coopTop10: friendsCoopTop10,
                 forceRefreshedAt: nowTs,
                 updatedAt: nowTs
             })
@@ -794,17 +800,19 @@ async function forceRefreshFrontendLeaderboard() {
 
         try {
             localStorage.removeItem('yuelao_shrine_leaderboard_8h_v1');
+            localStorage.removeItem('yuelao_shrine_leaderboard_8h_v2');
             localStorage.removeItem('yuelao_farm_friends_lb_8h_v2');
+            localStorage.removeItem('yuelao_farm_friends_lb_8h_v3');
         } catch (e) {}
 
-        const summaryLines = top5.length > 0
-            ? top5.map((p, idx) => `${idx + 1}. ${p.name}（Lv.${p.level} / ${p.exp} EXP）`).join('\n')
+        const summaryLines = top10.length > 0
+            ? top10.map((p, idx) => `${idx + 1}. ${p.name}（Lv.${p.level} / ${p.exp} EXP）`).join('\n')
             : '（目前尚無庭園紀錄）';
 
         if (typeof showAdminToast === 'function') {
-            showAdminToast('🏆 已立即刷新前台御花園 Top5 排行榜！');
+            showAdminToast('🏆 已立即刷新前台與御花園 Top10 排行榜！');
         }
-        alert(`🏆 已立即更新雲端前台 Top5 排行榜！\n\n目前最新前 5 名：\n${summaryLines}`);
+        alert(`🏆 已立即更新雲端前台與御花園 Top10 排行榜！\n\n目前最新前 10 名：\n${summaryLines}`);
     } catch (err) {
         alert(`⚠️ 刷新前台排行榜失敗：${(err && err.message) || '連線錯誤'}`);
     } finally {

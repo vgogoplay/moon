@@ -1454,14 +1454,14 @@ function getSeedConfig(seedId) {
 // 經驗值升等規則：
 // Lv.1 ~ Lv.4：固定每等 100 EXP（Lv.1→2、Lv.2→3、Lv.3→4、Lv.4→5 皆為 100）
 // Lv.5 ~ Lv.9：每等遞增 +50 EXP（150 / 200 / 250 / 300 / 350）
-// Lv.10 ~ Lv.14：每等遞增 +80 EXP（430 / 510 / 590 / 670 / 750）
-// Lv.15 以上：每等遞增 +120 EXP（870 / 990 / 1110 ...）
+// Lv.10 ~ Lv.14：每等遞增 +100 EXP（450 / 550 / 650 / 750 / 850）
+// Lv.15 以上：每等遞增 +200 EXP（1050 / 1250 / 1450 ...）
 function getLevelStepExp(level) {
     const lv = Math.max(1, Math.floor(Number(level) || 1));
     if (lv <= 4) return 100;
     if (lv <= 9) return 100 + (lv - 4) * 50;
-    if (lv <= 14) return 350 + (lv - 9) * 80;
-    return 750 + (lv - 14) * 120;
+    if (lv <= 14) return 350 + (lv - 9) * 100;
+    return 850 + (lv - 14) * 200;
 }
 
 function getLevelProgressInfo(expVal) {
@@ -2821,21 +2821,36 @@ function renderFarmFriendsAndLogs() {
 }
 
 const FRIENDS_MODAL_LB_8H_NODE = 'yuelao_farm_friends_leaderboard_8h';
-const FRIENDS_MODAL_LB_8H_LOCAL_KEY = 'yuelao_farm_friends_lb_8h_v2';
+const FRIENDS_MODAL_LB_8H_LOCAL_KEY = 'yuelao_farm_friends_lb_8h_v3';
 const FRIENDS_MODAL_LB_TTL_MS = 8 * 60 * 60 * 1000; // 與前台一致：每 8 小時更新一次共用榜單快照
-let _friendsModalLbCache = { updatedAt: 0, levelTop5: [], coopTop5: [] };
+let _friendsModalLbCache = { updatedAt: 0, levelTop10: [], coopTop10: [] };
+let _friendsModalLevelPage = 1; // 1 = 第1~5名（可拜訪）, 2 = 第6~10名（僅展示不可拜訪）
+let _friendsModalCoopPage = 1;  // 1 = 第1~5名, 2 = 第6~10名
+
+function switchFriendsModalLevelLbPage(page) {
+    _friendsModalLevelPage = Number(page) === 2 ? 2 : 1;
+    renderFriendsModalLeaderboard();
+}
+function switchFriendsModalCoopLbPage(page) {
+    _friendsModalCoopPage = Number(page) === 2 ? 2 : 1;
+    renderFriendsModalLeaderboard();
+}
+window.switchFriendsModalLevelLbPage = switchFriendsModalLevelLbPage;
+window.switchFriendsModalCoopLbPage = switchFriendsModalCoopLbPage;
 
 function normalizeFriendsModalLbSnapshot(raw, nowTs = Date.now()) {
     if (!raw || typeof raw !== 'object') return null;
     const updatedAt = Number(raw.updatedAt || 0);
     if (updatedAt <= 0 || (nowTs - updatedAt) >= FRIENDS_MODAL_LB_TTL_MS) return null;
-    const levelTop5 = Array.isArray(raw.levelTop5) ? raw.levelTop5.slice(0, 5) : [];
-    const coopTop5 = Array.isArray(raw.coopTop5) ? raw.coopTop5.slice(0, 5) : [];
+    const rawLevel = Array.isArray(raw.levelTop10) ? raw.levelTop10 : (Array.isArray(raw.levelTop5) ? raw.levelTop5 : []);
+    const rawCoop = Array.isArray(raw.coopTop10) ? raw.coopTop10 : (Array.isArray(raw.coopTop5) ? raw.coopTop5 : []);
+    const levelTop10 = rawLevel.slice(0, 10);
+    const coopTop10 = rawCoop.slice(0, 10);
     // 確保雙人同心排行榜為「配對組合（nameA / nameB）」格式；若為舊版單人快照則視為過期重算
-    const hasValidCoopPairs = coopTop5.every(item => item && (item.nameA || item.pairKey));
+    const hasValidCoopPairs = coopTop10.every(item => item && (item.nameA || item.pairKey));
     if (!hasValidCoopPairs) return null;
-    if (levelTop5.length === 0 && coopTop5.length === 0) return null;
-    return { updatedAt, levelTop5, coopTop5 };
+    if (levelTop10.length === 0 && coopTop10.length === 0) return null;
+    return { updatedAt, levelTop10, coopTop10 };
 }
 
 async function fetchFriendsModalLeaderboards(forceRefresh = false) {
@@ -2913,20 +2928,21 @@ async function fetchFriendsModalLeaderboards(forceRefresh = false) {
         }
     } catch (e) {}
 
-    let levelTop5 = activePlayers
+    let levelTop10 = activePlayers
         .slice()
         .sort((a, b) => (b.level - a.level) || (b.exp - a.exp))
-        .slice(0, 5)
+        .slice(0, 10)
         .map(p => ({ id: p.id, nickname: p.nickname, level: p.level, exp: p.exp }));
 
-    // 若活躍索引為空，讀取前台 8 小時排行榜快照作為等級前 5 備援（僅取暱稱與等級，不顯示前台稱號）
-    if (levelTop5.length === 0) {
+    // 若活躍索引為空，讀取前台 8 小時排行榜快照作為等級前 10 備援（僅取暱稱與等級，不顯示前台稱號）
+    if (levelTop10.length === 0) {
         try {
             const snap = await fbGet('yuelao_farm_leaderboard_8h');
-            if (snap && Array.isArray(snap.top5) && snap.top5.length > 0) {
-                levelTop5 = snap.top5
+            const snapArr = (snap && Array.isArray(snap.top10)) ? snap.top10 : (snap && Array.isArray(snap.top5) ? snap.top5 : []);
+            if (snapArr.length > 0) {
+                levelTop10 = snapArr
                     .filter(p => p && p.id && String(p.id).trim() !== '__GUEST_VIEWER__')
-                    .slice(0, 5)
+                    .slice(0, 10)
                     .map(p => ({
                         id: String(p.id).trim(),
                         nickname: String(p.name || p.nickname || `玩家_${p.id}`).trim(),
@@ -2937,7 +2953,7 @@ async function fetchFriendsModalLeaderboards(forceRefresh = false) {
         } catch (e2) {}
     }
 
-    // 讀取雙人同心花盆節點 yuelao_coop_pots，整理「暱稱A & 暱稱B」雙人前 5 名（不顯示前台稱號）
+    // 讀取雙人同心花盆節點 yuelao_coop_pots，整理「暱稱A & 暱稱B」雙人前 10 名（不顯示前台稱號）
     const coopPairList = [];
     try {
         const coopMap = await fbGet(COOP_POTS_NODE);
@@ -2971,14 +2987,20 @@ async function fetchFriendsModalLeaderboards(forceRefresh = false) {
         }
     } catch (e3) {}
 
-    const coopTop5 = coopPairList
+    const coopTop10 = coopPairList
         .sort((a, b) => (b.coopCount - a.coopCount) || (b.updatedAt - a.updatedAt))
-        .slice(0, 5);
+        .slice(0, 10);
 
-    const nextSnapshot = { updatedAt: nowTs, levelTop5, coopTop5 };
+    const nextSnapshot = {
+        updatedAt: nowTs,
+        levelTop5: levelTop10.slice(0, 5),
+        levelTop10,
+        coopTop5: coopTop10.slice(0, 5),
+        coopTop10
+    };
     _friendsModalLbCache = nextSnapshot;
     try { localStorage.setItem(FRIENDS_MODAL_LB_8H_LOCAL_KEY, JSON.stringify(nextSnapshot)); } catch (eSave2) {}
-    if (!farmState.isReadOnlyGuest && (levelTop5.length > 0 || coopTop5.length > 0)) {
+    if (!farmState.isReadOnlyGuest && (levelTop10.length > 0 || coopTop10.length > 0)) {
         fbPut(FRIENDS_MODAL_LB_8H_NODE, nextSnapshot).catch(() => {});
     }
     return _friendsModalLbCache;
@@ -2992,29 +3014,61 @@ async function renderFriendsModalLeaderboard() {
         boxEl.innerHTML = `<div class="p-3 rounded-2xl bg-[#fff8eb] border-2 border-[#6b4430] text-center text-[11px] font-bold text-[#785c46]">⏳ 排行榜載入中...</div>`;
     }
 
-    const { levelTop5, coopTop5 } = await fetchFriendsModalLeaderboards(false);
-    const medalIcons = ['🥇', '🥈', '🥉', '4.', '5.'];
+    const { levelTop10, coopTop10 } = await fetchFriendsModalLeaderboards(false);
+    const medalIcons = ['🥇', '🥈', '🥉', '4.', '5.', '6.', '7.', '8.', '9.', '10.'];
     const myId = String(farmState.playerId || '').trim();
     const friendIdSet = new Set((farmState.friends || []).map(f => String(f.id || '').trim()));
 
-    const renderLevelRows = (list) => {
+    if (_friendsModalLevelPage === 2 && (!levelTop10 || levelTop10.length <= 5)) {
+        _friendsModalLevelPage = 1;
+    }
+    if (_friendsModalCoopPage === 2 && (!coopTop10 || coopTop10.length <= 5)) {
+        _friendsModalCoopPage = 1;
+    }
+
+    const renderPageBar = (totalLen, curPage, fnName, isCoop = false) => {
+        if (totalLen <= 5) return '';
+        const p1 = curPage === 1;
+        const p2 = curPage === 2;
+        const activeBtn = isCoop ? 'bg-[#d64550] text-white' : 'bg-[#6b4430] text-white';
+        const idleBtn = 'bg-white text-[#5a3e2b] hover:bg-[#fff4d4]';
+        return `
+            <div class="pt-1 flex items-center justify-between gap-2 text-[10px] font-bold text-[#8c6d53]">
+                <span>${p1 ? (isCoop ? '第 1～5 名' : '第 1～5 名（可拜訪）') : (isCoop ? '第 6～10 名' : '第 6～10 名（不可拜訪）')}</span>
+                <div class="inline-flex items-center gap-1">
+                    <button type="button" onclick="${fnName}(1)"
+                        class="px-2 py-0.5 rounded-md border border-[#6b4430] font-black transition ${p1 ? activeBtn : idleBtn}">1-5名</button>
+                    <button type="button" onclick="${fnName}(2)"
+                        class="px-2 py-0.5 rounded-md border border-[#6b4430] font-black transition ${p2 ? activeBtn : idleBtn}">6-10名</button>
+                </div>
+            </div>
+        `;
+    };
+
+    const renderLevelRows = (list, page) => {
         if (!list || list.length === 0) {
             return `<div class="text-[11px] font-bold text-[#8c6d53] text-center py-2">暫無上榜玩家</div>`;
         }
-        return list.map((p, idx) => {
-            const rankBadge = medalIcons[idx] || `${idx + 1}.`;
+        const startIdx = page === 2 ? 5 : 0;
+        const sliceList = list.slice(startIdx, startIdx + 5);
+        const rows = sliceList.map((p, offset) => {
+            const globalIdx = startIdx + offset;
+            const rankBadge = medalIcons[globalIdx] || `${globalIdx + 1}.`;
             const targetId = String(p.id || '').trim();
             const isMe = Boolean(myId && targetId === myId);
             const isFriend = friendIdSet.has(targetId);
             const isViewing = String(farmState.viewingOwnerId || '').trim() === targetId;
-            const actionBtnHtml = isMe
-                ? `<span class="text-[10px] font-black text-[#8c6d53] px-2 py-1 rounded-lg bg-[#f5e7cc] border border-[#6b4430]/30 shrink-0">我自己</span>`
-                : `<button type="button" onclick="visitFriendFarm('${escapeHtml(targetId)}', '${escapeHtml(p.nickname)}', ${isFriend ? 'true' : 'false'})"
-                    class="px-2.5 py-1 rounded-lg text-[11px] font-black shrink-0 border-2 border-[#593a28] transition ${isViewing
-                        ? 'bg-[#d64550] text-white'
-                        : 'bg-[#ffe27a] hover:bg-[#ffeb9e] text-[#4a3228]'}">
-                    ${isViewing ? '拜訪中' : '拜訪'}
-                </button>`;
+            const canVisitRank = globalIdx < 5; // 僅第 1～5 名可拜訪，第 6～10 名不顯示拜訪按鈕
+            const actionBtnHtml = !canVisitRank
+                ? (isMe ? `<span class="text-[10px] font-black text-[#8c6d53] px-2 py-1 rounded-lg bg-[#f5e7cc] border border-[#6b4430]/30 shrink-0">我自己</span>` : '')
+                : (isMe
+                    ? `<span class="text-[10px] font-black text-[#8c6d53] px-2 py-1 rounded-lg bg-[#f5e7cc] border border-[#6b4430]/30 shrink-0">我自己</span>`
+                    : `<button type="button" onclick="visitFriendFarm('${escapeHtml(targetId)}', '${escapeHtml(p.nickname)}', ${isFriend ? 'true' : 'false'})"
+                        class="px-2.5 py-1 rounded-lg text-[11px] font-black shrink-0 border-2 border-[#593a28] transition ${isViewing
+                            ? 'bg-[#d64550] text-white'
+                            : 'bg-[#ffe27a] hover:bg-[#ffeb9e] text-[#4a3228]'}">
+                        ${isViewing ? '拜訪中' : '拜訪'}
+                    </button>`);
             return `
                 <div class="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-xl bg-white border border-[#6b4430]/40">
                     <div class="flex items-center gap-1.5 min-w-0">
@@ -3026,14 +3080,18 @@ async function renderFriendsModalLeaderboard() {
                 </div>
             `;
         }).join('');
+        return rows + renderPageBar(list.length, page, 'switchFriendsModalLevelLbPage', false);
     };
 
-    const renderCoopRows = (list) => {
+    const renderCoopRows = (list, page) => {
         if (!list || list.length === 0) {
             return `<div class="text-[11px] font-bold text-[#8c6d53] text-center py-2">暫無上榜組合</div>`;
         }
-        return list.map((p, idx) => {
-            const rankBadge = medalIcons[idx] || `${idx + 1}.`;
+        const startIdx = page === 2 ? 5 : 0;
+        const sliceList = list.slice(startIdx, startIdx + 5);
+        const rows = sliceList.map((p, offset) => {
+            const globalIdx = startIdx + offset;
+            const rankBadge = medalIcons[globalIdx] || `${globalIdx + 1}.`;
             const pairTitle = `${p.nameA} & ${p.nameB}`;
             return `
                 <div class="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-xl bg-white border border-[#6b4430]/40">
@@ -3045,23 +3103,24 @@ async function renderFriendsModalLeaderboard() {
                 </div>
             `;
         }).join('');
+        return rows + renderPageBar(list.length, page, 'switchFriendsModalCoopLbPage', true);
     };
 
     boxEl.innerHTML = `
         <div class="grid grid-cols-1 gap-2.5">
             <div class="p-3 rounded-2xl bg-[#fff8eb] border-2 border-[#6b4430] space-y-1.5">
                 <div class="text-xs font-black text-[#5a3e2b] flex items-center justify-between">
-                    <span>🏆 等級排行榜前 5 名</span>
+                    <span>🏆 等級排行榜前 10 名</span>
                     <span class="text-[10px] font-bold text-[#8c6d53]">每 8 小時更新</span>
                 </div>
-                <div class="space-y-1.5">${renderLevelRows(levelTop5)}</div>
+                <div class="space-y-1.5">${renderLevelRows(levelTop10, _friendsModalLevelPage)}</div>
             </div>
             <div class="p-3 rounded-2xl bg-[#fff0f3] border-2 border-[#6b4430] space-y-1.5">
                 <div class="text-xs font-black text-[#8f4452] flex items-center justify-between">
-                    <span>💞 雙人同心排行榜前 5 名</span>
+                    <span>💞 雙人同心排行榜前 10 名</span>
                     <span class="text-[10px] font-bold text-[#8c6d53]">每 8 小時更新</span>
                 </div>
-                <div class="space-y-1.5">${renderCoopRows(coopTop5)}</div>
+                <div class="space-y-1.5">${renderCoopRows(coopTop10, _friendsModalCoopPage)}</div>
             </div>
         </div>
     `;
@@ -3240,11 +3299,37 @@ async function waterPlot(plotIdx) {
         const waterExpGain = applyExpBonus(farmState.viewingIsFriend ? 3 : 2, farmState.myFarm);
         farmState.myFarm.coins += waterCoinGain;
         farmState.myFarm.exp = Number(farmState.myFarm.exp || 0) + waterExpGain;
-        const ownerLogs = !farmState.viewingIsFriend
-            ? sanitizeVisitorLogsList([
-                { id: `LOG_${nowTs}`, text: `💧 陌生訪客「${farmState.nickname}」幫你的第 ${plotIdx + 1} 號花盆澆了水！`, time: timeStr, ts: nowTs },
-                ...(freshOwnerFarm.logs || [])
-              ], nowTs)
+        const ownerWaterBonusExp = triggeredCatWaterBonus ? 5 : 0;
+        let nextOwnerExp = Number(freshOwnerFarm.exp || 0);
+        if (ownerWaterBonusExp > 0) {
+            nextOwnerExp += ownerWaterBonusExp;
+            freshOwnerFarm.exp = nextOwnerExp;
+        }
+        const waterBonusPetSpecies = triggeredCatWaterBonus
+            ? (triggeredCatWaterBonus.type === 'rabbit' ? '守護兔子' : '守護貓咪')
+            : '';
+        const waterBonusPetIcon = triggeredCatWaterBonus
+            ? (triggeredCatWaterBonus.type === 'rabbit' ? '🐰' : '🐱')
+            : '';
+        const extraLogEntries = [];
+        if (!farmState.viewingIsFriend) {
+            extraLogEntries.push({
+                id: `LOG_${nowTs}`,
+                text: `💧 陌生訪客「${farmState.nickname}」幫你的第 ${plotIdx + 1} 號花盆澆了水！`,
+                time: timeStr,
+                ts: nowTs
+            });
+        }
+        if (triggeredCatWaterBonus) {
+            extraLogEntries.push({
+                id: `LOG_${nowTs}_CAT`,
+                text: `${waterBonusPetIcon} ${waterBonusPetSpecies}「${triggeredCatWaterBonus.name}」在「${farmState.nickname}」澆水時施展減時 -3% 魔法，主人經驗 +${ownerWaterBonusExp} EXP！`,
+                time: timeStr,
+                ts: nowTs + 1
+            });
+        }
+        const ownerLogs = extraLogEntries.length > 0
+            ? sanitizeVisitorLogsList([...extraLogEntries, ...(freshOwnerFarm.logs || [])], nowTs)
             : sanitizeVisitorLogsList(freshOwnerFarm.logs || [], nowTs);
         freshOwnerFarm.logs = ownerLogs;
 
@@ -3256,6 +3341,9 @@ async function waterPlot(plotIdx) {
             logs: ownerLogs,
             updatedAt: nowTs
         };
+        if (ownerWaterBonusExp > 0) {
+            patchOwnerPayload.exp = nextOwnerExp;
+        }
 
         if (!farmState.viewingIsFriend) {
             const countsMap = { ...(freshOwnerFarm.strangerWaterCounts || {}) };
@@ -3288,7 +3376,7 @@ async function waterPlot(plotIdx) {
         farmState.viewingFarm.plots[plotKey].waterCount = nextWaterCount;
 
         renderAllFarmUI();
-        await Promise.all([
+        const waterDbTasks = [
             fbPatch(`${FARM_ROOT_NODE}/${ownerId}`, patchOwnerPayload),
             fbPatch(`${FARM_ROOT_NODE}/${farmState.playerId}`, {
                 coins: farmState.myFarm.coins,
@@ -3297,11 +3385,15 @@ async function waterPlot(plotIdx) {
                 updatedAt: nowTs
             }),
             syncFarmLightIndex(farmState.playerId, farmState.nickname, farmState.myFarm.exp)
-        ]);
+        ];
+        if (ownerWaterBonusExp > 0) {
+            waterDbTasks.push(syncFarmLightIndex(ownerId, freshOwnerFarm.ownerName || `玩家_${ownerId}`, nextOwnerExp, true, nowTs, freshOwnerFarm.coopCompletedCount));
+        }
+        await Promise.all(waterDbTasks);
         const catBonusLine = triggeredCatWaterBonus
             ? (triggeredCatWaterBonus.type === 'rabbit'
-                ? `\n🐰 觸發守護兔子「${triggeredCatWaterBonus.name}」魔法（7% 機率）！本次澆水時間縮短提升為 -3%！`
-                : `\n🐱 觸發守護貓咪「${triggeredCatWaterBonus.name}」魔法（10% 機率）！本次澆水時間縮短提升為 -3%！`)
+                ? `\n🐰 觸發守護兔子「${triggeredCatWaterBonus.name}」魔法（7% 機率）！本次澆水時間縮短提升為 -3%，園主「${freshOwnerFarm.ownerName}」獲得 +${ownerWaterBonusExp} 經驗！`
+                : `\n🐱 觸發守護貓咪「${triggeredCatWaterBonus.name}」魔法（10% 機率）！本次澆水時間縮短提升為 -3%，園主「${freshOwnerFarm.ownerName}」獲得 +${ownerWaterBonusExp} 經驗！`)
             : '';
         showFarmToast(
             `💧 澆水加速成功（縮短 ${selfReducePct}%）`,
@@ -3447,26 +3539,32 @@ async function stealFriendPlot(plotIdx) {
             };
             friendFarmLatest.plots[plotKey].stolenBy = { ...stolenMap, [farmState.playerId]: blockRecord };
 
-            // 🐶 狗狗（10%）/ 🐰 兔子（7%）反擊技能：依序逐隻比對飽足寵物，若第 1 隻拿到錢則後續不再比對；若沒拿到則換下一隻繼續比對！
+            // 🐶 狗狗（10%）/ 🐰 兔子（7%）反擊技能：依序逐隻比對飽足寵物，若第 1 隻反擊成功則後續不再比對；反擊成功主人額外獲得 +5 經驗值！
+            let counterTriggered = false;
             let dogCounterAmount = 0;
+            const ownerCounterExpGain = 5;
             let counterPetObj = null;
             let nextOwnerCoins = Number(friendFarmLatest.coins || 0);
+            let nextOwnerExp = Number(friendFarmLatest.exp || 0);
             const thiefCurCoins = Math.max(0, Number(farmState.myFarm.coins || 0));
 
             for (const candidatePet of defInfo.activeFedPets) {
                 const counterRate = candidatePet.type === 'dog' ? 0.1 : (candidatePet.type === 'rabbit' ? 0.07 : 0);
                 const counterMultiplier = (candidatePet.type === 'dog' || candidatePet.type === 'rabbit') ? 2 : 1; // 🐶 狗狗與 🐰 兔子反擊皆反拿 2 倍金額
                 if (counterRate > 0 && Math.random() < counterRate) {
+                    counterTriggered = true;
+                    counterPetObj = candidatePet;
                     const targetCounterCoins = stealGain * counterMultiplier;
                     const gainFromThief = Math.min(thiefCurCoins, targetCounterCoins);
                     if (gainFromThief > 0) {
                         dogCounterAmount = gainFromThief;
-                        counterPetObj = candidatePet;
                         farmState.myFarm.coins = thiefCurCoins - dogCounterAmount;
                         nextOwnerCoins += dogCounterAmount;
                         friendFarmLatest.coins = nextOwnerCoins;
-                        break; // 已成功反拿到錢，後續寵物不再比對
                     }
+                    nextOwnerExp += ownerCounterExpGain;
+                    friendFarmLatest.exp = nextOwnerExp;
+                    break; // 已成功觸發反擊，後續寵物不再比對
                 }
             }
 
@@ -3475,8 +3573,10 @@ async function stealFriendPlot(plotIdx) {
             const petSound = petObj.type === 'dog' ? '汪汪！' : (petObj.type === 'rabbit' ? '噗噗！' : '喵嗚！');
 
             const counterIcon = petObj.type === 'rabbit' ? '🐰' : '🐶';
-            const logText = dogCounterAmount > 0
-                ? `🛡️${counterIcon} ${petSpecies}「${petObj.name}」成功阻擋「${farmState.nickname}」偷摘第 ${plotIdx + 1} 號花盆「${seed.name}」，並反擊奪回 +${dogCounterAmount} 金幣給主人！`
+            const logText = counterTriggered
+                ? (dogCounterAmount > 0
+                    ? `🛡️${counterIcon} ${petSpecies}「${petObj.name}」成功阻擋「${farmState.nickname}」偷摘第 ${plotIdx + 1} 號花盆「${seed.name}」，並反擊奪回 +${dogCounterAmount} 金幣、主人經驗 +${ownerCounterExpGain} EXP！`
+                    : `🛡️${counterIcon} ${petSpecies}「${petObj.name}」成功阻擋「${farmState.nickname}」偷摘第 ${plotIdx + 1} 號花盆「${seed.name}」，並觸發反擊讓主人經驗 +${ownerCounterExpGain} EXP！`)
                 : `🛡️ ${petSpecies}「${petObj.name}」英勇驅趕了想偷摘第 ${plotIdx + 1} 號花盆「${seed.name}」的「${farmState.nickname}」！`;
 
             const blockLogs = sanitizeVisitorLogsList([
@@ -3496,14 +3596,20 @@ async function stealFriendPlot(plotIdx) {
                 logs: blockLogs,
                 updatedAt: nowTs
             };
-            if (dogCounterAmount > 0) {
-                ownerPatchPayload.coins = nextOwnerCoins;
+            if (counterTriggered) {
+                ownerPatchPayload.exp = nextOwnerExp;
+                if (dogCounterAmount > 0) {
+                    ownerPatchPayload.coins = nextOwnerCoins;
+                }
             }
 
             const dbOps = [
                 fbPut(`${FARM_ROOT_NODE}/${friendId}/plots/${plotKey}/stolenBy/${farmState.playerId}`, blockRecord),
                 fbPatch(`${FARM_ROOT_NODE}/${friendId}`, ownerPatchPayload)
             ];
+            if (counterTriggered) {
+                dbOps.push(syncFarmLightIndex(friendId, friendFarmLatest.ownerName || `玩家_${friendId}`, nextOwnerExp, true, nowTs, friendFarmLatest.coopCompletedCount));
+            }
             if (dogCounterAmount > 0) {
                 dbOps.push(fbPatch(`${FARM_ROOT_NODE}/${farmState.playerId}`, {
                     coins: farmState.myFarm.coins,
@@ -3512,10 +3618,10 @@ async function stealFriendPlot(plotIdx) {
             }
             await Promise.all(dbOps);
 
-            const penaltyHint = dogCounterAmount > 0
+            const penaltyHint = counterTriggered
                 ? (petObj.type === 'rabbit'
-                    ? `\n🐰 觸發守護兔子反擊（7% 機率）！你損失了 ${dogCounterAmount} 金幣並直接轉給園主「${friendFarmLatest.ownerName}」！`
-                    : `\n🐶 觸發守護狗狗反擊（10% 機率）！你損失了 ${dogCounterAmount} 金幣並直接轉給園主「${friendFarmLatest.ownerName}」！`)
+                    ? `\n🐰 觸發守護兔子反擊（7% 機率）！你損失了 ${dogCounterAmount} 金幣，園主「${friendFarmLatest.ownerName}」獲得 +${dogCounterAmount} 金幣與 +${ownerCounterExpGain} 經驗！`
+                    : `\n🐶 觸發守護狗狗反擊（10% 機率）！你損失了 ${dogCounterAmount} 金幣，園主「${friendFarmLatest.ownerName}」獲得 +${dogCounterAmount} 金幣與 +${ownerCounterExpGain} 經驗！`)
                 : '';
             showFarmToast(
                 `🛡️ 被${petSpecies}「${petObj.name}」擋下來了！`,
@@ -5125,7 +5231,7 @@ function renderPetShopModal() {
                     <div class="p-2 rounded-xl bg-white border-2 border-[#6b4430] flex flex-col items-center text-center space-y-1">
                         ${getPatrolPetSvg('dog', true, 48)}
                         <div class="text-[11px] font-black text-[#4a3228]">🐶 守護狗狗</div>
-                        <div class="text-[9px] font-bold text-[#6e503b] leading-snug flex-1">隨機3色・擋偷10%機率反扣2倍金幣給主人</div>
+                        <div class="text-[9px] font-bold text-[#6e503b] leading-snug flex-1">隨機3色・擋偷10%反扣2倍金幣＋主人經驗+5</div>
                         <button type="button" onclick="buyGardenPet('dog')"
                             class="w-full py-1.5 px-1 rounded-lg bg-gradient-to-b from-[#ff9eb5] to-[#e06883] border-2 border-[#593a28] text-white text-[10px] font-black shadow-2xs">
                             ${nextPrice} 元領養
@@ -5135,7 +5241,7 @@ function renderPetShopModal() {
                     <div class="p-2 rounded-xl bg-white border-2 border-[#6b4430] flex flex-col items-center text-center space-y-1">
                         ${getPatrolPetSvg('cat', true, 48)}
                         <div class="text-[11px] font-black text-[#4a3228]">🐱 守護貓咪</div>
-                        <div class="text-[9px] font-bold text-[#6e503b] leading-snug flex-1">隨機3色・訪客澆水10%機率減時 -3%</div>
+                        <div class="text-[9px] font-bold text-[#6e503b] leading-snug flex-1">隨機3色・訪客澆水10%減時-3%＋主人經驗+5</div>
                         <button type="button" onclick="buyGardenPet('cat')"
                             class="w-full py-1.5 px-1 rounded-lg bg-gradient-to-b from-[#ff9eb5] to-[#e06883] border-2 border-[#593a28] text-white text-[10px] font-black shadow-2xs">
                             ${nextPrice} 元領養
@@ -5145,7 +5251,7 @@ function renderPetShopModal() {
                     <div class="p-2 rounded-xl bg-white border-2 border-[#6b4430] flex flex-col items-center text-center space-y-1">
                         ${getPatrolPetSvg('rabbit', true, 48)}
                         <div class="text-[11px] font-black text-[#4a3228]">🐰 守護兔子</div>
-                        <div class="text-[9px] font-bold text-[#6e503b] leading-snug flex-1">隨機3色・兼備狗+貓能力（各 7%・反扣2倍金幣）</div>
+                        <div class="text-[9px] font-bold text-[#6e503b] leading-snug flex-1">隨機3色・兼備狗+貓能力（各7%・觸發皆經驗+5）</div>
                         <button type="button" onclick="buyGardenPet('rabbit')"
                             class="w-full py-1.5 px-1 rounded-lg bg-gradient-to-b from-[#ff9eb5] to-[#e06883] border-2 border-[#593a28] text-white text-[10px] font-black shadow-2xs">
                             ${nextPrice} 元領養

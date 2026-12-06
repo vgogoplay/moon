@@ -2322,9 +2322,11 @@ function openShrineGardenPortal(targetVisitOwnerId = '', targetVisitOwnerName = 
 }
 window.openShrineGardenPortal = openShrineGardenPortal;
 
-const SHRINE_LEADERBOARD_8H_CACHE_KEY = 'yuelao_shrine_leaderboard_8h_v1';
+const SHRINE_LEADERBOARD_8H_CACHE_KEY = 'yuelao_shrine_leaderboard_8h_v2';
 const SHRINE_LEADERBOARD_CLOUD_NODE = 'yuelao_farm_leaderboard_8h';
 let currentShrineLeaderboardMode = 'level'; // 'level' (等級榜) | 'coop' (雙人榜)
+let currentShrineLeaderboardPage = 1; // 1 = 第1~5名（可參觀）, 2 = 第6~10名（僅展示不可參觀）
+let cachedShrineLeaderboardData = { slotKey: '', top10: [], coopTop10: [] };
 
 function syncShrineRankTabButtonsUI(mode) {
     const activeCls = 'text-[11px] px-3 py-0.5 rounded-full bg-[#c96a7b] text-white font-bold shadow-2xs transition cursor-pointer';
@@ -2344,10 +2346,26 @@ function syncShrineRankTabButtonsUI(mode) {
 function switchShrineGardenLeaderboardMode(mode) {
     const nextMode = (mode === 'coop') ? 'coop' : 'level';
     currentShrineLeaderboardMode = nextMode;
+    currentShrineLeaderboardPage = 1;
     syncShrineRankTabButtonsUI(nextMode);
-    renderHomeShrineGardenLeaderboard();
+    if (cachedShrineLeaderboardData.top10.length > 0 || cachedShrineLeaderboardData.coopTop10.length > 0) {
+        renderActiveShrineLeaderboardView(cachedShrineLeaderboardData.top10, cachedShrineLeaderboardData.coopTop10, getTaipei8HourSlotInfo());
+    } else {
+        renderHomeShrineGardenLeaderboard();
+    }
 }
 window.switchShrineGardenLeaderboardMode = switchShrineGardenLeaderboardMode;
+
+function switchShrineGardenLeaderboardPage(page) {
+    const nextPage = Number(page) === 2 ? 2 : 1;
+    currentShrineLeaderboardPage = nextPage;
+    if (cachedShrineLeaderboardData.top10.length > 0 || cachedShrineLeaderboardData.coopTop10.length > 0) {
+        renderActiveShrineLeaderboardView(cachedShrineLeaderboardData.top10, cachedShrineLeaderboardData.coopTop10, getTaipei8HourSlotInfo());
+    } else {
+        renderHomeShrineGardenLeaderboard();
+    }
+}
+window.switchShrineGardenLeaderboardPage = switchShrineGardenLeaderboardPage;
 
 // 取得台灣時間（UTC+8）每 8 小時時段識別碼（00:00 / 08:00 / 16:00 更新）
 function getTaipei8HourSlotInfo() {
@@ -2387,8 +2405,29 @@ const SHRINE_COOP_TOP5_TITLES = [
     '拜月老不如拜花神'
 ];
 
-function renderShrineTop5ItemsHtml(top5, slotInfo) {
-    const medals = ['🥇', '🥈', '🥉', '4️⃣', '5️⃣'];
+function renderShrinePaginationBarHtml(totalCount, currentPage) {
+    if (totalCount <= 5) return '';
+    const p1Active = currentPage === 1;
+    const p2Active = currentPage === 2;
+    return `
+        <div class="pt-1.5 flex items-center justify-between gap-2 text-[11px]">
+            <span class="text-gray-400 font-medium">${p1Active ? '第 1～5 名（點擊可參觀庭園）' : '第 6～10 名（僅展示排名）'}</span>
+            <div class="inline-flex items-center gap-1 bg-pink-50/90 p-0.5 rounded-full border border-pink-200">
+                <button type="button" onclick="switchShrineGardenLeaderboardPage(1)"
+                    class="px-2.5 py-0.5 rounded-full font-bold transition cursor-pointer ${p1Active ? 'bg-[#c96a7b] text-white shadow-2xs' : 'text-[#8f4452] hover:bg-white'}">
+                    1-5名
+                </button>
+                <button type="button" onclick="switchShrineGardenLeaderboardPage(2)"
+                    class="px-2.5 py-0.5 rounded-full font-bold transition cursor-pointer ${p2Active ? 'bg-[#c96a7b] text-white shadow-2xs' : 'text-[#8f4452] hover:bg-white'}">
+                    6-10名
+                </button>
+            </div>
+        </div>
+    `;
+}
+
+function renderShrineTop5ItemsHtml(topList, slotInfo, page = 1) {
+    const medals = ['🥇', '🥈', '🥉', '4️⃣', '5️⃣', '6️⃣', '7️⃣', '8️⃣', '9️⃣', '🔟'];
     const titleBadges = [
         'bg-amber-100 border-amber-300 text-amber-900',
         'bg-rose-50 border-rose-200 text-[#8f4452]',
@@ -2396,37 +2435,65 @@ function renderShrineTop5ItemsHtml(top5, slotInfo) {
         'bg-orange-50 border-orange-200 text-orange-800',
         'bg-emerald-50 border-emerald-200 text-emerald-800'
     ];
-    return top5.map((item, idx) => {
-        const rankTitle = SHRINE_TOP5_RANK_TITLES[idx] || '';
-        const badgeCls = titleBadges[idx] || 'bg-pink-50 border-pink-200 text-[#8f4452]';
+    const startIdx = page === 2 ? 5 : 0;
+    const sliceItems = topList.slice(startIdx, startIdx + 5);
+    if (sliceItems.length === 0) {
         return `
-        <button type="button" onclick="openShrineGardenPortal('${escapeFateWallHtml(item.id)}', '${escapeFateWallHtml(item.name)}')"
-            class="w-full p-2.5 rounded-2xl bg-white hover:bg-pink-50/80 border border-pink-200 flex items-center justify-between gap-2 text-left transition shadow-2xs">
+            <div class="p-3 rounded-2xl bg-pink-50/70 border border-pink-100 text-center text-xs text-gray-500">
+                第 6～10 名暫無更多上榜園丁 🌸
+            </div>
+            ${renderShrinePaginationBarHtml(topList.length, page)}
+        `;
+    }
+    const rowsHtml = sliceItems.map((item, offset) => {
+        const globalIdx = startIdx + offset;
+        const canVisit = globalIdx < 5;
+        const rankTitle = canVisit ? (SHRINE_TOP5_RANK_TITLES[globalIdx] || '') : '';
+        const badgeCls = titleBadges[globalIdx] || 'bg-pink-50 border-pink-200 text-[#8f4452]';
+        if (canVisit) {
+            return `
+            <button type="button" onclick="openShrineGardenPortal('${escapeFateWallHtml(item.id)}', '${escapeFateWallHtml(item.name)}')"
+                class="w-full p-2.5 rounded-2xl bg-white hover:bg-pink-50/80 border border-pink-200 flex items-center justify-between gap-2 text-left transition shadow-2xs">
+                <div class="flex items-center gap-1.5 sm:gap-2 min-w-0 flex-1">
+                    <span class="text-base shrink-0">${medals[globalIdx] || `#${globalIdx + 1}`}</span>
+                    <span class="font-bold text-xs sm:text-sm text-[#8f4452] truncate shrink">${escapeFateWallHtml(item.name)}</span>
+                    ${rankTitle ? `<span class="text-[10px] sm:text-[11px] px-2 py-0.5 rounded-full border ${badgeCls} font-bold shrink-0 whitespace-nowrap">${escapeFateWallHtml(rankTitle)}</span>` : ''}
+                </div>
+                <div class="flex items-center gap-1.5 shrink-0">
+                    <span class="text-[11px] px-2 py-0.5 rounded-full bg-amber-50 border border-amber-200 text-amber-800 font-mono font-bold">
+                        Lv.${item.level}
+                    </span>
+                    <span class="text-[11px] text-[#c96a7b] font-bold">參觀 →</span>
+                </div>
+            </button>
+            `;
+        }
+        return `
+        <div class="w-full p-2.5 rounded-2xl bg-white/95 border border-pink-100 flex items-center justify-between gap-2 text-left shadow-2xs">
             <div class="flex items-center gap-1.5 sm:gap-2 min-w-0 flex-1">
-                <span class="text-base shrink-0">${medals[idx] || `#${idx + 1}`}</span>
-                <span class="font-bold text-xs sm:text-sm text-[#8f4452] truncate shrink">${escapeFateWallHtml(item.name)}</span>
-                ${rankTitle ? `<span class="text-[10px] sm:text-[11px] px-2 py-0.5 rounded-full border ${badgeCls} font-bold shrink-0 whitespace-nowrap">${escapeFateWallHtml(rankTitle)}</span>` : ''}
+                <span class="text-base shrink-0">${medals[globalIdx] || `#${globalIdx + 1}`}</span>
+                <span class="font-bold text-xs sm:text-sm text-[#6e4750] truncate shrink">${escapeFateWallHtml(item.name)}</span>
             </div>
             <div class="flex items-center gap-1.5 shrink-0">
                 <span class="text-[11px] px-2 py-0.5 rounded-full bg-amber-50 border border-amber-200 text-amber-800 font-mono font-bold">
                     Lv.${item.level}
                 </span>
-                <span class="text-[11px] text-[#c96a7b] font-bold">參觀 →</span>
             </div>
-        </button>
-    `;
+        </div>
+        `;
     }).join('');
+    return rowsHtml + renderShrinePaginationBarHtml(topList.length, page);
 }
 
-function renderShrineCoopTop5ItemsHtml(coopTop5) {
-    if (!Array.isArray(coopTop5) || coopTop5.length === 0) {
+function renderShrineCoopTop5ItemsHtml(coopList, page = 1) {
+    if (!Array.isArray(coopList) || coopList.length === 0) {
         return `
             <div class="p-3 rounded-2xl bg-pink-50/70 border border-pink-100 text-center text-xs text-gray-500">
                 目前還沒有雙人同心花盆共養紀錄，快邀請好友一起種花吧 💞
             </div>
         `;
     }
-    const medals = ['🥇', '🥈', '🥉', '4️⃣', '5️⃣'];
+    const medals = ['🥇', '🥈', '🥉', '4️⃣', '5️⃣', '6️⃣', '7️⃣', '8️⃣', '9️⃣', '🔟'];
     const titleBadges = [
         'bg-amber-100 border-amber-300 text-amber-900',
         'bg-rose-50 border-rose-200 text-[#8f4452]',
@@ -2434,16 +2501,19 @@ function renderShrineCoopTop5ItemsHtml(coopTop5) {
         'bg-orange-50 border-orange-200 text-orange-800',
         'bg-emerald-50 border-emerald-200 text-emerald-800'
     ];
-    return coopTop5.map((item, idx) => {
-        const rankTitle = SHRINE_COOP_TOP5_TITLES[idx] || '';
-        const badgeCls = titleBadges[idx] || 'bg-pink-50 border-pink-200 text-[#8f4452]';
+    const startIdx = page === 2 ? 5 : 0;
+    const sliceItems = coopList.slice(startIdx, startIdx + 5);
+    const rowsHtml = sliceItems.map((item, offset) => {
+        const globalIdx = startIdx + offset;
+        const rankTitle = globalIdx < 5 ? (SHRINE_COOP_TOP5_TITLES[globalIdx] || '') : '';
+        const badgeCls = titleBadges[globalIdx] || 'bg-pink-50 border-pink-200 text-[#8f4452]';
         const nameA = escapeFateWallHtml(item.nameA || '園丁A');
         const nameB = escapeFateWallHtml(item.nameB || '園丁B');
         const count = Math.max(0, Math.floor(Number(item.completedCount || 0)));
         return `
-        <div class="w-full p-2.5 rounded-2xl bg-white border border-pink-200 flex items-center justify-between gap-1.5 sm:gap-2 text-left shadow-2xs">
+        <div class="w-full p-2.5 rounded-2xl bg-white border ${globalIdx < 5 ? 'border-pink-200' : 'border-pink-100'} flex items-center justify-between gap-1.5 sm:gap-2 text-left shadow-2xs">
             <div class="flex items-center gap-1.5 sm:gap-2 min-w-0 flex-1">
-                <span class="text-base shrink-0">${medals[idx] || `#${idx + 1}`}</span>
+                <span class="text-base shrink-0">${medals[globalIdx] || `#${globalIdx + 1}`}</span>
                 <span class="font-bold text-xs sm:text-sm text-[#8f4452] truncate shrink">💞 ${nameA} ＆ ${nameB}</span>
                 ${rankTitle ? `<span class="text-[10px] sm:text-[11px] px-2 py-0.5 rounded-full border ${badgeCls} font-bold shrink-0 whitespace-nowrap">${escapeFateWallHtml(rankTitle)}</span>` : ''}
             </div>
@@ -2455,6 +2525,7 @@ function renderShrineCoopTop5ItemsHtml(coopTop5) {
         </div>
     `;
     }).join('');
+    return rowsHtml + renderShrinePaginationBarHtml(coopList.length, page);
 }
 
 async function ensureShrineLeaderboardAuthToken(forceRefresh = false) {
@@ -2544,8 +2615,8 @@ function getShrineGardenLevelStepExp(level) {
     const lv = Math.max(1, Math.floor(Number(level) || 1));
     if (lv <= 4) return 100;
     if (lv <= 9) return 100 + (lv - 4) * 50;
-    if (lv <= 14) return 350 + (lv - 9) * 80;
-    return 750 + (lv - 14) * 120;
+    if (lv <= 14) return 350 + (lv - 9) * 100;
+    return 850 + (lv - 14) * 200;
 }
 
 function computeShrineGardenLevelFromExp(expVal) {
@@ -2591,18 +2662,29 @@ function extractCoopTop5FromMap(coopMap) {
         });
     });
     pairs.sort((a, b) => (b.completedCount - a.completedCount) || (b.updatedAt - a.updatedAt));
-    return pairs.slice(0, 5);
+    return pairs.slice(0, 10);
 }
 
-function renderActiveShrineLeaderboardView(levelTop5, coopTop5, slotInfo) {
+function renderActiveShrineLeaderboardView(levelTopList, coopTopList, slotInfo) {
     const bodyEl = document.getElementById('dailyShrineGardenRankBody');
     if (!bodyEl) return;
+    const safeLevelList = Array.isArray(levelTopList) ? levelTopList.slice(0, 10) : [];
+    const safeCoopList = Array.isArray(coopTopList) ? coopTopList.slice(0, 10) : [];
+    cachedShrineLeaderboardData = {
+        slotKey: (slotInfo && slotInfo.slotKey) || '',
+        top10: safeLevelList,
+        coopTop10: safeCoopList
+    };
+    const activeList = currentShrineLeaderboardMode === 'coop' ? safeCoopList : safeLevelList;
+    if (currentShrineLeaderboardPage === 2 && activeList.length <= 5) {
+        currentShrineLeaderboardPage = 1;
+    }
     syncShrineRankTabButtonsUI(currentShrineLeaderboardMode);
     if (currentShrineLeaderboardMode === 'coop') {
-        bodyEl.innerHTML = renderShrineCoopTop5ItemsHtml(coopTop5);
+        bodyEl.innerHTML = renderShrineCoopTop5ItemsHtml(safeCoopList, currentShrineLeaderboardPage);
         return;
     }
-    if (!Array.isArray(levelTop5) || levelTop5.length === 0) {
+    if (safeLevelList.length === 0) {
         bodyEl.innerHTML = `
             <div class="p-3 rounded-2xl bg-pink-50/70 border border-pink-100 text-center text-xs text-gray-500">
                 目前還沒有庭園紀錄，快成為第一位御花園園丁吧 🌸
@@ -2610,10 +2692,10 @@ function renderActiveShrineLeaderboardView(levelTop5, coopTop5, slotInfo) {
         `;
         return;
     }
-    bodyEl.innerHTML = renderShrineTop5ItemsHtml(levelTop5, slotInfo);
+    bodyEl.innerHTML = renderShrineTop5ItemsHtml(safeLevelList, slotInfo, currentShrineLeaderboardPage);
 }
 
-// 讀取並渲染御花園排行榜（等級榜 ＆ 雙人榜，每 8 小時自動更新一次：00:00 / 08:00 / 16:00）
+// 讀取並渲染御花園排行榜（等級榜 ＆ 雙人榜前 10 名、每頁 5 名，每 8 小時自動更新一次：00:00 / 08:00 / 16:00）
 async function renderHomeShrineGardenLeaderboard() {
     const bodyEl = document.getElementById('dailyShrineGardenRankBody');
     const badgeEl = document.getElementById('dailyGardenRankBadge');
@@ -2625,41 +2707,47 @@ async function renderHomeShrineGardenLeaderboard() {
         badgeEl.textContent = '';
     }
 
-    // 1. 先以本地快取秒速墊底顯示（避免網路讀取瞬間空白），同時向雲端核對 Top5 快照
+    // 1. 先以本地快取秒速墊底顯示（避免網路讀取瞬間空白），同時向雲端核對 Top10 快照
     try {
         const rawLocal = localStorage.getItem(SHRINE_LEADERBOARD_8H_CACHE_KEY);
         if (rawLocal) {
             const parsed = JSON.parse(rawLocal);
-            if (parsed && parsed.slotKey === slotInfo.slotKey && Array.isArray(parsed.top5) && Array.isArray(parsed.coopTop5)) {
-                renderActiveShrineLeaderboardView(parsed.top5, parsed.coopTop5, slotInfo);
+            const localTop10 = Array.isArray(parsed && parsed.top10) ? parsed.top10 : (Array.isArray(parsed && parsed.top5) ? parsed.top5 : null);
+            const localCoop10 = Array.isArray(parsed && parsed.coopTop10) ? parsed.coopTop10 : (Array.isArray(parsed && parsed.coopTop5) ? parsed.coopTop5 : null);
+            if (parsed && parsed.slotKey === slotInfo.slotKey && Array.isArray(localTop10) && Array.isArray(localCoop10)) {
+                renderActiveShrineLeaderboardView(localTop10, localCoop10, slotInfo);
             }
         }
     } catch (e) {}
 
     try {
-        // 2. 讀取輕量雲端快照節點（含等級榜 top5 與雙人榜 coopTop5）
+        // 2. 讀取輕量雲端快照節點（含等級榜前 10 名與雙人榜前 10 名）
         const cloudSnap = await fetchShrineLeaderboardNodeWithAuth(SHRINE_LEADERBOARD_CLOUD_NODE, 'GET');
+        const snapTop10 = cloudSnap && (Array.isArray(cloudSnap.top10) ? cloudSnap.top10 : (Array.isArray(cloudSnap.top5) ? cloudSnap.top5 : null));
+        const snapCoop10 = cloudSnap && (Array.isArray(cloudSnap.coopTop10) ? cloudSnap.coopTop10 : (Array.isArray(cloudSnap.coopTop5) ? cloudSnap.coopTop5 : null));
 
         if (
             cloudSnap &&
             cloudSnap.slotKey === slotInfo.slotKey &&
-            Array.isArray(cloudSnap.top5) &&
-            Array.isArray(cloudSnap.coopTop5)
+            Array.isArray(snapTop10) &&
+            Array.isArray(snapCoop10)
         ) {
             try {
                 localStorage.setItem(SHRINE_LEADERBOARD_8H_CACHE_KEY, JSON.stringify({
                     slotKey: slotInfo.slotKey,
-                    top5: cloudSnap.top5,
-                    coopTop5: cloudSnap.coopTop5,
+                    top5: snapTop10.slice(0, 5),
+                    top10: snapTop10.slice(0, 10),
+                    coopTop5: snapCoop10.slice(0, 5),
+                    coopTop10: snapCoop10.slice(0, 10),
                     updatedAt: Number(cloudSnap.updatedAt || Date.now()),
                     cachedAt: Date.now()
                 }));
             } catch (e) {}
-            renderActiveShrineLeaderboardView(cloudSnap.top5, cloudSnap.coopTop5, slotInfo);
+            renderActiveShrineLeaderboardView(snapTop10, snapCoop10, slotInfo);
             return;
         }
 
-        // 3. 跨入新的 8 小時時段或尚未建立雙人榜快照時，讀取輕量索引 yuelao_farm_index 與 yuelao_coop_pots 計算前 5 名
+        // 3. 跨入新的 8 小時時段或尚未建立前 10 名快照時，讀取輕量索引 yuelao_farm_index 與 yuelao_coop_pots 計算前 10 名
         const [indexMap, coopMap] = await Promise.all([
             fetchShrineLeaderboardNodeWithAuth('yuelao_farm_index', 'GET'),
             fetchShrineLeaderboardNodeWithAuth('yuelao_coop_pots', 'GET')
@@ -2696,14 +2784,18 @@ async function renderHomeShrineGardenLeaderboard() {
         }
 
         list.sort((a, b) => (b.level - a.level) || (b.exp - a.exp));
-        const top5 = list.slice(0, 5);
-        const coopTop5 = extractCoopTop5FromMap(coopMap);
+        const top10 = list.slice(0, 10);
+        const top5 = top10.slice(0, 5);
+        const coopTop10 = extractCoopTop5FromMap(coopMap);
+        const coopTop5 = coopTop10.slice(0, 5);
 
         try {
             localStorage.setItem(SHRINE_LEADERBOARD_8H_CACHE_KEY, JSON.stringify({
                 slotKey: slotInfo.slotKey,
                 top5,
+                top10,
                 coopTop5,
+                coopTop10,
                 cachedAt: Date.now()
             }));
         } catch (e) {}
@@ -2711,11 +2803,13 @@ async function renderHomeShrineGardenLeaderboard() {
         fetchShrineLeaderboardNodeWithAuth(SHRINE_LEADERBOARD_CLOUD_NODE, 'PUT', {
             slotKey: slotInfo.slotKey,
             top5,
+            top10,
             coopTop5,
+            coopTop10,
             updatedAt: Date.now()
         }).catch(() => {});
 
-        renderActiveShrineLeaderboardView(top5, coopTop5, slotInfo);
+        renderActiveShrineLeaderboardView(top10, coopTop10, slotInfo);
     } catch (e) {
         bodyEl.innerHTML = `
             <div class="p-3 rounded-2xl bg-pink-50/70 border border-pink-100 text-center text-xs text-gray-500">
