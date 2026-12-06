@@ -1454,14 +1454,14 @@ function getSeedConfig(seedId) {
 // 經驗值升等規則：
 // Lv.1 ~ Lv.4：固定每等 100 EXP（Lv.1→2、Lv.2→3、Lv.3→4、Lv.4→5 皆為 100）
 // Lv.5 ~ Lv.9：每等遞增 +50 EXP（150 / 200 / 250 / 300 / 350）
-// Lv.10 ~ Lv.14：每等遞增 +100 EXP（450 / 550 / 650 / 750 / 850）
-// Lv.15 以上：每等遞增 +200 EXP（1050 / 1250 / 1450 ...）
+// Lv.10 ~ Lv.14：每等遞增 +150 EXP（500 / 650 / 800 / 950 / 1100）
+// Lv.15 以上：每等遞增 +250 EXP（1350 / 1600 / 1850 ...）
 function getLevelStepExp(level) {
     const lv = Math.max(1, Math.floor(Number(level) || 1));
     if (lv <= 4) return 100;
     if (lv <= 9) return 100 + (lv - 4) * 50;
-    if (lv <= 14) return 350 + (lv - 9) * 100;
-    return 850 + (lv - 14) * 200;
+    if (lv <= 14) return 350 + (lv - 9) * 150;
+    return 1100 + (lv - 14) * 250;
 }
 
 function getLevelProgressInfo(expVal) {
@@ -2842,8 +2842,9 @@ function normalizeFriendsModalLbSnapshot(raw, nowTs = Date.now()) {
     if (!raw || typeof raw !== 'object') return null;
     const updatedAt = Number(raw.updatedAt || 0);
     if (updatedAt <= 0 || (nowTs - updatedAt) >= FRIENDS_MODAL_LB_TTL_MS) return null;
-    const rawLevel = Array.isArray(raw.levelTop10) ? raw.levelTop10 : (Array.isArray(raw.levelTop5) ? raw.levelTop5 : []);
-    const rawCoop = Array.isArray(raw.coopTop10) ? raw.coopTop10 : (Array.isArray(raw.coopTop5) ? raw.coopTop5 : []);
+    if (!Array.isArray(raw.levelTop10) || !Array.isArray(raw.coopTop10)) return null;
+    const rawLevel = raw.levelTop10;
+    const rawCoop = raw.coopTop10;
     const levelTop10 = rawLevel.slice(0, 10);
     const coopTop10 = rawCoop.slice(0, 10);
     // 確保雙人同心排行榜為「配對組合（nameA / nameB）」格式；若為舊版單人快照則視為過期重算

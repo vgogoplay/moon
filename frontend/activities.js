@@ -2433,7 +2433,12 @@ function renderShrineTop5ItemsHtml(topList, slotInfo, page = 1) {
         'bg-rose-50 border-rose-200 text-[#8f4452]',
         'bg-pink-50 border-pink-200 text-[#a84a5c]',
         'bg-orange-50 border-orange-200 text-orange-800',
-        'bg-emerald-50 border-emerald-200 text-emerald-800'
+        'bg-emerald-50 border-emerald-200 text-emerald-800',
+        'bg-sky-50 border-sky-200 text-sky-800',
+        'bg-purple-50 border-purple-200 text-purple-800',
+        'bg-teal-50 border-teal-200 text-teal-800',
+        'bg-indigo-50 border-indigo-200 text-indigo-800',
+        'bg-stone-100 border-stone-300 text-stone-700'
     ];
     const startIdx = page === 2 ? 5 : 0;
     const sliceItems = topList.slice(startIdx, startIdx + 5);
@@ -2499,7 +2504,12 @@ function renderShrineCoopTop5ItemsHtml(coopList, page = 1) {
         'bg-rose-50 border-rose-200 text-[#8f4452]',
         'bg-pink-50 border-pink-200 text-[#a84a5c]',
         'bg-orange-50 border-orange-200 text-orange-800',
-        'bg-emerald-50 border-emerald-200 text-emerald-800'
+        'bg-emerald-50 border-emerald-200 text-emerald-800',
+        'bg-sky-50 border-sky-200 text-sky-800',
+        'bg-purple-50 border-purple-200 text-purple-800',
+        'bg-teal-50 border-teal-200 text-teal-800',
+        'bg-indigo-50 border-indigo-200 text-indigo-800',
+        'bg-stone-100 border-stone-300 text-stone-700'
     ];
     const startIdx = page === 2 ? 5 : 0;
     const sliceItems = coopList.slice(startIdx, startIdx + 5);
@@ -2615,8 +2625,8 @@ function getShrineGardenLevelStepExp(level) {
     const lv = Math.max(1, Math.floor(Number(level) || 1));
     if (lv <= 4) return 100;
     if (lv <= 9) return 100 + (lv - 4) * 50;
-    if (lv <= 14) return 350 + (lv - 9) * 100;
-    return 850 + (lv - 14) * 200;
+    if (lv <= 14) return 350 + (lv - 9) * 150;
+    return 1100 + (lv - 14) * 250;
 }
 
 function computeShrineGardenLevelFromExp(expVal) {
@@ -2721,10 +2731,10 @@ async function renderHomeShrineGardenLeaderboard() {
     } catch (e) {}
 
     try {
-        // 2. 讀取輕量雲端快照節點（含等級榜前 10 名與雙人榜前 10 名）
+        // 2. 讀取輕量雲端快照節點（必須包含新版 top10 與 coopTop10 欄位；若為舊版 5 人快照則自動重算升級）
         const cloudSnap = await fetchShrineLeaderboardNodeWithAuth(SHRINE_LEADERBOARD_CLOUD_NODE, 'GET');
-        const snapTop10 = cloudSnap && (Array.isArray(cloudSnap.top10) ? cloudSnap.top10 : (Array.isArray(cloudSnap.top5) ? cloudSnap.top5 : null));
-        const snapCoop10 = cloudSnap && (Array.isArray(cloudSnap.coopTop10) ? cloudSnap.coopTop10 : (Array.isArray(cloudSnap.coopTop5) ? cloudSnap.coopTop5 : null));
+        const snapTop10 = cloudSnap && Array.isArray(cloudSnap.top10) ? cloudSnap.top10 : null;
+        const snapCoop10 = cloudSnap && Array.isArray(cloudSnap.coopTop10) ? cloudSnap.coopTop10 : null;
 
         if (
             cloudSnap &&
