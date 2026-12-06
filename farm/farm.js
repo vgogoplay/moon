@@ -513,7 +513,7 @@ const SHRINE_SCENERY_ITEMS = [
     { id: 'fuji', name: '靈峰富士山', defaultUnlocked: false, reqLevel: 25, reqCoins: 30000, coinBonusPct: 3, timeReducePct: 0, desc: '永久效益：採花金幣 +3%' }
 ];
 
-const RANDOM_VISIT_COOLDOWN_MS = 4000;  // 隨機拜訪冷卻 4 秒（3～5 秒區間）
+const RANDOM_VISIT_COOLDOWN_MS = 0;     // 隨機拜訪無冷卻時間
 const DAILY_RANDOM_VISIT_LIMIT = 20;    // 每日隨機拜訪上限 20 次
 
 const FARM_PLOTS_COUNT = 6;
@@ -1241,7 +1241,7 @@ function writeLocalSandboxPath(tree, path, value, mode = 'PUT') {
     return cur[last];
 }
 
-async function fbGetRecentActiveFarmIndexTop20() {
+async function fbGetRecentActiveFarmIndexTop50() {
     if (isFarmLocalSandboxMode()) {
         const tree = getLocalSandboxFarmTree();
         const rawMap = readLocalSandboxPath(tree, FARM_INDEX_NODE);
@@ -1249,10 +1249,10 @@ async function fbGetRecentActiveFarmIndexTop20() {
         const sortedEntries = Object.entries(rawMap)
             .filter(([, v]) => v && typeof v === 'object')
             .sort((a, b) => Number(b[1].updatedAt || 0) - Number(a[1].updatedAt || 0))
-            .slice(0, 20);
+            .slice(0, 50);
         return Object.fromEntries(sortedEntries);
     }
-    const queryStr = `orderBy=${encodeURIComponent('"updatedAt"')}&limitToLast=20`;
+    const queryStr = `orderBy=${encodeURIComponent('"updatedAt"')}&limitToLast=50`;
     let token = await ensureFarmFirebaseAuth(false);
     const buildUrl = (tk) => {
         const base = `${FARM_FIREBASE_DB_URL}/${encodeFbPath(FARM_INDEX_NODE)}.json`;
@@ -1264,14 +1264,14 @@ async function fbGetRecentActiveFarmIndexTop20() {
         res = await fetch(buildUrl(token), { method: 'GET', cache: 'no-store' });
     }
     if (res.status === 400) {
-        // 若 Firebase 規則尚未加上 yuelao_farm_index 的 .indexOn: ["updatedAt"]，退回輕量索引讀取並於前端截取最近活躍前 20 筆
+        // 若 Firebase 規則尚未加上 yuelao_farm_index 的 .indexOn: ["updatedAt"]，退回輕量索引讀取並於前端截取最近活躍前 50 筆
         const fallbackMap = await fbGet(FARM_INDEX_NODE);
         if (!fallbackMap || typeof fallbackMap !== 'object') return null;
-        const top20 = Object.entries(fallbackMap)
+        const top50 = Object.entries(fallbackMap)
             .filter(([, v]) => v && typeof v === 'object')
             .sort((a, b) => Number(b[1].updatedAt || 0) - Number(a[1].updatedAt || 0))
-            .slice(0, 20);
-        return Object.fromEntries(top20);
+            .slice(0, 50);
+        return Object.fromEntries(top50);
     }
     if (!res.ok) {
         throw new Error(`HTTP ${res.status}`);
@@ -2660,30 +2660,20 @@ function updateRandomVisitBtnUi() {
 
     const usedToday = getTodayRandomVisitCount();
     const remainCount = Math.max(0, DAILY_RANDOM_VISIT_LIMIT - usedToday);
-    const remainCdMs = Math.max(0, (farmState.lastRandomVisitAt + RANDOM_VISIT_COOLDOWN_MS) - Date.now());
     if (remainCount <= 0) {
         btn.disabled = true;
         btn.textContent = `今日已滿 (${usedToday}/${DAILY_RANDOM_VISIT_LIMIT})`;
-    } else if (remainCdMs > 0) {
-        btn.disabled = true;
-        btn.textContent = `冷卻 ${Math.ceil(remainCdMs / 1000)} 秒`;
     } else {
         btn.disabled = false;
         btn.textContent = `🎲 隨機拜訪 (${remainCount}/${DAILY_RANDOM_VISIT_LIMIT})`;
     }
 }
 
-// 隨機訪問非好友的其他玩家（冷卻 4 秒、每日上限 20 次）
+// 隨機訪問非好友的其他玩家（無冷卻時間、每日上限 20 次）
 async function visitRandomStrangerGarden() {
     const usedToday = getTodayRandomVisitCount();
     if (usedToday >= DAILY_RANDOM_VISIT_LIMIT) {
         showFarmToast('🌙 今日隨機拜訪已達上限（20 次）', `每天最多可隨機串門子 ${DAILY_RANDOM_VISIT_LIMIT} 次，明天 00:00 將自動重置次數喔！`);
-        updateRandomVisitBtnUi();
-        return;
-    }
-    const remainCdMs = Math.max(0, (farmState.lastRandomVisitAt + RANDOM_VISIT_COOLDOWN_MS) - Date.now());
-    if (remainCdMs > 0) {
-        showFarmToast('⏳ 隨機拜訪冷卻中', `請稍候 ${Math.ceil(remainCdMs / 1000)} 秒後再進行下一次隨機拜訪！`);
         updateRandomVisitBtnUi();
         return;
     }
@@ -2698,17 +2688,17 @@ async function visitRandomStrangerGarden() {
         friendIdSet.add(String(farmState.playerId));
         friendIdSet.add('__GUEST_VIEWER__');
 
-        // 1. 僅抓取最近有活躍的最多 20 筆候選名單（orderBy="updatedAt"&limitToLast=20），避免高流量讀取整張索引表
+        // 1. 僅抓取最近有活躍的最多 50 筆候選名單（orderBy="updatedAt"&limitToLast=50），避免高流量讀取整張索引表
         const activeExpMap = new Map();
         const allFarmIdxMap = new Map();
         try {
-            const farmIdxMap = await fbGetRecentActiveFarmIndexTop20();
+            const farmIdxMap = await fbGetRecentActiveFarmIndexTop50();
             const nowVisitTs = Date.now();
             const staleVisitIds = [];
             if (farmIdxMap && typeof farmIdxMap === 'object') {
                 Object.entries(farmIdxMap)
                     .sort((a, b) => Number((b[1] && b[1].updatedAt) || 0) - Number((a[1] && a[1].updatedAt) || 0))
-                    .slice(0, 20)
+                    .slice(0, 50)
                     .forEach(([k, item]) => {
                         if (!item || typeof item !== 'object') return;
                         const uid = String(item.id || k).trim();
@@ -2737,9 +2727,9 @@ async function visitRandomStrangerGarden() {
             }
         } catch (e0) {}
 
-        let candidates = Array.from(activeExpMap.values()).slice(0, 20);
+        let candidates = Array.from(activeExpMap.values()).slice(0, 50);
         if (candidates.length === 0 && allFarmIdxMap.size > 0) {
-            candidates = Array.from(allFarmIdxMap.values()).slice(0, 20);
+            candidates = Array.from(allFarmIdxMap.values()).slice(0, 50);
         }
 
         if (candidates.length === 0) {
@@ -2747,7 +2737,7 @@ async function visitRandomStrangerGarden() {
             return;
         }
 
-        // 允許連抽重複對象：直接從最近活躍的最多 20 筆候選名單中純隨機抽取
+        // 允許連抽重複對象：直接從最近活躍的最多 50 筆候選名單中純隨機抽取
         const picked = candidates[Math.floor(Math.random() * candidates.length)];
         const today = getTodayDateStr();
         const nextDailyCount = usedToday + 1;
@@ -3659,13 +3649,10 @@ async function stealFriendPlot(plotIdx) {
     await Promise.all([
         fbPatch(`${FARM_ROOT_NODE}/${friendId}`, { logs: nextFriendLogs, updatedAt: nowTs }),
         fbPatch(`${FARM_ROOT_NODE}/${farmState.playerId}`, { coins: farmState.myFarm.coins, exp: farmState.myFarm.exp, updatedAt: nowTs }),
-        notifyMainSiteChatOnSteal(friendId, friendFarmLatest.ownerName, seed),
         syncFarmLightIndex(farmState.playerId, farmState.nickname, farmState.myFarm.exp)
     ]);
 
-    const chatNote = farmState.viewingIsFriend
-        ? '\n💬 系統已自動發送快報到你們在主站的聊天室！'
-        : '\n💬 也可以點「寫庭園留言」在對方庭園留下足跡喔！';
+    const chatNote = '\n💬 也可以點「寫庭園留言」在對方庭園留下足跡喔！';
 
     showFarmToast(
         '🌸 採花成功！',
