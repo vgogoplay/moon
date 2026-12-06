@@ -1884,6 +1884,18 @@ async function enterFarmAsPlayer(playerId) {
         if (prevRawGbCount !== normalizedFarm.guestbook.length || !Array.isArray(rawFarm.guestbook)) {
             fbPut(`${FARM_ROOT_NODE}/${pid}/guestbook`, normalizedFarm.guestbook).catch(() => {});
         }
+        const rawPetsArr = Array.isArray(rawFarm.pets)
+            ? rawFarm.pets
+            : (rawFarm.pets && typeof rawFarm.pets === 'object' ? Object.values(rawFarm.pets) : []);
+        const hasLegacyUnrolledPet = (rawPetsArr.length === 0 && rawFarm.pet && typeof rawFarm.pet === 'object') ||
+            rawPetsArr.some(p => p && typeof p === 'object' && (
+                !(Number.isFinite(Number(p.speed)) && Number(p.speed) > 0) ||
+                !(Number.isFinite(Number(p.agility)) && Number(p.agility) > 0) ||
+                !(Number.isFinite(Number(p.stamina)) && Number(p.stamina) > 0)
+            ));
+        if (hasLegacyUnrolledPet && normalizedFarm.pets.length > 0) {
+            fbPut(`${FARM_ROOT_NODE}/${pid}/pets`, normalizedFarm.pets).catch(() => {});
+        }
     }
     const farmLastActivityTs = Number((rawFarm && rawFarm.updatedAt) || 0) || (!rawFarm ? Date.now() : 0);
     if (farmLastActivityTs > 0 && (Date.now() - farmLastActivityTs) <= FARM_ACTIVE_INDEX_TTL_MS) {
@@ -9110,15 +9122,18 @@ function createInitialPetStats(petType) {
 
 function normalizeSinglePetStats(petObj) {
     if (!petObj || typeof petObj !== 'object') return petObj;
-    const base = PET_BASE_STATS_BY_TYPE[petObj.type] || PET_BASE_STATS_BY_TYPE.dog;
     const sp = Number(petObj.speed);
     const ag = Number(petObj.agility);
     const st = Number(petObj.stamina);
+    const hasSp = Number.isFinite(sp) && sp > 0;
+    const hasAg = Number.isFinite(ag) && ag > 0;
+    const hasSt = Number.isFinite(st) && st > 0;
+    const rolled = (!hasSp || !hasAg || !hasSt) ? createInitialPetStats(petObj.type) : null;
     return {
         ...petObj,
-        speed: Number.isFinite(sp) && sp > 0 ? Math.min(PET_STAT_MAX, Math.floor(sp)) : base.speed,
-        agility: Number.isFinite(ag) && ag > 0 ? Math.min(PET_STAT_MAX, Math.floor(ag)) : base.agility,
-        stamina: Number.isFinite(st) && st > 0 ? Math.min(PET_STAT_MAX, Math.floor(st)) : base.stamina,
+        speed: hasSp ? Math.min(PET_STAT_MAX, Math.floor(sp)) : rolled.speed,
+        agility: hasAg ? Math.min(PET_STAT_MAX, Math.floor(ag)) : rolled.agility,
+        stamina: hasSt ? Math.min(PET_STAT_MAX, Math.floor(st)) : rolled.stamina,
         trainedDate: String(petObj.trainedDate || '')
     };
 }
