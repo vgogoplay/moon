@@ -1556,12 +1556,16 @@ const VISITOR_LOGS_EXPIRE_MS = 2 * 24 * 60 * 60 * 1000; // 超過 2 天自動刪
 function inferFarmLogCategory(item) {
     if (!item || typeof item !== 'object') return 'stranger';
     const rawCat = String(item.category || '').trim().toLowerCase();
-    if (rawCat === 'friend' || rawCat === 'stranger' || rawCat === 'system') return rawCat;
     const id = String(item.id || '');
     const text = String(item.text || '');
-    if (id.includes('_RACE_') || id.includes('_TRAIN_') || id.includes('_CAT') || id.includes('_SYS') ||
+    if (id.includes('_CAT') || text.includes('減時 -3% 魔法')) {
+        if (id.includes('_FRIEND') || text.includes('好友「')) return 'friend';
+        return 'stranger';
+    }
+    if (rawCat === 'friend' || rawCat === 'stranger' || rawCat === 'system') return rawCat;
+    if (id.includes('_RACE_') || id.includes('_TRAIN_') || id.includes('_SYS') ||
         text.startsWith('🏆') || text.startsWith('🏁') || text.startsWith('💪') || text.startsWith('✨') ||
-        text.includes('減時 -3% 魔法') || text.includes('每日特訓') || text.includes('賽跑')) {
+        text.includes('每日特訓') || text.includes('賽跑')) {
         return 'system';
     }
     if (id.includes('_FRIEND') || text.includes('好友「')) {
@@ -3504,7 +3508,7 @@ async function waterPlot(plotIdx) {
         const waterExpGain = applyExpBonus(farmState.viewingIsFriend ? 3 : 2, farmState.myFarm);
         farmState.myFarm.coins += waterCoinGain;
         farmState.myFarm.exp = Number(farmState.myFarm.exp || 0) + waterExpGain;
-        const ownerWaterBonusExp = triggeredCatWaterBonus ? 5 : 0;
+        const ownerWaterBonusExp = triggeredCatWaterBonus ? 2 : 0;
         let nextOwnerExp = Number(freshOwnerFarm.exp || 0);
         if (ownerWaterBonusExp > 0) {
             nextOwnerExp += ownerWaterBonusExp;
@@ -3517,32 +3521,19 @@ async function waterPlot(plotIdx) {
             ? (triggeredCatWaterBonus.type === 'rabbit' ? '🐰' : '🐱')
             : '';
         const extraLogEntries = [];
-        if (farmState.viewingIsFriend) {
-            extraLogEntries.push({
-                id: `LOG_${nowTs}_FRIEND`,
-                category: 'friend',
-                text: `💧 好友「${farmState.nickname}」幫你的第 ${plotIdx + 1} 號花盆澆了水（縮短 1% 生長時間）！`,
-                time: timeStr,
-                ts: nowTs
-            });
-        } else {
-            extraLogEntries.push({
-                id: `LOG_${nowTs}`,
-                category: 'stranger',
-                text: `💧 陌生訪客「${farmState.nickname}」幫你的第 ${plotIdx + 1} 號花盆澆了水！`,
-                time: timeStr,
-                ts: nowTs
-            });
-        }
-        if (triggeredCatWaterBonus) {
-            extraLogEntries.push({
-                id: `LOG_${nowTs}_CAT`,
-                category: 'system',
-                text: `${waterBonusPetIcon} ${waterBonusPetSpecies}「${triggeredCatWaterBonus.name}」在「${farmState.nickname}」澆水時施展減時 -3% 魔法，主人經驗 +${ownerWaterBonusExp} EXP！`,
-                time: timeStr,
-                ts: nowTs + 1
-            });
-        }
+        const waterActorLabel = farmState.viewingIsFriend
+            ? `好友「${farmState.nickname}」`
+            : `陌生訪客「${farmState.nickname}」`;
+        const unifiedWaterText = triggeredCatWaterBonus
+            ? `💧${waterBonusPetIcon} ${waterActorLabel}幫你的第 ${plotIdx + 1} 號花盆澆了水，${waterBonusPetSpecies}「${triggeredCatWaterBonus.name}」施展減時 -3% 魔法，主人經驗 +${ownerWaterBonusExp} EXP！`
+            : `💧 ${waterActorLabel}幫你的第 ${plotIdx + 1} 號花盆澆了水（縮短 2% 生長時間）！`;
+        extraLogEntries.push({
+            id: farmState.viewingIsFriend ? `LOG_${nowTs}_FRIEND` : `LOG_${nowTs}`,
+            category: farmState.viewingIsFriend ? 'friend' : 'stranger',
+            text: unifiedWaterText,
+            time: timeStr,
+            ts: nowTs
+        });
         const ownerLogs = extraLogEntries.length > 0
             ? sanitizeVisitorLogsList([...extraLogEntries, ...(freshOwnerFarm.logs || [])], nowTs)
             : sanitizeVisitorLogsList(freshOwnerFarm.logs || [], nowTs);
@@ -3773,10 +3764,10 @@ async function stealFriendPlot(plotIdx) {
             };
             friendFarmLatest.plots[plotKey].stolenBy = { ...stolenMap, [farmState.playerId]: blockRecord };
 
-            // 🐶 狗狗（10%）/ 🐰 兔子（7%）反擊技能：依序逐隻比對飽足寵物，若第 1 隻反擊成功則後續不再比對；反擊成功主人額外獲得 +5 經驗值！
+            // 🐶 狗狗（10%）/ 🐰 兔子（7%）反擊技能：依序逐隻比對飽足寵物，若第 1 隻反擊成功則後續不再比對；反擊成功主人額外獲得 +2 經驗值！
             let counterTriggered = false;
             let dogCounterAmount = 0;
-            const ownerCounterExpGain = 5;
+            const ownerCounterExpGain = 2;
             let counterPetObj = null;
             let nextOwnerCoins = Number(friendFarmLatest.coins || 0);
             let nextOwnerExp = Number(friendFarmLatest.exp || 0);
@@ -5661,7 +5652,7 @@ function renderPetShopModal() {
                     <div class="p-2 rounded-xl bg-white border-2 border-[#6b4430] flex flex-col items-center text-center space-y-1">
                         ${getPatrolPetSvg('dog', true, 48)}
                         <div class="text-[11px] font-black text-[#4a3228]">🐶 守護狗狗</div>
-                        <div class="text-[9px] font-bold text-[#6e503b] leading-snug flex-1">隨機3色・擋偷10%反扣2倍金幣＋主人經驗+5</div>
+                        <div class="text-[9px] font-bold text-[#6e503b] leading-snug flex-1">隨機3色・擋偷10%反扣2倍金幣＋主人經驗+2</div>
                         <button type="button" onclick="buyGardenPet('dog')"
                             class="w-full py-1.5 px-1 rounded-lg bg-gradient-to-b from-[#ff9eb5] to-[#e06883] border-2 border-[#593a28] text-white text-[10px] font-black shadow-2xs">
                             ${nextPrice} 元領養
@@ -5671,7 +5662,7 @@ function renderPetShopModal() {
                     <div class="p-2 rounded-xl bg-white border-2 border-[#6b4430] flex flex-col items-center text-center space-y-1">
                         ${getPatrolPetSvg('cat', true, 48)}
                         <div class="text-[11px] font-black text-[#4a3228]">🐱 守護貓咪</div>
-                        <div class="text-[9px] font-bold text-[#6e503b] leading-snug flex-1">隨機3色・訪客澆水10%減時-3%＋主人經驗+5</div>
+                        <div class="text-[9px] font-bold text-[#6e503b] leading-snug flex-1">隨機3色・訪客澆水10%減時-3%＋主人經驗+2</div>
                         <button type="button" onclick="buyGardenPet('cat')"
                             class="w-full py-1.5 px-1 rounded-lg bg-gradient-to-b from-[#ff9eb5] to-[#e06883] border-2 border-[#593a28] text-white text-[10px] font-black shadow-2xs">
                             ${nextPrice} 元領養
@@ -5681,7 +5672,7 @@ function renderPetShopModal() {
                     <div class="p-2 rounded-xl bg-white border-2 border-[#6b4430] flex flex-col items-center text-center space-y-1">
                         ${getPatrolPetSvg('rabbit', true, 48)}
                         <div class="text-[11px] font-black text-[#4a3228]">🐰 守護兔子</div>
-                        <div class="text-[9px] font-bold text-[#6e503b] leading-snug flex-1">隨機3色・兼備狗+貓能力（各7%・觸發皆經驗+5）</div>
+                        <div class="text-[9px] font-bold text-[#6e503b] leading-snug flex-1">隨機3色・兼備狗+貓能力（各7%・觸發皆經驗+2）</div>
                         <button type="button" onclick="buyGardenPet('rabbit')"
                             class="w-full py-1.5 px-1 rounded-lg bg-gradient-to-b from-[#ff9eb5] to-[#e06883] border-2 border-[#593a28] text-white text-[10px] font-black shadow-2xs">
                             ${nextPrice} 元領養
