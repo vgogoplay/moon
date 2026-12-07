@@ -9147,7 +9147,7 @@ const PET_TRAINING_RECIPES = [
         coins: 500,
         matKey: 'crop_clover',
         matName: '🍀 四葉幸運草(20小花)',
-        matQty: 1
+        matQty: 3
     },
     {
         id: 'agility',
@@ -9157,7 +9157,7 @@ const PET_TRAINING_RECIPES = [
         coins: 500,
         matKey: 'crop_clover',
         matName: '🍀 四葉幸運草(20小花)',
-        matQty: 1
+        matQty: 3
     },
     {
         id: 'stamina',
@@ -9167,7 +9167,7 @@ const PET_TRAINING_RECIPES = [
         coins: 500,
         matKey: 'ranch_egg',
         matName: '🥚 新鮮雞蛋',
-        matQty: 1
+        matQty: 3
     },
     {
         id: 'all_golden',
