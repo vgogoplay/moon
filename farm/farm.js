@@ -3810,9 +3810,9 @@ async function stealFriendPlot(plotIdx) {
             const visitorRoleLabel = farmState.viewingIsFriend ? `好友「${farmState.nickname}」` : `陌生訪客「${farmState.nickname}」`;
             const logText = counterTriggered
                 ? (dogCounterAmount > 0
-                    ? `🛡️${counterIcon} ${petSpecies}「${petObj.name}」成功阻擋${visitorRoleLabel}偷摘第 ${plotIdx + 1} 號花盆「${seed.name}」，並反擊奪回 +${dogCounterAmount} 金幣、主人經驗 +${ownerCounterExpGain} EXP！`
-                    : `🛡️${counterIcon} ${petSpecies}「${petObj.name}」成功阻擋${visitorRoleLabel}偷摘第 ${plotIdx + 1} 號花盆「${seed.name}」，並觸發反擊讓主人經驗 +${ownerCounterExpGain} EXP！`)
-                : `🛡️ ${petSpecies}「${petObj.name}」英勇驅趕了想偷摘第 ${plotIdx + 1} 號花盆「${seed.name}」的${visitorRoleLabel}！`;
+                    ? `⚔️【反擊成功】${counterIcon} ${petSpecies}「${petObj.name}」成功阻擋${visitorRoleLabel}偷摘第 ${plotIdx + 1} 號花盆「${seed.name}」，反擊奪回 +${dogCounterAmount} 金幣、主人經驗 +${ownerCounterExpGain} EXP！`
+                    : `⚔️【反擊成功】${counterIcon} ${petSpecies}「${petObj.name}」成功阻擋${visitorRoleLabel}偷摘第 ${plotIdx + 1} 號花盆「${seed.name}」，觸發反擊讓主人經驗 +${ownerCounterExpGain} EXP！`)
+                : `🛡️【防偷驅趕】${petSpecies}「${petObj.name}」成功擋下${visitorRoleLabel}偷摘第 ${plotIdx + 1} 號花盆「${seed.name}」（未觸發反擊）！`;
 
             const blockLogs = sanitizeVisitorLogsList([
                 {
@@ -3856,11 +3856,13 @@ async function stealFriendPlot(plotIdx) {
 
             const penaltyHint = counterTriggered
                 ? (petObj.type === 'rabbit'
-                    ? `\n🐰 觸發守護兔子反擊（7% 機率）！你損失了 ${dogCounterAmount} 金幣，園主「${friendFarmLatest.ownerName}」獲得 +${dogCounterAmount} 金幣與 +${ownerCounterExpGain} 經驗！`
-                    : `\n🐶 觸發守護狗狗反擊（10% 機率）！你損失了 ${dogCounterAmount} 金幣，園主「${friendFarmLatest.ownerName}」獲得 +${dogCounterAmount} 金幣與 +${ownerCounterExpGain} 經驗！`)
-                : '';
+                    ? `\n⚔️ 觸發守護兔子反擊（7% 機率）！你損失了 ${dogCounterAmount} 金幣，園主「${friendFarmLatest.ownerName}」獲得 +${dogCounterAmount} 金幣與 +${ownerCounterExpGain} 經驗！`
+                    : `\n⚔️ 觸發守護狗狗反擊（10% 機率）！你損失了 ${dogCounterAmount} 金幣，園主「${friendFarmLatest.ownerName}」獲得 +${dogCounterAmount} 金幣與 +${ownerCounterExpGain} 經驗！`)
+                : `\n🛡️ 本次僅觸發防偷驅趕（未觸發反擊奪金）。`;
             showFarmToast(
-                `🛡️ 被${petSpecies}「${petObj.name}」擋下來了！`,
+                counterTriggered
+                    ? `⚔️ 遭${petSpecies}「${petObj.name}」擋下並反擊！`
+                    : `🛡️ 被${petSpecies}「${petObj.name}」防偷驅趕！`,
                 `${petSound}「${petObj.name}」成功抵擋了這次偷菜行動（此朵花已無法再次偷取）！${penaltyHint}`
             );
             return;
