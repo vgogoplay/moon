@@ -140,16 +140,16 @@ document.addEventListener('DOMContentLoaded', async () => {
         }
     });
 
-    const FRONTEND_MAIN_SYNC_INTERVAL_MS = 30000;
+    const FRONTEND_MAIN_SYNC_INTERVAL_MS = 60000;
     // 倒數計時改為每 60 秒更新一次（顯示到分鐘，取消每秒跳動以大幅降低手機與桌面重繪負擔）
     setInterval(() => {
-        if (!document.hidden) {
+        if (!document.hidden && !(typeof CloudSync !== 'undefined' && CloudSync.isPlayerIdlePaused)) {
             updateNextMatchCountdown();
             if (typeof renderHomeDailyNumberMatchCard === 'function') renderHomeDailyNumberMatchCard();
         }
     }, 60000);
     setInterval(() => {
-        if (!document.hidden) {
+        if (!document.hidden && !(typeof CloudSync !== 'undefined' && CloudSync.isPlayerIdlePaused)) {
             syncFromSharedStorage();
         }
     }, FRONTEND_MAIN_SYNC_INTERVAL_MS);
@@ -1078,12 +1078,22 @@ function switchTab(tabName) {
         renderHomeStatsCharts(true);
     }
 
-    if (tabName === 'forum' && typeof refreshForum === 'function') {
-        refreshForum();
+    if (tabName === 'forum') {
+        if (typeof CloudSync !== 'undefined' && CloudSync.initialized && !CloudSync.isLocalSandboxMode() && typeof CloudSync.pollPlayerNodes === 'function') {
+            CloudSync.pollPlayerNodes(['yuelao_forum_index']).catch(() => {});
+        }
+        if (typeof refreshForum === 'function') {
+            refreshForum();
+        }
     }
 
-    if (tabName === 'wishes' && typeof renderWishWallTab === 'function') {
-        renderWishWallTab(true);
+    if (tabName === 'wishes') {
+        if (typeof CloudSync !== 'undefined' && CloudSync.initialized && !CloudSync.isLocalSandboxMode() && typeof CloudSync.pollPlayerNodes === 'function') {
+            CloudSync.pollPlayerNodes(['yuelao_wish_wall']).catch(() => {});
+        }
+        if (typeof renderWishWallTab === 'function') {
+            renderWishWallTab(true);
+        }
     }
 
     if (tabName !== 'friends') {

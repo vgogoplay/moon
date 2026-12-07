@@ -900,7 +900,24 @@
         </div>
     </div>
 
+    <!-- ==================== 🌙 閒置 2 分鐘零流量省電休眠遮罩 ==================== -->
+    <div id="farmIdleSleepMask" onclick="wakeFarmFromSleepMode(event)"
+        class="hidden fixed inset-0 z-[90] bg-[#2a1b14]/75 backdrop-blur-xs items-center justify-center p-4 cursor-pointer select-none">
+        <div class="shrine-modal-card max-w-sm w-full p-6 text-center space-y-3 border-3 border-[#6b4430] bg-[#fffaf0] shadow-2xl"
+            onclick="wakeFarmFromSleepMode(event)">
+            <div class="text-4xl animate-bounce">🌙</div>
+            <h3 class="font-jp-serif font-black text-lg text-[#5a3e2b]">御花園已進入省電休眠模式</h3>
+            <p class="text-xs font-bold text-[#785c46] leading-relaxed">
+                偵測到你已離開超過 2 分鐘，目前已暫停所有背景資料同步以節省流量（0 流量消耗）。
+            </p>
+            <button type="button" onclick="wakeFarmFromSleepMode(event)"
+                class="w-full py-2.5 px-4 rounded-xl bg-gradient-to-b from-[#ffe27a] to-[#f4c44e] hover:opacity-95 border-2 border-[#593a28] text-sm font-black text-[#4a3228] shadow-2xs">
+                ✨ 點擊任意處喚醒庭園
+            </button>
+        </div>
+    </div>
+
     <script src="../shared/auth.js?v=20261130jp28"></script>
-    <script src="farm.js?v=20261206opt75"></script>
+    <script src="farm.js?v=20261206opt81"></script>
 </body>
 </html>

@@ -3276,6 +3276,7 @@ function renderAllFarmUI() {
 function startFarmGrowthTicker() {
     if (farmState.tickerTimer) clearInterval(farmState.tickerTimer);
     farmState.tickerTimer = setInterval(() => {
+        if (window._farmIsSleeping) return;
         if (farmState.playerId) {
             if (typeof tickCoopHeartPotStage === 'function') tickCoopHeartPotStage();
             updateToriiPlaqueVisual();
@@ -4289,22 +4290,90 @@ document.addEventListener('DOMContentLoaded', async () => {
         resolvedPid = detectMainSiteLoggedInPlayerId();
     }
 
-    // 閒置 2 分鐘（120,000 ms）無操作自動導回主首頁（../index.html），節省背景流量
-    const FARM_IDLE_REDIRECT_MS = 2 * 60 * 1000;
+    // 閒置 2 分鐘（120,000 ms）無操作自動進入「0 流量省電休眠模式」（不跳轉不重載首頁，點擊即可一鍵喚醒）
+    const FARM_IDLE_SLEEP_MS = 2 * 60 * 1000;
     let lastFarmActivityAt = Date.now();
-    let farmIdleRedirectTriggered = false;
+    window._farmIsSleeping = false;
+
+    const enterFarmSleepMode = () => {
+        if (window._farmIsSleeping) return;
+        window._farmIsSleeping = true;
+        const mask = document.getElementById('farmIdleSleepMask');
+        if (mask) {
+            mask.classList.remove('hidden');
+            mask.classList.add('flex');
+        }
+    };
+
+    const getCurrentFarmScriptVersion = () => {
+        const sc = Array.from(document.querySelectorAll('script[src]')).find(el => {
+            const s = el.getAttribute('src') || '';
+            return /(?:^|\/)farm\.js(?:\?|$)/i.test(s);
+        });
+        if (!sc) return '';
+        const m = (sc.getAttribute('src') || '').match(/[?&]v=([^&#]+)/i);
+        return m ? decodeURIComponent(m[1]).trim() : '';
+    };
+
+    const checkHasNewerFarmVersionOnServer = async () => {
+        try {
+            if (window.location.protocol === 'file:') return false;
+            const localVer = getCurrentFarmScriptVersion();
+            if (!localVer) return false;
+            const checkUrl = `index.html?_vchk=${Date.now()}`;
+            const resp = await fetch(checkUrl, { cache: 'no-store' });
+            if (!resp || !resp.ok) return false;
+            const htmlText = await resp.text();
+            const m = htmlText.match(/farm\.js\?v=([^"'&#>\s]+)/i);
+            const remoteVer = m ? decodeURIComponent(m[1]).trim() : '';
+            return Boolean(remoteVer && remoteVer !== localVer);
+        } catch (err) {
+            return false;
+        }
+    };
+
+    const wakeFarmFromSleepMode = async (e) => {
+        if (e && typeof e.stopPropagation === 'function') e.stopPropagation();
+        lastFarmActivityAt = Date.now();
+        if (!window._farmIsSleeping) return;
+        window._farmIsSleeping = false;
+        const mask = document.getElementById('farmIdleSleepMask');
+        if (mask) {
+            mask.classList.add('hidden');
+            mask.classList.remove('flex');
+        }
+        // 喚醒時先極輕量比對 index.html 版本號：版本不變則零重載；若有新版則自動刷新頁面套用新版
+        const hasNewVersion = await checkHasNewerFarmVersionOnServer();
+        if (hasNewVersion) {
+            if (typeof showFarmToast === 'function') {
+                showFarmToast('✨ 偵測到新版御花園', '正在為你自動刷新載入最新遊戲版本...');
+            }
+            setTimeout(() => {
+                window.location.reload();
+            }, 350);
+            return;
+        }
+        // 版本未變更：僅執行 1 次輕量資料同步以更新最新作物與好友動態
+        if (farmState.playerId && !farmState.isReadOnlyGuest && !farmState.isActionBusy) {
+            refreshCurrentFarmBoard(false, true).catch(() => {});
+        } else if (typeof renderAllFarmUI === 'function') {
+            renderAllFarmUI();
+        }
+    };
+    window.wakeFarmFromSleepMode = wakeFarmFromSleepMode;
+
     const markFarmActivity = () => {
+        if (window._farmIsSleeping) return; // 休眠中需透過點擊休眠遮罩主動喚醒，避免滑鼠誤觸立即解除
         lastFarmActivityAt = Date.now();
     };
     ['pointerdown', 'touchstart', 'click', 'keydown', 'scroll', 'mousemove'].forEach(evtName => {
         window.addEventListener(evtName, markFarmActivity, { passive: true, capture: true });
     });
 
-    const checkFarmIdleRedirect = () => {
-        if (farmIdleRedirectTriggered) return true;
-        if ((Date.now() - lastFarmActivityAt) >= FARM_IDLE_REDIRECT_MS) {
-            farmIdleRedirectTriggered = true;
-            window.location.href = '../index.html';
+    const checkFarmIdleSleep = () => {
+        if (window._farmIsSleeping) return true;
+        if ((Date.now() - lastFarmActivityAt) >= FARM_IDLE_SLEEP_MS) {
+            enterFarmSleepMode();
             return true;
         }
         return false;
@@ -4312,15 +4381,15 @@ document.addEventListener('DOMContentLoaded', async () => {
 
     document.addEventListener('visibilitychange', () => {
         if (!document.hidden) {
-            checkFarmIdleRedirect();
+            checkFarmIdleSleep();
         }
     });
 
-    setInterval(checkFarmIdleRedirect, 5000);
+    setInterval(checkFarmIdleSleep, 5000);
 
-    // 背景每 50 秒自動輕量同步（分頁隱藏或已閒置逾時則不請求）
+    // 背景每 50 秒自動輕量同步（分頁隱藏或已進入休眠模式則完全零請求）
     setInterval(() => {
-        if (document.hidden || checkFarmIdleRedirect()) return;
+        if (document.hidden || checkFarmIdleSleep()) return;
         if (farmState.playerId && !farmState.isReadOnlyGuest && !farmState.isActionBusy) {
             refreshCurrentFarmBoard(false, true).catch(() => {});
         }
@@ -10021,7 +10090,10 @@ function renderPetRaceTabHtml(myPets, nowTs) {
     const myPid = String(farmState.playerId || '');
     const myEntry = myPid && entriesObj[myPid] ? entriesObj[myPid] : null;
     const isLockedRegistered = Boolean(myEntry);
-    const totalEntriesCount = Object.keys(entriesObj).length;
+    const cloudEntriesCount = Object.keys(entriesObj).length;
+    const useLocalMockSignup = isLocalPetRaceTestAvailable() && typeof _localRaceSimState.mockSignupCount === 'number';
+    const rawEntriesCount = useLocalMockSignup ? Math.max(0, Math.floor(_localRaceSimState.mockSignupCount)) : cloudEntriesCount;
+    const signupBadgeText = rawEntriesCount >= 10 ? `已報名 ${rawEntriesCount + 10} 人` : '已報名 ? 人';
 
     const alivePets = myPets.filter(p => getSinglePetRuntimeState(p, nowTs).isAlive).map(normalizeSinglePetStats);
     const remainToCloseSec = Math.max(0, Math.ceil((sched.regCloseMs - nowTs) / 1000));
@@ -10039,7 +10111,7 @@ function renderPetRaceTabHtml(myPets, nowTs) {
                 <div class="flex items-center justify-between gap-2">
                     <span class="truncate">🏆 ${sched.title}</span>
                     <span class="px-2 py-0.5 rounded-full bg-white border border-[#c96a7b]/60 text-[10px] font-black text-[#8f4452] shrink-0 whitespace-nowrap">
-                        已報名 ${totalEntriesCount} 位
+                        ${signupBadgeText}
                     </span>
                 </div>
                 <div class="p-2 rounded-xl bg-white/95 border border-[#c96a7b]/45 space-y-1">
@@ -10056,7 +10128,12 @@ function renderPetRaceTabHtml(myPets, nowTs) {
         `
         : `
             <div class="p-3 rounded-2xl bg-[#fef3c7] border-2 border-[#d97706] text-[11px] font-black text-[#92400e] space-y-1">
-                <div>⏳ ${sched.title}（${escapeHtml(track.name)}）・21:00 報名已截止！</div>
+                <div class="flex items-center justify-between gap-2">
+                    <span class="truncate">⏳ ${sched.title}（${escapeHtml(track.name)}）・21:00 報名已截止！</span>
+                    <span class="px-2 py-0.5 rounded-full bg-white border border-[#d97706]/60 text-[10px] font-black text-[#92400e] shrink-0 whitespace-nowrap">
+                        ${signupBadgeText}
+                    </span>
+                </div>
                 <div class="text-[10px] font-bold">
                     距離 <strong>21:05 自動開跑結算</strong>（${formatJpRemainTime(remainToSettleSec)}），請稍候揭曉前 5 名！
                 </div>
@@ -10576,6 +10653,7 @@ window.claimScheduledPetRaceReward = claimScheduledPetRaceReward;
 let _localRaceSimState = {
     trackId: 'auto', // 'auto' (跟隨當期) 或指定任一賽事 ID
     extraTeamsCount: 6, // 額外加入幾組測試玩家寵物（4 ~ 10 組）
+    mockSignupCount: null, // 地端測試模擬報名人數（null = 依雲端實際人數，數字 = 地端測試模擬實際報名人數）
     isRunning: false,
     progressPct: 0,
     phaseText: '',
@@ -10664,11 +10742,56 @@ function renderLocalPetRaceTestPanelHtml(alivePets, currentSeasonTrack) {
                     ⚡ 瞬間直接看結果
                 </button>
             </div>
+            <div class="p-2 rounded-xl bg-white/95 border border-amber-400/80 space-y-1.5">
+                <div class="flex items-center justify-between gap-1 text-[10px] font-black text-[#78350f]">
+                    <span>👥 地端測試報名人數（10人內顯示 ? 人、滿10人+10）</span>
+                    <span class="text-[#8f4452]">${typeof _localRaceSimState.mockSignupCount === 'number' ? `模擬實際 ${_localRaceSimState.mockSignupCount} 位` : '跟隨雲端'}</span>
+                </div>
+                <div class="grid grid-cols-4 gap-1">
+                    <button type="button" onclick="adjustLocalMockRaceSignupCount(1)"
+                        class="py-1 px-1.5 rounded-lg border border-[#593a28] bg-gradient-to-b from-[#fcd34d] to-[#f59e0b] text-[10px] font-black text-[#451a03] shadow-2xs">
+                        ➕ 人數 +1
+                    </button>
+                    <button type="button" onclick="adjustLocalMockRaceSignupCount(-1)"
+                        class="py-1 px-1.5 rounded-lg border border-[#6b4430] bg-white hover:bg-[#fff8eb] text-[10px] font-black text-[#5a3e2b]">
+                        ➖ 人數 -1
+                    </button>
+                    <button type="button" onclick="setLocalMockRaceSignupCount(10)"
+                        class="py-1 px-1.5 rounded-lg border border-[#6b4430] text-[10px] font-black ${_localRaceSimState.mockSignupCount === 10 ? 'bg-[#ff9eb5] text-white' : 'bg-[#fff0f3] text-[#8f4452]'}">
+                        直接10位
+                    </button>
+                    <button type="button" onclick="setLocalMockRaceSignupCount(null)"
+                        class="py-1 px-1.5 rounded-lg border border-[#6b4430] text-[10px] font-black ${_localRaceSimState.mockSignupCount === null ? 'bg-[#ffe27a] text-[#4a3228]' : 'bg-white text-[#6e503b]'}">
+                        雲端原值
+                    </button>
+                </div>
+            </div>
             ${runningHtml}
             ${_localRaceSimState.lastResultHtml}
         </div>
     `;
 }
+
+function setLocalMockRaceSignupCount(cnt) {
+    _localRaceSimState.mockSignupCount = (cnt === null || cnt === undefined || cnt === '') ? null : Math.max(0, Math.floor(Number(cnt) || 0));
+    renderMyPetsInfoModal();
+}
+function adjustLocalMockRaceSignupCount(delta) {
+    let baseCount = 0;
+    if (typeof _localRaceSimState.mockSignupCount === 'number') {
+        baseCount = _localRaceSimState.mockSignupCount;
+    } else {
+        const sched = getCurrentPetRaceSeasonSchedule(Date.now());
+        const cacheData = petRaceSeasonCache.data;
+        const curSeason = (cacheData && cacheData.currentSeason && cacheData.currentSeason.seasonId === sched.seasonId) ? cacheData.currentSeason : null;
+        const entriesObj = (curSeason && curSeason.entries && typeof curSeason.entries === 'object') ? curSeason.entries : {};
+        baseCount = Object.keys(entriesObj).length;
+    }
+    _localRaceSimState.mockSignupCount = Math.max(0, Math.floor(baseCount + (Number(delta) || 0)));
+    renderMyPetsInfoModal();
+}
+window.setLocalMockRaceSignupCount = setLocalMockRaceSignupCount;
+window.adjustLocalMockRaceSignupCount = adjustLocalMockRaceSignupCount;
 
 function onLocalRaceSimTrackChange(val) {
     _localRaceSimState.trackId = String(val || 'auto');

@@ -1554,10 +1554,11 @@ const CloudSync = {
     PLAYER_COLD_INTERVAL_MS: 300000, // 冷門節點每 5 分鐘檢查一次
     PLAYER_USER_INDEX_INTERVAL_MS: 1800000, // 男女比例與 MBTI 統計索引每 30 分鐘檢查一次
     lastUserIndexPolledAt: 0,
-    PLAYER_IDLE_TIMEOUT_MS: 180000,  // 超過 3 分鐘無滑動／點擊／輸入即自動暫停輪詢
-    BACKEND_POLL_INTERVAL_MS: 60000, // P2：後台僅輪詢當前頁面所需節點，每 60 秒檢查一次
-    BACKEND_IDLE_TIMEOUT_MS: 300000, // 後台超過 5 分鐘無操作自動暫停輪詢
-    PLAYER_LONG_IDLE_RELOAD_MS: 300000, // 前台超過 5 分鐘未操作，回來時自動重整回首頁
+    PLAYER_IDLE_TIMEOUT_MS: 180000,       // 一般分頁超過 3 分鐘無滑動／點擊／輸入即自動暫停輪詢
+    PLAYER_CHAT_IDLE_TIMEOUT_MS: 300000,  // 好友聊天室分頁放寬至 5 分鐘保護（避免等對方回覆時過早斷線）
+    BACKEND_POLL_INTERVAL_MS: 60000,      // P2：後台僅輪詢當前頁面所需節點，每 60 秒檢查一次
+    BACKEND_IDLE_TIMEOUT_MS: 300000,      // 後台超過 5 分鐘無操作自動暫停輪詢
+    PLAYER_LONG_IDLE_RELOAD_MS: 300000,   // 前台超過 5 分鐘未操作，回來時自動重整回首頁
     FRONTEND_BUILD_VERSION: '20261203opt1',
     _versionReloadTriggered: false,
     ETAG_STORAGE_KEY: 'yuelao_cloud_etags_v1',
@@ -1591,6 +1592,7 @@ const CloudSync = {
 
             if (this.isPlayerIdlePaused) {
                 this.isPlayerIdlePaused = false;
+                this.updateIdleBannerUi(false);
                 if (this.isBackendContext()) {
                     this.pollBackendLight();
                 } else if (this.isPlayerSyncMode()) {
@@ -1676,8 +1678,44 @@ const CloudSync = {
         return false;
     },
 
+    getActiveFrontendTabName() {
+        try {
+            if (typeof document === 'undefined') return 'home';
+            const tabIds = ['home', 'forum', 'friends', 'profile', 'lucky-number', 'wishes'];
+            for (const t of tabIds) {
+                const el = document.getElementById(`tab-${t}`);
+                if (el && !el.classList.contains('hidden')) return t;
+            }
+        } catch (e) {}
+        return 'home';
+    },
+
+    getEffectivePlayerIdleTimeoutMs() {
+        if (this.isBackendContext()) return this.BACKEND_IDLE_TIMEOUT_MS;
+        const activeTab = this.getActiveFrontendTabName();
+        if (activeTab === 'friends' || Boolean(this.activeRoomPath)) {
+            return this.PLAYER_CHAT_IDLE_TIMEOUT_MS;
+        }
+        return this.PLAYER_IDLE_TIMEOUT_MS;
+    },
+
+    updateIdleBannerUi(isPaused) {
+        try {
+            if (typeof document === 'undefined' || this.isBackendContext()) return;
+            const bar = document.getElementById('yuelaoFrontendIdleBar');
+            if (!bar) return;
+            if (isPaused) {
+                bar.classList.remove('hidden');
+                bar.classList.add('flex');
+            } else {
+                bar.classList.add('hidden');
+                bar.classList.remove('flex');
+            }
+        } catch (e) {}
+    },
+
     isUserIdleNow(timeoutMs) {
-        const limit = Number(timeoutMs) || this.PLAYER_IDLE_TIMEOUT_MS;
+        const limit = Number(timeoutMs) || this.getEffectivePlayerIdleTimeoutMs();
         return (Date.now() - Number(this.lastUserActivityAt || 0)) >= limit;
     },
 
@@ -2259,8 +2297,9 @@ const CloudSync = {
     async pollPlayerNodes(paths) {
         if (typeof document !== 'undefined' && document.hidden) return;
         if (this.inFlightWrites > 0) return;
-        if (this.isUserIdleNow(this.PLAYER_IDLE_TIMEOUT_MS)) {
+        if (this.isUserIdleNow(this.getEffectivePlayerIdleTimeoutMs())) {
             this.isPlayerIdlePaused = true;
+            this.updateIdleBannerUi(true);
             if (this.activeRoomEs && this.activeRoomPath) {
                 this._pausedRoomPath = this.activeRoomPath;
                 this.closeActiveChatRoom();
@@ -2307,21 +2346,30 @@ const CloudSync = {
     pollPlayerHot() {
         const me = this.playerSelfId();
         const mePath = me ? `${USERS_KEY}/${me}` : null;
-        const isFriendsTabOpen = (typeof document !== 'undefined')
-            ? Boolean(document.getElementById('tab-friends') && !document.getElementById('tab-friends').classList.contains('hidden'))
-            : false;
+        const activeTab = this.getActiveFrontendTabName();
+        const isFriendsTabOpen = activeTab === 'friends';
+        const isHomeTabOpen = activeTab === 'home';
+
+        // 依目前停留分頁精準分流：保留信箱/未讀紅點與系統狀態，非當前分頁的大型資料暫緩抓包
+        const baseHot = isHomeTabOpen
+            ? this.PLAYER_HOT_NODES
+            : ['yuelao_system_batch', DAILY_NUMBER_MATCH_KEY];
+
         const dyn = isFriendsTabOpen
             ? this.playerHotDynamicPaths(true).filter(p => p !== this.activeRoomPath)
             : [CHAT_META_KEY];
-        const hotNodes = mePath ? [...this.PLAYER_HOT_NODES, mePath] : this.PLAYER_HOT_NODES;
+        const hotNodes = mePath ? [...baseHot, mePath] : baseHot;
         return this.pollPlayerNodes([...hotNodes, ...dyn]);
     },
 
     pollPlayerCold() {
-        const coldDyn = [
-            `${PUBLIC_STATS_KEY}/gender`
-        ];
-        return this.pollPlayerNodes([...this.PLAYER_COLD_NODES, ...coldDyn]);
+        const activeTab = this.getActiveFrontendTabName();
+        // 信箱與檢舉狀態保留跨分頁通知偵測；討論區列表與祈願牆僅在對應分頁開啟時定期同步（切換分頁時會立即主動抓取）
+        const scopedCold = ['yuelao_mailbox', 'yuelao_reports'];
+        if (activeTab === 'forum') scopedCold.push('yuelao_forum_index');
+        if (activeTab === 'wishes') scopedCold.push('yuelao_wish_wall');
+        const coldDyn = activeTab === 'home' ? [`${PUBLIC_STATS_KEY}/gender`] : [];
+        return this.pollPlayerNodes([...scopedCold, ...coldDyn]);
     },
 
     startPlayerTimers() {
@@ -2500,6 +2548,7 @@ const CloudSync = {
                 } else {
                     this.lastUserActivityAt = Date.now();
                     this.isPlayerIdlePaused = false;
+                    this.updateIdleBannerUi(false);
                     const friendsTabEl = document.getElementById('tab-friends');
                     const isFriendsTabVisible = Boolean(friendsTabEl && !friendsTabEl.classList.contains('hidden'));
                     let resumeRoom = this._hiddenRoomPath || this._pausedRoomPath || '';
