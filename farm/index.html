@@ -870,6 +870,17 @@
         </div>
     </div>
 
+    <!-- ==================== 彈窗 9B：雞飼料盆上限擴充確認視窗 ==================== -->
+    <div id="ranchFeederUpgradeModal" onclick="if(event.target===this) closeModalPanel('ranchFeederUpgradeModal')" class="hidden fixed inset-0 bg-black/55 backdrop-blur-xs z-[60] flex items-center justify-center p-4">
+        <div class="shrine-modal-card max-w-md w-full overflow-hidden" onclick="event.stopPropagation()">
+            <div class="bg-gradient-to-r from-[#fff8eb] to-[#ffefc2] border-b-3 border-[#6b4430] px-5 py-3.5 flex items-center justify-between">
+                <h3 class="font-jp-serif font-black text-base text-[#5a3e2b]">🥣 擴充雞飼料盆上限</h3>
+                <button type="button" onclick="closeModalPanel('ranchFeederUpgradeModal')" class="text-[#5a3e2b] hover:text-black font-black text-lg">✕</button>
+            </div>
+            <div id="ranchFeederUpgradeModalBody" class="p-5 text-center space-y-3.5"></div>
+        </div>
+    </div>
+
     <!-- ==================== 彈窗 10：💞 紅線同心花盆・男女雙人協力共養中心 ==================== -->
     <div id="coopHeartPotModal" onclick="if(event.target===this) closeModalPanel('coopHeartPotModal')" class="hidden fixed inset-0 bg-black/55 backdrop-blur-xs z-50 flex items-center justify-center p-4">
         <div class="shrine-modal-card max-w-lg w-full overflow-hidden" onclick="event.stopPropagation()">
@@ -932,6 +943,6 @@
     </div>
 
     <script src="../shared/auth.js?v=20261130jp28"></script>
-    <script src="farm.js?v=20261208opt92"></script>
+    <script src="farm.js?v=20261208opt93"></script>
 </body>
 </html>

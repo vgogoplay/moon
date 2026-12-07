@@ -8375,7 +8375,7 @@ ${durationHint}`
     );
 }
 
-async function upgradeRanchFeederCapacity() {
+function upgradeRanchFeederCapacity() {
     if (farmState.isReadOnlyGuest || !farmState.myFarm) return;
     if (!farmState.myFarm.ranchUnlocked) {
         showFarmToast('🔒 尚未解鎖小牧場', `請先解鎖「🐔 後山小牧場」後再擴充飼料盆上限喔！`);
@@ -8389,9 +8389,55 @@ async function upgradeRanchFeederCapacity() {
         showFarmToast('🪙 金幣不足', `擴充雞飼料盆上限（${curMax} → ${nextMax}）需要 ${RANCH_FEEDER_UPGRADE_COST_COINS.toLocaleString()} 金幣，你目前只有 ${curCoins.toLocaleString()} 金幣！`);
         return;
     }
-    if (!confirm(`確定要花費 ${RANCH_FEEDER_UPGRADE_COST_COINS.toLocaleString()} 金幣，將雞飼料盆上限永久提升 +1（${curMax} → ${nextMax} 個食物）嗎？`)) {
+
+    const bodyEl = document.getElementById('ranchFeederUpgradeModalBody');
+    if (!bodyEl) return;
+
+    bodyEl.innerHTML = `
+        <div class="flex justify-center">${getRanchFeederBowlSvg(nextMax, 76, nextMax)}</div>
+        <p class="text-xs sm:text-sm text-[#4a3228] font-extrabold leading-relaxed">
+            確定要擴充「<strong>🐔 後山小牧場・雞飼料盆</strong>」的最大食物容量嗎？<br>
+            容量上限將永久提升 <strong class="text-[#265c3b]">+1 個食物</strong>（<strong>${curMax} → ${nextMax} 個</strong>）！
+        </p>
+        <div class="text-[11px] font-bold text-[#6e503b] bg-[#f5e7cc] px-3 py-2 rounded-xl border border-[#6b4430]">
+            🪙 所需花費：<strong>${RANCH_FEEDER_UPGRADE_COST_COINS.toLocaleString()} 金幣</strong>（目前持有 ${curCoins.toLocaleString()} 金幣）
+        </div>
+        <div class="grid grid-cols-2 gap-2.5 pt-1">
+            <button type="button" onclick="closeModalPanel('ranchFeederUpgradeModal')"
+                class="py-2.5 px-3 rounded-2xl bg-[#f5e6c8] hover:bg-[#efe0c2] border-2.5 border-[#6b4430] text-xs font-black text-[#5a3e2b]">
+                取消
+            </button>
+            <button type="button" id="confirmRanchFeederUpgradeBtn" onclick="confirmUpgradeRanchFeederCapacity()"
+                class="py-2.5 px-3 rounded-2xl bg-gradient-to-b from-[#7be495] to-[#48b86b] hover:brightness-105 border-2.5 border-[#593a28] text-xs font-black text-white shadow-xs">
+                ⬆️ 確認擴充（${RANCH_FEEDER_UPGRADE_COST_COINS.toLocaleString()} 元）
+            </button>
+        </div>
+    `;
+    openModalPanel('ranchFeederUpgradeModal');
+}
+
+async function confirmUpgradeRanchFeederCapacity() {
+    if (farmState.isReadOnlyGuest || !farmState.myFarm) {
+        closeModalPanel('ranchFeederUpgradeModal');
         return;
     }
+    if (!farmState.myFarm.ranchUnlocked) {
+        closeModalPanel('ranchFeederUpgradeModal');
+        showFarmToast('🔒 尚未解鎖小牧場', `請先解鎖「🐔 後山小牧場」後再擴充飼料盆上限喔！`);
+        return;
+    }
+    const curExtra = Math.max(0, Math.floor(Number(farmState.myFarm.ranchFeederExtraCap || 0)));
+    const curMax = RANCH_FEEDER_MAX_FOOD + curExtra;
+    const nextMax = curMax + 1;
+    const curCoins = Math.max(0, Number(farmState.myFarm.coins || 0));
+    if (curCoins < RANCH_FEEDER_UPGRADE_COST_COINS) {
+        closeModalPanel('ranchFeederUpgradeModal');
+        showFarmToast('🪙 金幣不足', `擴充雞飼料盆上限（${curMax} → ${nextMax}）需要 ${RANCH_FEEDER_UPGRADE_COST_COINS.toLocaleString()} 金幣，你目前只有 ${curCoins.toLocaleString()} 金幣！`);
+        return;
+    }
+
+    const btn = document.getElementById('confirmRanchFeederUpgradeBtn');
+    if (btn) btn.disabled = true;
 
     const nowTs = Date.now();
     const nextExtra = curExtra + 1;
@@ -8399,6 +8445,7 @@ async function upgradeRanchFeederCapacity() {
     farmState.myFarm.ranchFeederExtraCap = nextExtra;
     farmState.myFarm.updatedAt = nowTs;
 
+    closeModalPanel('ranchFeederUpgradeModal');
     renderAllFarmUI();
     renderChickenRanchModal();
 
@@ -8417,6 +8464,7 @@ async function upgradeRanchFeederCapacity() {
     );
 }
 window.upgradeRanchFeederCapacity = upgradeRanchFeederCapacity;
+window.confirmUpgradeRanchFeederCapacity = confirmUpgradeRanchFeederCapacity;
 
 async function buyRanchChicken() {
     if (farmState.isReadOnlyGuest || !farmState.myFarm) return;
