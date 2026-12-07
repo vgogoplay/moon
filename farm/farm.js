@@ -1553,17 +1553,49 @@ function createDefaultFarmProfile(playerId, nickname) {
 
 const VISITOR_LOGS_EXPIRE_MS = 2 * 24 * 60 * 60 * 1000; // 超過 2 天自動刪除
 
+function inferFarmLogCategory(item) {
+    if (!item || typeof item !== 'object') return 'stranger';
+    const rawCat = String(item.category || '').trim().toLowerCase();
+    if (rawCat === 'friend' || rawCat === 'stranger' || rawCat === 'system') return rawCat;
+    const id = String(item.id || '');
+    const text = String(item.text || '');
+    if (id.includes('_RACE_') || id.includes('_TRAIN_') || id.includes('_CAT') || id.includes('_SYS') ||
+        text.startsWith('🏆') || text.startsWith('🏁') || text.startsWith('💪') || text.startsWith('✨') ||
+        text.includes('減時 -3% 魔法') || text.includes('每日特訓') || text.includes('賽跑')) {
+        return 'system';
+    }
+    if (id.includes('_FRIEND') || text.includes('好友「')) {
+        return 'friend';
+    }
+    return 'stranger';
+}
+
 function sanitizeVisitorLogsList(list, nowTs = Date.now()) {
     const arr = Array.isArray(list) ? list : (list && typeof list === 'object' ? Object.values(list) : []);
-    return arr
+    const valid = arr
         .filter(item => {
             if (!item || typeof item !== 'object' || !item.text) return false;
             const ts = Number(item.ts || 0);
             if (ts > 0 && (nowTs - ts) > VISITOR_LOGS_EXPIRE_MS) return false;
             return true;
         })
-        .sort((a, b) => Number(b.ts || 0) - Number(a.ts || 0))
-        .slice(0, 9);
+        .map(item => ({
+            ...item,
+            category: inferFarmLogCategory(item)
+        }))
+        .sort((a, b) => Number(b.ts || 0) - Number(a.ts || 0));
+
+    // 每個分類（好友 / 陌生 / 系統）各自保留近 9 筆（2 天內）
+    const counts = { friend: 0, stranger: 0, system: 0 };
+    const kept = [];
+    for (const item of valid) {
+        const cat = item.category;
+        if (counts[cat] < 9) {
+            counts[cat] += 1;
+            kept.push(item);
+        }
+    }
+    return kept;
 }
 
 function normalizeFarmDoc(rawDoc, playerId, nickname) {
@@ -2685,8 +2717,16 @@ async function submitGardenGuestbook(e) {
         };
 
         const nextGuestbook = sanitizeGuestbookList([newEntry, ...(freshTarget.guestbook || [])]);
-        const nextLogs = (isVisiting && !farmState.viewingIsFriend)
-            ? sanitizeVisitorLogsList([{ id: `LOG_${nowTs}_GB`, text: `💬 陌生訪客「${farmState.nickname}」在你的庭園留言板寫下：「${text}」`, time: timeStr, ts: nowTs }, ...(freshTarget.logs || [])], nowTs)
+        const nextLogs = isVisiting
+            ? sanitizeVisitorLogsList([{
+                id: farmState.viewingIsFriend ? `LOG_${nowTs}_GB_FRIEND` : `LOG_${nowTs}_GB`,
+                category: farmState.viewingIsFriend ? 'friend' : 'stranger',
+                text: farmState.viewingIsFriend
+                    ? `💬 好友「${farmState.nickname}」在你的庭園留言板寫下：「${text}」`
+                    : `💬 陌生訪客「${farmState.nickname}」在你的庭園留言板寫下：「${text}」`,
+                time: timeStr,
+                ts: nowTs
+              }, ...(freshTarget.logs || [])], nowTs)
             : freshTarget.logs;
 
         await Promise.all([
@@ -2862,25 +2902,55 @@ function renderFarmFriendsAndLogs() {
     const logsCountBadge = document.getElementById('farmLogsCountBadge');
     const logsPagerEl = document.getElementById('farmLogsPaginationBar');
     if (logsEl && activeFarm) {
-        const logs = sanitizeVisitorLogsList(activeFarm.logs || []).slice(0, 9);
+        const allLogs = sanitizeVisitorLogsList(activeFarm.logs || []);
+        const validTabs = ['friend', 'stranger', 'system'];
+        if (!validTabs.includes(window._farmLogsCurrentTab)) {
+            window._farmLogsCurrentTab = 'friend';
+        }
+        const curTab = window._farmLogsCurrentTab;
+
+        // 更新三顆分類按鈕樣式與數量
+        validTabs.forEach(tKey => {
+            const tabBtn = document.getElementById(`farmLogTabBtn_${tKey}`);
+            const cnt = allLogs.filter(x => inferFarmLogCategory(x) === tKey).length;
+            if (tabBtn) {
+                const labelMap = { friend: '💌 好友', stranger: '👀 陌生', system: '⚙️ 系統' };
+                tabBtn.textContent = `${labelMap[tKey]} (${cnt})`;
+                tabBtn.className = curTab === tKey
+                    ? 'flex-1 py-1.5 px-2 rounded-xl border-2 border-[#593a28] bg-[#ffe27a] text-[#4a3228] text-[11px] font-black shadow-2xs transition cursor-pointer'
+                    : 'flex-1 py-1.5 px-2 rounded-xl border-2 border-[#6b4430]/35 bg-white hover:bg-[#fff8eb] text-[#785c46] text-[11px] font-black transition cursor-pointer';
+            }
+        });
+
+        const logs = allLogs.filter(x => inferFarmLogCategory(x) === curTab).slice(0, 9);
         const perPage = 3;
         const totalPages = Math.max(1, Math.min(3, Math.ceil(logs.length / perPage)));
-        if (!window._farmLogsCurrentPage || window._farmLogsCurrentPage < 1) window._farmLogsCurrentPage = 1;
-        if (window._farmLogsCurrentPage > totalPages) window._farmLogsCurrentPage = totalPages;
-        const curPage = window._farmLogsCurrentPage;
+        const isAllMode = window._farmLogsShowAll === true;
+        if (!isAllMode) {
+            if (!window._farmLogsCurrentPage || window._farmLogsCurrentPage < 1) window._farmLogsCurrentPage = 1;
+            if (window._farmLogsCurrentPage > totalPages) window._farmLogsCurrentPage = totalPages;
+        }
+        const curPage = window._farmLogsCurrentPage || 1;
 
         if (logsCountBadge) {
             logsCountBadge.textContent = `共 ${logs.length}/9 則`;
         }
 
+        const emptyMsgMap = {
+            friend: '目前還沒有好友來澆水、偷菜或留言的紀錄喔 💌',
+            stranger: '目前還沒有陌生訪客來過庭園喔 🌸',
+            system: '目前還沒有寵物能力成長或賽跑戰報紀錄喔 ⚙️'
+        };
+
         if (logs.length === 0) {
-            logsEl.innerHTML = '<p class="text-[#8c6d53] text-center py-3">目前還沒有陌生訪客來過庭園喔 🌸</p>';
+            logsEl.innerHTML = `<p class="text-[#8c6d53] text-center py-3">${emptyMsgMap[curTab]}</p>`;
             if (logsPagerEl) {
-                logsPagerEl.innerHTML = `<span>第 1 / 1 頁（每頁 3 則）</span><span>近 9 筆・保留 2 天</span>`;
+                logsPagerEl.innerHTML = `<span>第 1 / 1 頁（每頁 3 則）</span><span>各類近 9 筆・保留 2 天</span>`;
             }
         } else {
-            const startIdx = (curPage - 1) * perPage;
-            const pageItems = logs.slice(startIdx, startIdx + perPage);
+            const pageItems = isAllMode
+                ? logs.slice(0, 9)
+                : logs.slice((curPage - 1) * perPage, (curPage - 1) * perPage + perPage);
             logsEl.innerHTML = pageItems.map(item => `
                 <div class="p-2 rounded-xl bg-white border border-[#6b4430]/60 flex items-start justify-between gap-2">
                     <span class="text-[#4a3228] leading-relaxed">${escapeHtml(item.text)}</span>
@@ -2892,8 +2962,7 @@ function renderFarmFriendsAndLogs() {
                 const pageBtnsHtml = [1, 2, 3].map(pNum => {
                     const minItemsNeeded = (pNum - 1) * perPage + 1;
                     const isDisabled = pNum > 1 && logs.length < minItemsNeeded;
-                    const rangeLabel = pNum === 1 ? '1~3' : (pNum === 2 ? '4~6' : '7~9');
-                    const btnCls = curPage === pNum
+                    const btnCls = (!isAllMode && curPage === pNum)
                         ? 'bg-[#ffe27a] text-[#4a3228] border-[#593a28]'
                         : (isDisabled
                             ? 'bg-gray-100 text-gray-400 border-gray-300 cursor-not-allowed'
@@ -2901,26 +2970,56 @@ function renderFarmFriendsAndLogs() {
                     return `
                         <button type="button" onclick="switchFarmVisitorLogsPage(${pNum})" ${isDisabled ? 'disabled' : ''}
                             class="px-2 py-1 rounded-lg border text-[10px] font-black transition ${btnCls}">
-                            第${pNum}頁(${rangeLabel})
+                            第${pNum}頁
                         </button>
                     `;
                 }).join('');
 
+                const allBtnCls = isAllMode
+                    ? 'bg-[#ffe27a] text-[#4a3228] border-[#593a28]'
+                    : 'bg-white hover:bg-[#fff8eb] text-[#6e503b] border-[#593a28]';
+                const allBtnHtml = `
+                    <button type="button" onclick="showAllFarmVisitorLogs()"
+                        class="px-2 py-1 rounded-lg border text-[10px] font-black transition ${allBtnCls}">
+                        全部
+                    </button>
+                `;
+
+                const statusText = isAllMode
+                    ? `顯示全部 (${pageItems.length} 則)`
+                    : `第 ${curPage}/${totalPages} 頁`;
+
                 logsPagerEl.innerHTML = `
-                    <div class="flex items-center gap-1 flex-wrap">${pageBtnsHtml}</div>
-                    <span class="text-[10px] text-[#785c46] shrink-0">第 ${curPage}/${totalPages} 頁</span>
+                    <div class="flex items-center gap-1 flex-wrap">${pageBtnsHtml}${allBtnHtml}</div>
+                    <span class="text-[10px] text-[#785c46] shrink-0">${statusText}</span>
                 `;
             }
         }
     }
 }
 
+function switchFarmVisitorLogsTab(tabKey) {
+    if (!['friend', 'stranger', 'system'].includes(tabKey)) return;
+    window._farmLogsCurrentTab = tabKey;
+    window._farmLogsShowAll = false;
+    window._farmLogsCurrentPage = 1;
+    renderFarmFriendsAndLogs();
+}
+window.switchFarmVisitorLogsTab = switchFarmVisitorLogsTab;
+
 function switchFarmVisitorLogsPage(page) {
     const p = Math.floor(Number(page) || 1);
+    window._farmLogsShowAll = false;
     window._farmLogsCurrentPage = (p >= 1 && p <= 3) ? p : 1;
     renderFarmFriendsAndLogs();
 }
 window.switchFarmVisitorLogsPage = switchFarmVisitorLogsPage;
+
+function showAllFarmVisitorLogs() {
+    window._farmLogsShowAll = true;
+    renderFarmFriendsAndLogs();
+}
+window.showAllFarmVisitorLogs = showAllFarmVisitorLogs;
 
 const FRIENDS_MODAL_LB_8H_NODE = 'yuelao_farm_friends_leaderboard_8h';
 const FRIENDS_MODAL_LB_8H_LOCAL_KEY = 'yuelao_farm_friends_lb_8h_v3';
@@ -3418,9 +3517,18 @@ async function waterPlot(plotIdx) {
             ? (triggeredCatWaterBonus.type === 'rabbit' ? '🐰' : '🐱')
             : '';
         const extraLogEntries = [];
-        if (!farmState.viewingIsFriend) {
+        if (farmState.viewingIsFriend) {
+            extraLogEntries.push({
+                id: `LOG_${nowTs}_FRIEND`,
+                category: 'friend',
+                text: `💧 好友「${farmState.nickname}」幫你的第 ${plotIdx + 1} 號花盆澆了水（縮短 1% 生長時間）！`,
+                time: timeStr,
+                ts: nowTs
+            });
+        } else {
             extraLogEntries.push({
                 id: `LOG_${nowTs}`,
+                category: 'stranger',
                 text: `💧 陌生訪客「${farmState.nickname}」幫你的第 ${plotIdx + 1} 號花盆澆了水！`,
                 time: timeStr,
                 ts: nowTs
@@ -3429,6 +3537,7 @@ async function waterPlot(plotIdx) {
         if (triggeredCatWaterBonus) {
             extraLogEntries.push({
                 id: `LOG_${nowTs}_CAT`,
+                category: 'system',
                 text: `${waterBonusPetIcon} ${waterBonusPetSpecies}「${triggeredCatWaterBonus.name}」在「${farmState.nickname}」澆水時施展減時 -3% 魔法，主人經驗 +${ownerWaterBonusExp} EXP！`,
                 time: timeStr,
                 ts: nowTs + 1
@@ -3698,15 +3807,17 @@ async function stealFriendPlot(plotIdx) {
             const petSound = petObj.type === 'dog' ? '汪汪！' : (petObj.type === 'rabbit' ? '噗噗！' : '喵嗚！');
 
             const counterIcon = petObj.type === 'rabbit' ? '🐰' : '🐶';
+            const visitorRoleLabel = farmState.viewingIsFriend ? `好友「${farmState.nickname}」` : `陌生訪客「${farmState.nickname}」`;
             const logText = counterTriggered
                 ? (dogCounterAmount > 0
-                    ? `🛡️${counterIcon} ${petSpecies}「${petObj.name}」成功阻擋「${farmState.nickname}」偷摘第 ${plotIdx + 1} 號花盆「${seed.name}」，並反擊奪回 +${dogCounterAmount} 金幣、主人經驗 +${ownerCounterExpGain} EXP！`
-                    : `🛡️${counterIcon} ${petSpecies}「${petObj.name}」成功阻擋「${farmState.nickname}」偷摘第 ${plotIdx + 1} 號花盆「${seed.name}」，並觸發反擊讓主人經驗 +${ownerCounterExpGain} EXP！`)
-                : `🛡️ ${petSpecies}「${petObj.name}」英勇驅趕了想偷摘第 ${plotIdx + 1} 號花盆「${seed.name}」的「${farmState.nickname}」！`;
+                    ? `🛡️${counterIcon} ${petSpecies}「${petObj.name}」成功阻擋${visitorRoleLabel}偷摘第 ${plotIdx + 1} 號花盆「${seed.name}」，並反擊奪回 +${dogCounterAmount} 金幣、主人經驗 +${ownerCounterExpGain} EXP！`
+                    : `🛡️${counterIcon} ${petSpecies}「${petObj.name}」成功阻擋${visitorRoleLabel}偷摘第 ${plotIdx + 1} 號花盆「${seed.name}」，並觸發反擊讓主人經驗 +${ownerCounterExpGain} EXP！`)
+                : `🛡️ ${petSpecies}「${petObj.name}」英勇驅趕了想偷摘第 ${plotIdx + 1} 號花盆「${seed.name}」的${visitorRoleLabel}！`;
 
             const blockLogs = sanitizeVisitorLogsList([
                 {
-                    id: `LOG_${nowTs}_BLK`,
+                    id: farmState.viewingIsFriend ? `LOG_${nowTs}_BLK_FRIEND` : `LOG_${nowTs}_BLK`,
+                    category: farmState.viewingIsFriend ? 'friend' : 'stranger',
                     text: logText,
                     time: blockTimeStr,
                     ts: nowTs
@@ -3765,12 +3876,18 @@ async function stealFriendPlot(plotIdx) {
     friendFarmLatest.plots[plotKey].stolenBy = { ...stolenMap, [farmState.playerId]: stealRecord };
 
     await fbPut(`${FARM_ROOT_NODE}/${friendId}/plots/${plotKey}/stolenBy/${farmState.playerId}`, stealRecord);
-    const nextFriendLogs = !farmState.viewingIsFriend
-        ? sanitizeVisitorLogsList([
-            { id: `LOG_${nowTs}_F`, text: `🌸 陌生訪客「${farmState.nickname}」偷偷摘走了你第 ${plotIdx + 1} 號花盆的「${seed.name}」（-${stealGain} 金幣）！`, time: timeStr, ts: nowTs },
-            ...(friendFarmLatest.logs || [])
-          ], nowTs)
-        : sanitizeVisitorLogsList(friendFarmLatest.logs || [], nowTs);
+    const nextFriendLogs = sanitizeVisitorLogsList([
+        {
+            id: farmState.viewingIsFriend ? `LOG_${nowTs}_F_FRIEND` : `LOG_${nowTs}_F`,
+            category: farmState.viewingIsFriend ? 'friend' : 'stranger',
+            text: farmState.viewingIsFriend
+                ? `🌸 好友「${farmState.nickname}」偷偷摘走了你第 ${plotIdx + 1} 號花盆的「${seed.name}」（-${stealGain} 金幣）！`
+                : `🌸 陌生訪客「${farmState.nickname}」偷偷摘走了你第 ${plotIdx + 1} 號花盆的「${seed.name}」（-${stealGain} 金幣）！`,
+            time: timeStr,
+            ts: nowTs
+        },
+        ...(friendFarmLatest.logs || [])
+    ], nowTs);
     friendFarmLatest.logs = nextFriendLogs;
 
     const stealExpGain = applyExpBonus(1, farmState.myFarm);
@@ -9168,7 +9285,7 @@ window.renderDailyEggQuestSection = renderDailyEggQuestSection;
 window.openDailyEggQuestModal = openDailyEggQuestModal;
 window.submitDailyEggQuest = submitDailyEggQuest;
 
-// ==================== 🏁 寵物能力值、每日特訓（每日1次・能力+1）與每週三／六 21:00 定期寵物賽跑大賽 ====================
+// ==================== 🏁 寵物能力值、每日特訓（每日1次・能力+1）與每週三／六 20:00 定期寵物賽跑大賽 ====================
 const PET_STAT_MAX = 100;
 const PET_RACE_GLOBAL_NODE = 'yuelao_pet_race';
 
@@ -9255,7 +9372,7 @@ let selectedRacePetId = '';
 let selectedRelayPetIds = ['', '', ''];
 let _isPetTrainOrRaceBusy = false;
 
-// 7 大隨機賽事場地（21:05 結算時從這 7 項中隨機抽出 1 項，包含 3 場一般賽、3 場限定單一物種賽、1 場 3 隻接力賽）
+// 7 大隨機賽事場地（20:01 結算時從這 7 項中隨機抽出 1 項，包含 3 場一般賽、3 場限定單一物種賽、1 場 3 隻接力賽）
 const PET_RACE_TRACK_LIST = [
     {
         id: 'sprint_1',
@@ -9558,9 +9675,20 @@ async function trainRandomPetStat(recipeId) {
             gainText: recipe.gainText
         };
 
+        const trainTimeStr = new Date(nowTs).toLocaleTimeString('zh-TW', { hour: '2-digit', minute: '2-digit' });
+        const trainLogItem = {
+            id: `LOG_${nowTs}_TRAIN_${updatedPet.id}`,
+            category: 'system',
+            text: `💪 每日特訓：「${updatedPet.name}」獲得【${recipe.gainText}】！`,
+            time: trainTimeStr,
+            ts: nowTs
+        };
+        const nextMyLogs = sanitizeVisitorLogsList([trainLogItem, ...(farmState.myFarm.logs || [])], nowTs);
+
         farmState.myFarm.coins = nextCoins;
         farmState.myFarm.pets = nextPets;
         farmState.myFarm.dailyPetTrain = nextTrainRecord;
+        farmState.myFarm.logs = nextMyLogs;
         farmState.myFarm.updatedAt = nowTs;
 
         renderAllFarmUI();
@@ -9570,6 +9698,7 @@ async function trainRandomPetStat(recipeId) {
             coins: nextCoins,
             pets: nextPets,
             dailyPetTrain: nextTrainRecord,
+            logs: nextMyLogs,
             [`bagMaterials/${recipe.matKey}`]: nextMatQty > 0 ? nextMatQty : null,
             updatedAt: nowTs
         });
@@ -9586,7 +9715,7 @@ window.trainRandomPetStat = trainRandomPetStat;
 window.trainMyPetStat = trainRandomPetStat;
 
 
-// -------------------- 每週三、週六 21:00 截止報名，21:05 自動結算公佈前 5 名 --------------------
+// -------------------- 每週三、週六 20:00 截止報名，20:01 自動結算公佈前 5 名 --------------------
 let petRaceSeasonCache = {
     data: null,
     loadedAt: 0,
@@ -9650,8 +9779,8 @@ function getCurrentPetRaceSeasonSchedule(nowMs = Date.now()) {
             const m = String(probeDate.getUTCMonth() + 1).padStart(2, '0');
             const d = String(probeDate.getUTCDate()).padStart(2, '0');
             const dStr = `${y}-${m}-${d}`;
-            const regCloseMs = makeTaipeiEpochMs(dStr, 21, 0, 0);
-            const settleMs = makeTaipeiEpochMs(dStr, 21, 5, 0);
+            const regCloseMs = makeTaipeiEpochMs(dStr, 20, 0, 0);
+            const settleMs = makeTaipeiEpochMs(dStr, 20, 1, 0);
             if (addDays === 0 && nowMs >= settleMs) {
                 addDays += 1;
                 continue;
@@ -9689,7 +9818,7 @@ function getCurrentPetRaceSeasonSchedule(nowMs = Date.now()) {
     };
 }
 
-// 21:05 自動結算指定場次：計算所有報名寵物（或 3 隻接力隊伍）成績、列出前 5 名並寫入雲端
+// 20:01 自動結算指定場次：計算所有報名寵物（或 3 隻接力隊伍）成績、列出前 5 名並寫入雲端
 async function settlePetRaceSeasonIfNeeded(seasonId, seasonDoc) {
     if (!seasonDoc || seasonDoc.settled) return seasonDoc;
     const entriesObj = (seasonDoc.entries && typeof seasonDoc.entries === 'object') ? seasonDoc.entries : {};
@@ -9868,6 +9997,10 @@ async function distributePetRacePrizesToWinners(settledDoc) {
         const timeStr = new Date(nowTs).toLocaleTimeString('zh-TW', { hour: '2-digit', minute: '2-digit' });
         const myPid = String(farmState.playerId || '').trim();
 
+        const weekTag = String(seasonId).endsWith('_SAT') ? '週六賽跑' : '週三賽跑';
+        const trackTitle = String(settledDoc.trackName || '月老盃寵物大賽');
+
+        // 1. 前 5 名派發獎金、經驗與冠軍金幣 +1% 加成，並寫入「系統」手札
         for (let i = 0; i < settledDoc.top5.length; i++) {
             const r = settledDoc.top5[i];
             if (!r || r.isNpc) continue;
@@ -9879,7 +10012,6 @@ async function distributePetRacePrizesToWinners(settledDoc) {
             if (!prize) continue;
 
             const rankTitle = rank === 1 ? '🥇第1名冠軍' : (rank === 2 ? '🥈第2名亞軍' : (rank === 3 ? '🥉第3名季軍' : `🏅第${rank}名`));
-            const trackTitle = String(settledDoc.trackName || '月老盃寵物大賽');
 
             // 先標記已派獎時間戳，防止重複發放
             claimedMap[pid] = nowTs;
@@ -9900,7 +10032,8 @@ async function distributePetRacePrizesToWinners(settledDoc) {
                 }
                 const logItem = {
                     id: `LOG_${nowTs}_RACE_${seasonId}`,
-                    text: `🏆 寵物大賽喜報：「${r.petName}」在【${trackTitle}】榮獲${rankTitle}，直接派發 +${prize.coins} 金幣與 +${gainExp} EXP${champLogSuffix}！`,
+                    category: 'system',
+                    text: `🏁 ${weekTag}：你的寵物「${r.petName}」在【${trackTitle}】獲得${rankTitle}，派發 +${prize.coins} 金幣與 +${gainExp} EXP${champLogSuffix}！`,
                     time: timeStr,
                     ts: nowTs
                 };
@@ -9929,7 +10062,7 @@ async function distributePetRacePrizesToWinners(settledDoc) {
                 renderAllFarmUI();
                 showFarmToast(
                     `🏆 寵物大賽得名派獎（${rankTitle}）！`,
-                    `你的寵物「${r.petName}」在【${trackTitle}】榮獲${rankTitle}，獎勵 +${prize.coins} 金幣、+${gainExp} EXP${champLogSuffix} 已直接派發並寫入手札！`
+                    `你的寵物「${r.petName}」在【${trackTitle}】榮獲${rankTitle}，獎勵 +${prize.coins} 金幣、+${gainExp} EXP${champLogSuffix} 已直接派發並寫入系統手札！`
                 );
             } else {
                 const rawTarget = await fbGet(`${FARM_ROOT_NODE}/${pid}`);
@@ -9945,7 +10078,8 @@ async function distributePetRacePrizesToWinners(settledDoc) {
                 }
                 const logItem = {
                     id: `LOG_${nowTs}_RACE_${seasonId}`,
-                    text: `🏆 寵物大賽喜報：「${r.petName}」在【${trackTitle}】榮獲${rankTitle}，直接派發 +${prize.coins} 金幣與 +${gainExp} EXP${champLogSuffix}！`,
+                    category: 'system',
+                    text: `🏁 ${weekTag}：你的寵物「${r.petName}」在【${trackTitle}】獲得${rankTitle}，派發 +${prize.coins} 金幣與 +${gainExp} EXP${champLogSuffix}！`,
                     time: timeStr,
                     ts: nowTs
                 };
@@ -9965,6 +10099,66 @@ async function distributePetRacePrizesToWinners(settledDoc) {
                     fbPatch(`${FARM_ROOT_NODE}/${pid}`, targetPatch),
                     syncFarmLightIndex(pid, normTarget.nickname, nextExp)
                 ]);
+            }
+        }
+
+        // 2. 第 6 名以後的參賽玩家，也寫入當週賽果名次至「系統」手札（確保每位參賽者都能看到自己寵物獲得第幾名）
+        const entriesMap = (settledDoc.entries && typeof settledDoc.entries === 'object') ? settledDoc.entries : {};
+        const allRankedEntries = Object.values(entriesMap)
+            .filter(e => e && typeof e === 'object')
+            .map(e => {
+                const sp = Math.max(1, Number(e.speed || 1));
+                const ag = Math.max(1, Number(e.agility || 1));
+                const st = Math.max(1, Number(e.stamina || 1));
+                const tr = PET_RACE_TRACK_LIST.find(t => t.id === settledDoc.trackId) || PET_RACE_TRACK_LIST[0];
+                const w = tr.weights;
+                const rng = createSeededRng(`RACE_${seasonId}_${e.playerId}`);
+                const raw = sp * w.speed + ag * w.agility + st * w.stamina;
+                const cRoll = rng();
+                let luck = 0.88 + rng() * 0.24;
+                if (cRoll < 0.12) luck = 0.62 + rng() * 0.12;
+                else if (cRoll > 0.92) luck = 1.14 + rng() * 0.08;
+                return {
+                    playerId: String(e.playerId || ''),
+                    playerName: String(e.playerName || '神祕園丁'),
+                    petName: String(e.petName || '毛孩'),
+                    isNpc: Boolean(e.isNpc),
+                    score: Number((raw * luck).toFixed(2))
+                };
+            })
+            .sort((a, b) => (b.score !== a.score ? b.score - a.score : a.playerId.localeCompare(b.playerId)));
+
+        for (let idx = 5; idx < allRankedEntries.length; idx++) {
+            const r = allRankedEntries[idx];
+            if (!r || r.isNpc) continue;
+            const pid = String(r.playerId || '').trim();
+            if (!pid || claimedMap[pid]) continue;
+
+            const rank = idx + 1;
+            claimedMap[pid] = nowTs;
+            await fbPut(`${PET_RACE_GLOBAL_NODE}/seasons/${seasonId}/claimedBy/${pid}`, nowTs);
+
+            const isSelf = Boolean(myPid && pid === myPid && farmState.myFarm && !farmState.isReadOnlyGuest);
+            const logItem = {
+                id: `LOG_${nowTs}_RACE_${seasonId}`,
+                category: 'system',
+                text: `🏁 ${weekTag}：你的寵物「${r.petName}」在【${trackTitle}】獲得第 ${rank} 名（共 ${allRankedEntries.length} 位參賽），繼續特訓下次衝擊前 5 名！`,
+                time: timeStr,
+                ts: nowTs
+            };
+
+            if (isSelf) {
+                const nextLogs = sanitizeVisitorLogsList([logItem, ...(farmState.myFarm.logs || [])], nowTs);
+                farmState.myFarm.logs = nextLogs;
+                farmState.myFarm.updatedAt = nowTs;
+                await fbPatch(`${FARM_ROOT_NODE}/${pid}`, { logs: nextLogs, updatedAt: nowTs });
+                renderAllFarmUI();
+            } else {
+                const rawTarget = await fbGet(`${FARM_ROOT_NODE}/${pid}`);
+                if (!rawTarget || typeof rawTarget !== 'object') continue;
+                const normTarget = normalizeFarmDoc(rawTarget, pid, String(r.playerName || `玩家_${pid}`));
+                const nextLogs = sanitizeVisitorLogsList([logItem, ...(normTarget.logs || [])], nowTs);
+                await fbPatch(`${FARM_ROOT_NODE}/${pid}`, { logs: nextLogs, updatedAt: nowTs });
             }
         }
 
@@ -10009,7 +10203,7 @@ async function refreshPetRaceCloudState(forceRefresh = false) {
             if (!sdoc.settled) {
                 const datePart = String(sid).split('_')[0];
                 if (datePart && datePart.includes('-')) {
-                    const settleTs = makeTaipeiEpochMs(datePart, 21, 5, 0);
+                    const settleTs = makeTaipeiEpochMs(datePart, 20, 1, 0);
                     if (nowMs >= settleTs) {
                         const done = await settlePetRaceSeasonIfNeeded(sid, sdoc);
                         seasonsMap[sid] = done;
@@ -10121,7 +10315,7 @@ function renderPetRaceTabHtml(myPets, nowTs) {
                     <div class="text-[10px] font-bold text-[#8f4452]">${modeRuleBadge}</div>
                 </div>
                 <div class="text-[10px] font-bold text-[#6e4750] leading-snug space-y-0.5">
-                    <div>⏰ 每週三、週六 <strong>21:00 截止</strong>，<strong>21:05 自動結算</strong>前 5 名！</div>
+                    <div>⏰ 每週三、週六 <strong>20:00 截止</strong>，<strong>20:01 自動結算</strong>前 5 名！</div>
                     <div class="text-[#8f4452]">📊 依照不同賽事有不同計算方式</div>
                 </div>
             </div>
@@ -10129,13 +10323,13 @@ function renderPetRaceTabHtml(myPets, nowTs) {
         : `
             <div class="p-3 rounded-2xl bg-[#fef3c7] border-2 border-[#d97706] text-[11px] font-black text-[#92400e] space-y-1">
                 <div class="flex items-center justify-between gap-2">
-                    <span class="truncate">⏳ ${sched.title}（${escapeHtml(track.name)}）・21:00 報名已截止！</span>
+                    <span class="truncate">⏳ ${sched.title}（${escapeHtml(track.name)}）・20:00 報名已截止！</span>
                     <span class="px-2 py-0.5 rounded-full bg-white border border-[#d97706]/60 text-[10px] font-black text-[#92400e] shrink-0 whitespace-nowrap">
                         ${signupBadgeText}
                     </span>
                 </div>
                 <div class="text-[10px] font-bold">
-                    距離 <strong>21:05 自動開跑結算</strong>（${formatJpRemainTime(remainToSettleSec)}），請稍候揭曉前 5 名！
+                    距離 <strong>20:01 自動開跑結算</strong>（${formatJpRemainTime(remainToSettleSec)}），請稍候揭曉前 5 名！
                 </div>
             </div>
         `;
@@ -10196,7 +10390,7 @@ function renderPetRaceTabHtml(myPets, nowTs) {
         const relayBtnText = isLockedRegistered
             ? '🔒 已鎖定出賽陣容（報名後不可更改）'
             : (sched.phase !== 'open'
-                ? '🔒 本場報名已截止（21:05 準時結算）'
+                ? '🔒 本場報名已截止（20:01 準時結算）'
                 : (alivePets.length < 3
                     ? `🐾 存活寵物不足 3 隻（目前 ${alivePets.length}/3 隻）`
                     : (pickedPets.length < 3
@@ -10287,7 +10481,7 @@ function renderPetRaceTabHtml(myPets, nowTs) {
             const regBtnText = isLockedRegistered
                 ? `🔒 已鎖定「${myEntry.petName}」出賽（不可更改）`
                 : (sched.phase !== 'open'
-                    ? '🔒 本場報名已截止（21:05 準時結算）'
+                    ? '🔒 本場報名已截止（20:01 準時結算）'
                     : (!chosenState.isFed
                         ? `🍖 「${chosenPet.name}」餓了，請先餵食再報名`
                         : `📝 確認派出「${chosenPet.name}」參賽（送出後鎖定）`));
@@ -10376,7 +10570,7 @@ function renderPetRaceTabHtml(myPets, nowTs) {
     } else {
         leaderboardHtml = `
             <div class="p-3 rounded-2xl bg-[#fffdf8] border-2 border-dashed border-[#6b4430]/50 text-center text-[11px] font-bold text-[#6e503b]">
-                📋 尚無已結算賽事紀錄，每週三、週六 21:05 準時自動結算並公佈前 5 名玩家寵物！
+                📋 尚無已結算賽事紀錄，每週三、週六 20:01 準時自動結算並公佈前 5 名玩家寵物！
             </div>
         `;
     }
@@ -10427,7 +10621,7 @@ async function registerPetForScheduledRace() {
     const nowTs = Date.now();
     const sched = getCurrentPetRaceSeasonSchedule(nowTs);
     if (sched.phase !== 'open') {
-        showFarmToast('🔒 本場報名已截止', '每週三、週六 21:00 截止報名，21:05 準時開跑結算喔！');
+        showFarmToast('🔒 本場報名已截止', '每週三、週六 20:00 截止報名，20:01 準時開跑結算喔！');
         return;
     }
 
@@ -10519,7 +10713,7 @@ async function registerPetForScheduledRace() {
             showFarmToast(
                 '🔒 接力賽報名已鎖定！',
                 `已鎖定派出「${teamDisplayName}」出戰【${track.name}】（總能力 ⚡${sumSp} / 🏃${sumAg} / ❤️${sumSt}）！
-週三／週六 21:05 將自動開跑並公佈前 5 名！`
+週三／週六 20:01 將自動開跑並公佈前 5 名！`
             );
         } finally {
             _isPetTrainOrRaceBusy = false;
@@ -10585,7 +10779,7 @@ async function registerPetForScheduledRace() {
         showFarmToast(
             '🔒 寵物賽跑報名已鎖定！',
             `已鎖定派出「${racer.name}」（⚡${racer.speed} / 🏃${racer.agility} / ❤️${racer.stamina}）出戰【${track.name}】！
-週三／週六 21:05 將自動開跑並公佈前 5 名！`
+週三／週六 20:01 將自動開跑並公佈前 5 名！`
         );
     } finally {
         _isPetTrainOrRaceBusy = false;
@@ -11007,8 +11201,8 @@ function runLocalMultiPetRaceSimulation(instant = false) {
 
     // 階段式演練：報名截止封盤 → 鳴槍起跑 → 中段競速與臨場事件 → 衝線結算公佈前 5 名
     const stages = [
-        { pct: 20, phase: '🔒 21:00 報名截止・共 ' + scored.length + ' 組完成檢錄', log: `檢錄完成！本期賽事「${track.name}」，共 ${scored.length} 組寵物站上起跑線。` },
-        { pct: 48, phase: '🔫 21:05 鳴槍起跑・全力衝刺中', log: `起跑線 gates 開啟！「${scored[0].petName}」與「${scored[1].petName}」率先搶占領先位置！` },
+        { pct: 20, phase: '🔒 20:00 報名截止・共 ' + scored.length + ' 組完成檢錄', log: `檢錄完成！本期賽事「${track.name}」，共 ${scored.length} 組寵物站上起跑線。` },
+        { pct: 48, phase: '🔫 20:01 鳴槍起跑・全力衝刺中', log: `起跑線 gates 開啟！「${scored[0].petName}」與「${scored[1].petName}」率先搶占領先位置！` },
         {
             pct: 78,
             phase: '⚡ 賽程中後段・關鍵能力與臨場考驗',

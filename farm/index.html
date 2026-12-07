@@ -724,11 +724,25 @@
                 <button type="button" onclick="closeModalPanel('friendsVisitModal')" class="text-[#5a3e2b] hover:text-black font-black text-lg">✕</button>
             </div>
             <div class="p-4 space-y-3 max-h-[75vh] overflow-y-auto">
-                <!-- 陌生訪客手札（置頂於好友視窗最上方：預設顯示 3 則、共 9 則分 3 頁、近 9 筆保留 2 天） -->
+                <!-- 庭園手札（好友 / 陌生 / 系統 三分類切換：各類近 9 筆・保留 2 天） -->
                 <div class="p-3 rounded-2xl bg-[#fffdf8] border-2.5 border-[#6b4430] space-y-2">
                     <div class="flex items-center justify-between gap-2">
-                        <span class="font-jp-serif text-xs font-black text-[#5a3e2b]">📖 陌生訪客手札（近 9 筆・保留 2 天）</span>
-                        <span id="farmLogsCountBadge" class="px-2 py-0.5 rounded-full bg-[#ffe6ec] border border-[#8f4452]/40 text-[10px] font-black text-[#8f4452]">共 0 則</span>
+                        <span class="font-jp-serif text-xs font-black text-[#5a3e2b]">📖 庭園手札（各類近 9 筆・保留 2 天）</span>
+                        <span id="farmLogsCountBadge" class="px-2 py-0.5 rounded-full bg-[#ffe6ec] border border-[#8f4452]/40 text-[10px] font-black text-[#8f4452]">共 0/9 則</span>
+                    </div>
+                    <div class="flex items-center gap-1.5">
+                        <button type="button" id="farmLogTabBtn_friend" onclick="switchFarmVisitorLogsTab('friend')"
+                            class="flex-1 py-1.5 px-2 rounded-xl border-2 border-[#593a28] bg-[#ffe27a] text-[#4a3228] text-[11px] font-black shadow-2xs transition cursor-pointer">
+                            💌 好友 (0)
+                        </button>
+                        <button type="button" id="farmLogTabBtn_stranger" onclick="switchFarmVisitorLogsTab('stranger')"
+                            class="flex-1 py-1.5 px-2 rounded-xl border-2 border-[#6b4430]/35 bg-white hover:bg-[#fff8eb] text-[#785c46] text-[11px] font-black transition cursor-pointer">
+                            👀 陌生 (0)
+                        </button>
+                        <button type="button" id="farmLogTabBtn_system" onclick="switchFarmVisitorLogsTab('system')"
+                            class="flex-1 py-1.5 px-2 rounded-xl border-2 border-[#6b4430]/35 bg-white hover:bg-[#fff8eb] text-[#785c46] text-[11px] font-black transition cursor-pointer">
+                            ⚙️ 系統 (0)
+                        </button>
                     </div>
                     <div id="farmLogsList" class="space-y-1.5 text-xs font-bold"></div>
                     <div id="farmLogsPaginationBar" class="flex items-center justify-between gap-2 pt-1 border-t border-dashed border-[#6b4430]/30 text-[11px] font-black text-[#5a3e2b]"></div>
@@ -918,6 +932,6 @@
     </div>
 
     <script src="../shared/auth.js?v=20261130jp28"></script>
-    <script src="farm.js?v=20261206opt81"></script>
+    <script src="farm.js?v=20261207opt85"></script>
 </body>
 </html>
