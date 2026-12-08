@@ -14,7 +14,7 @@
 <body data-admin-page="home">
     <div id="adminLayoutMount" class="space-y-6">
         <div class="card-jp rounded-2xl p-6 md:p-8 border-2 border-pink-200 bg-white space-y-5">
-            <div class="border-b border-pink-100 pb-4 space-y-1.5">
+            <div class="space-y-1.5">
                 <div class="flex flex-wrap items-center gap-2">
                     <span class="text-xs tracking-[0.2em] text-[#c96a7b] font-serif-jp">YUELAO ADMIN HOME</span>
                     <span id="cloudStatusBadge" class="text-xs px-2.5 py-0.5 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-700 font-semibold">
@@ -35,41 +35,91 @@
                     </button>
                 </div>
             </div>
+        </div>
 
-            <div class="space-y-3 text-sm text-[#4a3b3c]">
-                <p class="text-xs font-bold text-[#8f4452] tracking-wider">📌 後台功能導覽（點擊進入對應頁面後才會載入該頁所需資料）：</p>
-
-                <ul class="space-y-2.5 border border-pink-100 rounded-2xl p-4 md:p-5 bg-pink-50/25">
-                    <li class="pb-2.5 border-b border-pink-100">
-                        <a href="backend.html" class="font-bold text-[#8f4452] hover:text-[#c96a7b] underline">1. 會員列表與系統設定（backend.html）</a>
-                        <p class="text-xs text-gray-600 mt-0.5">管理玩家完整資料庫、新增／編輯玩家資料、解除或手動新增配對、前台報名與資料鎖定開關、男女生人數限制、秘密強制配對通道。</p>
-                    </li>
-                    <li class="pb-2.5 border-b border-pink-100">
-                        <a href="backend-activities.html" class="font-bold text-[#8f4452] hover:text-[#c96a7b] underline">2. 活動管理與人數統計（backend-activities.html）</a>
-                        <p class="text-xs text-gray-600 mt-0.5">查看各屆週二／週四／週六場次報名與配對成功／失敗名單統計、執行補跑名單、新增與管理第 2 種自定義專屬活動。</p>
-                    </li>
-                    <li class="pb-2.5 border-b border-pink-100">
-                        <a href="backend-chats.html" class="font-bold text-[#8f4452] hover:text-[#c96a7b] underline">3. 玩家聊天紀錄查詢（backend-chats.html）</a>
-                        <p class="text-xs text-gray-600 mt-0.5">查詢配對聊天室雙方對話內容、搜尋特定玩家或關鍵字，以及檢視 3 天未互動自動清理狀態。</p>
-                    </li>
-                    <li class="pb-2.5 border-b border-pink-100">
-                        <a href="backend-forum.html" class="font-bold text-[#8f4452] hover:text-[#c96a7b] underline">4. 討論區管理與公告（backend-forum.html）</a>
-                        <p class="text-xs text-gray-600 mt-0.5">發佈前台討論區官方公告、依分類或關鍵字檢索文章、刪除違規貼文與單則留言推文。</p>
-                    </li>
-                    <li class="pb-2.5 border-b border-pink-100">
-                        <a href="backend-ops.html" class="font-bold text-[#8f4452] hover:text-[#c96a7b] underline">5. 信件・動態牆與測試（backend-ops.html）</a>
-                        <p class="text-xs text-gray-600 mt-0.5">發送全體或單一玩家信件、回覆玩家問題回報、管理首頁即時緣分動態牆、設定禁止字眼規則與資料維護工具。</p>
-                    </li>
-                    <li>
-                        <a href="backend-logs.html" class="font-bold text-[#8f4452] hover:text-[#c96a7b] underline">6. 操作與防護日誌（backend-logs.html）</a>
-                        <p class="text-xs text-gray-600 mt-0.5">檢視玩家手動解除配對操作日誌、紅線祈願牆發布與回覆紀錄、專屬活動配對日誌與後台防護日誌。</p>
-                    </li>
-                </ul>
+        <!-- 專案模組化架構紀錄（供日後維護與模組定位查閱） -->
+        <div class="card-jp rounded-2xl p-6 md:p-8 border-2 border-amber-200/80 bg-white space-y-4">
+            <div class="flex flex-wrap items-center justify-between gap-2 border-b border-amber-100 pb-3">
+                <div>
+                    <span class="text-[11px] tracking-[0.18em] text-[#c96a7b] font-serif-jp block">PROJECT ARCHITECTURE</span>
+                    <h2 class="text-base md:text-lg font-bold font-serif-jp text-[#8f4452]">🗂️ 全專案模組化檔案架構紀錄（共 51 檔）</h2>
+                </div>
+                <span class="text-[11px] px-2.5 py-1 rounded-full bg-amber-50 border border-amber-200 text-amber-900 font-bold">
+                    純靜態依序載入架構・已完成 4 階段拆分優化
+                </span>
             </div>
 
-            <div class="text-xs text-gray-500 pt-1 leading-relaxed">
-                💡 省流機制說明：系統已啟用跨分頁 ETag 快取；在各功能頁面之間切換時，若雲端資料未異動將直接沿用快取（不重複消耗下載流量）。
-            </div>
+            <p class="text-xs text-gray-600 leading-relaxed">
+                以下為目前線上與 GitHub 倉庫之最新目錄與子模組職責對照表，日後新增功能或調整數值時，可直接修改對應子模組檔案：
+            </p>
+
+            <pre class="p-4 rounded-2xl bg-[#fffafa] border border-pink-200/80 text-[11px] leading-relaxed text-[#4a3228] font-mono overflow-x-auto select-all">moon-main/（上傳 GitHub 時請將此層內部所有檔案與資料夾直接放於倉庫根目錄）
+├── .github/workflows/
+│   └── auto-match-2000.yml              # 每日 20:00 自動配對 GitHub Actions 排程
+├── index.html                           # 前台主頁（依序引入 shared 與 frontend 全部子模組）
+├── style.css                            # 全站共用樣式表
+│
+├── farm/                                # 🌿 御花園子系統（已細粒度拆分為 7 支獨立 JS 模組）
+│   ├── index.html                       # 御花園主頁（依序載入下列 7 支模組）
+│   ├── farm-core.js                     # Firebase 讀寫、地端沙盒、資料正規化、單向好友合併與等級公式
+│   ├── farm-garden.js                   # 玩家登入、8 花盆種植澆水偷菜、每日 00:00 隨機拜訪快取、排行與留言板
+│   ├── farm-pets.js                     # 守護寵物領養與上限擴充、服飾裝備商店、長壓拖曳與換裝彈窗
+│   ├── farm-coop.js                     # 紅線同心花盆 3 格男女雙人協力共養系統
+│   ├── farm-ranch.js                    # 小牧場養雞、飼料盆自動消耗、材料背包與每日收蛋委託任務
+│   ├── farm-pet-race.js                 # 寵物能力值、每日特訓、週三／週六賽跑、最高權重 ±5% 浮動與結算派獎
+│   └── farm-pet-race-sim.js             # 地端測試專用單人＆雙人組隊完整模擬賽與測試好友邀請流程
+│
+├── frontend/                            # 🌸 前台功能模組（共 9 支）
+│   ├── activities.js                    # 官方活動統計下拉、複選場次條件、後台創建專屬活動報名
+│   ├── activities-daily-widgets.js      # 每日一抽月老戀愛籤詩 ＋ 每日戀愛價值觀二選一共鳴牆
+│   ├── activities-lucky-auto.js         # 每日 1～100 幸運數字碰撞配對 ＋ 前台 20:00 準點自動補觸發引擎
+│   ├── forum.js                         # 前台討論區發文、推文留言與看板篩選
+│   ├── friends-chat.js                  # 玩家信件箱、問題回報追蹤、好友未讀紅點與即時聊天室視窗
+│   ├── friends-chat-extras.js           # 月老互動破冰話題、每 2 天 20:00 多好友心動抉擇、籤詩限制與圖片上傳
+│   ├── profile.js                       # 個人檔案、隱私開關與條件設定
+│   ├── state.js                         # 前台狀態管理與本機儲存協調
+│   └── wishes.js                        # 紅線祈願牆與即時緣分動態牆
+│
+├── backend-*.html                       # 🛠️ 後台各分頁入口（共 7 支）
+│   ├── backend.html                     # 會員列表與系統設定（載入 matching + matching-manual + roster）
+│   ├── backend-home.html                # 後台純文字首頁（0 資料庫下載流量 ＋ 本架構紀錄）
+│   ├── backend-activities.html          # 活動管理與人數統計
+│   ├── backend-chats.html               # 玩家聊天紀錄查詢
+│   ├── backend-forum.html               # 討論區管理與公告 ＋ 御花園賽跑／庭園微調／低等級發錢
+│   ├── backend-ops.html                 # 信件・動態牆・禁止字眼與維護測試工具
+│   └── backend-logs.html                # 操作與防護日誌
+│
+├── backend/                             # ⚙️ 後台邏輯模組（共 13 支）
+│   ├── activity-stats.js                # 活動報名與配對成功／失敗統計
+│   ├── admin-shrine.js                  # 月老籤詩與神明管理
+│   ├── chats.js                         # 聊天紀錄檢索與清理
+│   ├── custom-activities.js             # 第 2 種自定義專屬活動管理
+│   ├── forum.js                         # 討論區官方公告、文章索引分頁與留言管理
+│   ├── forum-farm-admin.js              # 御花園寵物賽跑手動結算、浮動權重表、玩家庭園微調與低等級發錢
+│   ├── layout.js                        # 後台共用左側選單與管理員登入驗證
+│   ├── logs.js                          # 解除配對、祈願牆與系統防護日誌
+│   ├── matching.js                      # 核心配對演算引擎、多維權重計分與階梯條件回退
+│   ├── matching-manual.js               # 即時手動強制配對與活動成功名單補好友
+│   ├── ops.js                           # 信件發送、問題回報回覆與緣分動態牆管理
+│   ├── roster.js                        # 會員名單搜尋、分頁與資料編輯
+│   └── state.js                         # 後台狀態與 5 碼備份通行碼工具
+│
+├── shared/                              # 🔗 前後台共用核心模組（共 6 支）
+│   ├── auth.js                          # 登入驗證與權限檢查
+│   ├── cloud-store.js                   # 全站常數、LocalJsonCache 記憶體快取與 CloudSync 雲端同步中樞
+│   ├── cloud-domain-stores.js           # IdAllocator、Store（會員／禁字庫）、ChatStore 與 ActivityRegArchive
+│   ├── media-utils.js                   # 前端圖片壓縮與燈箱檢視共用工具
+│   ├── schedule.js                      # 週二／週四／週六場次與時間排程計算
+│   └── schema.js                        # 資料結構正規化與欄位驗證
+│
+├── scripts/
+│   └── auto-match-2000.js               # GitHub Actions 排程執行之 Node.js 自動配對腳本
+│
+└── firebase/                            # 🔐 Firebase Realtime Database 安全規則與說明（4 檔）
+    ├── README.md
+    ├── database.rules.C1.json
+    ├── database.rules.C1b.json
+    └── database.rules.C2a.json</pre>
         </div>
     </div>
 
