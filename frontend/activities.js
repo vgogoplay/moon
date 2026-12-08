@@ -230,6 +230,16 @@ function renderHomeStatsCharts(forceRender = false) {
     if (!totalBadge || !donutBox || !ieDonutBox) return;
 
     const nowTs = Date.now();
+    const isLocalSandbox = (typeof CloudSync !== 'undefined' && typeof CloudSync.isLocalSandboxMode === 'function')
+        ? CloudSync.isLocalSandboxMode()
+        : false;
+    const isCloudConfigReady = isLocalSandbox || Boolean(
+        typeof CloudSync !== 'undefined' && (
+            CloudSync.initialized ||
+            (CloudSync.tree && CloudSync.tree[SYSTEM_STATE_KEY] && Object.keys(CloudSync.tree[SYSTEM_STATE_KEY]).length > 0)
+        )
+    );
+
     const sysCfgForStats = (typeof Store !== 'undefined' && typeof Store.getSystemConfig === 'function')
         ? Store.getSystemConfig()
         : { maleDisplayOffset: 0 };
@@ -249,26 +259,14 @@ function renderHomeStatsCharts(forceRender = false) {
     let baseMale = 0;
     let baseFemale = 0;
     let baseTotal = 0;
+    let hasReadyGenderData = false;
 
-    if (genderBucket && typeof genderBucket === 'object' && Number(genderBucket.total || 0) >= 50) {
+    if (genderBucket && typeof genderBucket === 'object' && Number(genderBucket.total || 0) > 0) {
         baseMale = Math.max(0, Number(genderBucket.male || 0));
         baseFemale = Math.max(0, Number(genderBucket.female || 0));
         baseTotal = Math.max(baseMale + baseFemale, Number(genderBucket.total || 0));
-    } else if (typeof CloudSync !== 'undefined' && !CloudSync.isLocalSandboxMode() &&
-               typeof CloudSync.fetchPublicStatsCategory === 'function' && !window._homeGenderStatsFetching) {
-        window._homeGenderStatsFetching = true;
-        CloudSync.fetchPublicStatsCategory('gender').then(fetched => {
-            if (fetched && typeof fetched === 'object') {
-                homeStatsCategoryCache.gender = fetched;
-                try {
-                    sessionStorage.setItem('yuelao_public_stat_cache_gender', JSON.stringify({ data: fetched, ts: Date.now() }));
-                } catch (e) {}
-                renderHomeStatsCharts(true);
-            }
-        }).catch(() => {}).finally(() => {
-            window._homeGenderStatsFetching = false;
-        });
-    } else if (typeof CloudSync !== 'undefined' && CloudSync.isLocalSandboxMode()) {
+        hasReadyGenderData = true;
+    } else if (isLocalSandbox) {
         const localUsers = (typeof Store !== 'undefined' && typeof Store.getUsersArray === 'function') ? Store.getUsersArray() : [];
         localUsers.forEach(u => {
             if (!u || !u.id) return;
@@ -276,7 +274,45 @@ function renderHomeStatsCharts(forceRender = false) {
             if (u.gender === '男') baseMale++;
             else if (u.gender === '女') baseFemale++;
         });
+        hasReadyGenderData = true;
+    } else if (typeof CloudSync !== 'undefined' && typeof CloudSync.fetchPublicStatsCategory === 'function') {
+        if (!window._homeGenderStatsFetching) {
+            window._homeGenderStatsFetching = true;
+            CloudSync.fetchPublicStatsCategory('gender').then(fetched => {
+                if (fetched && typeof fetched === 'object') {
+                    homeStatsCategoryCache.gender = fetched;
+                    try {
+                        sessionStorage.setItem('yuelao_public_stat_cache_gender', JSON.stringify({ data: fetched, ts: Date.now() }));
+                    } catch (e) {}
+                } else {
+                    window._homeGenderStatsEmptyFetched = true;
+                }
+                renderHomeStatsCharts(true);
+            }).catch(() => {
+                window._homeGenderStatsEmptyFetched = true;
+                renderHomeStatsCharts(true);
+            }).finally(() => {
+                window._homeGenderStatsFetching = false;
+            });
+        }
+        if (window._homeGenderStatsEmptyFetched) {
+            hasReadyGenderData = true;
+        }
     }
+
+    // 尚未完整取得「雲端真實人數」與「系統固定加成設定」前，先顯示載入中，避免先閃出只有固定人數的畫面
+    const loadingBoxEl = document.getElementById('homeStatsGenderLoadingBox');
+    const contentBoxEl = document.getElementById('homeStatsGenderContentBox');
+    const ratioTagPre = document.getElementById('genderRatioSummaryTag');
+    if (!hasReadyGenderData || !isCloudConfigReady) {
+        if (loadingBoxEl) loadingBoxEl.classList.remove('hidden');
+        if (contentBoxEl) contentBoxEl.classList.add('hidden');
+        if (totalBadge && donutBox.dataset.rendered !== '1') totalBadge.textContent = '統計載入中...';
+        if (ratioTagPre && donutBox.dataset.rendered !== '1') ratioTagPre.textContent = '載入中...';
+        return;
+    }
+    if (loadingBoxEl) loadingBoxEl.classList.add('hidden');
+    if (contentBoxEl) contentBoxEl.classList.remove('hidden');
 
     const statsCacheSig = `${currentHomeStatsDimension}|${maleOffset}|${baseMale}:${baseFemale}:${baseTotal}|${JSON.stringify(homeStatsCategoryCache[currentHomeStatsDimension] || {})}`;
     if (!forceRender && donutBox.dataset.rendered === '1') {

@@ -142,7 +142,7 @@
                     <div class="min-w-0">
                         <h3 class="text-sm sm:text-base font-bold font-serif-jp text-[#8f4452] flex flex-wrap items-center gap-1.5">
                             <span>📊 紅線企劃・人數統計</span>
-                            <span id="homeStatsTotalBadge" class="text-[11px] px-2.5 py-0.5 rounded-full bg-pink-100 text-[#8f4452] font-bold">總計 0 人</span>
+                            <span id="homeStatsTotalBadge" class="text-[11px] px-2.5 py-0.5 rounded-full bg-pink-100 text-[#8f4452] font-bold">統計載入中...</span>
                         </h3>
                         <p class="text-[11px] text-[#c96a7b] font-semibold mt-0.5 leading-snug">
                             💖 有成功脫單的弟子＆信女 記得回報給管理月老💖 幫你們添加幸福牆 讓大家沾沾喜氣 獻上滿滿的祝福 💖
@@ -169,11 +169,16 @@
                     <div class="flex items-center justify-between">
                         <span class="text-xs font-bold text-[#8f4452]">👫 男／女人數統計</span>
                         <span id="genderRatioSummaryTag" class="text-[11px] font-bold text-[#c96a7b] bg-pink-50 px-2 py-0.5 rounded-full border border-pink-200">
-                            男 0 女 0
+                            載入中...
                         </span>
                     </div>
 
-                    <div class="flex items-center justify-center gap-3 sm:gap-5">
+                    <div id="homeStatsGenderLoadingBox" class="py-4 flex items-center justify-center gap-2 text-xs font-bold text-[#8f4452]/80">
+                        <span class="inline-block w-3.5 h-3.5 rounded-full border-2 border-[#c96a7b] border-t-transparent animate-spin"></span>
+                        <span>正在讀取最新男／女人數統計...</span>
+                    </div>
+
+                    <div id="homeStatsGenderContentBox" class="hidden flex items-center justify-center gap-3 sm:gap-5">
                         <div id="genderDonutChartBox" class="relative w-20 h-20 sm:w-24 sm:h-24 shrink-0 flex items-center justify-center"></div>
 
                         <div class="flex-1 max-w-md space-y-1.5">
@@ -183,7 +188,7 @@
                                         <span class="w-2 h-2 rounded-full bg-sky-400 inline-block"></span>
                                         男生人數
                                     </span>
-                                    <span id="statMaleText" class="text-sky-700 font-mono">0 人 (0%)</span>
+                                    <span id="statMaleText" class="text-sky-700 font-mono">--</span>
                                 </div>
                                 <div class="w-full h-2 rounded-full bg-sky-100/80 overflow-hidden">
                                     <div id="statMaleBar" class="h-full rounded-full bg-gradient-to-r from-sky-400 to-blue-500 transition-all duration-500" style="width: 0%"></div>
@@ -196,7 +201,7 @@
                                         <span class="w-2 h-2 rounded-full bg-rose-400 inline-block"></span>
                                         女生人數
                                     </span>
-                                    <span id="statFemaleText" class="text-rose-700 font-mono">0 人 (0%)</span>
+                                    <span id="statFemaleText" class="text-rose-700 font-mono">--</span>
                                 </div>
                                 <div class="w-full h-2 rounded-full bg-rose-100/80 overflow-hidden">
                                     <div id="statFemaleBar" class="h-full rounded-full bg-gradient-to-r from-pink-400 to-rose-500 transition-all duration-500" style="width: 0%"></div>
@@ -1282,7 +1287,7 @@
     <script src="frontend/forum.js?v=20261203opt1"></script>
     <script src="frontend/state.js?v=20261208feopt1"></script>
     <script src="frontend/profile.js?v=20261205opt8"></script>
-    <script src="frontend/activities.js?v=20261208split2"></script>
+    <script src="frontend/activities.js?v=20261208statsload1"></script>
     <script src="frontend/activities-daily-widgets.js?v=20261208split2"></script>
     <script src="frontend/activities-lucky-auto.js?v=20261208split2"></script>
     <script src="frontend/friends-chat.js?v=20261208split3"></script>
