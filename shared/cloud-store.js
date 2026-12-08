@@ -3414,16 +3414,15 @@ const CloudSync = {
             return summary[cat];
         }
 
-        // 1. 先嘗試讀取預先聚合的輕量統計節點 yuelao_public_stats/{cat}（約數十 Bytes）
-        // 若 total < 50 代表舊索引尚未完整回填（正式服實際有 266+ 人），自動重算完整人數並覆蓋快取
+        // 1. 優先讀取預先聚合的輕量統計節點 yuelao_public_stats/{cat}（僅數十 Bytes）
         const remoteStat = await this.getNodeOnce(`${PUBLIC_STATS_KEY}/${cat}`);
-        if (remoteStat && typeof remoteStat === 'object' && Number(remoteStat.updatedAt || 0) > 0 && Number(remoteStat.total || 0) >= 50) {
+        if (remoteStat && typeof remoteStat === 'object' && Number(remoteStat.updatedAt || 0) > 0 && Number(remoteStat.total || 0) > 0) {
             this.tree[PUBLIC_STATS_KEY][cat] = remoteStat;
             try { localStorage.setItem(PUBLIC_STATS_KEY, JSON.stringify(this.tree[PUBLIC_STATS_KEY])); } catch (e) {}
             return remoteStat;
         }
 
-        // 2. 次之嘗試讀取公開索引 USER_INDEX_KEY 計算統計
+        // 2. 次之讀取公開索引 USER_INDEX_KEY 計算統計
         const mergedUsersMap = {};
         const idxData = await this.getNodeOnce(USER_INDEX_KEY);
         if (idxData && typeof idxData === 'object') {
@@ -3433,8 +3432,8 @@ const CloudSync = {
             });
         }
 
-        // 3. 若 yuelao_user_index 尚未完整回填（人數 < 50，例如只有新註冊的 1~2 位玩家），從 yuelao_users 讀取全部會員計算完整人數並更新聚合快取
-        if (Object.keys(mergedUsersMap).length < 50) {
+        // 3. 僅當 yuelao_user_index 完全為空時才讀取 yuelao_users 回填聚合快取，避免前台玩家誤拉整包會員資料
+        if (Object.keys(mergedUsersMap).length === 0) {
             const usersData = await this.getNodeOnce(USERS_KEY);
             if (usersData && typeof usersData === 'object') {
                 Object.entries(usersData).forEach(([k, u]) => {

@@ -4650,9 +4650,28 @@ async function checkAndTriggerFrontendAutoMatch2000() {
 
     _feAutoMatchInFlight = true;
     try {
-        // 1. 先檢查雲端是否已有自動配對完成鎖或該場次結算快照（避免與 GitHub Actions / 後台 / 其他玩家重複觸發）
-        const [remoteExecMap, remoteUsersMap, remoteForceMap, remoteRegHist, remoteSmrMap, remoteUnmatched] = await Promise.all([
+        // 1. 流量優化第一階段：先只讀取輕量的「自動配對鎖」與「單場結算快照」（僅數百 Bytes），
+        //    若 GitHub Actions 或後台已完成結算，直接寫入本地快取並結束，完全不下載整包 yuelao_users！
+        const targetSession = normalizeSessionLabel(slot.sessionLabel);
+        const preDocKey = targetSession.replace(/[\/.#$\[\]\s]+/g, '_');
+        const [remoteExecMap, remoteSingleSnap] = await Promise.all([
             CloudSync.getNodeOnce(localLogKey).catch(() => null),
+            CloudSync.getNodeOnce(`${SESSION_MATCH_RESULTS_KEY}/${preDocKey}`).catch(() => null)
+        ]);
+
+        if (remoteExecMap && typeof remoteExecMap === 'object' && remoteExecMap[slot.dateKey]) {
+            try { localStorage.setItem(localLogKey, JSON.stringify(remoteExecMap)); } catch (e) {}
+            return;
+        }
+        if (remoteSingleSnap && typeof remoteSingleSnap === 'object' && isSameSession(remoteSingleSnap.session, targetSession)) {
+            const nextExec = { ...(remoteExecMap && typeof remoteExecMap === 'object' ? remoteExecMap : {}), [slot.dateKey]: true };
+            try { localStorage.setItem(localLogKey, JSON.stringify(nextExec)); } catch (e) {}
+            CloudSync.putNode(localLogKey, nextExec).catch(() => {});
+            return;
+        }
+
+        // 2. 僅當 20:02 後仍未結算（備援補觸發情境），才讀取完整名單執行備援配對
+        const [remoteUsersMap, remoteForceMap, remoteRegHist, remoteSmrMap, remoteUnmatched] = await Promise.all([
             CloudSync.getNodeOnce(USERS_KEY).catch(() => null),
             CloudSync.getNodeOnce(FORCE_KEY).catch(() => null),
             CloudSync.getNodeOnce(REG_HISTORY_KEY).catch(() => null),
@@ -4660,12 +4679,6 @@ async function checkAndTriggerFrontendAutoMatch2000() {
             CloudSync.getNodeOnce(UNMATCHED_PAIRS_CLOUD_NODE).catch(() => null)
         ]);
 
-        if (remoteExecMap && typeof remoteExecMap === 'object' && remoteExecMap[slot.dateKey]) {
-            try { localStorage.setItem(localLogKey, JSON.stringify(remoteExecMap)); } catch (e) {}
-            return;
-        }
-
-        const targetSession = normalizeSessionLabel(slot.sessionLabel);
         const batchMatch = targetSession.match(/^第\s*\d+\s*屆/);
         const batchName = batchMatch ? batchMatch[0].replace(/\s+/g, '') : targetSession;
 
@@ -5013,13 +5026,17 @@ async function checkAndTriggerFrontendAutoMatch2000() {
 }
 
 if (typeof window !== 'undefined') {
+    const startJitterMs = 4500 + Math.floor(Math.random() * 12000);
     setTimeout(() => {
+        if (typeof document !== 'undefined' && document.hidden) return;
         checkAndTriggerFrontendAutoMatch2000();
-    }, 3500);
+    }, startJitterMs);
     _feAutoMatchPollTimer = setInterval(() => {
+        if (typeof document !== 'undefined' && document.hidden) return;
+        if (typeof CloudSync !== 'undefined' && CloudSync.isPlayerIdlePaused) return;
         const tpe = getTaipeiNowForAutoMatch(new Date());
-        if ([2, 4, 6].includes(tpe.getDay()) && tpe.getHours() === 20 && tpe.getMinutes() <= 30) {
+        if ([2, 4, 6].includes(tpe.getDay()) && tpe.getHours() === 20 && tpe.getMinutes() >= 2 && tpe.getMinutes() <= 30) {
             checkAndTriggerFrontendAutoMatch2000();
         }
-    }, 20000);
+    }, 30000);
 }
