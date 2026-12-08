@@ -513,18 +513,22 @@
                         <button type="button" onclick="cancelChatReplyQuote()" title="取消回覆" class="w-6 h-6 rounded-full bg-white border border-pink-200 text-gray-400 hover:text-rose-600 flex items-center justify-center text-xs shrink-0 transition">✕</button>
                     </div>
 
-                    <form id="chatSendForm" onclick="handleLockedChatClick()" class="mt-3 flex items-center gap-1.5 sm:gap-2">
-                        <button type="button" id="randomTopicBtn" onclick="openRandomTopicModal()" title="選擇「感情」或「生活」互動題目並發送至對話窗（發送後冷卻 5 秒）" class="px-2.5 sm:px-3 py-2.5 rounded-xl bg-pink-50 border border-pink-300 text-[#8f4452] hover:bg-pink-100 disabled:opacity-50 disabled:cursor-not-allowed text-xs sm:text-sm font-bold shrink-0 transition whitespace-nowrap">
-                            🎲 互動
-                        </button>
-                        <button type="button" id="chatImageBtn" onclick="triggerChatImageUpload()" title="傳送壓縮圖片（每 2 秒限 1 張，1 張圖 = 10 則訊息）" class="px-2.5 sm:px-3 py-2.5 rounded-xl bg-pink-50 border border-pink-300 text-[#8f4452] hover:bg-pink-100 disabled:opacity-50 disabled:cursor-not-allowed text-xs sm:text-sm font-bold shrink-0 transition whitespace-nowrap">
-                            📷
-                        </button>
-                        <input type="file" id="chatImageInput" accept="image/*" class="hidden" onchange="handleChatImageSelected(this)">
-                        <input type="text" id="chatInput" class="input-jp flex-1 min-w-0" placeholder="寫下想對他說的話..." required>
-                        <button type="submit" id="chatSendBtn" class="btn-sakura px-3.5 sm:px-5 py-2.5 rounded-xl text-xs sm:text-sm font-semibold shrink-0 whitespace-nowrap">
-                            傳送 💌
-                        </button>
+                    <form id="chatSendForm" onclick="handleLockedChatClick()" class="mt-3 flex flex-col sm:flex-row sm:items-center gap-2">
+                        <input type="text" id="chatInput" class="input-jp w-full sm:flex-1 min-w-0 sm:order-2" placeholder="寫下想對他說的話..." required>
+                        <div class="flex items-center justify-between sm:justify-start gap-2 sm:contents">
+                            <div class="flex items-center gap-1.5 sm:gap-2 sm:order-1 shrink-0">
+                                <button type="button" id="randomTopicBtn" onclick="openRandomTopicModal()" title="選擇「感情」或「生活」互動題目並發送至對話窗（發送後冷卻 5 秒）" class="px-3 py-2.5 rounded-xl bg-pink-50 border border-pink-300 text-[#8f4452] hover:bg-pink-100 disabled:opacity-50 disabled:cursor-not-allowed text-xs sm:text-sm font-bold shrink-0 transition whitespace-nowrap">
+                                    🎲 互動
+                                </button>
+                                <button type="button" id="chatImageBtn" onclick="triggerChatImageUpload()" title="傳送壓縮圖片（每 2 秒限 1 張，1 張圖 = 10 則訊息）" class="px-3 py-2.5 rounded-xl bg-pink-50 border border-pink-300 text-[#8f4452] hover:bg-pink-100 disabled:opacity-50 disabled:cursor-not-allowed text-xs sm:text-sm font-bold shrink-0 transition whitespace-nowrap">
+                                    📷
+                                </button>
+                                <input type="file" id="chatImageInput" accept="image/*" class="hidden" onchange="handleChatImageSelected(this)">
+                            </div>
+                            <button type="submit" id="chatSendBtn" class="btn-sakura px-4 sm:px-5 py-2.5 rounded-xl text-xs sm:text-sm font-semibold shrink-0 whitespace-nowrap sm:order-3">
+                                傳送 💌
+                            </button>
+                        </div>
                     </form>
                 </div>
             </div>
@@ -1280,14 +1284,14 @@
         <span>🌙 省電休眠中（暫停背景同步）・點擊或滑動恢復最新動態</span>
     </div>
 
-    <script src="shared/cloud-store.js?v=20261208feopt1"></script>
+    <script src="shared/cloud-store.js?v=20261208faststat1"></script>
     <script src="shared/cloud-domain-stores.js?v=20261208split3"></script>
     <script src="shared/media-utils.js?v=20261208split2"></script>
     <!-- 前台功能模組 -->
     <script src="frontend/forum.js?v=20261203opt1"></script>
     <script src="frontend/state.js?v=20261208feopt1"></script>
     <script src="frontend/profile.js?v=20261205opt8"></script>
-    <script src="frontend/activities.js?v=20261208statsload1"></script>
+    <script src="frontend/activities.js?v=20261208faststat1"></script>
     <script src="frontend/activities-daily-widgets.js?v=20261208split2"></script>
     <script src="frontend/activities-lucky-auto.js?v=20261208split2"></script>
     <script src="frontend/friends-chat.js?v=20261208split3"></script>

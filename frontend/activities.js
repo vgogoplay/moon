@@ -186,40 +186,47 @@ async function onHomeStatsDimensionChange(dimension) {
 }
 window.onHomeStatsDimensionChange = onHomeStatsDimensionChange;
 
+function isValidPublicStatBucket(category, bucket) {
+    if (!bucket || typeof bucket !== 'object') return false;
+    if (category === 'gender') {
+        const m = Number(bucket.male || 0);
+        const f = Number(bucket.female || 0);
+        const t = Number(bucket.total || 0);
+        return (m + f) > 0 && t > 0;
+    }
+    return Object.keys(bucket).length > 0;
+}
+
 function getResolvedPublicStatBucket(category) {
-    // 1. 優先讀取記憶體快取或 sessionStorage 短期快取
-    if (homeStatsCategoryCache[category] && typeof homeStatsCategoryCache[category] === 'object') {
+    const isLocalSandbox = (typeof CloudSync !== 'undefined' && typeof CloudSync.isLocalSandboxMode === 'function')
+        ? CloudSync.isLocalSandboxMode()
+        : false;
+    if (isLocalSandbox && typeof CloudSync !== 'undefined' && typeof CloudSync.computePublicStatsFromUsers === 'function') {
+        const summary = CloudSync.computePublicStatsFromUsers(Store.getUsersArray());
+        return summary[category] || null;
+    }
+
+    // 1. 優先讀取記憶體快取或未過期的 sessionStorage 短期快取
+    if (isValidPublicStatBucket(category, homeStatsCategoryCache[category])) {
         return homeStatsCategoryCache[category];
     }
     try {
         const rawSessStat = sessionStorage.getItem(`yuelao_public_stat_cache_${category}`);
         if (rawSessStat) {
             const parsedSess = JSON.parse(rawSessStat);
-            if (parsedSess && parsedSess.data && (Date.now() - Number(parsedSess.ts || 0)) < HOME_STATS_COOLDOWN_MS) {
+            if (parsedSess && isValidPublicStatBucket(category, parsedSess.data) && (Date.now() - Number(parsedSess.ts || 0)) < HOME_STATS_COOLDOWN_MS) {
                 homeStatsCategoryCache[category] = parsedSess.data;
                 return parsedSess.data;
             }
         }
     } catch (e) {}
+
+    // 2. 若 CloudSync.tree 中已有有效的即時統計數據，直接採信並快取
     if (typeof CloudSync !== 'undefined' && CloudSync.tree && typeof PUBLIC_STATS_KEY !== 'undefined' &&
-        CloudSync.tree[PUBLIC_STATS_KEY] && CloudSync.tree[PUBLIC_STATS_KEY][category]) {
+        CloudSync.tree[PUBLIC_STATS_KEY] && isValidPublicStatBucket(category, CloudSync.tree[PUBLIC_STATS_KEY][category])) {
         homeStatsCategoryCache[category] = CloudSync.tree[PUBLIC_STATS_KEY][category];
         return homeStatsCategoryCache[category];
     }
-    // 2. 次之讀取 localStorage 中的輕量公開統計快取（僅在本地測試模式或本地已有該分類快取時）
-    if (typeof CloudSync !== 'undefined' && CloudSync.isLocalSandboxMode() && typeof CloudSync.computePublicStatsFromUsers === 'function') {
-        const summary = CloudSync.computePublicStatsFromUsers(Store.getUsersArray());
-        return summary[category] || null;
-    }
-    try {
-        if (typeof PUBLIC_STATS_KEY !== 'undefined') {
-            const rawStat = localStorage.getItem(PUBLIC_STATS_KEY);
-            if (rawStat) {
-                const parsed = JSON.parse(rawStat);
-                if (parsed && parsed[category]) return parsed[category];
-            }
-        }
-    } catch (e) {}
     return null;
 }
 
@@ -233,12 +240,8 @@ function renderHomeStatsCharts(forceRender = false) {
     const isLocalSandbox = (typeof CloudSync !== 'undefined' && typeof CloudSync.isLocalSandboxMode === 'function')
         ? CloudSync.isLocalSandboxMode()
         : false;
-    const isCloudConfigReady = isLocalSandbox || Boolean(
-        typeof CloudSync !== 'undefined' && (
-            CloudSync.initialized ||
-            (CloudSync.tree && CloudSync.tree[SYSTEM_STATE_KEY] && Object.keys(CloudSync.tree[SYSTEM_STATE_KEY]).length > 0)
-        )
-    );
+    // 必須等 CloudSync.initialized 完成（同時拿到 yuelao_system_batch 的固定加成設定）才算系統設定就緒
+    const isCloudConfigReady = isLocalSandbox || Boolean(typeof CloudSync !== 'undefined' && CloudSync.initialized);
 
     const sysCfgForStats = (typeof Store !== 'undefined' && typeof Store.getSystemConfig === 'function')
         ? Store.getSystemConfig()
@@ -261,7 +264,7 @@ function renderHomeStatsCharts(forceRender = false) {
     let baseTotal = 0;
     let hasReadyGenderData = false;
 
-    if (genderBucket && typeof genderBucket === 'object' && Number(genderBucket.total || 0) > 0) {
+    if (isValidPublicStatBucket('gender', genderBucket)) {
         baseMale = Math.max(0, Number(genderBucket.male || 0));
         baseFemale = Math.max(0, Number(genderBucket.female || 0));
         baseTotal = Math.max(baseMale + baseFemale, Number(genderBucket.total || 0));
@@ -279,7 +282,7 @@ function renderHomeStatsCharts(forceRender = false) {
         if (!window._homeGenderStatsFetching) {
             window._homeGenderStatsFetching = true;
             CloudSync.fetchPublicStatsCategory('gender').then(fetched => {
-                if (fetched && typeof fetched === 'object') {
+                if (isValidPublicStatBucket('gender', fetched)) {
                     homeStatsCategoryCache.gender = fetched;
                     try {
                         sessionStorage.setItem('yuelao_public_stat_cache_gender', JSON.stringify({ data: fetched, ts: Date.now() }));
@@ -295,12 +298,13 @@ function renderHomeStatsCharts(forceRender = false) {
                 window._homeGenderStatsFetching = false;
             });
         }
-        if (window._homeGenderStatsEmptyFetched) {
+        // 僅當雲端初始化也完成且確認查無資料時才放行，避免網路請求尚未回來前就渲染 0 + 固定人數
+        if (window._homeGenderStatsEmptyFetched && isCloudConfigReady) {
             hasReadyGenderData = true;
         }
     }
 
-    // 尚未完整取得「雲端真實人數」與「系統固定加成設定」前，先顯示載入中，避免先閃出只有固定人數的畫面
+    // 尚未完整取得「雲端真實人數」與「系統固定加成設定」前，先顯示載入中，絕不先渲染只有固定人數的中間數字
     const loadingBoxEl = document.getElementById('homeStatsGenderLoadingBox');
     const contentBoxEl = document.getElementById('homeStatsGenderContentBox');
     const ratioTagPre = document.getElementById('genderRatioSummaryTag');

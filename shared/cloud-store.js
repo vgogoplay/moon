@@ -2522,34 +2522,48 @@ const CloudSync = {
         this.hydrateTreeFromLocalStorage();
         this.loadPersistedEtags();
         const me = this.playerSelfId();
-        // 第一階段：輕量男女統計摘要、系統設定、祈願牆、專屬活動、本人私有記錄（首頁進來只讀取男/女人數統計，不下載整包會員索引）
-        const earlyNodes = [`${PUBLIC_STATS_KEY}/gender`, 'yuelao_system_batch', WISH_WALL_KEY, CUSTOM_ACTIVITIES_KEY, UNMATCHED_PAIRS_CLOUD_NODE];
-        if (me) earlyNodes.push(`${USERS_KEY}/${me}`);
+        // 第一階段（首屏極速載入）：僅抓男女統計摘要、系統設定、祈願牆、專屬活動與本人資料（不抓 CHAT_META_KEY 等會員專屬大節點）
+        const earlyNodes = [`${PUBLIC_STATS_KEY}/gender`, 'yuelao_system_batch', WISH_WALL_KEY, CUSTOM_ACTIVITIES_KEY];
+        if (me) {
+            earlyNodes.push(UNMATCHED_PAIRS_CLOUD_NODE);
+            earlyNodes.push(`${USERS_KEY}/${me}`);
+        }
         await this.fetchPlayerPaths(earlyNodes, { skipEtagPreflight: true });
         const initialGenderStat = this.tree[PUBLIC_STATS_KEY] && this.tree[PUBLIC_STATS_KEY].gender;
-        if (!initialGenderStat || typeof initialGenderStat !== 'object' || Number(initialGenderStat.updatedAt || 0) <= 0 ||
-            Number(initialGenderStat.total || 0) <= 0) {
+        const hasValidInitialGender = initialGenderStat && typeof initialGenderStat === 'object' &&
+            ((Number(initialGenderStat.male || 0) + Number(initialGenderStat.female || 0)) > 0 || Number(initialGenderStat.total || 0) > 0);
+        if (!hasValidInitialGender) {
             await this.fetchPublicStatsCategory('gender').catch(() => {});
         }
         if (this.tree[CUSTOM_ACTIVITIES_KEY] === undefined && !this.isLocalSandboxMode()) {
-            await new Promise(r => setTimeout(r, 500));
             await this.fetchPlayerPaths([CUSTOM_ACTIVITIES_KEY]);
         }
-        // 第二階段（極速省連線）：僅抓熱門節點與 CHAT_META_KEY（用 1 次輕量摘要請求取代 N 間聊天室紅點查詢，延後載入好友卡片與聊天內容）
-        const secondStagePaths = [...this.PLAYER_HOT_NODES, CHAT_META_KEY].filter(p => !earlyNodes.includes(p));
-        await this.fetchPlayerPaths(secondStagePaths, { skipEtagPreflight: true });
+
+        // 第一階段完成即刻標記 initialized 並觸發首屏渲染，讓訪客／玩家無需等待背景聊天室與次要節點
         this.composePlayerUsers();
         this.hasLoadedFullTree = true;
         this.initialized = true;
         this.applyTreeToLocalStorage();
         this.updateCloudBadge(true);
-        this.ensurePlayerDerivedNodes().catch(() => {});
-        // 冷門節點與緣分動態牆於首屏渲染後背景載入一次，不阻塞首次開啟（排除第一階段已讀取節點）
-        const restCold = Array.from(new Set([FATE_WALL_KEY, ...this.PLAYER_COLD_NODES])).filter(p => !earlyNodes.includes(p));
-        this.fetchPlayerPaths(restCold).then(() => {
+        if (typeof this.onUpdateCallback === 'function') {
+            try { this.onUpdateCallback(); } catch (eCb1) {}
+        }
+
+        // 第二階段於背景非同步載入（純訪客跳過 CHAT_META_KEY、mailbox、reports 等登入後才需要的節點，大幅加快速度）
+        const visitorSkipNodes = new Set([CHAT_META_KEY, 'yuelao_mailbox', 'yuelao_reports', UNMATCHED_PAIRS_CLOUD_NODE]);
+        const secondStagePaths = [...this.PLAYER_HOT_NODES, ...(me ? [CHAT_META_KEY] : [])]
+            .filter(p => !earlyNodes.includes(p) && (me || !visitorSkipNodes.has(p)));
+        const restCold = Array.from(new Set([FATE_WALL_KEY, ...this.PLAYER_COLD_NODES]))
+            .filter(p => !earlyNodes.includes(p) && !secondStagePaths.includes(p) && (me || !visitorSkipNodes.has(p)));
+
+        Promise.all([
+            secondStagePaths.length > 0 ? this.fetchPlayerPaths(secondStagePaths, { skipEtagPreflight: true }) : Promise.resolve(),
+            restCold.length > 0 ? this.fetchPlayerPaths(restCold) : Promise.resolve()
+        ]).then(() => {
             this.composePlayerUsers();
             this.chatsTreeVersion++;
             this.applyTreeToLocalStorage();
+            this.ensurePlayerDerivedNodes().catch(() => {});
             if (typeof this.onUpdateCallback === 'function') this.onUpdateCallback();
         }).catch(() => {});
         this.startPlayerTimers();
@@ -3431,7 +3445,12 @@ const CloudSync = {
 
         // 1. 優先讀取預先聚合的輕量統計節點 yuelao_public_stats/{cat}（僅數十 Bytes）
         const remoteStat = await this.getNodeOnce(`${PUBLIC_STATS_KEY}/${cat}`);
-        if (remoteStat && typeof remoteStat === 'object' && Number(remoteStat.updatedAt || 0) > 0 && Number(remoteStat.total || 0) > 0) {
+        const hasRemoteCount = remoteStat && typeof remoteStat === 'object' && (
+            cat === 'gender'
+                ? ((Number(remoteStat.male || 0) + Number(remoteStat.female || 0)) > 0 || Number(remoteStat.total || 0) > 0)
+                : Object.keys(remoteStat).length > 0
+        );
+        if (hasRemoteCount) {
             this.tree[PUBLIC_STATS_KEY][cat] = remoteStat;
             try { localStorage.setItem(PUBLIC_STATS_KEY, JSON.stringify(this.tree[PUBLIC_STATS_KEY])); } catch (e) {}
             return remoteStat;
