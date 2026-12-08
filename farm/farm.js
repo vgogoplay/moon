@@ -9388,18 +9388,22 @@ function renderChickenRanchModal() {
                             ⚡ 一鍵放入
                         </button>
                         <button type="button" onclick="upgradeRanchFeederCapacity()"
-                            class="py-1.5 px-1.5 rounded-xl bg-[#e6f7ed] hover:bg-[#d2f0df] border-2 border-[#593a28] text-[10px] sm:text-[11px] font-black text-[#265c3b] shadow-2xs leading-tight">
+                            class="py-1.5 px-1.5 rounded-xl bg-white hover:bg-[#fffdf8] border-2 border-[#593a28] text-[10px] sm:text-[11px] font-black text-[#4a3228] shadow-2xs leading-tight">
                             ⬆️ 擴充上限<br><span class="text-[9px] sm:text-[10px]">5000元+1上限</span>
                         </button>
                     </div>
-                    <div class="grid grid-cols-2 gap-1.5 sm:gap-2">
+                    <div class="grid grid-cols-3 gap-1.5">
                         <button type="button" onclick="buyFoodFromRanchModal(1)"
-                            class="py-2 px-2 rounded-xl bg-[#fff0f3] hover:bg-[#ffe0e8] border-2 border-[#593a28] text-xs font-black text-[#8f4452] shadow-2xs">
-                            🍖 購買食物(${PET_SNACK_PRICE_COINS})
+                            class="py-2 px-1.5 rounded-xl bg-white hover:bg-[#fffdf8] border-2 border-[#593a28] text-xs font-black text-[#4a3228] leading-tight shadow-2xs">
+                            🍖 購買1個
                         </button>
                         <button type="button" onclick="buyFoodFromRanchModal(5)"
-                            class="py-2 px-2 rounded-xl bg-[#fff0f3] hover:bg-[#ffe0e8] border-2 border-[#593a28] text-xs font-black text-[#8f4452] shadow-2xs">
-                            🍖 購買5個(${PET_SNACK_PRICE_COINS * 5})
+                            class="py-2 px-1.5 rounded-xl bg-white hover:bg-[#fffdf8] border-2 border-[#593a28] text-xs font-black text-[#4a3228] leading-tight shadow-2xs">
+                            🍖 購買5個
+                        </button>
+                        <button type="button" onclick="buyFoodFromRanchModal(10)"
+                            class="py-2 px-1.5 rounded-xl bg-white hover:bg-[#fffdf8] border-2 border-[#593a28] text-xs font-black text-[#4a3228] leading-tight shadow-2xs">
+                            🍖 購買10個
                         </button>
                     </div>
                 </div>
