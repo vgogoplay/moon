@@ -3110,7 +3110,7 @@ async function fetchFriendsModalLeaderboards(forceRefresh = false) {
     const staleIndexIds = [];
 
     try {
-        const idxMap = await fbGet(FARM_INDEX_NODE);
+        const idxMap = await fbGetRecentActiveFarmIndexTop50();
         if (idxMap && typeof idxMap === 'object') {
             Object.keys(idxMap).forEach(k => {
                 const item = idxMap[k];
@@ -3383,7 +3383,7 @@ function renderAllFarmUI() {
 function startFarmGrowthTicker() {
     if (farmState.tickerTimer) clearInterval(farmState.tickerTimer);
     farmState.tickerTimer = setInterval(() => {
-        if (window._farmIsSleeping) return;
+        if (window._farmIsSleeping || (typeof document !== 'undefined' && document.hidden)) return;
         if (farmState.playerId) {
             if (typeof tickCoopHeartPotStage === 'function') tickCoopHeartPotStage();
             updateToriiPlaqueVisual();
@@ -4137,8 +4137,12 @@ async function switchToMyFarm() {
     checkAndPromptStrangerFriendOffers(true);
 }
 
+let _farmBoardRefreshInFlight = false;
 async function refreshCurrentFarmBoard(showNotice = false, lightCheckOnly = false) {
     if (!farmState.playerId || farmState.isReadOnlyGuest) return;
+    if (_farmBoardRefreshInFlight) return;
+    _farmBoardRefreshInFlight = true;
+    try {
     const isVisiting = Boolean(farmState.viewingOwnerId && farmState.viewingOwnerId !== farmState.playerId);
 
     // 輕量背景檢查：先讀取約 15 Bytes 的 updatedAt 時間戳，若無變更則不下載完整庭園資料
@@ -4175,6 +4179,9 @@ async function refreshCurrentFarmBoard(showNotice = false, lightCheckOnly = fals
     if (showNotice) {
         showFarmToast('🔄 同步完成', '已取得最新庭園與留言板狀態！');
     }
+    } finally {
+        _farmBoardRefreshInFlight = false;
+    }
 }
 
 
@@ -4201,9 +4208,9 @@ async function fetchTop5LeaderboardPlayersFromCloud() {
     const staleIndexIds = [];
     const nowTs = Date.now();
 
-    // 2. 全面改讀輕量索引 yuelao_farm_index（絕不整包下載 yuelao_farm），並排除及清理超過 3 天未活躍的索引項目
+    // 2. 全面改讀最近活躍前 50 筆輕量索引（絕不整包下載全站索引或 yuelao_farm），並排除及清理超過 3 天未活躍的索引項目
     try {
-        const idxMap = await fbGet(FARM_INDEX_NODE);
+        const idxMap = await fbGetRecentActiveFarmIndexTop50();
         if (idxMap && typeof idxMap === 'object') {
             Object.keys(idxMap).forEach(k => {
                 const item = idxMap[k];
@@ -10296,9 +10303,19 @@ async function refreshPetRaceCloudState(forceRefresh = false) {
     try {
         const nowMs = Date.now();
         const sched = getCurrentPetRaceSeasonSchedule(nowMs);
-        const rootRaw = await fbGet(PET_RACE_GLOBAL_NODE);
-        const root = (rootRaw && typeof rootRaw === 'object') ? rootRaw : {};
-        const seasonsMap = (root.seasons && typeof root.seasons === 'object') ? root.seasons : {};
+        const [latestIdRaw, curSeasonRaw] = await Promise.all([
+            fbGet(`${PET_RACE_GLOBAL_NODE}/latestSettledSeasonId`).catch(() => ''),
+            fbGet(`${PET_RACE_GLOBAL_NODE}/seasons/${sched.seasonId}`).catch(() => null)
+        ]);
+        const latestIdStr = String(latestIdRaw || '').trim();
+        let latestSeasonRaw = null;
+        if (latestIdStr && latestIdStr !== sched.seasonId) {
+            latestSeasonRaw = await fbGet(`${PET_RACE_GLOBAL_NODE}/seasons/${latestIdStr}`).catch(() => null);
+        }
+        const seasonsMap = {};
+        if (curSeasonRaw && typeof curSeasonRaw === 'object') seasonsMap[sched.seasonId] = curSeasonRaw;
+        if (latestIdStr && latestSeasonRaw && typeof latestSeasonRaw === 'object') seasonsMap[latestIdStr] = latestSeasonRaw;
+        const root = { latestSettledSeasonId: latestIdStr, seasons: seasonsMap };
 
         let currentSeasonDoc = seasonsMap[sched.seasonId] || {
             seasonId: sched.seasonId,
