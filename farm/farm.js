@@ -2852,7 +2852,121 @@ function updateRandomVisitBtnUi() {
     }
 }
 
-// 隨機訪問非好友的其他玩家（無冷卻時間、每日上限 20 次）
+// 每日 00:00（台灣時間）共用活躍玩家名單快取（當天僅首次觸發統計一次，其餘點擊直接重用省流量）
+const RANDOM_VISIT_DAILY_NODE = 'yuelao_farm_random_visit_daily';
+const RANDOM_VISIT_DAILY_LOCAL_KEY = 'yuelao_farm_random_visit_daily_v1';
+let _dailyRandomVisitPoolCache = null;
+
+function normalizeDailyRandomVisitPool(raw, todayStr) {
+    if (!raw || typeof raw !== 'object') return null;
+    if (String(raw.date || '').trim() !== todayStr) return null;
+    const rawList = Array.isArray(raw.players)
+        ? raw.players
+        : (raw.players && typeof raw.players === 'object' ? Object.values(raw.players) : []);
+    const players = rawList
+        .filter(p => p && p.id && String(p.id).trim() !== '__GUEST_VIEWER__')
+        .slice(0, 50)
+        .map(p => ({
+            id: String(p.id).trim(),
+            nickname: String(p.nickname || p.name || `神祕園丁_${p.id}`),
+            exp: Number(p.exp || 0),
+            updatedAt: Number(p.updatedAt || 0)
+        }));
+    if (players.length === 0) return null;
+    return {
+        date: todayStr,
+        updatedAt: Number(raw.updatedAt || Date.now()),
+        players
+    };
+}
+
+async function getTodayRandomVisitActivePool(todayStr) {
+    // 1. 記憶體快取（當天同分頁內第 2 次起完全 0 讀取）
+    const memHit = normalizeDailyRandomVisitPool(_dailyRandomVisitPoolCache, todayStr);
+    if (memHit) return memHit.players;
+
+    // 2. 本機 localStorage 快取（當天重新整理後亦 0 讀取）
+    if (typeof localStorage !== 'undefined') {
+        try {
+            const rawLocal = localStorage.getItem(RANDOM_VISIT_DAILY_LOCAL_KEY);
+            if (rawLocal) {
+                const localHit = normalizeDailyRandomVisitPool(JSON.parse(rawLocal), todayStr);
+                if (localHit) {
+                    _dailyRandomVisitPoolCache = localHit;
+                    return localHit.players;
+                }
+            }
+        } catch (eLocal) {}
+    }
+
+    // 3. 讀取雲端「每日 00:00 共用活躍名單快照」（yuelao_farm_random_visit_daily）
+    try {
+        const cloudSnap = await fbGet(RANDOM_VISIT_DAILY_NODE);
+        const cloudHit = normalizeDailyRandomVisitPool(cloudSnap, todayStr);
+        if (cloudHit) {
+            _dailyRandomVisitPoolCache = cloudHit;
+            try { localStorage.setItem(RANDOM_VISIT_DAILY_LOCAL_KEY, JSON.stringify(cloudHit)); } catch (eSave) {}
+            return cloudHit.players;
+        }
+    } catch (eCloud) {}
+
+    // 4. 每日 00:00 後首位玩家觸發統計：抓取最近活躍前 50 人並寫入雲端與本機快照，供全服當天直接沿用
+    const activeExpMap = new Map();
+    const allFarmIdxMap = new Map();
+    const farmIdxMap = await fbGetRecentActiveFarmIndexTop50();
+    const nowVisitTs = Date.now();
+    const staleVisitIds = [];
+
+    if (farmIdxMap && typeof farmIdxMap === 'object') {
+        Object.entries(farmIdxMap)
+            .sort((a, b) => Number((b[1] && b[1].updatedAt) || 0) - Number((a[1] && a[1].updatedAt) || 0))
+            .slice(0, 50)
+            .forEach(([k, item]) => {
+                if (!item || typeof item !== 'object') return;
+                const uid = String(item.id || k).trim();
+                if (!uid || uid === '__GUEST_VIEWER__') return;
+                if (!isFarmIndexEntryActive(item, nowVisitTs)) {
+                    staleVisitIds.push(uid);
+                    return;
+                }
+                const exp = Number(item.exp || 0);
+                const updatedAt = Number(item.updatedAt || 0);
+                const entry = {
+                    id: uid,
+                    nickname: String(item.name || `神祕園丁_${uid}`),
+                    exp,
+                    updatedAt
+                };
+                allFarmIdxMap.set(uid, entry);
+                if (exp > 1 || updatedAt > 0) {
+                    activeExpMap.set(uid, entry);
+                }
+            });
+        if (staleVisitIds.length > 0) {
+            pruneInactiveFarmLightIndexEntries(staleVisitIds);
+        }
+    }
+
+    let pooledPlayers = Array.from(activeExpMap.values()).slice(0, 50);
+    if (pooledPlayers.length === 0 && allFarmIdxMap.size > 0) {
+        pooledPlayers = Array.from(allFarmIdxMap.values()).slice(0, 50);
+    }
+
+    if (pooledPlayers.length > 0) {
+        const snapshotDoc = {
+            date: todayStr,
+            updatedAt: nowVisitTs,
+            players: pooledPlayers
+        };
+        _dailyRandomVisitPoolCache = snapshotDoc;
+        try { localStorage.setItem(RANDOM_VISIT_DAILY_LOCAL_KEY, JSON.stringify(snapshotDoc)); } catch (eSave2) {}
+        fbPut(RANDOM_VISIT_DAILY_NODE, snapshotDoc).catch(() => {});
+    }
+
+    return pooledPlayers;
+}
+
+// 隨機訪問非好友的其他玩家（每日 00:00 統計一次活躍名單、無冷卻時間、每日上限 20 次）
 async function visitRandomStrangerGarden() {
     const usedToday = getTodayRandomVisitCount();
     if (usedToday >= DAILY_RANDOM_VISIT_LIMIT) {
@@ -2867,62 +2981,26 @@ async function visitRandomStrangerGarden() {
         btn.textContent = '🎲 尋找中...';
     }
     try {
+        const today = getTodayDateStr();
         const friendIdSet = new Set(farmState.friends.map(f => String(f.id)));
         friendIdSet.add(String(farmState.playerId));
         friendIdSet.add('__GUEST_VIEWER__');
 
-        // 1. 僅抓取最近有活躍的最多 50 筆候選名單（orderBy="updatedAt"&limitToLast=50），避免高流量讀取整張索引表
-        const activeExpMap = new Map();
-        const allFarmIdxMap = new Map();
+        // 取得今日 00:00 統計的活躍玩家快照（本機有快取時 0 讀取；全服一天僅首次統計一次）
+        let dailyPool = [];
         try {
-            const farmIdxMap = await fbGetRecentActiveFarmIndexTop50();
-            const nowVisitTs = Date.now();
-            const staleVisitIds = [];
-            if (farmIdxMap && typeof farmIdxMap === 'object') {
-                Object.entries(farmIdxMap)
-                    .sort((a, b) => Number((b[1] && b[1].updatedAt) || 0) - Number((a[1] && a[1].updatedAt) || 0))
-                    .slice(0, 50)
-                    .forEach(([k, item]) => {
-                        if (!item || typeof item !== 'object') return;
-                        const uid = String(item.id || k).trim();
-                        if (!uid || uid === '__GUEST_VIEWER__') return;
-                        if (!isFarmIndexEntryActive(item, nowVisitTs)) {
-                            staleVisitIds.push(uid);
-                            return;
-                        }
-                        if (friendIdSet.has(uid)) return;
-                        const exp = Number(item.exp || 0);
-                        const updatedAt = Number(item.updatedAt || 0);
-                        const entry = {
-                            id: uid,
-                            nickname: String(item.name || `神祕園丁_${uid}`),
-                            exp,
-                            updatedAt
-                        };
-                        allFarmIdxMap.set(uid, entry);
-                        if (exp > 1 || updatedAt > 0) {
-                            activeExpMap.set(uid, entry);
-                        }
-                    });
-                if (staleVisitIds.length > 0) {
-                    pruneInactiveFarmLightIndexEntries(staleVisitIds);
-                }
-            }
+            dailyPool = await getTodayRandomVisitActivePool(today);
         } catch (e0) {}
 
-        let candidates = Array.from(activeExpMap.values()).slice(0, 50);
-        if (candidates.length === 0 && allFarmIdxMap.size > 0) {
-            candidates = Array.from(allFarmIdxMap.values()).slice(0, 50);
-        }
+        const candidates = dailyPool.filter(p => p && p.id && !friendIdSet.has(String(p.id)));
 
         if (candidates.length === 0) {
             showFarmToast('🍃 暫無非好友玩家', '目前找不到其他可串門子的非好友庭園喔！');
             return;
         }
 
-        // 允許連抽重複對象：直接從最近活躍的最多 50 筆候選名單中純隨機抽取
+        // 從當日活躍快照的非好友名單中純隨機抽取 1 位
         const picked = candidates[Math.floor(Math.random() * candidates.length)];
-        const today = getTodayDateStr();
         const nextDailyCount = usedToday + 1;
         farmState.lastRandomVisitAt = Date.now();
         farmState.myFarm.dailyRandomVisit = { date: today, count: nextDailyCount };

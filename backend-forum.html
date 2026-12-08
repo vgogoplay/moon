@@ -247,6 +247,44 @@
                     </button>
                 </div>
             </div>
+
+            <!-- 🎁 針對御花園 X 等以下「3 天內活躍玩家」批次發放金幣 -->
+            <div class="rounded-2xl border-2 border-amber-200 bg-amber-50/50 p-4 space-y-3">
+                <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-amber-200/80 pb-2">
+                    <div>
+                        <div class="text-xs sm:text-sm font-bold text-[#8f4452]">🎁 御花園低等級活躍玩家批次發錢（僅限 3 天內有新資料／活躍變動者）</div>
+                        <p class="text-[11px] text-gray-600 mt-0.5">輸入目標等級上限 <strong>X</strong>（發放給 <strong>Lv.1 ～ Lv.X</strong> 的玩家）與發放金幣數量；超過 <strong>3 天（72 小時）</strong>無任何新資料異動的帳號將自動排除不發放。</p>
+                    </div>
+                    <span id="adminFarmLowLvBonusStatusBadge" class="text-[11px] px-2.5 py-1 rounded-full bg-amber-100 text-amber-900 font-bold self-start sm:self-auto shrink-0">
+                        僅發放 3 天內活躍玩家
+                    </span>
+                </div>
+
+                <div class="grid grid-cols-1 sm:grid-cols-12 gap-3 items-end">
+                    <div class="sm:col-span-4 admin-field-box !border-amber-200 bg-white">
+                        <label class="block text-xs font-bold text-[#8f4452] mb-1">🏅 目標等級上限（X 等以下，含 X 等）</label>
+                        <input type="number" id="adminFarmLowLvMaxInput" min="1" max="999" step="1" value="5" placeholder="例如：5"
+                            class="w-full p-2 admin-input-box text-xs font-bold text-[#4a3228]">
+                    </div>
+                    <div class="sm:col-span-4 admin-field-box !border-amber-200 bg-white">
+                        <label class="block text-xs font-bold text-[#8f4452] mb-1">🪙 每位玩家發放金幣金額</label>
+                        <input type="number" id="adminFarmLowLvCoinsInput" min="1" max="1000000" step="1" value="500" placeholder="例如：500"
+                            class="w-full p-2 admin-input-box text-xs font-bold text-[#4a3228]">
+                    </div>
+                    <div class="sm:col-span-4 flex flex-wrap sm:flex-nowrap gap-2">
+                        <button type="button" id="adminFarmLowLvPreviewBtn" onclick="adminRunLowLevelActiveFarmCoinBonus(true)"
+                            class="flex-1 py-2.5 px-3 rounded-xl bg-white border-2 border-amber-300 text-amber-900 text-xs font-bold hover:bg-amber-100/70 transition whitespace-nowrap">
+                            🔍 預覽符合名單
+                        </button>
+                        <button type="button" id="adminFarmLowLvDistributeBtn" onclick="adminRunLowLevelActiveFarmCoinBonus(false)"
+                            class="flex-1 py-2.5 px-3 rounded-xl bg-gradient-to-r from-amber-500 to-rose-500 text-white text-xs font-bold shadow hover:opacity-95 transition whitespace-nowrap">
+                            🪙 針對 X 等以下發錢
+                        </button>
+                    </div>
+                </div>
+
+                <div id="adminFarmLowLvResultBox" class="hidden rounded-xl border border-amber-200 bg-white p-3 text-xs text-[#4a3228] space-y-1.5"></div>
+            </div>
         </div>
 
         <!-- ==================== 1. 📢 發佈討論區官方公告 ==================== -->
@@ -474,7 +512,7 @@
     <script src="shared/cloud-store.js?v=20261205opt2"></script>
     <!-- 後台共用狀態與頁面模組 -->
     <script src="backend/state.js?v=20261129agerange"></script>
-    <script src="backend/forum.js?v=20261208raceadm12"></script>
+    <script src="backend/forum.js?v=20261208raceadm15"></script>
     <!-- 渲染左側選單與登入驗證 -->
     <script src="backend/layout.js?v=20261129agerange"></script>
 </body>

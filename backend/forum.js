@@ -2452,3 +2452,335 @@ async function adminSavePlayerFarmTune() {
     }
 }
 window.adminSavePlayerFarmTune = adminSavePlayerFarmTune;
+
+// ==================== 🎁 後台：針對御花園 X 等以下「3 天內活躍玩家」批次發放金幣 ====================
+const ADMIN_FARM_ACTIVE_TTL_MS = 3 * 24 * 60 * 60 * 1000; // 3 天（72 小時）內有新資料才發放
+
+function getAdminFarmLevelStepExp(level) {
+    const lv = Math.max(1, Math.floor(Number(level) || 1));
+    if (lv <= 4) return 100;
+    if (lv <= 9) return 100 + (lv - 4) * 50;
+    if (lv <= 14) return 350 + (lv - 9) * 150;
+    if (lv <= 19) return 1100 + (lv - 14) * 350;
+    return 2850 + (lv - 19) * 660;
+}
+
+function calcAdminFarmPlayerLevel(expVal) {
+    const totalExp = Math.max(0, Math.floor(Number(expVal) || 0));
+    let level = 1;
+    let spentExp = 0;
+    while (true) {
+        const stepNeed = getAdminFarmLevelStepExp(level);
+        if (totalExp < spentExp + stepNeed) return level;
+        spentExp += stepNeed;
+        level += 1;
+    }
+}
+
+function resolveAdminFarmLatestActivityTs(farmDoc, indexEntry) {
+    let latestTs = Math.max(
+        0,
+        Number((farmDoc && farmDoc.updatedAt) || 0),
+        Number((indexEntry && indexEntry.updatedAt) || 0)
+    );
+    if (farmDoc && typeof farmDoc === 'object') {
+        const rawLogs = Array.isArray(farmDoc.logs)
+            ? farmDoc.logs
+            : (farmDoc.logs && typeof farmDoc.logs === 'object' ? Object.values(farmDoc.logs) : []);
+        rawLogs.forEach(item => {
+            const t = Number((item && item.ts) || 0);
+            if (t > latestTs) latestTs = t;
+        });
+        if (farmDoc.plots && typeof farmDoc.plots === 'object') {
+            Object.values(farmDoc.plots).forEach(p => {
+                const pt = Number((p && p.plantedAt) || 0);
+                if (pt > latestTs) latestTs = pt;
+            });
+        }
+        const dailyDates = [
+            farmDoc.dailyRandomVisit && farmDoc.dailyRandomVisit.date,
+            farmDoc.dailyEggQuest && farmDoc.dailyEggQuest.date,
+            farmDoc.dailyPetRace && farmDoc.dailyPetRace.date,
+            farmDoc.dailyPetTrain && farmDoc.dailyPetTrain.date
+        ];
+        dailyDates.forEach(dStr => {
+            if (typeof dStr === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(dStr)) {
+                const parsed = Date.parse(`${dStr}T23:59:59+08:00`);
+                if (Number.isFinite(parsed) && parsed > latestTs) {
+                    latestTs = parsed;
+                }
+            }
+        });
+    }
+    return latestTs;
+}
+
+let _adminLowLvBonusBusy = false;
+
+async function adminRunLowLevelActiveFarmCoinBonus(previewOnly = false) {
+    if (_adminLowLvBonusBusy) return;
+
+    const maxLvInp = document.getElementById('adminFarmLowLvMaxInput');
+    const coinsInp = document.getElementById('adminFarmLowLvCoinsInput');
+    const previewBtn = document.getElementById('adminFarmLowLvPreviewBtn');
+    const distBtn = document.getElementById('adminFarmLowLvDistributeBtn');
+    const badgeEl = document.getElementById('adminFarmLowLvBonusStatusBadge');
+    const resultBox = document.getElementById('adminFarmLowLvResultBox');
+
+    const maxLevel = Math.max(1, Math.floor(Number((maxLvInp && maxLvInp.value) || 0)));
+    const grantCoins = Math.max(1, Math.floor(Number((coinsInp && coinsInp.value) || 0)));
+    if (!Number.isFinite(maxLevel) || maxLevel < 1) {
+        alert('請輸入有效的目標等級上限（至少 1 等）！');
+        return;
+    }
+    if (!Number.isFinite(grantCoins) || grantCoins < 1) {
+        alert('請輸入有效的發放金幣金額（至少 1 金幣）！');
+        return;
+    }
+
+    if (!previewOnly) {
+        const ok = confirm(
+            `確定要針對御花園【Lv.${maxLevel} 以下（含 Lv.${maxLevel}）】且【3 天內有新資料活躍變動】的玩家，每人發放 ${grantCoins.toLocaleString()} 金幣嗎？\n\n` +
+            `（超過 3 天無任何新資料的帳號將自動跳過不發放）`
+        );
+        if (!ok) return;
+    }
+
+    _adminLowLvBonusBusy = true;
+    if (previewBtn) previewBtn.disabled = true;
+    if (distBtn) {
+        distBtn.disabled = true;
+        if (!previewOnly) distBtn.textContent = '⏳ 篩選與發放中...';
+    }
+    if (badgeEl) badgeEl.textContent = '⏳ 掃描活躍玩家中...';
+
+    try {
+        const nowTs = Date.now();
+        const cutoffTs = nowTs - ADMIN_FARM_ACTIVE_TTL_MS;
+        const candidateMap = new Map();
+
+        if (typeof CloudSync !== 'undefined' && CloudSync.isLocalSandboxMode()) {
+            // 1. 優先讀取御花園地端沙盒樹 `yuelao_local_sandbox_farm_tree_v1`
+            let sandboxTree = {};
+            try {
+                const rawTree = localStorage.getItem('yuelao_local_sandbox_farm_tree_v1');
+                if (rawTree) sandboxTree = JSON.parse(rawTree) || {};
+            } catch (e) {}
+            const treeFarms = (sandboxTree && sandboxTree.yuelao_farm && typeof sandboxTree.yuelao_farm === 'object') ? sandboxTree.yuelao_farm : {};
+            const treeIdx = (sandboxTree && sandboxTree.yuelao_farm_index && typeof sandboxTree.yuelao_farm_index === 'object') ? sandboxTree.yuelao_farm_index : {};
+
+            Object.entries(treeFarms).forEach(([k, doc]) => {
+                if (!doc || typeof doc !== 'object') return;
+                const pid = String(doc.ownerId || k).trim();
+                if (!pid || pid === '__GUEST_VIEWER__') return;
+                candidateMap.set(pid, {
+                    pid,
+                    indexEntry: treeIdx[pid] || null,
+                    localFarmDoc: doc,
+                    localStorageSource: 'sandbox_tree'
+                });
+            });
+
+            // 2. 兼容舊版獨立鍵名 `yuelao_farm_{pid}`
+            const ignoredKeyKeywords = ['leaderboard', 'index', 'session', 'random_visit', 'friends_lb', '_lb_', 'cache', 'snapshot', 'sandbox'];
+            for (let i = 0; i < localStorage.length; i++) {
+                const k = localStorage.key(i) || '';
+                if (!k.startsWith('yuelao_farm_')) continue;
+                const pid = k.slice('yuelao_farm_'.length).trim();
+                const pidLower = pid.toLowerCase();
+                if (!pid || pid === '__GUEST_VIEWER__' || ignoredKeyKeywords.some(kw => pidLower.includes(kw)) || /_v\d+$/i.test(pid)) {
+                    continue;
+                }
+                if (candidateMap.has(pid)) continue;
+                try {
+                    const doc = JSON.parse(localStorage.getItem(k) || 'null');
+                    if (doc && typeof doc === 'object' && String(doc.ownerId || '').trim() === pid) {
+                        candidateMap.set(pid, { pid, indexEntry: null, localFarmDoc: doc, localStorageSource: 'legacy_key' });
+                    }
+                } catch (e) {}
+            }
+        } else if (typeof CloudSync !== 'undefined') {
+            const idxMap = await CloudSync.getNodeOnce('yuelao_farm_index');
+            if (idxMap && typeof idxMap === 'object') {
+                Object.entries(idxMap).forEach(([k, entry]) => {
+                    if (!entry || typeof entry !== 'object') return;
+                    const pid = String(entry.id || k).trim();
+                    if (!pid || pid === '__GUEST_VIEWER__') return;
+                    const idxUpdatedAt = Number(entry.updatedAt || 0);
+                    // 先依輕量索引過濾掉明確超過 3 天未活躍者，避免不必要下載
+                    if (idxUpdatedAt > 0 && idxUpdatedAt < cutoffTs) return;
+                    const idxLv = Number(entry.level || 0) > 0
+                        ? Math.floor(Number(entry.level))
+                        : calcAdminFarmPlayerLevel(entry.exp || 0);
+                    if (idxLv > maxLevel) return;
+                    candidateMap.set(pid, { pid, indexEntry: entry, localFarmDoc: null });
+                });
+            }
+        }
+
+        const eligiblePlayers = [];
+        let skippedInactiveCount = 0;
+        let skippedHighLevelCount = 0;
+
+        for (const item of candidateMap.values()) {
+            const { pid, indexEntry, localFarmDoc } = item;
+            let farmDoc = localFarmDoc;
+            if (!farmDoc && typeof CloudSync !== 'undefined' && !CloudSync.isLocalSandboxMode()) {
+                farmDoc = await CloudSync.getNodeOnce(`yuelao_farm/${pid}`);
+            }
+            if (!farmDoc || typeof farmDoc !== 'object') continue;
+
+            const realExp = Math.max(0, Number(farmDoc.exp ?? (indexEntry && indexEntry.exp) ?? 0));
+            const realLevel = calcAdminFarmPlayerLevel(realExp);
+            if (realLevel > maxLevel) {
+                skippedHighLevelCount += 1;
+                continue;
+            }
+
+            const lastActiveTs = resolveAdminFarmLatestActivityTs(farmDoc, indexEntry);
+            if (!lastActiveTs || lastActiveTs < cutoffTs) {
+                skippedInactiveCount += 1;
+                continue;
+            }
+
+            eligiblePlayers.push({
+                pid,
+                nickname: String(farmDoc.ownerName || farmDoc.nickname || (indexEntry && indexEntry.name) || `玩家_${pid}`),
+                level: realLevel,
+                exp: realExp,
+                coins: Math.max(0, Math.floor(Number(farmDoc.coins || 0))),
+                lastActiveTs,
+                farmDoc
+            });
+        }
+
+        eligiblePlayers.sort((a, b) => (a.level - b.level) || (b.lastActiveTs - a.lastActiveTs));
+
+        if (previewOnly) {
+            if (badgeEl) {
+                badgeEl.textContent = `符合 ${eligiblePlayers.length} 人（Lv.${maxLevel} 以下且 3 天內活躍）`;
+            }
+            if (resultBox) {
+                resultBox.classList.remove('hidden');
+                const previewListHtml = eligiblePlayers.length === 0
+                    ? `<div class="text-gray-500">目前沒有符合「Lv.${maxLevel} 以下且 3 天內有新資料」的玩家（已略過超過 3 天未活躍 ${skippedInactiveCount} 人）。</div>`
+                    : `<div class="flex flex-wrap gap-1.5 pt-1">` +
+                      eligiblePlayers.slice(0, 30).map(p =>
+                          `<span class="px-2 py-0.5 rounded-full bg-emerald-50 border border-emerald-200 text-[11px] font-bold text-emerald-900">` +
+                          `Lv.${p.level} ${escapeForumAdminHtml(p.nickname)} (ID:${escapeForumAdminHtml(p.pid)}) ・ 最後活躍 ${formatAdminForumTime(p.lastActiveTs)}` +
+                          `</span>`
+                      ).join('') +
+                      (eligiblePlayers.length > 30 ? `<span class="text-[11px] text-gray-500 self-center">...等共 ${eligiblePlayers.length} 人</span>` : '') +
+                      `</div>`;
+                resultBox.innerHTML = `
+                    <div class="font-bold text-[#8f4452]">
+                        🔍 預覽結果：共 <strong>${eligiblePlayers.length}</strong> 位活躍玩家符合「Lv.${maxLevel} 以下」條件，預計每人發放 <strong>${grantCoins.toLocaleString()}</strong> 金幣（合計 <strong>${(eligiblePlayers.length * grantCoins).toLocaleString()}</strong> 金幣）。
+                    </div>
+                    ${previewListHtml}
+                `;
+            }
+            return;
+        }
+
+        if (eligiblePlayers.length === 0) {
+            if (badgeEl) badgeEl.textContent = '無符合發放對象';
+            if (resultBox) {
+                resultBox.classList.remove('hidden');
+                resultBox.innerHTML = `<div class="font-bold text-amber-800">⚠️ 目前沒有符合「Lv.${maxLevel} 以下且 3 天內有新資料」的活躍玩家，本次未發放任何金幣。</div>`;
+            }
+            alert(`目前沒有符合「Lv.${maxLevel} 以下且 3 天內有新資料」的活躍玩家。`);
+            return;
+        }
+
+        // 逐一安全寫入（注意：刻意不覆蓋 updatedAt 為 nowTs，保留玩家原本的最後活躍時間戳，避免把快滿 3 天的帳號人為洗成剛活躍）
+        const timeStr = new Date(nowTs).toLocaleTimeString('zh-TW', { hour: '2-digit', minute: '2-digit' });
+        const expireMs = 2 * 24 * 60 * 60 * 1000;
+        let successCount = 0;
+
+        for (const target of eligiblePlayers) {
+            const nextCoins = target.coins + grantCoins;
+            const rawLogs = Array.isArray(target.farmDoc.logs)
+                ? target.farmDoc.logs
+                : (target.farmDoc.logs && typeof target.farmDoc.logs === 'object' ? Object.values(target.farmDoc.logs) : []);
+            const logItem = {
+                id: `LOG_${nowTs}_LOWLV_${target.pid}`,
+                category: 'system',
+                text: `🎁 月老御花園新手／活躍補給（Lv.${maxLevel} 以下限定）：獲得管理員發放 +${grantCoins.toLocaleString()} 金幣！`,
+                time: timeStr,
+                ts: nowTs
+            };
+            const nextLogs = [logItem, ...rawLogs]
+                .filter(item => item && typeof item === 'object' && item.text && (!item.ts || (nowTs - Number(item.ts)) <= expireMs))
+                .sort((a, b) => Number(b.ts || 0) - Number(a.ts || 0))
+                .slice(0, 9);
+
+            try {
+                if (typeof CloudSync !== 'undefined' && !CloudSync.isLocalSandboxMode()) {
+                    await CloudSync.patchNode(`yuelao_farm/${target.pid}`, {
+                        coins: nextCoins,
+                        logs: nextLogs
+                    });
+                } else {
+                    const merged = {
+                        ...target.farmDoc,
+                        coins: nextCoins,
+                        logs: nextLogs
+                    };
+                    try {
+                        const rawTree = localStorage.getItem('yuelao_local_sandbox_farm_tree_v1');
+                        const tree = rawTree ? (JSON.parse(rawTree) || {}) : {};
+                        if (tree && tree.yuelao_farm && typeof tree.yuelao_farm === 'object' && tree.yuelao_farm[target.pid]) {
+                            tree.yuelao_farm[target.pid] = merged;
+                            localStorage.setItem('yuelao_local_sandbox_farm_tree_v1', JSON.stringify(tree));
+                        } else {
+                            localStorage.setItem(`yuelao_farm_${target.pid}`, JSON.stringify(merged));
+                        }
+                    } catch (eTree) {
+                        localStorage.setItem(`yuelao_farm_${target.pid}`, JSON.stringify(merged));
+                    }
+                }
+                successCount += 1;
+            } catch (writeErr) {
+                console.error(`發放金幣給 ${target.pid} 失敗`, writeErr);
+            }
+        }
+
+        const totalDisbursed = successCount * grantCoins;
+        if (badgeEl) {
+            badgeEl.textContent = `✅ 已發放 ${successCount} 人（共 ${totalDisbursed.toLocaleString()} 金幣）`;
+        }
+        if (resultBox) {
+            resultBox.classList.remove('hidden');
+            resultBox.innerHTML = `
+                <div class="font-bold text-emerald-700">
+                    ✅ 發放完成！已成功針對 <strong>${successCount}</strong> 位「Lv.${maxLevel} 以下且 3 天內活躍」玩家每人發放 <strong>+${grantCoins.toLocaleString()} 金幣</strong>（總計發出 <strong>${totalDisbursed.toLocaleString()} 金幣</strong>）。
+                </div>
+                <div class="flex flex-wrap gap-1.5 pt-1">
+                    ${eligiblePlayers.slice(0, 30).map(p =>
+                        `<span class="px-2 py-0.5 rounded-full bg-amber-50 border border-amber-200 text-[11px] font-bold text-[#4a3228]">` +
+                        `Lv.${p.level} ${escapeForumAdminHtml(p.nickname)} (+${grantCoins.toLocaleString()}金幣)` +
+                        `</span>`
+                    ).join('')}
+                    ${eligiblePlayers.length > 30 ? `<span class="text-[11px] text-gray-500 self-center">...等共 ${successCount} 人</span>` : ''}
+                </div>
+            `;
+        }
+
+        if (typeof appendLog === 'function') {
+            appendLog(`<span class="text-amber-300">[御花園低等級補給]</span> 已針對 <strong>Lv.${maxLevel} 以下</strong>且 3 天內活躍的 <strong>${successCount}</strong> 位玩家，每人發放 <strong>+${grantCoins.toLocaleString()} 金幣</strong>（共 ${totalDisbursed.toLocaleString()} 金幣）。`);
+        }
+        alert(`✅ 已完成發放！\n符合 Lv.${maxLevel} 以下且 3 天內活躍的玩家共 ${successCount} 人，每人已發放 +${grantCoins.toLocaleString()} 金幣。`);
+    } catch (err) {
+        console.error('批次發放御花園低等級金幣失敗', err);
+        alert('❌ 掃描或發放失敗，請檢查網路或管理員權限後再試。');
+    } finally {
+        _adminLowLvBonusBusy = false;
+        if (previewBtn) previewBtn.disabled = false;
+        if (distBtn) {
+            distBtn.disabled = false;
+            distBtn.textContent = '🪙 針對 X 等以下發錢';
+        }
+    }
+}
+window.adminRunLowLevelActiveFarmCoinBonus = adminRunLowLevelActiveFarmCoinBonus;
+
