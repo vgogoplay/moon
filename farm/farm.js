@@ -1545,6 +1545,7 @@ function createDefaultFarmProfile(playerId, nickname) {
         coopCompletedCount: 0,
         coopSlotCompletedCounts: { s0: 0, s1: 0, s2: 0 },
         unlockedCoopPotSlots: { s0: true, s1: false, s2: false },
+        farmFriends: {},
         activeCoopPartnerId: '',
         activeCoopPartnerId_1: '',
         activeCoopPartnerId_2: '',
@@ -1677,6 +1678,24 @@ function normalizeFarmDoc(rawDoc, playerId, nickname) {
                     lastFedAt: Number(c.lastFedAt || 0),
                     lastEggAt: Number(c.lastEggAt || c.adoptedAt || 0)
                 }));
+        })(),
+        farmFriends: (() => {
+            const rawFf = (rawDoc.farmFriends && typeof rawDoc.farmFriends === 'object' && !Array.isArray(rawDoc.farmFriends))
+                ? rawDoc.farmFriends
+                : {};
+            const out = {};
+            Object.keys(rawFf).forEach(k => {
+                const entry = rawFf[k];
+                const fid = String((entry && entry.id) || k).trim();
+                if (!fid || fid === String(playerId)) return;
+                out[fid] = {
+                    id: fid,
+                    nickname: String((entry && entry.nickname) || `好友_${fid}`),
+                    sessionLabel: String((entry && entry.sessionLabel) || '御花園好友'),
+                    addedAt: Number((entry && entry.addedAt) || 0)
+                };
+            });
+            return out;
         })(),
         bagMaterials: (() => {
             const rawBag = (rawDoc.bagMaterials && typeof rawDoc.bagMaterials === 'object' && !Array.isArray(rawDoc.bagMaterials))
@@ -1879,6 +1898,54 @@ function extractActiveFriendsFromMainUser(userDoc) {
     return list;
 }
 
+function buildMergedFarmFriendsList(userDoc, farmDoc, selfId) {
+    const pid = String(selfId || (farmDoc && farmDoc.ownerId) || (userDoc && userDoc.id) || '').trim();
+    const storedMap = (farmDoc && farmDoc.farmFriends && typeof farmDoc.farmFriends === 'object' && !Array.isArray(farmDoc.farmFriends))
+        ? { ...farmDoc.farmFriends }
+        : {};
+    const mainFriends = extractActiveFriendsFromMainUser(userDoc);
+    let hasNewToPersist = false;
+    const nowTs = Date.now();
+
+    mainFriends.forEach(mf => {
+        const fid = String((mf && mf.id) || '').trim();
+        if (!fid || fid === pid) return;
+        const prev = storedMap[fid];
+        const nextNick = String(mf.nickname || (prev && prev.nickname) || `好友_${fid}`);
+        const nextLabel = String(mf.sessionLabel || (prev && prev.sessionLabel) || '七日紅線好友');
+        if (!prev) {
+            storedMap[fid] = {
+                id: fid,
+                nickname: nextNick,
+                sessionLabel: nextLabel,
+                addedAt: nowTs
+            };
+            hasNewToPersist = true;
+        } else if (nextNick && nextNick !== prev.nickname) {
+            storedMap[fid] = {
+                ...prev,
+                nickname: nextNick
+            };
+            hasNewToPersist = true;
+        }
+    });
+
+    if (farmDoc && typeof farmDoc === 'object') {
+        farmDoc.farmFriends = storedMap;
+    }
+
+    if (hasNewToPersist && pid && pid !== '__GUEST_VIEWER__' && typeof fbPatch === 'function') {
+        fbPatch(`${FARM_ROOT_NODE}/${pid}`, {
+            farmFriends: storedMap
+        }).catch(() => {});
+    }
+
+    return Object.values(storedMap)
+        .filter(item => item && item.id && String(item.id) !== pid)
+        .sort((a, b) => Number(a.addedAt || 0) - Number(b.addedAt || 0));
+}
+
+
 async function resolvePlayerFromMainDb(codeOrId) {
     const cleaned = String(codeOrId || '').trim().toUpperCase();
     if (!cleaned) return null;
@@ -1911,10 +1978,10 @@ async function enterFarmAsPlayer(playerId) {
 
     const pid = String(userDoc.id).trim();
     const nickname = String(userDoc.nickname || `玩家_${pid}`);
-    const friends = extractActiveFriendsFromMainUser(userDoc);
 
     let rawFarm = await fbGet(`${FARM_ROOT_NODE}/${pid}`);
     const normalizedFarm = normalizeFarmDoc(rawFarm, pid, nickname);
+    const friends = buildMergedFarmFriendsList(userDoc, normalizedFarm, pid);
     if (!rawFarm) {
         await fbPut(`${FARM_ROOT_NODE}/${pid}`, normalizedFarm);
     } else {
@@ -4026,6 +4093,18 @@ async function linkMainSiteFriendshipAndChat(userAId, userBId, waterGoalCount = 
             lastMsg: welcomeMsg,
             lastTs: nowTs,
             msgCount: 1
+        }),
+        fbPut(`${FARM_ROOT_NODE}/${idA}/farmFriends/${idB}`, {
+            id: idB,
+            nickname: String(docB.nickname || `玩家_${idB}`),
+            sessionLabel: sessionLabel,
+            addedAt: nowTs
+        }),
+        fbPut(`${FARM_ROOT_NODE}/${idB}/farmFriends/${idA}`, {
+            id: idA,
+            nickname: String(docA.nickname || `玩家_${idA}`),
+            sessionLabel: sessionLabel,
+            addedAt: nowTs
         })
     ]);
 }
@@ -4083,10 +4162,10 @@ async function respondStrangerFriendOffer(accept) {
             delete farmState.myFarm.strangerWaterCounts[visitorId];
         }
 
-        // 重新讀取最新主站好友清單
+        // 單向同步合併最新主站好友清單（新增進御花園好友，且既有的御花園好友永久保留）
         const updatedUser = await fbGet(`${MAIN_USERS_NODE}/${farmState.playerId}`);
         if (updatedUser) {
-            farmState.friends = extractActiveFriendsFromMainUser(updatedUser);
+            farmState.friends = buildMergedFarmFriendsList(updatedUser, farmState.myFarm, farmState.playerId);
         }
         if (farmState.viewingOwnerId === visitorId) {
             farmState.viewingIsFriend = true;
@@ -4162,15 +4241,17 @@ async function refreshCurrentFarmBoard(showNotice = false, lightCheckOnly = fals
         } catch (e) {}
     }
 
+    const freshMy = normalizeFarmDoc(await fbGet(`${FARM_ROOT_NODE}/${farmState.playerId}`), farmState.playerId, farmState.nickname);
+    farmState.myFarm = freshMy;
+
     if (showNotice) {
         const userDoc = await fbGet(`${MAIN_USERS_NODE}/${farmState.playerId}`);
         if (userDoc) {
-            farmState.friends = extractActiveFriendsFromMainUser(userDoc);
+            farmState.friends = buildMergedFarmFriendsList(userDoc, freshMy, farmState.playerId);
         }
+    } else {
+        farmState.friends = buildMergedFarmFriendsList(null, freshMy, farmState.playerId);
     }
-
-    const freshMy = normalizeFarmDoc(await fbGet(`${FARM_ROOT_NODE}/${farmState.playerId}`), farmState.playerId, farmState.nickname);
-    farmState.myFarm = freshMy;
 
     if (isVisiting) {
         const freshFriend = normalizeFarmDoc(await fbGet(`${FARM_ROOT_NODE}/${farmState.viewingOwnerId}`), farmState.viewingOwnerId, farmState.viewingFarm.ownerName);
