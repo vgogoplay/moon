@@ -2522,8 +2522,8 @@ const CloudSync = {
         this.hydrateTreeFromLocalStorage();
         this.loadPersistedEtags();
         const me = this.playerSelfId();
-        // 第一階段（首屏極速載入）：僅抓男女統計摘要、系統設定、祈願牆、專屬活動與本人資料（不抓 CHAT_META_KEY 等會員專屬大節點）
-        const earlyNodes = [`${PUBLIC_STATS_KEY}/gender`, 'yuelao_system_batch', WISH_WALL_KEY, CUSTOM_ACTIVITIES_KEY];
+        // 第一階段（首屏極速載入）：僅抓男女統計摘要、系統設定、專屬活動與本人資料（總計 < 5 KB）
+        const earlyNodes = [`${PUBLIC_STATS_KEY}/gender`, 'yuelao_system_batch', CUSTOM_ACTIVITIES_KEY];
         if (me) {
             earlyNodes.push(UNMATCHED_PAIRS_CLOUD_NODE);
             earlyNodes.push(`${USERS_KEY}/${me}`);
@@ -2539,7 +2539,7 @@ const CloudSync = {
             await this.fetchPlayerPaths([CUSTOM_ACTIVITIES_KEY]);
         }
 
-        // 第一階段完成即刻標記 initialized 並觸發首屏渲染，讓訪客／玩家無需等待背景聊天室與次要節點
+        // 第一階段完成即刻標記 initialized 並觸發首屏渲染
         this.composePlayerUsers();
         this.hasLoadedFullTree = true;
         this.initialized = true;
@@ -2549,8 +2549,16 @@ const CloudSync = {
             try { this.onUpdateCallback(); } catch (eCb1) {}
         }
 
-        // 第二階段於背景非同步載入（純訪客跳過 CHAT_META_KEY、mailbox、reports 等登入後才需要的節點，大幅加快速度）
-        const visitorSkipNodes = new Set([CHAT_META_KEY, 'yuelao_mailbox', 'yuelao_reports', UNMATCHED_PAIRS_CLOUD_NODE]);
+        // 第二階段背景載入（純訪客跳過祈願牆 103KB、聊天摘要 30KB、解除配對 32KB、信件、回報、幸運數字等大節點，改於切換分頁時才按需讀取）
+        const visitorSkipNodes = new Set([
+            CHAT_META_KEY,
+            'yuelao_mailbox',
+            'yuelao_reports',
+            UNMATCHED_PAIRS_CLOUD_NODE,
+            WISH_WALL_KEY,
+            DAILY_NUMBER_MATCH_KEY,
+            'yuelao_forum_index'
+        ]);
         const secondStagePaths = [...this.PLAYER_HOT_NODES, ...(me ? [CHAT_META_KEY] : [])]
             .filter(p => !earlyNodes.includes(p) && (me || !visitorSkipNodes.has(p)));
         const restCold = Array.from(new Set([FATE_WALL_KEY, ...this.PLAYER_COLD_NODES]))

@@ -117,7 +117,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     if (typeof renderHomeFateWall === 'function') renderHomeFateWall(true);
     if (typeof renderHomeDailyNumberMatchCard === 'function') renderHomeDailyNumberMatchCard(true);
     if (typeof updateWishNavBadge === 'function') updateWishNavBadge();
-    if (typeof renderWishWallTab === 'function') renderWishWallTab(true);
+    if (!document.getElementById('tab-wishes')?.classList.contains('hidden') && typeof renderWishWallTab === 'function') renderWishWallTab(true);
     if (typeof loadForumIndexFromLocalCache === 'function') {
         forumPosts = loadForumIndexFromLocalCache();
     }

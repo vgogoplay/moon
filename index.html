@@ -7,8 +7,9 @@
     <meta http-equiv="Pragma" content="no-cache">
     <meta http-equiv="Expires" content="0">
     <title>月老牽線計畫 🌸 戀愛手札與七日紅線</title>
+    <link rel="preconnect" href="https://moon1-cb403-default-rtdb.asia-southeast1.firebasedatabase.app" crossorigin>
+    <link rel="preconnect" href="https://identitytoolkit.googleapis.com" crossorigin>
     <script src="https://cdn.tailwindcss.com"></script>
-    <link href="https://fonts.googleapis.com/css2?family=Noto+Serif+TC:wght@600;700&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="style.css?v=20261123fontopt">
 </head>
 <body class="pb-28 md:pb-28">
@@ -1273,10 +1274,6 @@
         </div>
     </div>
 
-    <!-- 前後台共用核心層 -->
-    <script src="shared/schedule.js?v=20261203opt2"></script>
-    <script src="shared/schema.js?v=20261130reqtag"></script>
-    <script src="shared/auth.js?v=20261129agerange"></script>
     <!-- 🌙 輕量省電提示條（不遮擋畫面內容，滑動或點擊任意處即自動恢復即時同步） -->
     <div id="yuelaoFrontendIdleBar"
         onclick="if(typeof CloudSync!=='undefined'){CloudSync.lastUserActivityAt=Date.now();CloudSync.isPlayerIdlePaused=false;CloudSync.updateIdleBannerUi(false);CloudSync.pollPlayerHot();}"
@@ -1284,19 +1281,23 @@
         <span>🌙 省電休眠中（暫停背景同步）・點擊或滑動恢復最新動態</span>
     </div>
 
-    <script src="shared/cloud-store.js?v=20261208faststat1"></script>
-    <script src="shared/cloud-domain-stores.js?v=20261208split3"></script>
-    <script src="shared/media-utils.js?v=20261208split2"></script>
+    <!-- 前後台共用核心層（defer 平行下載並依序執行，不阻塞首屏渲染） -->
+    <script defer src="shared/schedule.js?v=20261203opt2"></script>
+    <script defer src="shared/schema.js?v=20261130reqtag"></script>
+    <script defer src="shared/auth.js?v=20261129agerange"></script>
+    <script defer src="shared/cloud-store.js?v=20261208lite1"></script>
+    <script defer src="shared/cloud-domain-stores.js?v=20261208split3"></script>
+    <script defer src="shared/media-utils.js?v=20261208split2"></script>
     <!-- 前台功能模組 -->
-    <script src="frontend/forum.js?v=20261203opt1"></script>
-    <script src="frontend/state.js?v=20261208feopt1"></script>
-    <script src="frontend/profile.js?v=20261205opt8"></script>
-    <script src="frontend/activities.js?v=20261208faststat3"></script>
-    <script src="frontend/activities-daily-widgets.js?v=20261208split2"></script>
-    <script src="frontend/activities-lucky-auto.js?v=20261208split2"></script>
-    <script src="frontend/friends-chat.js?v=20261208split3"></script>
-    <script src="frontend/friends-chat-extras.js?v=20261208split3"></script>
-    <script src="frontend/wishes.js?v=20261129agerange"></script>
+    <script defer src="frontend/forum.js?v=20261203opt1"></script>
+    <script defer src="frontend/state.js?v=20261208lite1"></script>
+    <script defer src="frontend/profile.js?v=20261205opt8"></script>
+    <script defer src="frontend/activities.js?v=20261208lite1"></script>
+    <script defer src="frontend/activities-daily-widgets.js?v=20261208split2"></script>
+    <script defer src="frontend/activities-lucky-auto.js?v=20261208split2"></script>
+    <script defer src="frontend/friends-chat.js?v=20261208split3"></script>
+    <script defer src="frontend/friends-chat-extras.js?v=20261208split3"></script>
+    <script defer src="frontend/wishes.js?v=20261208lite1"></script>
     <script>
         function scrollToHomeSection(targetId) {
             const el = document.getElementById(targetId);
