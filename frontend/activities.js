@@ -192,7 +192,7 @@ function isValidPublicStatBucket(category, bucket) {
         const m = Number(bucket.male || 0);
         const f = Number(bucket.female || 0);
         const t = Number(bucket.total || 0);
-        return (m + f) > 0 && t > 0;
+        return isLocalSandbox ? ((m + f) > 0 && t > 0) : ((m + f) >= 10 && t >= 10);
     }
     return Object.keys(bucket).length > 0;
 }

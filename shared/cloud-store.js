@@ -2529,9 +2529,11 @@ const CloudSync = {
             earlyNodes.push(`${USERS_KEY}/${me}`);
         }
         await this.fetchPlayerPaths(earlyNodes, { skipEtagPreflight: true });
+        const currentStatsSlot = this.getLatestStats2100Slot(Date.now());
         const initialGenderStat = this.tree[PUBLIC_STATS_KEY] && this.tree[PUBLIC_STATS_KEY].gender;
         const hasValidInitialGender = initialGenderStat && typeof initialGenderStat === 'object' &&
-            (Number(initialGenderStat.male || 0) + Number(initialGenderStat.female || 0)) > 0;
+            (Number(initialGenderStat.male || 0) + Number(initialGenderStat.female || 0)) >= 10 &&
+            String(initialGenderStat.slotId || '') === currentStatsSlot.slotId;
         if (!hasValidInitialGender) {
             await this.fetchPublicStatsCategory('gender').catch(() => {});
         }
@@ -3436,6 +3438,29 @@ const CloudSync = {
         }
     },
 
+    getLatestStats2100Slot(nowMs = Date.now()) {
+        const taipeiOffsetMs = 8 * 60 * 60 * 1000;
+        const taipeiNow = new Date(Number(nowMs || Date.now()) + taipeiOffsetMs);
+        const y = taipeiNow.getUTCFullYear();
+        const m = taipeiNow.getUTCMonth();
+        const d = taipeiNow.getUTCDate();
+        const h = taipeiNow.getUTCHours();
+        // 台灣時間每日 21:00 為一次完整更新週期；若尚未到今日 21:00，則沿用昨日 21:00 快照
+        let slotUtcMs = Date.UTC(y, m, d, 21 - 8, 0, 0, 0);
+        if (h < 21) {
+            slotUtcMs -= 24 * 60 * 60 * 1000;
+        }
+        const slotTaipei = new Date(slotUtcMs + taipeiOffsetMs);
+        const sy = slotTaipei.getUTCFullYear();
+        const sm = String(slotTaipei.getUTCMonth() + 1).padStart(2, '0');
+        const sd = String(slotTaipei.getUTCDate()).padStart(2, '0');
+        return {
+            slotId: `${sy}-${sm}-${sd}_2100`,
+            slotLabel: `${sm}/${sd} 21:00`,
+            slotMs: slotUtcMs
+        };
+    },
+
     // 按需讀取首頁統計維度（'gender' | 'mbti' | 'region'）：僅當玩家切換選項時才單獨向雲端讀取該分類
     async fetchPublicStatsCategory(category) {
         const cat = ['gender', 'mbti', 'region'].includes(String(category)) ? String(category) : 'gender';
@@ -3456,16 +3481,18 @@ const CloudSync = {
             try { await yuelaoAuth.init(); } catch (eAuth) {}
         }
 
-        // 1. 優先讀取預先聚合的輕量統計節點 yuelao_public_stats/{cat}（僅數十 Bytes；男女統計必須 male + female > 0 才算有效）
+        const currentSlot = this.getLatestStats2100Slot(Date.now());
+        // 1. 優先讀取預先聚合的輕量統計節點 yuelao_public_stats/{cat}（必須屬於最新 21:00 週期且具備完整真實人數 >= 10 才直接沿用）
         const remoteStat = await this.getNodeOnce(`${PUBLIC_STATS_KEY}/${cat}`);
         const hasRemoteCount = remoteStat && typeof remoteStat === 'object' && (
             cat === 'gender'
-                ? ((Number(remoteStat.male || 0) + Number(remoteStat.female || 0)) > 0)
+                ? ((Number(remoteStat.male || 0) + Number(remoteStat.female || 0)) >= 10)
                 : (cat === 'mbti'
-                    ? ((Number(remoteStat.iCount || 0) + Number(remoteStat.eCount || 0) + Number(remoteStat.untestedCount || 0)) > 0)
-                    : ((Number(remoteStat.north || 0) + Number(remoteStat.central || 0) + Number(remoteStat.south || 0) + Number(remoteStat.east || 0)) > 0))
+                    ? ((Number(remoteStat.iCount || 0) + Number(remoteStat.eCount || 0) + Number(remoteStat.untestedCount || 0)) >= 10)
+                    : ((Number(remoteStat.north || 0) + Number(remoteStat.central || 0) + Number(remoteStat.south || 0) + Number(remoteStat.east || 0)) >= 10))
         );
-        if (hasRemoteCount) {
+        const isCurrent2100Slot = remoteStat && typeof remoteStat === 'object' && String(remoteStat.slotId || '') === currentSlot.slotId;
+        if (hasRemoteCount && isCurrent2100Slot) {
             this.tree[PUBLIC_STATS_KEY][cat] = remoteStat;
             try { localStorage.setItem(PUBLIC_STATS_KEY, JSON.stringify(this.tree[PUBLIC_STATS_KEY])); } catch (e) {}
             return remoteStat;
@@ -3498,9 +3525,15 @@ const CloudSync = {
 
         if (sourceUsers.length > 0) {
             const summary = this.computePublicStatsFromUsers(sourceUsers);
+            Object.keys(summary).forEach(k => {
+                if (summary[k] && typeof summary[k] === 'object') {
+                    summary[k].slotId = currentSlot.slotId;
+                    summary[k].slotLabel = currentSlot.slotLabel;
+                }
+            });
             this.tree[PUBLIC_STATS_KEY] = summary;
             try { localStorage.setItem(PUBLIC_STATS_KEY, JSON.stringify(summary)); } catch (e) {}
-            this.putNode(PUBLIC_STATS_KEY, summary).catch(() => {});
+            await this.putNode(PUBLIC_STATS_KEY, summary).catch(() => {});
             return summary[cat];
         }
 
