@@ -153,9 +153,15 @@ document.addEventListener('DOMContentLoaded', async () => {
             syncFromSharedStorage();
         }
     }, FRONTEND_MAIN_SYNC_INTERVAL_MS);
+    let _lastTabHiddenAt = 0;
     document.addEventListener('visibilitychange', () => {
         updateSakuraAnimationState();
+        if (document.hidden) {
+            _lastTabHiddenAt = Date.now();
+            return;
+        }
         if (!document.hidden) {
+            const hiddenDurationMs = _lastTabHiddenAt > 0 ? (Date.now() - _lastTabHiddenAt) : 999999;
             if (typeof CloudSync !== 'undefined' && !CloudSync.isBackendContext()) {
                 const idleMs = Date.now() - Number(CloudSync.lastUserActivityAt || Date.now());
                 if (idleMs >= CloudSync.PLAYER_LONG_IDLE_RELOAD_MS && !CloudSync.hasActiveUnsavedUserInput()) {
@@ -164,6 +170,7 @@ document.addEventListener('DOMContentLoaded', async () => {
                 }
                 if (CloudSync.checkRemoteAppVersionUpgrade()) return;
             }
+            if (hiddenDurationMs < 4000) return;
             updateNextMatchCountdown();
             syncFromSharedStorage();
             const friendsTabEl = document.getElementById('tab-friends');

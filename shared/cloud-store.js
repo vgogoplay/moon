@@ -953,7 +953,20 @@ const CloudSync = {
         }
     },
 
+    _lsSaveDebounceTimer: null,
+    scheduleApplyTreeToLocalStorage(delayMs = 120) {
+        if (this._lsSaveDebounceTimer) return;
+        this._lsSaveDebounceTimer = setTimeout(() => {
+            this._lsSaveDebounceTimer = null;
+            this.applyTreeToLocalStorage();
+        }, delayMs);
+    },
+
     applyTreeToLocalStorage() {
+        if (this._lsSaveDebounceTimer) {
+            clearTimeout(this._lsSaveDebounceTimer);
+            this._lsSaveDebounceTimer = null;
+        }
         const t = this.tree || {};
         if (!t[USERS_KEY] || typeof t[USERS_KEY] !== 'object') {
             t[USERS_KEY] = {};
@@ -1792,7 +1805,9 @@ const CloudSync = {
         };
 
         if (hydrateArrayById(USERS_LOCAL_KEY, USERS_KEY)) {
-            this.fetchedTopNodes.add(USERS_KEY);
+            if (!this.isPlayerSyncMode()) {
+                this.fetchedTopNodes.add(USERS_KEY);
+            }
         }
         const chatsStorageKey = this.isBackendContext() ? ADMIN_CHATS_KEY : CHATS_KEY;
         const hydratedChats = hydrateObjectDirect(chatsStorageKey, CHATS_KEY)
@@ -2327,7 +2342,7 @@ const CloudSync = {
         if (changed) {
             this.composePlayerUsers();
             this.chatsTreeVersion++;
-            this.applyTreeToLocalStorage();
+            this.scheduleApplyTreeToLocalStorage(120);
             if (typeof this.onUpdateCallback === 'function') this.onUpdateCallback();
         }
     },
@@ -2513,7 +2528,7 @@ const CloudSync = {
         await this.fetchPlayerPaths(earlyNodes, { skipEtagPreflight: true });
         const initialGenderStat = this.tree[PUBLIC_STATS_KEY] && this.tree[PUBLIC_STATS_KEY].gender;
         if (!initialGenderStat || typeof initialGenderStat !== 'object' || Number(initialGenderStat.updatedAt || 0) <= 0 ||
-            Number(initialGenderStat.total || 0) < 50) {
+            Number(initialGenderStat.total || 0) <= 0) {
             await this.fetchPublicStatsCategory('gender').catch(() => {});
         }
         if (this.tree[CUSTOM_ACTIVITIES_KEY] === undefined && !this.isLocalSandboxMode()) {

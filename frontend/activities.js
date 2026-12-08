@@ -3392,9 +3392,17 @@ async function syncDailyNumberMatchFromCloudOnDemand(forceRefresh = false) {
     isFetchingDailyNumCloud = true;
     try {
         const roundInfo = getTaipeiDailyNumberRoundInfo(nowTs);
-        const remoteDoc = await CloudSync.getNodeOnce(DAILY_NUMBER_MATCH_KEY);
-        lastDailyNumCloudFetchTs = Date.now();
-        if (remoteDoc === undefined) return;
+        let remoteDoc = undefined;
+        if (typeof CloudSync.conditionalGetNode === 'function') {
+            const condRes = await CloudSync.conditionalGetNode(DAILY_NUMBER_MATCH_KEY);
+            lastDailyNumCloudFetchTs = Date.now();
+            if (condRes.status === 'unchanged' || condRes.status === 'raced' || condRes.status === 'error') return;
+            remoteDoc = condRes.data;
+        } else {
+            remoteDoc = await CloudSync.getNodeOnce(DAILY_NUMBER_MATCH_KEY);
+            lastDailyNumCloudFetchTs = Date.now();
+            if (remoteDoc === undefined) return;
+        }
 
         const isSameRound = Boolean(remoteDoc && typeof remoteDoc === 'object' && String(remoteDoc.roundKey || '') === roundInfo.roundKey);
         const normalizedDoc = isSameRound
@@ -3428,6 +3436,7 @@ function startDailyNumberTabAutoPoll() {
     syncDailyNumberMatchFromCloudOnDemand(false);
     dailyNumTabPollTimer = setInterval(() => {
         if (document.hidden) return;
+        if (typeof CloudSync !== 'undefined' && CloudSync.isPlayerIdlePaused) return;
         const luckyTabEl = document.getElementById('tab-lucky-number');
         if (!luckyTabEl || luckyTabEl.classList.contains('hidden')) {
             stopDailyNumberTabAutoPoll();
