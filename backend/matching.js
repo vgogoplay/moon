@@ -2011,12 +2011,9 @@ function saveSessionMatchResultRecord(targetSession, allSessionUsers, users, res
             const idB = String(oldP.idB).trim();
             if (!idA || !idB || idA === idB) return;
             if (currentPairedIds.has(idA) || currentPairedIds.has(idB)) return;
-            if (typeof CloudSync !== 'undefined' && typeof CloudSync.isPairRecentlyUnmatched === 'function' && CloudSync.isPairRecentlyUnmatched(idA, idB)) {
-                return;
-            }
-            const uA = userById.get(idA);
-            const uB = userById.get(idB);
-            if (!uA || !uB) return;
+            // 歷史結算快照只會在「當天自動配對」與「手動補跑配對」時累加寫入，之後永久鎖定，不因 7 天到期或解除配對而倒退
+            const uA = userById.get(idA) || { id: idA, nickname: oldP.nameA || `玩家_${idA}`, gender: oldP.genderA || '' };
+            const uB = userById.get(idB) || { id: idB, nickname: oldP.nameB || `玩家_${idB}`, gender: oldP.genderB || '' };
 
             currentPairedIds.add(idA);
             currentPairedIds.add(idB);

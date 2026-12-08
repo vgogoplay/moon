@@ -444,10 +444,24 @@ function computeSingleActivityStats(targetKey, users, customActsList) {
             (snap.matchedUsers || []).forEach(mu => {
                 const pid = String(mu.playerId || '').trim();
                 if (!pid) return;
-                savedMatchedByPid.set(pid, mu);
+                savedMatchedByPid.set(pid, { ...mu, session: mu.session || snap.session || '' });
                 if (!regUserMap.has(pid)) {
                     regUserMap.set(pid, userById.get(pid) || { id: pid, nickname: mu.nickname || `玩家_${pid}`, gender: mu.gender || '' });
                 }
+            });
+            (snap.matchedPairs || []).forEach(pr => {
+                if (!pr || !pr.idA || !pr.idB) return;
+                const idA = String(pr.idA).trim();
+                const idB = String(pr.idB).trim();
+                if (!idA || !idB || idA === idB) return;
+                if (!savedMatchedByPid.has(idA)) {
+                    savedMatchedByPid.set(idA, { playerId: idA, nickname: pr.nameA || `玩家_${idA}`, gender: pr.genderA || '', partnerId: idB, partnerName: pr.nameB || `玩家_${idB}`, session: snap.session || '' });
+                }
+                if (!savedMatchedByPid.has(idB)) {
+                    savedMatchedByPid.set(idB, { playerId: idB, nickname: pr.nameB || `玩家_${idB}`, gender: pr.genderB || '', partnerId: idA, partnerName: pr.nameA || `玩家_${idA}`, session: snap.session || '' });
+                }
+                if (!regUserMap.has(idA)) regUserMap.set(idA, userById.get(idA) || { id: idA, nickname: pr.nameA || `玩家_${idA}`, gender: pr.genderA || '' });
+                if (!regUserMap.has(idB)) regUserMap.set(idB, userById.get(idB) || { id: idB, nickname: pr.nameB || `玩家_${idB}`, gender: pr.genderB || '' });
             });
             (snap.unmatchedUsers || []).forEach(uu => {
                 const pid = String(uu.playerId || '').trim();
@@ -634,10 +648,24 @@ function computeSingleActivityStats(targetKey, users, customActsList) {
             (snap.matchedUsers || []).forEach(mu => {
                 const pid = String(mu.playerId || '').trim();
                 if (!pid) return;
-                savedMatchedByPid.set(pid, mu);
+                savedMatchedByPid.set(pid, { ...mu, session: mu.session || snap.session || sessionLabel });
                 if (!regUserMap.has(pid)) {
                     regUserMap.set(pid, userById.get(pid) || { id: pid, nickname: mu.nickname || `玩家_${pid}`, gender: mu.gender || '' });
                 }
+            });
+            (snap.matchedPairs || []).forEach(pr => {
+                if (!pr || !pr.idA || !pr.idB) return;
+                const idA = String(pr.idA).trim();
+                const idB = String(pr.idB).trim();
+                if (!idA || !idB || idA === idB) return;
+                if (!savedMatchedByPid.has(idA)) {
+                    savedMatchedByPid.set(idA, { playerId: idA, nickname: pr.nameA || `玩家_${idA}`, gender: pr.genderA || '', partnerId: idB, partnerName: pr.nameB || `玩家_${idB}`, session: snap.session || sessionLabel });
+                }
+                if (!savedMatchedByPid.has(idB)) {
+                    savedMatchedByPid.set(idB, { playerId: idB, nickname: pr.nameB || `玩家_${idB}`, gender: pr.genderB || '', partnerId: idA, partnerName: pr.nameA || `玩家_${idA}`, session: snap.session || sessionLabel });
+                }
+                if (!regUserMap.has(idA)) regUserMap.set(idA, userById.get(idA) || { id: idA, nickname: pr.nameA || `玩家_${idA}`, gender: pr.genderA || '' });
+                if (!regUserMap.has(idB)) regUserMap.set(idB, userById.get(idB) || { id: idB, nickname: pr.nameB || `玩家_${idB}`, gender: pr.genderB || '' });
             });
             (snap.unmatchedUsers || []).forEach(uu => {
                 const pid = String(uu.playerId || '').trim();
@@ -709,9 +737,7 @@ function computeSingleActivityStats(targetKey, users, customActsList) {
         savedMatchedByPid.forEach((savedM, uid) => {
             const pId = String(savedM.partnerId || '').trim();
             if (!pId || uid === pId) return;
-            if (typeof CloudSync !== 'undefined' && typeof CloudSync.isPairRecentlyUnmatched === 'function' && CloudSync.isPairRecentlyUnmatched(uid, pId)) {
-                return;
-            }
+            // 場次結算快照已於當天自動配對／手動補跑時鎖定，不受後續 7 天到期或玩家解除配對影響
             const liveA = userById.get(uid);
             const liveB = userById.get(pId);
             if (!liveA && !liveB) {
@@ -732,10 +758,13 @@ function computeSingleActivityStats(targetKey, users, customActsList) {
                     pId,
                     (liveB && liveB.nickname) || savedM.partnerName || `玩家_${pId}`
                 );
-                const pk = [uid, pId].sort().join('__');
-                if (!checkedRestorePairKeys.has(pk)) {
-                    checkedRestorePairKeys.add(pk);
-                    missingUserHistPairsCount++;
+                const isLaterUnmatched = (typeof CloudSync !== 'undefined' && typeof CloudSync.isPairRecentlyUnmatched === 'function' && CloudSync.isPairRecentlyUnmatched(uid, pId));
+                if (!isLaterUnmatched) {
+                    const pk = [uid, pId].sort().join('__');
+                    if (!checkedRestorePairKeys.has(pk)) {
+                        checkedRestorePairKeys.add(pk);
+                        missingUserHistPairsCount++;
+                    }
                 }
             }
         });
@@ -1173,9 +1202,13 @@ function renderActivityMatchStatsPanel(users, customActsList, currentBatch, maxD
         { value: '', label: '請選擇' }
     ];
 
-    for (let b = 1; b <= maxDisplayBatch; b++) {
+    const startDisplayBatch = Math.max(1, currentBatch - 1);
+    const endDisplayBatch = currentBatch + 1;
+    for (let b = startDisplayBatch; b <= endDisplayBatch; b++) {
         const info = getBatchScheduleInfo(b);
-        const curTag = b === currentBatch ? '【目前】' : '';
+        const curTag = b === currentBatch
+            ? '【本週】'
+            : (b === currentBatch - 1 ? '【上一週】' : (b === currentBatch + 1 ? '【下一週】' : ''));
         if (b <= 2) {
             opts.push({
                 value: `batch:${b}`,
@@ -1280,7 +1313,7 @@ function renderActivityMatchStatsPanel(users, customActsList, currentBatch, maxD
         const tbody = document.getElementById('allActivitiesStatsTableBody');
         if (tbody) {
             const summaryKeys = [];
-            for (let b = 1; b <= maxDisplayBatch; b++) {
+            for (let b = startDisplayBatch; b <= endDisplayBatch; b++) {
                 summaryKeys.push(`batch:${b}`);
             }
             (customActsList || []).forEach(act => {
