@@ -562,6 +562,7 @@ function showFarmToast(title, body) {
     if (!box || !tEl || !bEl) return;
     tEl.textContent = title;
     bEl.textContent = body;
+    box.style.zIndex = '9999';
     box.classList.remove('hidden');
     clearTimeout(window._farmToastTimer);
     window._farmToastTimer = setTimeout(() => {
@@ -1714,6 +1715,7 @@ function normalizeFarmDoc(rawDoc, playerId, nickname) {
             };
         })(),
         totalWaterGivenCount: Math.max(0, Math.floor(Number(rawDoc.totalWaterGivenCount || 0))),
+        petGearBag: buildPetGearBagMapFromList(getNormalizedPetGearBagList(rawDoc)),
         pets: (() => {
             const rawList = Array.isArray(rawDoc.pets)
                 ? rawDoc.pets
@@ -4610,8 +4612,250 @@ function getPetColorPalette(petType, colorId = '') {
     return found || list[0];
 }
 
-function getPatrolPetSvg(type, isFed = true, size = 54, colorId = '') {
+// ==================== 🎩 寵物裝備系統（先開放帽子・衣服・每件 10,000 金幣・購買隨機 +1 能力，5% 機率雙能力 +1） ====================
+const PET_GEAR_CATALOG = [
+    // 帽子（hat）
+    { id: 'hat_straw',     slot: 'hat',    name: '牧場草帽',     icon: '👒', price: 10000, desc: '陽光牧場風草帽' },
+    { id: 'hat_sakura',    slot: 'hat',    name: '櫻花貝雷帽',   icon: '🌸', price: 10000, desc: '粉嫩和風貝雷帽' },
+    { id: 'hat_crown',     slot: 'hat',    name: '黃金小皇冠',   icon: '👑', price: 10000, desc: '閃耀尊榮小皇冠' },
+    // 衣服（outfit）
+    { id: 'outfit_farmer', slot: 'outfit', name: '丹寧小吊帶褲', icon: '👖', price: 10000, desc: '耐跑牧場工作服' },
+    { id: 'outfit_haori',  slot: 'outfit', name: '和風紅白羽織', icon: '👘', price: 10000, desc: '神社祭典小羽織' },
+    { id: 'outfit_cape',   slot: 'outfit', name: '星光疾風披風', icon: '🦸', price: 10000, desc: '輕盈飛揚小披風' }
+];
+
+const PET_GEAR_SLOT_LABELS = {
+    hat: '🎩 帽子',
+    outfit: '👕 衣服'
+};
+
+function getPetGearConfig(gearId) {
+    if (!gearId) return null;
+    const cleanId = (typeof gearId === 'object') ? String(gearId.cfgId || gearId.gearId || '') : String(gearId);
+    return PET_GEAR_CATALOG.find(g => g.id === cleanId.trim()) || null;
+}
+
+function formatPetGearBonusText(statsObj) {
+    if (!statsObj || typeof statsObj !== 'object') return '';
+    const parts = [];
+    if (Number(statsObj.speed || 0) > 0) parts.push(`⚡+${Number(statsObj.speed)}`);
+    if (Number(statsObj.agility || 0) > 0) parts.push(`🏃+${Number(statsObj.agility)}`);
+    if (Number(statsObj.stamina || 0) > 0) parts.push(`❤️+${Number(statsObj.stamina)}`);
+    return parts.join(' ');
+}
+
+function rollRandomPetGearStats(cfg) {
+    const keys = ['speed', 'agility', 'stamina'];
+    // Shuffle keys
+    for (let i = keys.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        const tmp = keys[i];
+        keys[i] = keys[j];
+        keys[j] = tmp;
+    }
+    const isDoubleLucky = Math.random() < 0.05; // 5% 機率隨機 2 項能力 +1，否則隨機 1 項能力 +1
+    const pickedKeys = isDoubleLucky ? keys.slice(0, 2) : keys.slice(0, 1);
+    const out = { speed: 0, agility: 0, stamina: 0, isDoubleLucky };
+    pickedKeys.forEach(k => { out[k] = 1; });
+    return out;
+}
+
+function normalizeSinglePetGearItem(rawItem, fallbackUid = '') {
+    if (!rawItem) return null;
+    if (typeof rawItem === 'string') {
+        const cfg = getPetGearConfig(rawItem);
+        if (!cfg) return null;
+        return {
+            uid: fallbackUid || `GEAR_${cfg.id}_LEGACY`,
+            cfgId: cfg.id,
+            speed: 1,
+            agility: 0,
+            stamina: 0
+        };
+    }
+    if (typeof rawItem === 'object') {
+        const cfg = getPetGearConfig(rawItem.cfgId || rawItem.gearId || rawItem.id);
+        if (!cfg) return null;
+        let sp = Math.max(0, Math.floor(Number(rawItem.speed || 0)));
+        let ag = Math.max(0, Math.floor(Number(rawItem.agility || 0)));
+        let st = Math.max(0, Math.floor(Number(rawItem.stamina || 0)));
+        if (sp + ag + st <= 0) sp = 1;
+        return {
+            uid: String(rawItem.uid || fallbackUid || `GEAR_${cfg.id}_${Date.now()}`),
+            cfgId: cfg.id,
+            speed: sp,
+            agility: ag,
+            stamina: st
+        };
+    }
+    return null;
+}
+
+function getNormalizedPetGearBagList(farmDoc) {
+    const rawBag = (farmDoc && farmDoc.petGearBag && typeof farmDoc.petGearBag === 'object') ? farmDoc.petGearBag : {};
+    const list = [];
+    if (Array.isArray(rawBag)) {
+        rawBag.forEach((entry, idx) => {
+            const norm = normalizeSinglePetGearItem(entry, `GEAR_ARR_${idx}`);
+            if (norm) list.push(norm);
+        });
+        return list;
+    }
+    Object.entries(rawBag).forEach(([k, val]) => {
+        if (typeof val === 'number') {
+            const cfg = getPetGearConfig(k);
+            const cnt = Math.max(0, Math.floor(val));
+            if (cfg && cnt > 0) {
+                for (let i = 0; i < cnt; i++) {
+                    list.push({
+                        uid: `GEAR_LEG_${cfg.id}_${i}`,
+                        cfgId: cfg.id,
+                        speed: 1,
+                        agility: 0,
+                        stamina: 0
+                    });
+                }
+            }
+        } else if (val && typeof val === 'object') {
+            const norm = normalizeSinglePetGearItem(val, k);
+            if (norm) list.push(norm);
+        }
+    });
+    return list;
+}
+
+function buildPetGearBagMapFromList(list) {
+    const map = {};
+    (Array.isArray(list) ? list : []).forEach((item, idx) => {
+        const norm = normalizeSinglePetGearItem(item, `GEAR_${idx}_${Date.now()}`);
+        if (!norm) return;
+        map[norm.uid] = {
+            uid: norm.uid,
+            cfgId: norm.cfgId,
+            speed: norm.speed,
+            agility: norm.agility,
+            stamina: norm.stamina
+        };
+    });
+    return map;
+}
+
+function getNormalizedPetEquip(petObj) {
+    const raw = (petObj && petObj.equip && typeof petObj.equip === 'object') ? petObj.equip : {};
+    const hatItem = normalizeSinglePetGearItem(raw.hat, 'EQ_HAT');
+    const outfitItem = normalizeSinglePetGearItem(raw.outfit, 'EQ_OUTFIT');
+    const hatCfg = hatItem ? getPetGearConfig(hatItem.cfgId) : null;
+    const outfitCfg = outfitItem ? getPetGearConfig(outfitItem.cfgId) : null;
+    return {
+        hat: (hatCfg && hatCfg.slot === 'hat') ? hatItem : null,
+        outfit: (outfitCfg && outfitCfg.slot === 'outfit') ? outfitItem : null
+    };
+}
+
+function getPetGearBonusTotals(petObj) {
+    const eq = getNormalizedPetEquip(petObj);
+    let speed = 0, agility = 0, stamina = 0;
+    [eq.hat, eq.outfit].forEach(item => {
+        if (!item) return;
+        speed += Number(item.speed || 0);
+        agility += Number(item.agility || 0);
+        stamina += Number(item.stamina || 0);
+    });
+    return { speed, agility, stamina, equip: eq };
+}
+
+function renderPetEquipmentSvgLayers(type, equipObj) {
+    const eq = getNormalizedPetEquip({ equip: equipObj });
+    const hatId = eq.hat ? eq.hat.cfgId : '';
+    const outfitId = eq.outfit ? eq.outfit.cfgId : '';
+    const headY = type === 'dog' ? 17 : (type === 'rabbit' ? 24 : 20);
+    const bodyY = type === 'dog' ? 50 : (type === 'rabbit' ? 53 : 54);
+    const eyeY = type === 'dog' ? 31 : (type === 'rabbit' ? 39 : 38);
+
+    let outfitSvg = '';
+    if (outfitId === 'outfit_farmer') {
+        outfitSvg = `
+            <g>
+                <path d="M29 ${bodyY + 2} H55 L57 ${bodyY + 17} H27 Z" fill="#3b82f6" stroke="#593a28" stroke-width="2" stroke-linejoin="round"/>
+                <rect x="33" y="${bodyY - 2}" width="4" height="6" rx="1.5" fill="#2563eb" stroke="#593a28" stroke-width="1.4"/>
+                <rect x="47" y="${bodyY - 2}" width="4" height="6" rx="1.5" fill="#2563eb" stroke="#593a28" stroke-width="1.4"/>
+                <circle cx="35" cy="${bodyY + 4}" r="1.4" fill="#fde047"/>
+                <circle cx="49" cy="${bodyY + 4}" r="1.4" fill="#fde047"/>
+                <rect x="37" y="${bodyY + 8}" width="10" height="6" rx="1.5" fill="#60a5fa" stroke="#593a28" stroke-width="1.3"/>
+            </g>`;
+    } else if (outfitId === 'outfit_haori') {
+        outfitSvg = `
+            <g>
+                <path d="M26 ${bodyY} L38 ${bodyY + 2} L42 ${bodyY + 16} L24 ${bodyY + 15} Z" fill="#fb7185" stroke="#593a28" stroke-width="2" stroke-linejoin="round"/>
+                <path d="M58 ${bodyY} L46 ${bodyY + 2} L42 ${bodyY + 16} L60 ${bodyY + 15} Z" fill="#fb7185" stroke="#593a28" stroke-width="2" stroke-linejoin="round"/>
+                <path d="M36 ${bodyY + 1} L42 ${bodyY + 14} L48 ${bodyY + 1}" fill="none" stroke="#fffdf8" stroke-width="2.4" stroke-linecap="round"/>
+            </g>`;
+    } else if (outfitId === 'outfit_cape') {
+        outfitSvg = `
+            <g>
+                <path d="M28 ${bodyY} Q42 ${bodyY + 4} 56 ${bodyY} L63 ${bodyY + 18} Q42 ${bodyY + 13} 21 ${bodyY + 18} Z" fill="#8b5cf6" stroke="#593a28" stroke-width="2" stroke-linejoin="round"/>
+                <path d="M29 ${bodyY + 1} Q42 ${bodyY + 5} 55 ${bodyY + 1}" fill="none" stroke="#fde047" stroke-width="2.2" stroke-linecap="round"/>
+                <polygon points="42,${bodyY + 4} 43.5,${bodyY + 7.5} 47,${bodyY + 7.5} 44.2,${bodyY + 9.5} 45.2,${bodyY + 13} 42,${bodyY + 10.8} 38.8,${bodyY + 13} 39.8,${bodyY + 9.5} 37,${bodyY + 7.5} 40.5,${bodyY + 7.5}" fill="#fde047"/>
+            </g>`;
+    }
+
+    let accSvg = '';
+    if (eq.accessory === 'acc_bell') {
+        accSvg = `
+            <g>
+                <polygon points="34,${bodyY + 1} 42,${bodyY + 4} 34,${bodyY + 8}" fill="#f43f5e" stroke="#593a28" stroke-width="1.6"/>
+                <polygon points="50,${bodyY + 1} 42,${bodyY + 4} 50,${bodyY + 8}" fill="#f43f5e" stroke="#593a28" stroke-width="1.6"/>
+                <circle cx="42" cy="${bodyY + 5}" r="4.2" fill="#facc15" stroke="#593a28" stroke-width="1.7"/>
+                <circle cx="42" cy="${bodyY + 6}" r="1.2" fill="#593a28"/>
+            </g>`;
+    } else if (eq.accessory === 'acc_glasses') {
+        accSvg = `
+            <g>
+                <polygon points="27,${eyeY - 4} 40,${eyeY - 4} 38,${eyeY + 4} 29,${eyeY + 4}" fill="#1e293b" stroke="#f59e0b" stroke-width="1.8" stroke-linejoin="round"/>
+                <polygon points="44,${eyeY - 4} 57,${eyeY - 4} 55,${eyeY + 4} 46,${eyeY + 4}" fill="#1e293b" stroke="#f59e0b" stroke-width="1.8" stroke-linejoin="round"/>
+                <line x1="40" y1="${eyeY - 2}" x2="44" y2="${eyeY - 2}" stroke="#f59e0b" stroke-width="2"/>
+                <line x1="30" y1="${eyeY - 2}" x2="34" y2="${eyeY + 2}" stroke="#38bdf8" stroke-width="1.3" stroke-linecap="round"/>
+                <line x1="47" y1="${eyeY - 2}" x2="51" y2="${eyeY + 2}" stroke="#38bdf8" stroke-width="1.3" stroke-linecap="round"/>
+            </g>`;
+    } else if (eq.accessory === 'acc_wings') {
+        accSvg = `
+            <g>
+                <path d="M26 ${bodyY + 3} C12 ${bodyY - 8}, 8 ${bodyY + 4}, 18 ${bodyY + 11} C13 ${bodyY + 13}, 18 ${bodyY + 17}, 26 ${bodyY + 11} Z" fill="#fffdf8" stroke="#593a28" stroke-width="1.9" stroke-linejoin="round"/>
+                <path d="M58 ${bodyY + 3} C72 ${bodyY - 8}, 76 ${bodyY + 4}, 66 ${bodyY + 11} C71 ${bodyY + 13}, 66 ${bodyY + 17}, 58 ${bodyY + 11} Z" fill="#fffdf8" stroke="#593a28" stroke-width="1.9" stroke-linejoin="round"/>
+            </g>`;
+    }
+
+    let hatSvg = '';
+    if (hatId === 'hat_straw') {
+        hatSvg = `
+            <g>
+                <ellipse cx="42" cy="${headY + 2}" rx="18" ry="4.5" fill="#fde047" stroke="#593a28" stroke-width="2"/>
+                <path d="M30 ${headY + 1} C31 ${headY - 9}, 53 ${headY - 9}, 54 ${headY + 1} Z" fill="#facc15" stroke="#593a28" stroke-width="2"/>
+                <path d="M30 ${headY - 1} Q42 ${headY + 1.5} 54 ${headY - 1}" fill="none" stroke="#ef4444" stroke-width="2.4"/>
+            </g>`;
+    } else if (hatId === 'hat_sakura') {
+        hatSvg = `
+            <g>
+                <ellipse cx="43" cy="${headY - 1}" rx="14" ry="7.5" transform="rotate(-8 43 ${headY - 1})" fill="#ff8fab" stroke="#593a28" stroke-width="2"/>
+                <circle cx="49" cy="${headY - 2}" r="3.4" fill="#fff0f5" stroke="#593a28" stroke-width="1.3"/>
+                <circle cx="49" cy="${headY - 2}" r="1.3" fill="#fbbf24"/>
+            </g>`;
+    } else if (hatId === 'hat_crown') {
+        hatSvg = `
+            <g>
+                <polygon points="31,${headY + 2} 33,${headY - 9} 38,${headY - 3} 42,${headY - 11} 46,${headY - 3} 51,${headY - 9} 53,${headY + 2}" fill="#facc15" stroke="#593a28" stroke-width="2" stroke-linejoin="round"/>
+                <circle cx="42" cy="${headY - 2}" r="1.8" fill="#f43f5e"/>
+                <circle cx="35.5" cy="${headY - 1.5}" r="1.4" fill="#38bdf8"/>
+                <circle cx="48.5" cy="${headY - 1.5}" r="1.4" fill="#38bdf8"/>
+            </g>`;
+    }
+
+    return { outfitSvg, accSvg, hatSvg };
+}
+
+function getPatrolPetSvg(type, isFed = true, size = 54, colorId = '', equipObj = null) {
     const pal = getPetColorPalette(type, colorId);
+    const gearLayers = renderPetEquipmentSvgLayers(type, equipObj);
 
     if (type === 'dog') {
         return `
@@ -4626,6 +4870,7 @@ function getPatrolPetSvg(type, isFed = true, size = 54, colorId = '') {
                 <rect x="48" y="66" width="8" height="13" rx="4" fill="${pal.head}" stroke="#593a28" stroke-width="2.3"/>
                 <path d="M26 49 Q42 56 58 49" fill="none" stroke="${pal.scarf}" stroke-width="5" stroke-linecap="round"/>
                 <polygon points="36,52 44,52 40,60" fill="${pal.scarfTri}" stroke="#593a28" stroke-width="1.8"/>
+                ${gearLayers.outfitSvg}
                 <path d="M22 28 C12 30, 10 46, 19 47 C24 47, 25 38, 25 32 Z" fill="${pal.ear}" stroke="#593a28" stroke-width="2.5" stroke-linejoin="round"/>
                 <path d="M62 28 C72 30, 74 46, 65 47 C60 47, 59 38, 59 32 Z" fill="${pal.ear}" stroke="#593a28" stroke-width="2.5" stroke-linejoin="round"/>
                 <ellipse cx="42" cy="34" rx="21" ry="18" fill="${pal.head}" stroke="#593a28" stroke-width="2.6"/>
@@ -4639,6 +4884,8 @@ function getPatrolPetSvg(type, isFed = true, size = 54, colorId = '') {
                 <ellipse cx="42" cy="37" rx="4" ry="2.8" fill="#3b2316"/>
                 <path d="M36 41 Q42 45 48 41" fill="none" stroke="#3b2316" stroke-width="2.2" stroke-linecap="round"/>
                 <path d="M39 42.5 V46.5 C39 48.5, 45 48.5, 45 46.5 V42.5 Z" fill="#ff5d73" stroke="#593a28" stroke-width="1.6"/>
+                ${gearLayers.accSvg}
+                ${gearLayers.hatSvg}
             </svg>
         `;
     }
@@ -4661,6 +4908,7 @@ function getPatrolPetSvg(type, isFed = true, size = 54, colorId = '') {
                 <polygon points="35,53 43,57 35,61" fill="${pal.bow}" stroke="#593a28" stroke-width="1.7"/>
                 <polygon points="51,53 43,57 51,61" fill="${pal.bow}" stroke="#593a28" stroke-width="1.7"/>
                 <circle cx="43" cy="57" r="2.6" fill="#ffd24c" stroke="#593a28" stroke-width="1.5"/>
+                ${gearLayers.outfitSvg}
                 <ellipse cx="43" cy="41" rx="20" ry="16" fill="${pal.head}" stroke="#593a28" stroke-width="2.6"/>
                 <circle cx="35" cy="39" r="2.8" fill="${pal.eye}"/>
                 <circle cx="51" cy="39" r="2.8" fill="${pal.eye}"/>
@@ -4670,6 +4918,8 @@ function getPatrolPetSvg(type, isFed = true, size = 54, colorId = '') {
                 <ellipse cx="57" cy="44" rx="3.8" ry="2.2" fill="#ff8fa3" opacity="0.8"/>
                 <path d="M40 45 L43 43 L46 45 M43 43 V47" fill="none" stroke="#593a28" stroke-width="2" stroke-linecap="round"/>
                 <rect x="40.5" y="47.2" width="5" height="3.5" rx="1" fill="#fff" stroke="#593a28" stroke-width="1.4"/>
+                ${gearLayers.accSvg}
+                ${gearLayers.hatSvg}
             </svg>
         `;
     }
@@ -4683,6 +4933,7 @@ function getPatrolPetSvg(type, isFed = true, size = 54, colorId = '') {
             <path d="M28 53 Q42 59 56 53" fill="none" stroke="${pal.collar}" stroke-width="4.5" stroke-linecap="round"/>
             <circle cx="42" cy="58" r="4.5" fill="#ffd24c" stroke="#593a28" stroke-width="1.8"/>
             <line x1="39.5" y1="58" x2="44.5" y2="58" stroke="#593a28" stroke-width="1.4"/>
+            ${gearLayers.outfitSvg}
             <polygon points="22,34 17,12 36,23" fill="${pal.earL}" stroke="#593a28" stroke-width="2.5" stroke-linejoin="round"/>
             <polygon points="23,30 20,17 32,24" fill="#ffb7c8"/>
             <polygon points="62,34 67,12 48,23" fill="${pal.earR}" stroke="#593a28" stroke-width="2.5" stroke-linejoin="round"/>
@@ -4703,6 +4954,8 @@ function getPatrolPetSvg(type, isFed = true, size = 54, colorId = '') {
             <line x1="72" y1="38" x2="60" y2="40" stroke="#593a28" stroke-width="1.8" stroke-linecap="round"/>
             <line x1="73" y1="43" x2="60" y2="43" stroke="#593a28" stroke-width="1.8" stroke-linecap="round"/>
             <line x1="71" y1="48" x2="60" y2="46" stroke="#593a28" stroke-width="1.8" stroke-linecap="round"/>
+            ${gearLayers.accSvg}
+            ${gearLayers.hatSvg}
         </svg>
     `;
 }
@@ -4907,7 +5160,7 @@ function renderPatrolPetStage() {
                     ${escapeHtml(speechText)}
                 </div>
                 <div data-role="avatar" class="transition-transform duration-300 pointer-events-none" style="transform: scaleX(${coord.flip ? -1 : 1}); opacity: ${st.isAlive ? '1' : '0.55'}; filter: ${st.isAlive ? 'none' : 'grayscale(0.8)'};">
-                    ${getPatrolPetSvg(pet.type, st.isFed, 52, pet.color)}
+                    ${getPatrolPetSvg(pet.type, st.isFed, 52, pet.color, pet.equip)}
                 </div>
                 <span data-role="nametag"
                     class="-mt-1 px-2 py-0.2 rounded-full bg-[#ffe27a] border border-[#593a28] text-[10px] font-black text-[#4a3228] shadow-2xs whitespace-nowrap pointer-events-none">
@@ -4919,7 +5172,7 @@ function renderPatrolPetStage() {
             const avatarEl = node.querySelector('[data-role="avatar"]');
             const nameEl = node.querySelector('[data-role="nametag"]');
             if (avatarEl) {
-                avatarEl.innerHTML = getPatrolPetSvg(pet.type, st.isFed, 52, pet.color);
+                avatarEl.innerHTML = getPatrolPetSvg(pet.type, st.isFed, 52, pet.color, pet.equip);
                 avatarEl.style.opacity = st.isAlive ? '1' : '0.55';
                 avatarEl.style.filter = st.isAlive ? 'none' : 'grayscale(0.8)';
             }
@@ -5225,12 +5478,415 @@ function openPetRaceModalDirect() {
 }
 window.openPetRaceModalDirect = openPetRaceModalDirect;
 
-let currentPetModalTab = 'care'; // 'care' (餵食) | 'train' (特訓) | 'race' (賽跑)
+let currentPetModalTab = 'care'; // 'care' (餵食) | 'equip' (換裝) | 'train' (特訓) | 'race' (賽跑)
+let selectedEquipPetId = '';
+let selectedEquipSlotFilter = 'all'; // 'all' | 'hat' | 'outfit' | 'accessory'
+let _isPetGearActionBusy = false;
+
 function switchPetModalTab(tab) {
-    currentPetModalTab = (tab === 'train' || tab === 'race') ? tab : 'care';
+    currentPetModalTab = (tab === 'equip' || tab === 'train' || tab === 'race') ? tab : 'care';
     renderMyPetsInfoModal();
 }
 window.switchPetModalTab = switchPetModalTab;
+
+function selectEquipTargetPet(petId) {
+    selectedEquipPetId = String(petId || '').trim();
+    renderMyPetsInfoModal();
+}
+window.selectEquipTargetPet = selectEquipTargetPet;
+
+function setEquipSlotFilter(slot) {
+    selectedEquipSlotFilter = (slot === 'hat' || slot === 'outfit' || slot === 'accessory') ? slot : 'all';
+    renderMyPetsInfoModal();
+}
+window.setEquipSlotFilter = setEquipSlotFilter;
+
+async function equipOrUnequipPetGear(petId, slot, itemUid) {
+    if (_isPetGearActionBusy || farmState.isReadOnlyGuest || !farmState.myFarm || !farmState.playerId) return;
+    const myPets = getFarmPetsArray(farmState.myFarm);
+    const idx = myPets.findIndex(p => String(p.id) === String(petId));
+    if (idx < 0) return;
+
+    const targetPet = normalizeSinglePetStats(myPets[idx]);
+    const curEquip = getNormalizedPetEquip(targetPet);
+    const bagList = getNormalizedPetGearBagList(farmState.myFarm);
+
+    const cleanSlot = (slot === 'hat' || slot === 'outfit') ? slot : '';
+    if (!cleanSlot) return;
+
+    const prevItem = curEquip[cleanSlot] || null;
+    const targetUid = String(itemUid || '').trim();
+    let nextItem = null;
+
+    if (targetUid) {
+        const bagIdx = bagList.findIndex(x => String(x.uid) === targetUid);
+        if (bagIdx < 0) {
+            showFarmToast('👗 衣櫃找不到此服飾', '這件服飾可能已經穿在其他寵物身上囉，可先前往商店購買！');
+            return;
+        }
+        const picked = bagList[bagIdx];
+        const cfg = getPetGearConfig(picked.cfgId);
+        if (!cfg || cfg.slot !== cleanSlot) return;
+        bagList.splice(bagIdx, 1);
+        nextItem = {
+            uid: picked.uid,
+            cfgId: picked.cfgId,
+            speed: picked.speed,
+            agility: picked.agility,
+            stamina: picked.stamina
+        };
+    }
+
+    if (prevItem) {
+        bagList.push({
+            uid: prevItem.uid || `GEAR_${prevItem.cfgId}_${Date.now()}`,
+            cfgId: prevItem.cfgId,
+            speed: prevItem.speed,
+            agility: prevItem.agility,
+            stamina: prevItem.stamina
+        });
+    }
+
+    const nextBagMap = buildPetGearBagMapFromList(bagList);
+    const updatedEquip = { ...curEquip, [cleanSlot]: nextItem };
+    const updatedPet = { ...targetPet, equip: updatedEquip };
+    const nextPets = myPets.map((p, i) => i === idx ? updatedPet : normalizeSinglePetStats(p));
+    const nowTs = Date.now();
+
+    _isPetGearActionBusy = true;
+    try {
+        farmState.myFarm.pets = nextPets;
+        farmState.myFarm.petGearBag = nextBagMap;
+        farmState.myFarm.updatedAt = nowTs;
+        renderPatrolPetStage();
+        renderAllFarmUI();
+        renderMyPetsInfoModal();
+
+        await fbPatch(`${FARM_ROOT_NODE}/${farmState.playerId}`, {
+            pets: nextPets,
+            petGearBag: Object.keys(nextBagMap).length > 0 ? nextBagMap : null,
+            updatedAt: nowTs
+        });
+
+        if (nextItem) {
+            const cfg = getPetGearConfig(nextItem.cfgId);
+            const statTxt = formatPetGearBonusText(nextItem);
+            showFarmToast('✨ 換裝完成！', `已幫「${updatedPet.name}」穿戴【${cfg.icon} ${cfg.name}】（${statTxt}），散步外觀與能力加成已生效！`);
+        } else {
+            showFarmToast('👕 已卸下裝備', `已將「${updatedPet.name}」的${PET_GEAR_SLOT_LABELS[cleanSlot]}收進寵物衣櫃。`);
+        }
+    } finally {
+        _isPetGearActionBusy = false;
+    }
+}
+window.equipOrUnequipPetGear = equipOrUnequipPetGear;
+
+async function buyPetGearItem(gearId) {
+    if (_isPetGearActionBusy || farmState.isReadOnlyGuest || !farmState.myFarm || !farmState.playerId) return;
+    const cfg = getPetGearConfig(gearId);
+    if (!cfg) return;
+    const curCoins = Math.max(0, Number(farmState.myFarm.coins || 0));
+    if (curCoins < cfg.price) {
+        showFarmToast('🪙 金幣不足', `購買「${cfg.name}」需要 ${cfg.price} 金幣，目前僅有 ${curCoins} 金幣！`);
+        return;
+    }
+
+    const rolled = rollRandomPetGearStats(cfg);
+    const nowTs = Date.now();
+    const randSuffix = Math.random().toString(36).slice(2, 6).toUpperCase();
+    const newGearObj = {
+        uid: `GEAR_${nowTs}_${randSuffix}`,
+        cfgId: cfg.id,
+        speed: rolled.speed,
+        agility: rolled.agility,
+        stamina: rolled.stamina
+    };
+
+    const bagList = getNormalizedPetGearBagList(farmState.myFarm);
+    bagList.push(newGearObj);
+    const nextBagMap = buildPetGearBagMapFromList(bagList);
+    const nextCoins = curCoins - cfg.price;
+    const bonusText = formatPetGearBonusText(newGearObj);
+
+    _isPetGearActionBusy = true;
+    try {
+        farmState.myFarm.coins = nextCoins;
+        farmState.myFarm.petGearBag = nextBagMap;
+        farmState.myFarm.updatedAt = nowTs;
+        renderAllFarmUI();
+        renderPetShopModal();
+
+        await fbPatch(`${FARM_ROOT_NODE}/${farmState.playerId}`, {
+            coins: nextCoins,
+            petGearBag: nextBagMap,
+            updatedAt: nowTs
+        });
+
+        if (rolled.isDoubleLucky) {
+            showFarmToast(
+                '🌟 獲得稀有服飾！',
+                `恭喜獲得【${cfg.icon} ${cfg.name}（稀有）】，附加能力：【${bonusText}】！快去「🐾 寵物 → 👗 換裝」穿戴吧！`
+            );
+        } else {
+            showFarmToast(
+                '🛍️ 服飾購買成功！',
+                `獲得【${cfg.icon} ${cfg.name}】（附加能力：${bonusText}），快到「🐾 寵物 → 👗 換裝」幫毛孩打扮吧！`
+            );
+        }
+    } finally {
+        _isPetGearActionBusy = false;
+    }
+}
+window.buyPetGearItem = buyPetGearItem;
+
+const PET_GEAR_SELL_PRICE_COINS = 1000;
+let isPetGearSellMode = false;
+
+function togglePetGearSellMode(forceState = null) {
+    if (typeof forceState === 'boolean') {
+        isPetGearSellMode = forceState;
+    } else {
+        isPetGearSellMode = !isPetGearSellMode;
+    }
+    renderMyPetsInfoModal();
+}
+window.togglePetGearSellMode = togglePetGearSellMode;
+
+async function sellPetGearItem(itemUid, fromPetId = '', fromSlot = '') {
+    if (_isPetGearActionBusy || farmState.isReadOnlyGuest || !farmState.myFarm || !farmState.playerId) return;
+    const nowTs = Date.now();
+    const curCoins = Math.max(0, Number(farmState.myFarm.coins || 0));
+
+    // 穿戴中的裝備必須先脫下才能賣出
+    if (fromPetId && (fromSlot === 'hat' || fromSlot === 'outfit')) {
+        showFarmToast('👕 請先脫下裝備', '穿戴中的服飾無法直接賣出，請先點擊「脫下」再進行賣出喔！');
+        return;
+    }
+
+    // 情境 B：賣掉衣櫃中的裝備
+    const targetUid = String(itemUid || '').trim();
+    if (!targetUid) return;
+    const bagList = getNormalizedPetGearBagList(farmState.myFarm);
+    const bagIdx = bagList.findIndex(x => String(x.uid) === targetUid);
+    if (bagIdx < 0) return;
+    const removed = bagList[bagIdx];
+    const cfg = getPetGearConfig(removed.cfgId);
+    const itemName = cfg ? `${cfg.icon} ${cfg.name}` : '服飾裝備';
+    bagList.splice(bagIdx, 1);
+
+    const nextBagMap = buildPetGearBagMapFromList(bagList);
+    const nextCoins = curCoins + PET_GEAR_SELL_PRICE_COINS;
+
+    _isPetGearActionBusy = true;
+    try {
+        farmState.myFarm.petGearBag = nextBagMap;
+        farmState.myFarm.coins = nextCoins;
+        farmState.myFarm.updatedAt = nowTs;
+        renderAllFarmUI();
+        renderMyPetsInfoModal();
+
+        await fbPatch(`${FARM_ROOT_NODE}/${farmState.playerId}`, {
+            petGearBag: Object.keys(nextBagMap).length > 0 ? nextBagMap : null,
+            coins: nextCoins,
+            updatedAt: nowTs
+        });
+
+        showFarmToast('🪙 裝備已賣出', `已賣出衣櫃中的【${itemName}】，獲得 ${PET_GEAR_SELL_PRICE_COINS} 金幣！`);
+    } finally {
+        _isPetGearActionBusy = false;
+    }
+}
+window.sellPetGearItem = sellPetGearItem;
+
+function renderPetEquipmentTabHtml(myPets, nowTs) {
+    if (!myPets || myPets.length === 0) {
+        return `<div class="p-4 rounded-2xl bg-[#fff8eb] border-2 border-[#6b4430] text-center text-xs font-bold text-[#6e503b]">尚未領養守護寵物喔！</div>`;
+    }
+    const targetPetRaw = myPets.find(p => String(p.id) === String(selectedEquipPetId)) || myPets[0];
+    selectedEquipPetId = String(targetPetRaw.id);
+    const pet = normalizeSinglePetStats(targetPetRaw);
+    const st = getSinglePetRuntimeState(pet, nowTs);
+    const eq = getNormalizedPetEquip(pet);
+    const gearBonus = getPetGearBonusTotals(pet);
+    const bagList = getNormalizedPetGearBagList(farmState.myFarm);
+
+    const petSelectorHtml = myPets.map(p => {
+        const isSel = String(p.id) === String(pet.id);
+        const icon = getPetSpeciesIcon(p.type);
+        return `
+            <button type="button" onclick="selectEquipTargetPet('${escapeHtml(String(p.id))}')"
+                class="px-2.5 py-1.5 rounded-xl border-2 text-[11px] font-black transition shrink-0 ${isSel
+                    ? 'bg-[#ffe27a] border-[#593a28] text-[#4a3228] shadow-2xs'
+                    : 'bg-white border-[#6b4430]/50 text-[#6e503b] hover:bg-[#fff8eb]'}">
+                ${icon} ${escapeHtml(p.name)}
+            </button>
+        `;
+    }).join('');
+
+    const slotCardHtml = ['hat', 'outfit'].map(slot => {
+        const equippedItem = eq[slot];
+        const cfg = equippedItem ? getPetGearConfig(equippedItem.cfgId) : null;
+        const statLabel = equippedItem ? formatPetGearBonusText(equippedItem) : '';
+        const isEquippedRare = equippedItem && (Number(equippedItem.speed || 0) + Number(equippedItem.agility || 0) + Number(equippedItem.stamina || 0)) >= 2;
+        return `
+            <div class="p-2 rounded-xl bg-white border-2 border-[#6b4430] flex flex-col items-center text-center space-y-1">
+                <div class="text-[10px] font-black text-[#8f4452]">${PET_GEAR_SLOT_LABELS[slot]}</div>
+                <div class="text-xl leading-none py-0.5">${cfg ? cfg.icon : '⬜'}</div>
+                <div class="flex items-center justify-center gap-1 w-full min-w-0">
+                    <span class="text-[10px] font-black text-[#4a3228] truncate">${cfg ? escapeHtml(cfg.name) : '未穿戴'}</span>
+                    ${isEquippedRare ? `<span class="px-1 py-0.2 rounded bg-amber-200 border border-amber-500 text-[8px] font-black text-amber-900 shrink-0">稀有</span>` : ''}
+                </div>
+                ${statLabel ? `<div class="text-[9px] font-black text-emerald-700 leading-tight">${escapeHtml(statLabel)}</div>` : ''}
+                ${cfg
+                    ? `<button type="button" onclick="equipOrUnequipPetGear('${escapeHtml(String(pet.id))}', '${slot}', '')"
+                           class="w-full py-1 px-1.5 rounded-lg bg-[#fff0f3] hover:bg-[#ffe0e8] border border-[#8f4452] text-[9px] font-black text-[#8f4452]">
+                           脫下
+                       </button>`
+                    : `<span class="text-[9px] font-bold text-gray-400 py-1">可從下方穿戴</span>`}
+            </div>
+        `;
+    }).join('');
+
+    const equippedEntries = ['hat', 'outfit']
+        .map(slot => eq[slot] ? { ...eq[slot], _isEquipped: true, _equippedSlot: slot } : null)
+        .filter(Boolean);
+    const combinedDisplayList = [
+        ...equippedEntries,
+        ...bagList.map(item => ({ ...item, _isEquipped: false, _equippedSlot: '' }))
+    ];
+    const filteredBagItems = combinedDisplayList.filter(item => {
+        const cfg = getPetGearConfig(item.cfgId);
+        if (!cfg) return false;
+        return selectedEquipSlotFilter === 'all' || cfg.slot === selectedEquipSlotFilter;
+    });
+
+    const sellBannerHtml = isPetGearSellMode
+        ? `
+            <div class="px-3 py-2 rounded-xl bg-[#fff0f3] border-2 border-[#c96a7b] text-[10px] font-black text-[#8f4452] flex items-center justify-between gap-2">
+                <span>🪙 賣出模式已開啟：點擊下方要賣出的裝備，每件可回收 <strong>${PET_GEAR_SELL_PRICE_COINS} 元</strong></span>
+                <button type="button" onclick="togglePetGearSellMode(false)"
+                    class="px-2 py-0.5 rounded-lg bg-white border border-[#8f4452] text-[10px] font-black text-[#8f4452] shrink-0">
+                    完成
+                </button>
+            </div>
+        `
+        : '';
+
+    const wardrobeItemsHtml = filteredBagItems.length > 0
+        ? `<div class="grid grid-cols-3 gap-1.5 sm:gap-2 max-h-[34vh] overflow-y-auto pr-0.5">
+            ${filteredBagItems.map(item => {
+                const cfg = getPetGearConfig(item.cfgId);
+                const statTxt = formatPetGearBonusText(item);
+                const isDouble = (Number(item.speed || 0) + Number(item.agility || 0) + Number(item.stamina || 0)) >= 2;
+                const isWornHere = Boolean(item._isEquipped);
+                const cardBorderCls = isWornHere
+                    ? 'border-emerald-600 bg-emerald-50/45'
+                    : (isPetGearSellMode ? 'border-[#c96a7b] bg-[#fff5f7]/60' : 'border-[#6b4430]/75');
+                return `
+                    <div class="p-2 rounded-xl bg-white border-2 ${cardBorderCls} flex flex-col items-center text-center justify-between space-y-1">
+                        <div class="flex flex-col items-center space-y-0.5 w-full">
+                            <div class="flex items-center justify-center gap-1 flex-wrap">
+                                <span class="px-1 py-0.2 rounded bg-[#f5e7cc] text-[8px] font-black text-[#6e503b]">${PET_GEAR_SLOT_LABELS[cfg.slot]}</span>
+                                ${isWornHere ? `<span class="px-1 py-0.2 rounded bg-emerald-100 border border-emerald-600 text-[8px] font-black text-emerald-800">穿戴中</span>` : ''}
+                            </div>
+                            <span class="text-2xl py-0.5">${cfg.icon}</span>
+                            <div class="flex items-center justify-center gap-1 w-full min-w-0">
+                                <span class="text-[10px] font-black text-[#4a3228] truncate">${escapeHtml(cfg.name)}</span>
+                                ${isDouble ? `<span class="px-1 py-0.2 rounded bg-amber-200 border border-amber-500 text-[8px] font-black text-amber-900 shrink-0">稀有</span>` : ''}
+                            </div>
+                            <div class="text-[9px] font-black text-emerald-700 leading-tight truncate w-full">${escapeHtml(statTxt)}</div>
+                        </div>
+                        ${isWornHere
+                            ? (isPetGearSellMode
+                                ? `<button type="button" onclick="equipOrUnequipPetGear('${escapeHtml(String(pet.id))}', '${item._equippedSlot}', '')"
+                                       class="w-full py-1 px-1 rounded-lg bg-gray-100 hover:bg-[#fff0f3] border border-gray-400 text-[9px] font-black text-gray-600 leading-tight"
+                                       title="穿戴中的物品需先脫下才能賣出">
+                                       先脫下再賣
+                                   </button>`
+                                : `<button type="button" onclick="equipOrUnequipPetGear('${escapeHtml(String(pet.id))}', '${item._equippedSlot}', '')"
+                                       class="w-full py-1 px-1 rounded-lg bg-[#fff0f3] hover:bg-[#ffe0e8] border border-[#8f4452] text-[10px] font-black text-[#8f4452] leading-tight">
+                                       脫下
+                                   </button>`)
+                            : (isPetGearSellMode
+                                ? `<button type="button" onclick="sellPetGearItem('${escapeHtml(String(item.uid))}')"
+                                       class="w-full py-1 px-1 rounded-lg bg-gradient-to-b from-[#ff9eb5] to-[#e06883] border border-[#593a28] text-[9px] font-black text-white shadow-2xs leading-tight">
+                                       🪙 賣出 ${PET_GEAR_SELL_PRICE_COINS}元
+                                   </button>`
+                                : `<button type="button" onclick="equipOrUnequipPetGear('${escapeHtml(String(pet.id))}', '${cfg.slot}', '${escapeHtml(String(item.uid))}')"
+                                       class="w-full py-1 px-1 rounded-lg bg-gradient-to-b from-[#ffe27a] to-[#f4c44e] border border-[#593a28] text-[10px] font-black text-[#4a3228] shadow-2xs leading-tight">
+                                       👗 穿戴
+                                   </button>`)}
+                    </div>
+                `;
+            }).join('')}
+        </div>`
+        : `
+            <div class="p-4 rounded-xl bg-white/85 border border-[#6b4430]/40 text-center space-y-1.5">
+                <div class="text-xs font-bold text-[#6e503b]">衣櫃裡目前沒有可穿戴的帽子或衣服喔！</div>
+                <button type="button" onclick="closeModalPanel('petInteractModal'); openPetShopModal('gear');"
+                    class="px-3 py-1.5 rounded-lg bg-gradient-to-b from-[#ffe27a] to-[#f4c44e] border-2 border-[#593a28] text-[11px] font-black text-[#4a3228]">
+                    🛍️ 前往商店購買服飾
+                </button>
+            </div>
+        `;
+
+    return `
+        <div class="space-y-2.5">
+            <div class="flex items-center gap-1.5 overflow-x-auto pb-1">
+                ${petSelectorHtml}
+            </div>
+
+            <div class="p-3 rounded-2xl bg-gradient-to-br from-[#fffdf8] to-[#fff4d4] border-2 border-[#6b4430] flex items-center gap-3">
+                <div class="w-20 h-20 rounded-2xl bg-white border-2 border-[#6b4430] flex items-center justify-center shrink-0 shadow-2xs">
+                    ${getPatrolPetSvg(pet.type, st.isFed, 72, pet.color, eq)}
+                </div>
+                <div class="min-w-0 flex-1 space-y-1">
+                    <div class="flex items-center gap-1.5">
+                        <span class="text-sm font-black text-[#4a3228] truncate">${getPetSpeciesIcon(pet.type)} ${escapeHtml(pet.name)}</span>
+                        <span class="px-2 py-0.5 rounded-full bg-white border border-[#6b4430]/50 text-[10px] font-black text-[#8f4452]">即時預覽</span>
+                    </div>
+                    <div class="text-[11px] font-black text-[#5a3e2b]">
+                        總能力：⚡${pet.speed + gearBonus.speed}${gearBonus.speed > 0 ? `<span class="text-emerald-700">(+${gearBonus.speed})</span>` : ''}
+                        🏃${pet.agility + gearBonus.agility}${gearBonus.agility > 0 ? `<span class="text-emerald-700">(+${gearBonus.agility})</span>` : ''}
+                        ❤️${pet.stamina + gearBonus.stamina}${gearBonus.stamina > 0 ? `<span class="text-emerald-700">(+${gearBonus.stamina})</span>` : ''}
+                    </div>
+                    <div class="text-[10px] font-bold text-[#6e503b]">穿戴帽子與衣服會直接顯示在庭園散步外觀，並計入寵物賽跑能力！</div>
+                </div>
+            </div>
+
+            <div class="grid grid-cols-2 gap-2">
+                ${slotCardHtml}
+            </div>
+
+            <div class="flex items-center justify-between gap-1 pt-0.5">
+                <div class="flex items-center gap-1">
+                    ${[
+                        { id: 'all', label: `全部(${combinedDisplayList.length})` },
+                        { id: 'hat', label: '🎩 帽子' },
+                        { id: 'outfit', label: '👕 衣服' }
+                    ].map(f => `
+                        <button type="button" onclick="setEquipSlotFilter('${f.id}')"
+                            class="px-2 py-1 rounded-lg text-[10px] font-black border ${selectedEquipSlotFilter === f.id
+                                ? 'bg-[#8f4452] border-[#593a28] text-white'
+                                : 'bg-white border-[#6b4430]/40 text-[#5a3e2b]'}">
+                            ${f.label}
+                        </button>
+                    `).join('')}
+                </div>
+                <button type="button" onclick="togglePetGearSellMode()"
+                    class="px-2.5 py-1 rounded-lg border border-[#593a28] text-[10px] font-black transition ${isPetGearSellMode
+                        ? 'bg-gradient-to-b from-[#ff9eb5] to-[#e06883] text-white shadow-2xs'
+                        : 'bg-[#ffe27a] hover:bg-[#ffeb9e] text-[#4a3228]'}">
+                    ${isPetGearSellMode ? '✅ 取消賣出' : '🪙 賣出'}
+                </button>
+            </div>
+
+            ${sellBannerHtml}
+
+            ${wardrobeItemsHtml}
+        </div>
+    `;
+}
 
 function renderMyPetsInfoModal() {
     const titleEl = document.getElementById('petInteractModalTitle');
@@ -5247,28 +5903,38 @@ function renderMyPetsInfoModal() {
     }
 
     const tabsHtml = `
-        <div class="grid grid-cols-3 gap-1.5 p-1 rounded-2xl bg-[#f5e7cc] border-2 border-[#6b4430]">
+        <div class="grid grid-cols-4 gap-1 p-1 rounded-2xl bg-[#f5e7cc] border-2 border-[#6b4430]">
             <button type="button" onclick="switchPetModalTab('care')"
-                class="py-1.5 px-2 rounded-xl text-xs font-black transition ${currentPetModalTab === 'care'
+                class="py-1.5 px-1 rounded-xl text-[11px] font-black transition ${currentPetModalTab === 'care'
                     ? 'bg-gradient-to-b from-[#ffe27a] to-[#f4c44e] border-2 border-[#593a28] text-[#4a3228] shadow-2xs'
                     : 'bg-white/75 hover:bg-white text-[#6e503b]'}">
-                🐾 餵食狀態
+                🐾 餵食
+            </button>
+            <button type="button" onclick="switchPetModalTab('equip')"
+                class="py-1.5 px-1 rounded-xl text-[11px] font-black transition ${currentPetModalTab === 'equip'
+                    ? 'bg-gradient-to-b from-[#bae6fd] to-[#38bdf8] border-2 border-[#593a28] text-[#0c4a6e] shadow-2xs'
+                    : 'bg-white/75 hover:bg-white text-[#6e503b]'}">
+                👗 換裝
             </button>
             <button type="button" onclick="switchPetModalTab('train')"
-                class="py-1.5 px-2 rounded-xl text-xs font-black transition ${currentPetModalTab === 'train'
+                class="py-1.5 px-1 rounded-xl text-[11px] font-black transition ${currentPetModalTab === 'train'
                     ? 'bg-gradient-to-b from-[#a7f3d0] to-[#34d399] border-2 border-[#593a28] text-[#064e3b] shadow-2xs'
                     : 'bg-white/75 hover:bg-white text-[#6e503b]'}">
-                💪 每日特訓
+                💪 特訓
             </button>
             <button type="button" onclick="switchPetModalTab('race')"
-                class="py-1.5 px-2 rounded-xl text-xs font-black transition ${currentPetModalTab === 'race'
+                class="py-1.5 px-1 rounded-xl text-[11px] font-black transition ${currentPetModalTab === 'race'
                     ? 'bg-gradient-to-b from-[#ff9eb5] to-[#e06883] border-2 border-[#593a28] text-white shadow-2xs'
                     : 'bg-white/75 hover:bg-white text-[#6e503b]'}">
-                🏁 寵物賽跑
+                🏁 賽跑
             </button>
         </div>
     `;
 
+    if (currentPetModalTab === 'equip') {
+        bodyEl.innerHTML = `${tabsHtml}${renderPetEquipmentTabHtml(myPets, nowTs)}`;
+        return;
+    }
     if (currentPetModalTab === 'train') {
         bodyEl.innerHTML = `${tabsHtml}${renderPetTrainingTabHtml(myPets, nowTs)}`;
         return;
@@ -5281,6 +5947,7 @@ function renderMyPetsInfoModal() {
     const petsCardsHtml = myPets.map(pet => {
         const st = getSinglePetRuntimeState(pet, nowTs);
         const pStats = normalizeSinglePetStats(pet);
+        const pGearBonus = getPetGearBonusTotals(pStats);
         const speciesIcon = pet.type === 'dog' ? '🐶' : (pet.type === 'rabbit' ? '🐰' : '🐱');
         const lifeText = st.isAlive ? '7天' : '已到期';
         const fedText = st.isFed ? '🟢 已餵食' : '⚠️ 需餵食';
@@ -5298,10 +5965,10 @@ function renderMyPetsInfoModal() {
 
         return `
             <div class="p-2 rounded-xl bg-[#fff8eb] border-2 border-[#6b4430] flex flex-col items-center text-center space-y-1">
-                <div class="shrink-0">${getPatrolPetSvg(pet.type, st.isFed, 44, pet.color)}</div>
+                <div class="shrink-0">${getPatrolPetSvg(pet.type, st.isFed, 44, pet.color, pStats.equip)}</div>
                 <div class="w-full font-black text-[11px] text-[#4a3228] truncate">${speciesIcon} ${escapeHtml(pet.name)}</div>
                 <div class="w-full px-1 py-0.5 rounded bg-white/90 border border-[#6b4430]/30 text-[9px] font-black text-[#5a3e2b] leading-tight">
-                    ⚡${pStats.speed} 🏃${pStats.agility} ❤️${pStats.stamina}
+                    ⚡${pStats.speed + pGearBonus.speed} 🏃${pStats.agility + pGearBonus.agility} ❤️${pStats.stamina + pGearBonus.stamina}
                 </div>
                 <div class="text-[10px] font-bold text-[#5a3e2b] leading-tight">
                     壽命：<span class="${st.isAlive ? 'text-emerald-700' : 'text-rose-600'} font-black">${lifeText}</span>
@@ -5497,7 +6164,7 @@ const COOP_ACCELERATOR_REDUCE_MS = 10 * 60 * 1000; // -10 分鐘
 let currentPetShopCategory = 'items'; // 'items' (道具) | 'pets' (寵物)
 
 function switchPetShopCategory(cat) {
-    currentPetShopCategory = (cat === 'pets') ? 'pets' : 'items';
+    currentPetShopCategory = (cat === 'pets' || cat === 'gear') ? cat : 'items';
     renderPetShopModal();
 }
 window.switchPetShopCategory = switchPetShopCategory;
@@ -5508,7 +6175,7 @@ function openPetShopModal(defaultCategory = '') {
         showFarmToast('👀 純訪客模式', '請先登入自己的御花園帳號再使用商店喔！');
         return;
     }
-    if (defaultCategory === 'items' || defaultCategory === 'pets') {
+    if (defaultCategory === 'items' || defaultCategory === 'pets' || defaultCategory === 'gear') {
         currentPetShopCategory = defaultCategory;
     }
     renderPetShopModal();
@@ -5529,17 +6196,24 @@ function renderPetShopModal() {
     const nextChance = computePetBlockChancePct(nextCount);
 
     const isItemsTab = (currentPetShopCategory === 'items');
+    const isGearTab = (currentPetShopCategory === 'gear');
 
     const categoryTabsHtml = `
-        <div class="grid grid-cols-2 gap-2 p-1.5 rounded-2xl bg-[#f5e7cc] border-2 border-[#6b4430]">
+        <div class="grid grid-cols-3 gap-1.5 p-1.5 rounded-2xl bg-[#f5e7cc] border-2 border-[#6b4430]">
             <button type="button" onclick="switchPetShopCategory('items')"
-                class="py-2 px-3 rounded-xl text-xs sm:text-sm font-black transition flex items-center justify-center gap-1.5 ${isItemsTab
+                class="py-2 px-2 rounded-xl text-xs font-black transition flex items-center justify-center gap-1 ${isItemsTab
                     ? 'bg-gradient-to-b from-[#ffe27a] to-[#f4c44e] border-2 border-[#593a28] text-[#4a3228] shadow-2xs'
                     : 'bg-white/70 hover:bg-white text-[#6e503b] border border-transparent'}">
                 <span>🎒 道具區</span>
             </button>
+            <button type="button" onclick="switchPetShopCategory('gear')"
+                class="py-2 px-2 rounded-xl text-xs font-black transition flex items-center justify-center gap-1 ${isGearTab
+                    ? 'bg-gradient-to-b from-[#bae6fd] to-[#38bdf8] border-2 border-[#593a28] text-[#0c4a6e] shadow-2xs'
+                    : 'bg-white/70 hover:bg-white text-[#6e503b] border border-transparent'}">
+                <span>👗 寵物服飾</span>
+            </button>
             <button type="button" onclick="switchPetShopCategory('pets')"
-                class="py-2 px-3 rounded-xl text-xs sm:text-sm font-black transition flex items-center justify-center gap-1.5 ${!isItemsTab
+                class="py-2 px-2 rounded-xl text-xs font-black transition flex items-center justify-center gap-1 ${(!isItemsTab && !isGearTab)
                     ? 'bg-gradient-to-b from-[#ff9eb5] to-[#e06883] border-2 border-[#593a28] text-white shadow-2xs'
                     : 'bg-white/70 hover:bg-white text-[#6e503b] border border-transparent'}">
                 <span>🐾 寵物區</span>
@@ -5603,14 +6277,18 @@ function renderPetShopModal() {
                         🪙 ${PET_SNACK_PRICE_COINS} 元
                     </span>
                 </div>
-                <div class="grid grid-cols-2 gap-1.5 pt-0.5">
+                <div class="grid grid-cols-3 gap-1.5 pt-0.5">
                     <button type="button" onclick="buyPetSnack(1)"
-                        class="py-2 px-2 rounded-xl bg-[#ffe27a] hover:bg-[#ffeb9e] border-2 border-[#593a28] text-xs font-black text-[#4a3228]">
-                        購買 1 份（${PET_SNACK_PRICE_COINS} 元）
+                        class="py-2 px-1.5 rounded-xl bg-[#ffe27a] hover:bg-[#ffeb9e] border-2 border-[#593a28] text-xs font-black text-[#4a3228] leading-tight">
+                        1個
                     </button>
                     <button type="button" onclick="buyPetSnack(5)"
-                        class="py-2 px-2 rounded-xl bg-[#fff4d4] hover:bg-[#ffe89e] border-2 border-[#593a28] text-xs font-black text-[#4a3228]">
-                        購買 5 份（${PET_SNACK_PRICE_COINS * 5} 元）
+                        class="py-2 px-1.5 rounded-xl bg-[#fff4d4] hover:bg-[#ffe89e] border-2 border-[#593a28] text-xs font-black text-[#4a3228] leading-tight">
+                        5個
+                    </button>
+                    <button type="button" onclick="buyPetSnack(10)"
+                        class="py-2 px-1.5 rounded-xl bg-gradient-to-b from-[#ff9eb5] to-[#e06883] hover:opacity-95 border-2 border-[#593a28] text-xs font-black text-white leading-tight shadow-2xs">
+                        10個
                     </button>
                 </div>
             </div>
@@ -5695,6 +6373,38 @@ function renderPetShopModal() {
         </div>
     `;
 
+    const myGearList = getNormalizedPetGearBagList(farmState.myFarm);
+    const gearSectionHtml = `
+        <div class="space-y-2.5">
+            <div class="px-3 py-2 rounded-xl bg-[#e0f2fe] border-2 border-[#0369a1]/60 text-[11px] font-black text-[#0c4a6e] space-y-0.5">
+                <div>👗 帽子與衣服</div>
+                <div class="text-[10px] font-bold text-[#0369a1]">🎲 隨機賦予1項能力+1，有5%的機率獲得更好的能力</div>
+            </div>
+            <div class="grid grid-cols-3 gap-1.5 sm:gap-2 max-h-[54vh] overflow-y-auto pr-0.5">
+                ${PET_GEAR_CATALOG.map(cfg => {
+                    const ownedBag = myGearList.filter(it => it.cfgId === cfg.id).length;
+                    return `
+                        <div class="p-2 rounded-2xl bg-white border-2 border-[#6b4430] shadow-[0_2px_0_#4d2f20] flex flex-col items-center text-center justify-between space-y-1">
+                            <div class="flex flex-col items-center space-y-0.5 w-full">
+                                <span class="px-1.5 py-0.2 rounded bg-[#f5e7cc] text-[9px] font-black text-[#6e503b]">${PET_GEAR_SLOT_LABELS[cfg.slot]}</span>
+                                <span class="text-2xl sm:text-3xl py-0.5">${cfg.icon}</span>
+                                <div class="text-[11px] font-black text-[#4a3228] truncate w-full">${escapeHtml(cfg.name)}</div>
+                                <div class="text-[9px] font-bold text-[#6e503b] leading-tight line-clamp-1">${escapeHtml(cfg.desc)}</div>
+                                ${ownedBag > 0
+                                    ? `<span class="px-1.5 py-0.2 rounded bg-emerald-100 border border-emerald-600 text-[9px] font-black text-emerald-800">持有 ${ownedBag} 件</span>`
+                                    : `<span class="text-[9px] font-bold text-gray-400">衣櫃 0 件</span>`}
+                            </div>
+                            <button type="button" onclick="buyPetGearItem('${cfg.id}')"
+                                class="w-full py-1.5 px-1 rounded-xl bg-gradient-to-b from-[#ffe27a] to-[#f4c44e] hover:opacity-95 border-2 border-[#593a28] text-[10px] font-black text-[#4a3228] shadow-2xs leading-tight">
+                                🪙 ${cfg.price} 購買
+                            </button>
+                        </div>
+                    `;
+                }).join('')}
+            </div>
+        </div>
+    `;
+
     bodyEl.innerHTML = `
         <div class="flex flex-wrap items-center justify-between gap-2 px-3.5 py-2 rounded-xl bg-[#f5e7cc] border-2 border-[#6b4430] text-xs font-black text-[#5a3e2b]">
             <span>🪙 金幣：${myCoins}</span>
@@ -5706,7 +6416,7 @@ function renderPetShopModal() {
 
         ${categoryTabsHtml}
 
-        ${isItemsTab ? itemsSectionHtml : petsSectionHtml}
+        ${isItemsTab ? itemsSectionHtml : (isGearTab ? gearSectionHtml : petsSectionHtml)}
     `;
 }
 
@@ -9439,8 +10149,10 @@ function normalizeSinglePetStats(petObj) {
     const hasAg = Number.isFinite(ag) && ag > 0;
     const hasSt = Number.isFinite(st) && st > 0;
     const rolled = (!hasSp || !hasAg || !hasSt) ? createInitialPetStats(petObj.type) : null;
+    const eqObj = getNormalizedPetEquip(petObj);
     return {
         ...petObj,
+        equip: eqObj,
         speed: hasSp ? Math.min(PET_STAT_MAX, Math.floor(sp)) : rolled.speed,
         agility: hasAg ? Math.min(PET_STAT_MAX, Math.floor(ag)) : rolled.agility,
         stamina: hasSt ? Math.min(PET_STAT_MAX, Math.floor(st)) : rolled.stamina,
@@ -10796,7 +11508,16 @@ async function registerPetForScheduledRace() {
                 return;
             }
         }
-        const normTeam = teamPets.map(normalizeSinglePetStats);
+        const normTeam = teamPets.map(p => {
+            const np = normalizeSinglePetStats(p);
+            const gb = getPetGearBonusTotals(np);
+            return {
+                ...np,
+                speed: np.speed + gb.speed,
+                agility: np.agility + gb.agility,
+                stamina: np.stamina + gb.stamina
+            };
+        });
         const sumSp = normTeam.reduce((s, p) => s + p.speed, 0);
         const sumAg = normTeam.reduce((s, p) => s + p.agility, 0);
         const sumSt = normTeam.reduce((s, p) => s + p.stamina, 0);
@@ -10885,6 +11606,7 @@ async function registerPetForScheduledRace() {
             return;
         }
 
+        const gearBonusSingle = getPetGearBonusTotals(racer);
         const entryPayload = {
             playerId: myPid,
             playerName: myName,
@@ -10892,9 +11614,9 @@ async function registerPetForScheduledRace() {
             petName: racer.name,
             petType: racer.type,
             petColor: String(racer.color || ''),
-            speed: racer.speed,
-            agility: racer.agility,
-            stamina: racer.stamina,
+            speed: racer.speed + gearBonusSingle.speed,
+            agility: racer.agility + gearBonusSingle.agility,
+            stamina: racer.stamina + gearBonusSingle.stamina,
             registeredAt: nowTs
         };
 
