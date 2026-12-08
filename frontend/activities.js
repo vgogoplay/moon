@@ -278,8 +278,8 @@ function renderHomeStatsCharts(forceRender = false) {
             else if (u.gender === '女') baseFemale++;
         });
         hasReadyGenderData = true;
-    } else if (typeof CloudSync !== 'undefined' && typeof CloudSync.fetchPublicStatsCategory === 'function') {
-        if (!window._homeGenderStatsFetching) {
+    } else if (isCloudConfigReady && typeof CloudSync !== 'undefined' && typeof CloudSync.fetchPublicStatsCategory === 'function') {
+        if (!window._homeGenderStatsFetching && !window._homeGenderStatsEmptyFetched) {
             window._homeGenderStatsFetching = true;
             CloudSync.fetchPublicStatsCategory('gender').then(fetched => {
                 if (isValidPublicStatBucket('gender', fetched)) {
@@ -298,8 +298,7 @@ function renderHomeStatsCharts(forceRender = false) {
                 window._homeGenderStatsFetching = false;
             });
         }
-        // 僅當雲端初始化也完成且確認查無資料時才放行，避免網路請求尚未回來前就渲染 0 + 固定人數
-        if (window._homeGenderStatsEmptyFetched && isCloudConfigReady) {
+        if (window._homeGenderStatsEmptyFetched) {
             hasReadyGenderData = true;
         }
     }

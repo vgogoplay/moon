@@ -3451,6 +3451,11 @@ const CloudSync = {
             return summary[cat];
         }
 
+        // 確保匿名登入 Token 已就緒，避免在 auth 尚未取得前請求 Firebase 被 401 拒絕而誤判為空資料
+        if (typeof yuelaoAuth !== 'undefined' && yuelaoAuth && typeof yuelaoAuth.init === 'function') {
+            try { await yuelaoAuth.init(); } catch (eAuth) {}
+        }
+
         // 1. 優先讀取預先聚合的輕量統計節點 yuelao_public_stats/{cat}（僅數十 Bytes；男女統計必須 male + female > 0 才算有效）
         const remoteStat = await this.getNodeOnce(`${PUBLIC_STATS_KEY}/${cat}`);
         const hasRemoteCount = remoteStat && typeof remoteStat === 'object' && (
