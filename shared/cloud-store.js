@@ -2531,7 +2531,7 @@ const CloudSync = {
         await this.fetchPlayerPaths(earlyNodes, { skipEtagPreflight: true });
         const initialGenderStat = this.tree[PUBLIC_STATS_KEY] && this.tree[PUBLIC_STATS_KEY].gender;
         const hasValidInitialGender = initialGenderStat && typeof initialGenderStat === 'object' &&
-            ((Number(initialGenderStat.male || 0) + Number(initialGenderStat.female || 0)) > 0 || Number(initialGenderStat.total || 0) > 0);
+            (Number(initialGenderStat.male || 0) + Number(initialGenderStat.female || 0)) > 0;
         if (!hasValidInitialGender) {
             await this.fetchPublicStatsCategory('gender').catch(() => {});
         }
@@ -3443,12 +3443,14 @@ const CloudSync = {
             return summary[cat];
         }
 
-        // 1. 優先讀取預先聚合的輕量統計節點 yuelao_public_stats/{cat}（僅數十 Bytes）
+        // 1. 優先讀取預先聚合的輕量統計節點 yuelao_public_stats/{cat}（僅數十 Bytes；男女統計必須 male + female > 0 才算有效）
         const remoteStat = await this.getNodeOnce(`${PUBLIC_STATS_KEY}/${cat}`);
         const hasRemoteCount = remoteStat && typeof remoteStat === 'object' && (
             cat === 'gender'
-                ? ((Number(remoteStat.male || 0) + Number(remoteStat.female || 0)) > 0 || Number(remoteStat.total || 0) > 0)
-                : Object.keys(remoteStat).length > 0
+                ? ((Number(remoteStat.male || 0) + Number(remoteStat.female || 0)) > 0)
+                : (cat === 'mbti'
+                    ? ((Number(remoteStat.iCount || 0) + Number(remoteStat.eCount || 0) + Number(remoteStat.untestedCount || 0)) > 0)
+                    : ((Number(remoteStat.north || 0) + Number(remoteStat.central || 0) + Number(remoteStat.south || 0) + Number(remoteStat.east || 0)) > 0))
         );
         if (hasRemoteCount) {
             this.tree[PUBLIC_STATS_KEY][cat] = remoteStat;
