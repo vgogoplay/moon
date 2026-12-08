@@ -72,43 +72,43 @@ document.addEventListener('DOMContentLoaded', async () => {
         await CloudSync.init(() => {
             syncFromSharedStorage();
             if (typeof renderHomeFateWall === 'function') renderHomeFateWall();
-            if (typeof renderHomeDailyNumberMatchCard === 'function') renderHomeDailyNumberMatchCard();
-            if (typeof updateWishNavBadge === 'function') updateWishNavBadge();
+            if (typeof renderHomeDailyNumberMatchCard === 'function') typeof renderHomeDailyNumberMatchCard === 'function' && renderHomeDailyNumberMatchCard();
+            if (typeof updateWishNavBadge === 'function') typeof updateWishNavBadge === 'function' && updateWishNavBadge();
             if (!document.getElementById('tab-wishes')?.classList.contains('hidden') && typeof renderWishWallTab === 'function') {
-                renderWishWallTab();
+                typeof renderWishWallTab === 'function' && renderWishWallTab();
             }
             if (typeof loadForumIndexFromLocalCache === 'function') {
                 forumPosts = loadForumIndexFromLocalCache();
             }
             if (typeof updateForumUnreadIndicators === 'function') {
-                updateForumUnreadIndicators();
+                typeof updateForumUnreadIndicators === 'function' && updateForumUnreadIndicators();
             }
             if (!document.getElementById('tab-forum')?.classList.contains('hidden') && typeof refreshForum === 'function') {
-                refreshForum();
+                typeof refreshForum === 'function' && refreshForum();
             }
-            updateMailboxBadge();
-    if (typeof updateFriendUnreadDot === 'function') updateFriendUnreadDot();
+            typeof updateMailboxBadge === 'function' && updateMailboxBadge();
+    if (typeof updateFriendUnreadDot === 'function') typeof updateFriendUnreadDot === 'function' && updateFriendUnreadDot();
     const currentReportsRaw = localStorage.getItem(REPORTS_KEY) || '[]';
     if (currentReportsRaw !== lastReportsFrontendSnapshot) {
         lastReportsFrontendSnapshot = currentReportsRaw;
-        if (typeof updateReportReplyBadge === 'function') updateReportReplyBadge();
+        if (typeof updateReportReplyBadge === 'function') typeof updateReportReplyBadge === 'function' && updateReportReplyBadge();
         const repModal = document.getElementById('reportModal');
         if (repModal && !repModal.classList.contains('hidden') && typeof renderMyIssueReportsList === 'function') {
             if (typeof markMyReportRepliesAsRead === 'function') markMyReportRepliesAsRead();
-            renderMyIssueReportsList();
+            typeof renderMyIssueReportsList === 'function' && renderMyIssueReportsList();
         }
     }
-            if (typeof updateReportReplyBadge === 'function') updateReportReplyBadge();
+            if (typeof updateReportReplyBadge === 'function') typeof updateReportReplyBadge === 'function' && updateReportReplyBadge();
             if (typeof syncOpenMailboxModalView === 'function') {
-                syncOpenMailboxModalView();
+                typeof syncOpenMailboxModalView === 'function' && syncOpenMailboxModalView();
             } else if (!document.getElementById('mailboxModal').classList.contains('hidden') &&
                 !document.getElementById('mailboxListView').classList.contains('hidden')) {
-                renderMailboxList();
+                typeof renderMailboxList === 'function' && renderMailboxList();
             }
             const repModal = document.getElementById('reportModal');
             if (repModal && !repModal.classList.contains('hidden') && typeof renderMyIssueReportsList === 'function') {
                 if (typeof markMyReportRepliesAsRead === 'function') markMyReportRepliesAsRead();
-                renderMyIssueReportsList();
+                typeof renderMyIssueReportsList === 'function' && renderMyIssueReportsList();
             }
         });
         appState = Store.load();
@@ -116,16 +116,16 @@ document.addEventListener('DOMContentLoaded', async () => {
     syncFromSharedStorage();
     if (typeof renderHomeFateWall === 'function') renderHomeFateWall(true);
     if (typeof renderHomeDailyNumberMatchCard === 'function') renderHomeDailyNumberMatchCard(true);
-    if (typeof updateWishNavBadge === 'function') updateWishNavBadge();
+    if (typeof updateWishNavBadge === 'function') typeof updateWishNavBadge === 'function' && updateWishNavBadge();
     if (!document.getElementById('tab-wishes')?.classList.contains('hidden') && typeof renderWishWallTab === 'function') renderWishWallTab(true);
     if (typeof loadForumIndexFromLocalCache === 'function') {
         forumPosts = loadForumIndexFromLocalCache();
     }
-    if (typeof updateForumUnreadIndicators === 'function') updateForumUnreadIndicators();
+    if (typeof updateForumUnreadIndicators === 'function') typeof updateForumUnreadIndicators === 'function' && updateForumUnreadIndicators();
     if (!document.getElementById('tab-forum')?.classList.contains('hidden') && typeof refreshForum === 'function') {
-        refreshForum();
+        typeof refreshForum === 'function' && refreshForum();
     }
-    if (typeof renderProfileForm === 'function') renderProfileForm();
+    if (typeof renderProfileForm === 'function') typeof renderProfileForm === 'function' && renderProfileForm();
     refreshAllUI();
     if (typeof window.YuelaoLazyModules !== 'undefined') {
         const isLoggedPlayer = Boolean(appState && appState.playerId);
@@ -138,11 +138,11 @@ document.addEventListener('DOMContentLoaded', async () => {
                 'frontend/forum.js',
                 'frontend/wishes.js'
             ]).then(() => {
-                if (typeof renderProfileForm === 'function') renderProfileForm();
-                if (typeof updateMailboxBadge === 'function') updateMailboxBadge();
-                if (typeof updateReportReplyBadge === 'function') updateReportReplyBadge();
-                if (typeof updateFriendUnreadDot === 'function') updateFriendUnreadDot();
-                if (typeof updateWishNavBadge === 'function') updateWishNavBadge();
+                if (typeof renderProfileForm === 'function') typeof renderProfileForm === 'function' && renderProfileForm();
+                if (typeof updateMailboxBadge === 'function') typeof updateMailboxBadge === 'function' && updateMailboxBadge();
+                if (typeof updateReportReplyBadge === 'function') typeof updateReportReplyBadge === 'function' && updateReportReplyBadge();
+                if (typeof updateFriendUnreadDot === 'function') typeof updateFriendUnreadDot === 'function' && updateFriendUnreadDot();
+                if (typeof updateWishNavBadge === 'function') typeof updateWishNavBadge === 'function' && updateWishNavBadge();
                 if (typeof renderHomeDailyNumberMatchCard === 'function') renderHomeDailyNumberMatchCard(true);
             }).catch(() => {});
         };
@@ -153,10 +153,10 @@ document.addEventListener('DOMContentLoaded', async () => {
         }
     }
     if (typeof syncAlreadyReadSingleMailsReceipts === 'function') {
-        syncAlreadyReadSingleMailsReceipts();
+        typeof syncAlreadyReadSingleMailsReceipts === 'function' && syncAlreadyReadSingleMailsReceipts();
     }
-    updateMailboxBadge();
-    if (typeof updateReportReplyBadge === 'function') updateReportReplyBadge();
+    typeof updateMailboxBadge === 'function' && updateMailboxBadge();
+    if (typeof updateReportReplyBadge === 'function') typeof updateReportReplyBadge === 'function' && updateReportReplyBadge();
     syncBottomMoreNavIndicators('home');
     ['navWishDot', 'navLuckyNumDot'].forEach(dotId => {
         const el = document.getElementById(dotId);
@@ -170,7 +170,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     setInterval(() => {
         if (!document.hidden && !(typeof CloudSync !== 'undefined' && CloudSync.isPlayerIdlePaused)) {
             updateNextMatchCountdown();
-            if (typeof renderHomeDailyNumberMatchCard === 'function') renderHomeDailyNumberMatchCard();
+            if (typeof renderHomeDailyNumberMatchCard === 'function') typeof renderHomeDailyNumberMatchCard === 'function' && renderHomeDailyNumberMatchCard();
         }
     }, 60000);
     setInterval(() => {
@@ -200,7 +200,7 @@ document.addEventListener('DOMContentLoaded', async () => {
             syncFromSharedStorage();
             const friendsTabEl = document.getElementById('tab-friends');
             if (friendsTabEl && !friendsTabEl.classList.contains('hidden') && typeof renderFriendsSection === 'function') {
-                renderFriendsSection();
+                typeof renderFriendsSection === 'function' && renderFriendsSection();
             }
         }
     });
@@ -212,8 +212,8 @@ document.addEventListener('DOMContentLoaded', async () => {
         if ([USERS_LOCAL_KEY, SYSTEM_STATE_KEY, CUSTOM_ACTIVITIES_KEY, BANNED_RULES_KEY, MAILBOX_KEY, REPORTS_KEY, CHATS_KEY, fwKey, wwKey, DAILY_NUMBER_MATCH_KEY, 'yuelao_forum_index', 'yuelao_test_event'].includes(e.key)) {
             if (e.key === 'yuelao_forum_index') {
                 if (typeof loadForumIndexFromLocalCache === 'function') forumPosts = loadForumIndexFromLocalCache();
-                if (typeof updateForumUnreadIndicators === 'function') updateForumUnreadIndicators();
-                if (typeof refreshForum === 'function') refreshForum();
+                if (typeof updateForumUnreadIndicators === 'function') typeof updateForumUnreadIndicators === 'function' && updateForumUnreadIndicators();
+                if (typeof refreshForum === 'function') typeof refreshForum === 'function' && refreshForum();
             }
             if (e.key === fwKey && typeof renderHomeFateWall === 'function') {
                 renderHomeFateWall(true);
@@ -222,24 +222,24 @@ document.addEventListener('DOMContentLoaded', async () => {
                 renderHomeDailyNumberMatchCard(true);
             }
             if (e.key === wwKey) {
-                if (typeof updateWishNavBadge === 'function') updateWishNavBadge();
+                if (typeof updateWishNavBadge === 'function') typeof updateWishNavBadge === 'function' && updateWishNavBadge();
                 if (!document.getElementById('tab-wishes')?.classList.contains('hidden') && typeof renderWishWallTab === 'function') {
                     renderWishWallTab(true);
                 }
             }
             syncFromSharedStorage();
-            updateMailboxBadge();
-            if (typeof updateReportReplyBadge === 'function') updateReportReplyBadge();
+            typeof updateMailboxBadge === 'function' && updateMailboxBadge();
+            if (typeof updateReportReplyBadge === 'function') typeof updateReportReplyBadge === 'function' && updateReportReplyBadge();
             if (typeof syncOpenMailboxModalView === 'function') {
-                syncOpenMailboxModalView();
+                typeof syncOpenMailboxModalView === 'function' && syncOpenMailboxModalView();
             } else if (!document.getElementById('mailboxModal').classList.contains('hidden') &&
                 !document.getElementById('mailboxListView').classList.contains('hidden')) {
-                renderMailboxList();
+                typeof renderMailboxList === 'function' && renderMailboxList();
             }
             const repModal = document.getElementById('reportModal');
             if (repModal && !repModal.classList.contains('hidden') && typeof renderMyIssueReportsList === 'function') {
                 if (typeof markMyReportRepliesAsRead === 'function') markMyReportRepliesAsRead();
-                renderMyIssueReportsList();
+                typeof renderMyIssueReportsList === 'function' && renderMyIssueReportsList();
             }
         }
     });
@@ -250,13 +250,13 @@ document.addEventListener('DOMContentLoaded', async () => {
                 .some(m => !m.classList.contains('hidden'));
             document.querySelectorAll('.multiselect-menu').forEach(m => m.classList.add('hidden'));
             if (hadOpenMenu && typeof flushPendingProfileFormRerender === 'function' && !hasUnsavedProfileDraft) {
-                flushPendingProfileFormRerender();
+                typeof flushPendingProfileFormRerender === 'function' && flushPendingProfileFormRerender();
             }
         }
     });
 
     if (isEveningConfessionPending()) {
-        openEveningConfessionModal();
+        typeof openEveningConfessionModal === 'function' && openEveningConfessionModal();
     }
 });
 
@@ -392,9 +392,9 @@ function syncFromSharedStorage() {
             appState = Store.getDefaultState();
             appState.lastProcessedTestCmdId = JSON.parse(localStorage.getItem('yuelao_test_event') || '{}').id || null;
             localStorage.setItem(STORAGE_KEY, JSON.stringify(appState));
-            renderProfileForm();
+            typeof renderProfileForm === 'function' && renderProfileForm();
             refreshAllUI();
-            updateMailboxBadge();
+            typeof updateMailboxBadge === 'function' && updateMailboxBadge();
             return;
         }
 
@@ -767,19 +767,19 @@ function syncFromSharedStorage() {
         }
     }
 
-    updateMailboxBadge();
+    typeof updateMailboxBadge === 'function' && updateMailboxBadge();
 
     if (stateChanged) {
         const isEditingDraft = (typeof hasUnsavedProfileDraft !== 'undefined' && hasUnsavedProfileDraft);
         if (isEditingDraft && typeof syncProfileDomToDraft === 'function') {
-            syncProfileDomToDraft();
+            typeof syncProfileDomToDraft === 'function' && syncProfileDomToDraft();
         }
         const isActivelyInteracting = (typeof isUserInteractingWithProfileForm === 'function' && isUserInteractingWithProfileForm());
         Store.save(appState, false, true);
         const profileTabEl = document.getElementById('tab-profile');
         const isOnProfileTab = profileTabEl && !profileTabEl.classList.contains('hidden');
         if (!isOnProfileTab) {
-            renderProfileForm();
+            typeof renderProfileForm === 'function' && renderProfileForm();
         } else if (isActivelyInteracting) {
             if (formLockStateChanged || !isEditingDraft) {
                 if (typeof pendingProfileFormRerender !== 'undefined') {
@@ -787,11 +787,11 @@ function syncFromSharedStorage() {
                 }
             }
         } else if (formLockStateChanged || !isEditingDraft) {
-            renderProfileForm();
+            typeof renderProfileForm === 'function' && renderProfileForm();
         }
         refreshAllUI();
         if (isEveningConfessionPending()) {
-            openEveningConfessionModal();
+            typeof openEveningConfessionModal === 'function' && openEveningConfessionModal();
         }
     } else {
         if (chatsChanged) {
@@ -805,7 +805,7 @@ function syncFromSharedStorage() {
                 });
             }
             Store.save(appState, false, true);
-            if (typeof updateFriendUnreadDot === 'function') updateFriendUnreadDot();
+            if (typeof updateFriendUnreadDot === 'function') typeof updateFriendUnreadDot === 'function' && updateFriendUnreadDot();
         }
         const fwKey = (typeof FATE_WALL_KEY !== 'undefined') ? FATE_WALL_KEY : 'yuelao_fate_wall';
         const curFateWallRaw = localStorage.getItem(fwKey) || '[]';
@@ -820,17 +820,17 @@ function syncFromSharedStorage() {
         if (curWishWallRaw !== lastWishWallFrontendSnapshot) {
             lastWishWallFrontendSnapshot = curWishWallRaw;
             if (typeof updateWishNavBadge === 'function') {
-                updateWishNavBadge();
+                typeof updateWishNavBadge === 'function' && updateWishNavBadge();
             }
             if (!document.getElementById('tab-wishes')?.classList.contains('hidden') && typeof renderWishWallTab === 'function') {
-                renderWishWallTab();
+                typeof renderWishWallTab === 'function' && renderWishWallTab();
             }
         }
         if (typeof renderHomeStatsCharts === 'function') {
             renderHomeStatsCharts(false);
         }
         if (chatsChanged && !document.getElementById('tab-friends').classList.contains('hidden')) {
-            renderFriendsSection();
+            typeof renderFriendsSection === 'function' && renderFriendsSection();
         }
         const curSched = getBatchScheduleInfo(getCurrentBatchNumber());
         const periodBadgeEl = document.getElementById('currentPeriodBadge');
@@ -1116,7 +1116,7 @@ async function switchTab(tabName) {
     }
 
     if (tabName === 'profile' && typeof renderProfileForm === 'function') {
-        renderProfileForm();
+        typeof renderProfileForm === 'function' && renderProfileForm();
     }
 
     if (tabName === 'forum') {
@@ -1124,7 +1124,7 @@ async function switchTab(tabName) {
             CloudSync.pollPlayerNodes(['yuelao_forum_index']).catch(() => {});
         }
         if (typeof refreshForum === 'function') {
-            refreshForum();
+            typeof refreshForum === 'function' && refreshForum();
         }
     }
 
@@ -1145,13 +1145,13 @@ async function switchTab(tabName) {
 
     if (tabName === 'friends') {
         shouldScrollChatToLatest = true;
-        renderFriendsSection();
+        typeof renderFriendsSection === 'function' && renderFriendsSection();
         if (typeof CloudSync !== 'undefined' && CloudSync.initialized && !CloudSync.isLocalSandboxMode()) {
             const activeFid = (typeof appState !== 'undefined' && appState && appState.activeFriendId) ? String(appState.activeFriendId).trim() : '';
             if (activeFid && !activeFid.startsWith('MOCK_FRIEND_') && typeof CloudSync.fetchSingleFriendCard === 'function') {
                 CloudSync.fetchSingleFriendCard(activeFid).then(() => {
                     syncFromSharedStorage();
-                    renderFriendsSection();
+                    typeof renderFriendsSection === 'function' && renderFriendsSection();
                 }).catch(() => {});
             }
             if (typeof CloudSync.getFriendCardPaths === 'function' && typeof CloudSync.fetchPlayerPaths === 'function') {
@@ -1160,12 +1160,12 @@ async function switchTab(tabName) {
                     CloudSync.composePlayerUsers();
                     CloudSync.applyTreeToLocalStorage();
                     syncFromSharedStorage();
-                    renderFriendsSection();
+                    typeof renderFriendsSection === 'function' && renderFriendsSection();
                 }).catch(() => {});
             }
         }
         if (isEveningConfessionPending()) {
-            openEveningConfessionModal();
+            typeof openEveningConfessionModal === 'function' && openEveningConfessionModal();
         }
     }
 }

@@ -1288,10 +1288,6 @@
     <script defer src="shared/cloud-store.js?v=20261208lite1"></script>
     <script defer src="shared/cloud-domain-stores.js?v=20261208split3"></script>
     <script defer src="shared/media-utils.js?v=20261208split2"></script>
-    <!-- 前台首屏核心模組 -->
-    <script defer src="frontend/state.js?v=20261208lazy2"></script>
-    <script defer src="frontend/activities.js?v=20261208lite1"></script>
-    <script defer src="frontend/activities-daily-widgets.js?v=20261208split2"></script>
     <script>
         window.YuelaoLazyModules = (function() {
             const loaded = Object.create(null);
@@ -1310,7 +1306,7 @@
                 if (inflight[src]) return inflight[src];
                 inflight[src] = new Promise((resolve, reject) => {
                     const el = document.createElement('script');
-                    const ver = VERSION_MAP[src] || '20261208lazy1';
+                    const ver = VERSION_MAP[src] || '20261208lazy3';
                     el.src = `${src}?v=${ver}`;
                     el.async = false;
                     el.onload = () => {
@@ -1349,7 +1345,8 @@
             }
 
             function bindLazyStubs() {
-                const stubs = [
+                // 互動觸發型函式：點擊時自動載入對應模組並補執行
+                const interactiveStubs = [
                     ['openMailboxModal', ['frontend/friends-chat.js', 'frontend/friends-chat-extras.js']],
                     ['openReportModal', ['frontend/friends-chat.js', 'frontend/friends-chat-extras.js']],
                     ['openForumPostModal', ['frontend/forum.js']],
@@ -1361,7 +1358,7 @@
                     ['exportBackupCode', ['frontend/profile.js']],
                     ['restoreFromBackupCode', ['frontend/profile.js']]
                 ];
-                stubs.forEach(([fnName, deps]) => {
+                interactiveStubs.forEach(([fnName, deps]) => {
                     if (typeof window[fnName] === 'function') return;
                     window[fnName] = async function(...args) {
                         await ensure(deps);
@@ -1371,12 +1368,57 @@
                     };
                     window[fnName]._isLazyStub = true;
                 });
+
+                // 背景同步安全空函式（模組尚未載入時安全略過，載入後會被真實函式覆蓋）
+                const noopNames = [
+                    'updateMailboxBadge',
+                    'updateReportReplyBadge',
+                    'updateFriendUnreadDot',
+                    'syncAlreadyReadSingleMailsReceipts',
+                    'syncOpenMailboxModalView',
+                    'renderMailboxList',
+                    'renderMyIssueReportsList',
+                    'renderFriendsSection',
+                    'openEveningConfessionModal',
+                    'recordMutualContinueVote',
+                    'completeMutualContinuation',
+                    'clearMutualFriendship',
+                    'renderProfileForm',
+                    'syncProfileDomToDraft',
+                    'flushPendingProfileFormRerender',
+                    'updateWishNavBadge',
+                    'renderWishWallTab',
+                    'updateForumUnreadIndicators',
+                    'refreshForum',
+                    'renderHomeDailyNumberMatchCard',
+                    'checkDailyLuckyNumberWinnerBadgeLightweight'
+                ];
+                noopNames.forEach(fnName => {
+                    if (typeof window[fnName] === 'function') return;
+                    window[fnName] = function() { return undefined; };
+                    window[fnName]._isLazyStub = true;
+                });
+                if (typeof window.loadForumIndexFromLocalCache !== 'function') {
+                    window.loadForumIndexFromLocalCache = function() { return []; };
+                    window.loadForumIndexFromLocalCache._isLazyStub = true;
+                }
+                if (typeof window.isProfileComplete !== 'function') {
+                    window.isProfileComplete = function() {
+                        const s = (typeof appState !== 'undefined' && appState) ? appState : {};
+                        return Boolean(s.playerId && s.nickname && s.gender && s.age && s.city);
+                    };
+                    window.isProfileComplete._isLazyStub = true;
+                }
             }
 
             bindLazyStubs();
             return { ensure, ensureForTab, isLoaded: (src) => Boolean(loaded[src]) };
         })();
     </script>
+    <!-- 前台首屏核心模組 -->
+    <script defer src="frontend/state.js?v=20261208lazy3"></script>
+    <script defer src="frontend/activities.js?v=20261208lite1"></script>
+    <script defer src="frontend/activities-daily-widgets.js?v=20261208split2"></script>
     <script>
         function scrollToHomeSection(targetId) {
             const el = document.getElementById(targetId);
