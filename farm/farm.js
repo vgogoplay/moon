@@ -1525,6 +1525,7 @@ function createDefaultFarmProfile(playerId, nickname) {
         dailyRandomVisit: { date: '', count: 0 },
         guestbook: [],
         snacks: 0,
+        petChests: 0,
         coopAccelerators: 0,
         ranchUnlocked: false,
         ranchFeederFood: 0,
@@ -1648,6 +1649,7 @@ function normalizeFarmDoc(rawDoc, playerId, nickname) {
         dailyRandomVisit: (rawDoc.dailyRandomVisit && typeof rawDoc.dailyRandomVisit === 'object') ? rawDoc.dailyRandomVisit : { date: '', count: 0 },
         guestbook: normalizedGb,
         snacks: Math.max(0, Math.floor(Number(rawDoc.snacks || 0))),
+        petChests: Math.max(0, Math.floor(Number(rawDoc.petChests || 0))),
         coopAccelerators: Math.max(0, Math.floor(Number(rawDoc.coopAccelerators || 0))),
         ranchUnlocked: Boolean(rawDoc.ranchUnlocked),
         ranchFeederExtraCap: Math.max(0, Math.floor(Number(rawDoc.ranchFeederExtraCap || 0))),
@@ -9719,10 +9721,148 @@ function getFilteredEggBagEntries() {
         .filter(([k, qty]) => GARDEN_BAG_MATERIAL_KEYS.has(k) && Number(qty || 0) > 0);
 }
 
+let _isOpeningPetChest = false;
+
+function getMyPetChestCount() {
+    if (!farmState.myFarm) return 0;
+    return Math.max(0, Math.floor(Number(farmState.myFarm.petChests || 0)));
+}
+
 function updateGardenBagBadge() {
     const badge = document.getElementById('dockBagCountBadge');
-    if (badge) badge.classList.add('hidden');
+    if (!badge) return;
+    const chestCnt = getMyPetChestCount();
+    if (chestCnt > 0 && !farmState.isReadOnlyGuest) {
+        badge.textContent = chestCnt > 99 ? '99+' : String(chestCnt);
+        badge.classList.remove('hidden');
+    } else {
+        badge.classList.add('hidden');
+    }
 }
+
+// 寶箱內容物抽取：98% 機率獲得隨機 1~5 個寵物零食，2% 機率獲得隨機 1 件寵物服飾（一般款隨機 1 項 +1、稀有款起始隨機 2 項 +1 並有 5% 全能力 +1）
+function rollSinglePetRaceChestReward() {
+    const isGearHit = Math.random() < 0.02; // 2% 服飾機率
+    if (isGearHit && Array.isArray(PET_GEAR_CATALOG) && PET_GEAR_CATALOG.length > 0) {
+        const pickedCfg = PET_GEAR_CATALOG[Math.floor(Math.random() * PET_GEAR_CATALOG.length)];
+        const rolledStats = rollRandomPetGearStats(pickedCfg);
+        return {
+            kind: 'gear',
+            cfg: pickedCfg,
+            stats: rolledStats
+        };
+    }
+    const snackQty = 1 + Math.floor(Math.random() * 5); // 98% 食物隨機 1~5 個
+    return {
+        kind: 'snack',
+        qty: snackQty
+    };
+}
+
+async function openPetRaceChest(openCount = 1) {
+    if (_isOpeningPetChest || farmState.isReadOnlyGuest || !farmState.myFarm || !farmState.playerId) return;
+    const curChests = getMyPetChestCount();
+    if (curChests <= 0) {
+        showFarmToast('🎁 沒有賽跑寶箱', '目前背包裡沒有寵物賽跑寶箱喔！參加寵物賽跑獲得前 3 名即可獲得！');
+        return;
+    }
+
+    const reqCount = openCount === 'all'
+        ? curChests
+        : Math.max(1, Math.min(curChests, Math.floor(Number(openCount) || 1)));
+
+    let totalSnacksGained = 0;
+    const gainedGears = [];
+    const bagList = getNormalizedPetGearBagList(farmState.myFarm);
+    const nowTs = Date.now();
+
+    for (let i = 0; i < reqCount; i++) {
+        const res = rollSinglePetRaceChestReward();
+        if (res.kind === 'gear' && res.cfg) {
+            const randSuffix = Math.random().toString(36).slice(2, 6).toUpperCase();
+            const newGearObj = {
+                uid: `GEAR_${nowTs + i}_${randSuffix}`,
+                cfgId: res.cfg.id,
+                speed: res.stats.speed,
+                agility: res.stats.agility,
+                stamina: res.stats.stamina
+            };
+            bagList.push(newGearObj);
+            gainedGears.push({ cfg: res.cfg, item: newGearObj });
+        } else {
+            totalSnacksGained += Math.max(1, Number(res.qty || 1));
+        }
+    }
+
+    const nextChests = curChests - reqCount;
+    const nextSnacks = Math.max(0, Number(farmState.myFarm.snacks || 0)) + totalSnacksGained;
+    const nextBagMap = buildPetGearBagMapFromList(bagList);
+
+    _isOpeningPetChest = true;
+    try {
+        farmState.myFarm.petChests = nextChests;
+        farmState.myFarm.snacks = nextSnacks;
+        if (gainedGears.length > 0) {
+            farmState.myFarm.petGearBag = nextBagMap;
+        }
+        farmState.myFarm.updatedAt = nowTs;
+
+        renderAllFarmUI();
+        renderGardenBagModal();
+
+        const patchPayload = {
+            petChests: nextChests,
+            snacks: nextSnacks,
+            updatedAt: nowTs
+        };
+        if (gainedGears.length > 0) {
+            patchPayload.petGearBag = nextBagMap;
+        }
+        await fbPatch(`${FARM_ROOT_NODE}/${farmState.playerId}`, patchPayload);
+
+        const summaryParts = [];
+        if (totalSnacksGained > 0) {
+            summaryParts.push(`🍖 寵物美味零食 ×${totalSnacksGained}`);
+        }
+        if (gainedGears.length > 0) {
+            const gearLabels = gainedGears.map(g => `${g.cfg.icon}${g.cfg.name}(${formatPetGearBonusText(g.item)})`);
+            summaryParts.push(`👗 隨機服飾：${gearLabels.join('、')}`);
+        }
+        showFarmToast(
+            `🎁 開啟 ${reqCount} 個賽跑寶箱！`,
+            `恭喜獲得：${summaryParts.join(' ＋ ')}！`
+        );
+    } finally {
+        _isOpeningPetChest = false;
+    }
+}
+window.openPetRaceChest = openPetRaceChest;
+
+// 🧪 地端測試用 Console 指令：givePetChest(數量) 直接發放寵物賽跑寶箱到背包
+async function givePetChest(qty = 1) {
+    if (!farmState.myFarm || !farmState.playerId || farmState.isReadOnlyGuest) {
+        console.warn('[御花園測試] 請先登入自己的御花園帳號再執行 givePetChest()');
+        return 0;
+    }
+    const addCount = Math.max(1, Math.floor(Number(qty) || 1));
+    const nowTs = Date.now();
+    const nextChests = getMyPetChestCount() + addCount;
+    farmState.myFarm.petChests = nextChests;
+    farmState.myFarm.updatedAt = nowTs;
+
+    renderAllFarmUI();
+    renderGardenBagModal();
+
+    await fbPatch(`${FARM_ROOT_NODE}/${farmState.playerId}`, {
+        petChests: nextChests,
+        updatedAt: nowTs
+    });
+
+    showFarmToast('🧪 測試發放寶箱成功！', `已獲得 🎁 寵物賽跑寶箱 ×${addCount}（目前共有 ${nextChests} 個），可前往「🎒 背包」開啟！`);
+    console.log(`🎁 [測試發放] 已增加 ${addCount} 個寵物賽跑寶箱，目前共有 ${nextChests} 個`);
+    return nextChests;
+}
+window.givePetChest = givePetChest;
 
 function openGardenBagModal() {
     if (farmState.isReadOnlyGuest) {
@@ -9738,27 +9878,61 @@ function renderGardenBagModal() {
     if (!bodyEl || !farmState.myFarm) return;
 
     const entries = getFilteredEggBagEntries();
+    const chestCount = getMyPetChestCount();
+
+    const chestSectionHtml = chestCount > 0
+        ? `
+            <div class="p-3 rounded-2xl bg-gradient-to-br from-[#fffdf8] via-[#fff4d4] to-[#ffe7a3] border-2 border-[#6b4430] shadow-[0_2px_0_#4d2f20] space-y-2">
+                <div class="flex items-center justify-between gap-2">
+                    <div class="flex items-center gap-2 min-w-0">
+                        <span class="text-2xl shrink-0">🎁</span>
+                        <div class="min-w-0">
+                            <div class="flex items-center gap-1.5">
+                                <span class="font-black text-xs sm:text-sm text-[#4a3228] truncate">寵物賽跑寶箱</span>
+                                <span class="px-2 py-0.2 rounded-full bg-white border border-[#593a28] text-[10px] font-black text-[#8f4452] shrink-0">
+                                    ×${chestCount}
+                                </span>
+                            </div>
+                            <div class="text-[10px] font-bold text-[#6e503b]">內含寵物零食 1～5 個（98%）或隨機寵物服飾（2%）</div>
+                        </div>
+                    </div>
+                </div>
+                <div class="grid ${chestCount > 1 ? 'grid-cols-2' : 'grid-cols-1'} gap-1.5">
+                    <button type="button" onclick="openPetRaceChest(1)"
+                        class="py-1.5 px-2.5 rounded-xl bg-gradient-to-b from-[#ffe27a] to-[#f4c44e] hover:opacity-95 border-2 border-[#593a28] text-[11px] font-black text-[#4a3228] shadow-2xs">
+                        🎁 開啟 1 個
+                    </button>
+                    ${chestCount > 1
+                        ? `<button type="button" onclick="openPetRaceChest('all')"
+                               class="py-1.5 px-2.5 rounded-xl bg-gradient-to-b from-[#ff9eb5] to-[#e06883] hover:opacity-95 border-2 border-[#593a28] text-[11px] font-black text-white shadow-2xs">
+                               ✨ 全部開啟（${chestCount} 個）
+                           </button>`
+                        : ''}
+                </div>
+            </div>
+        `
+        : '';
 
     const headerTabHtml = `
         <div class="p-1.5 rounded-2xl bg-[#f5e7cc] border-2 border-[#6b4430]">
             <div class="w-full py-2 px-3 rounded-xl bg-gradient-to-b from-[#ffe27a] to-[#f4c44e] border-2 border-[#593a28] text-xs sm:text-sm font-black text-[#4a3228] text-center shadow-2xs">
-                🧺 材料區（${entries.length} 種）
+                🧺 寶箱與材料區（${entries.length + (chestCount > 0 ? 1 : 0)} 種）
             </div>
         </div>
     `;
 
     let contentHtml = '';
-    if (entries.length === 0) {
+    if (entries.length === 0 && chestCount <= 0) {
         contentHtml = `
             <div class="p-5 rounded-2xl bg-[#fff8eb] border-2 border-dashed border-[#6b4430]/50 text-center space-y-1.5">
                 <div class="text-3xl">🥚</div>
                 <div class="font-black text-xs sm:text-sm text-[#5a3e2b]">材料背包目前還是空的喔！</div>
                 <p class="text-[11px] font-bold text-[#785c46] leading-relaxed">
-                    採收 <strong>20 小時特訓花材（四葉幸運草）</strong>或在小牧場撿取<strong>雞蛋</strong>，都會自動收入背包作為寵物特訓食材！
+                    採收 <strong>20 小時特訓花材（四葉幸運草）</strong>、在小牧場撿取<strong>雞蛋</strong>，或參加<strong>寵物賽跑獲得前 3 名寶箱</strong>，都會自動收入背包！
                 </p>
             </div>
         `;
-    } else {
+    } else if (entries.length > 0) {
         contentHtml = `
             <div class="grid grid-cols-2 gap-2">
                 ${entries.map(([key, qty]) => {
@@ -9780,7 +9954,7 @@ function renderGardenBagModal() {
         `;
     }
 
-    bodyEl.innerHTML = `${headerTabHtml}${contentHtml}`;
+    bodyEl.innerHTML = `${headerTabHtml}${chestSectionHtml}${contentHtml}`;
 }
 
 window.unlockChickenRanch = unlockChickenRanch;
@@ -10315,13 +10489,25 @@ const PET_RACE_TRACK_LIST = [
     }
 ];
 
+let _showPetRacePrizeRuleBox = false;
+function togglePetRacePrizeRuleBox() {
+    _showPetRacePrizeRuleBox = !_showPetRacePrizeRuleBox;
+    renderMyPetsInfoModal();
+}
+window.togglePetRacePrizeRuleBox = togglePetRacePrizeRuleBox;
+
 const PET_RACE_CHAMP_BUFF_DURATION_MS = 2 * 24 * 60 * 60 * 1000; // 冠軍獲得金幣 +1% 加成，效期 2 天
 const PET_RACE_PRIZE_TABLE = {
-    1: { coins: 300, exp: 30, snacks: 0, coinBuffPct: 1, medal: '🥇 第 1 名冠軍' },
-    2: { coins: 200, exp: 20, snacks: 0, medal: '🥈 第 2 名亞軍' },
-    3: { coins: 150, exp: 15, snacks: 0, medal: '🥉 第 3 名季軍' },
-    4: { coins: 100, exp: 10, snacks: 0, medal: '4️⃣ 第 4 名' },
-    5: { coins: 50,  exp: 5,  snacks: 0, medal: '5️⃣ 第 5 名' }
+    1:  { coins: 1000, exp: 50, snacks: 0, chests: 3, coinBuffPct: 1, medal: '🥇 第 1 名' },
+    2:  { coins: 600,  exp: 40, snacks: 0, chests: 2, medal: '🥈 第 2 名' },
+    3:  { coins: 450,  exp: 35, snacks: 0, chests: 1, medal: '🥉 第 3 名' },
+    4:  { coins: 350,  exp: 30, snacks: 0, chests: 0, medal: '4️⃣ 第 4 名' },
+    5:  { coins: 300,  exp: 25, snacks: 0, chests: 0, medal: '5️⃣ 第 5 名' },
+    6:  { coins: 250,  exp: 20, snacks: 0, chests: 0, medal: '6️⃣ 第 6 名' },
+    7:  { coins: 200,  exp: 16, snacks: 0, chests: 0, medal: '7️⃣ 第 7 名' },
+    8:  { coins: 150,  exp: 12, snacks: 0, chests: 0, medal: '8️⃣ 第 8 名' },
+    9:  { coins: 100,  exp: 8,  snacks: 0, chests: 0, medal: '9️⃣ 第 9 名' },
+    10: { coins: 60,   exp: 5,  snacks: 0, chests: 0, medal: '🔟 第 10 名' }
 };
 
 function getPetSpeciesLabel(petType) {
@@ -10878,19 +11064,22 @@ async function distributePetRacePrizesToWinners(settledDoc) {
             const prize = PET_RACE_PRIZE_TABLE[rank];
             if (!prize) continue;
 
-            const rankTitle = rank === 1 ? '🥇第1名冠軍' : (rank === 2 ? '🥈第2名亞軍' : (rank === 3 ? '🥉第3名季軍' : `🏅第${rank}名`));
+            const rankTitle = rank === 1 ? '🥇第1名' : (rank === 2 ? '🥈第2名' : (rank === 3 ? '🥉第3名' : `🏅第${rank}名`));
 
             // 先標記已派獎時間戳，防止重複發放
             claimedMap[pid] = nowTs;
             await fbPut(`${PET_RACE_GLOBAL_NODE}/seasons/${seasonId}/claimedBy/${pid}`, nowTs);
 
             const isChamp = rank === 1;
+            const gainChests = Math.max(0, Math.floor(Number(prize.chests || 0)));
+            const chestLogSuffix = gainChests > 0 ? `、🎁 賽跑寶箱 ×${gainChests}` : '';
             const champLogSuffix = isChamp ? ' ＋【冠軍祝福：金幣 +1%（效期 2 天）】' : '';
             const isSelf = Boolean(myPid && pid === myPid && farmState.myFarm && !farmState.isReadOnlyGuest);
             if (isSelf) {
                 const gainExp = applyExpBonus(prize.exp, farmState.myFarm);
                 const nextCoins = Number(farmState.myFarm.coins || 0) + prize.coins;
                 const nextExp = Number(farmState.myFarm.exp || 0) + gainExp;
+                const nextChests = getMyPetChestCount() + gainChests;
                 let nextRaceChampBuffUntil = Math.max(0, Number(farmState.myFarm.petRaceChampCoinBuffUntil || 0));
                 if (isChamp) {
                     const baseStart = nextRaceChampBuffUntil > nowTs ? nextRaceChampBuffUntil : nowTs;
@@ -10900,7 +11089,7 @@ async function distributePetRacePrizesToWinners(settledDoc) {
                 const logItem = {
                     id: `LOG_${nowTs}_RACE_${seasonId}`,
                     category: 'system',
-                    text: `🏁 ${weekTag}：你的寵物「${r.petName}」在【${trackTitle}】獲得${rankTitle}，派發 +${prize.coins} 金幣與 +${gainExp} EXP${champLogSuffix}！`,
+                    text: `🏁 ${weekTag}：你的寵物「${r.petName}」在【${trackTitle}】獲得${rankTitle}，派發 +${prize.coins} 金幣、+${gainExp} EXP${chestLogSuffix}${champLogSuffix}！`,
                     time: timeStr,
                     ts: nowTs
                 };
@@ -10908,12 +11097,14 @@ async function distributePetRacePrizesToWinners(settledDoc) {
 
                 farmState.myFarm.coins = nextCoins;
                 farmState.myFarm.exp = nextExp;
+                farmState.myFarm.petChests = nextChests;
                 farmState.myFarm.logs = nextLogs;
                 farmState.myFarm.updatedAt = nowTs;
 
                 const selfPatch = {
                     coins: nextCoins,
                     exp: nextExp,
+                    petChests: nextChests,
                     logs: nextLogs,
                     updatedAt: nowTs
                 };
@@ -10929,7 +11120,7 @@ async function distributePetRacePrizesToWinners(settledDoc) {
                 renderAllFarmUI();
                 showFarmToast(
                     `🏆 寵物大賽得名派獎（${rankTitle}）！`,
-                    `你的寵物「${r.petName}」在【${trackTitle}】榮獲${rankTitle}，獎勵 +${prize.coins} 金幣、+${gainExp} EXP${champLogSuffix} 已直接派發並寫入系統手札！`
+                    `你的寵物「${r.petName}」在【${trackTitle}】榮獲${rankTitle}，獎勵 +${prize.coins} 金幣、+${gainExp} EXP${chestLogSuffix}${champLogSuffix} 已直接派發並寫入系統手札！`
                 );
             } else {
                 const rawTarget = await fbGet(`${FARM_ROOT_NODE}/${pid}`);
@@ -10938,6 +11129,7 @@ async function distributePetRacePrizesToWinners(settledDoc) {
                 const gainExp = applyExpBonus(prize.exp, normTarget);
                 const nextCoins = Number(normTarget.coins || 0) + prize.coins;
                 const nextExp = Number(normTarget.exp || 0) + gainExp;
+                const nextChests = Math.max(0, Math.floor(Number(normTarget.petChests || 0))) + gainChests;
                 let nextRaceChampBuffUntil = Math.max(0, Number(normTarget.petRaceChampCoinBuffUntil || 0));
                 if (isChamp) {
                     const baseStart = nextRaceChampBuffUntil > nowTs ? nextRaceChampBuffUntil : nowTs;
@@ -10946,7 +11138,7 @@ async function distributePetRacePrizesToWinners(settledDoc) {
                 const logItem = {
                     id: `LOG_${nowTs}_RACE_${seasonId}`,
                     category: 'system',
-                    text: `🏁 ${weekTag}：你的寵物「${r.petName}」在【${trackTitle}】獲得${rankTitle}，派發 +${prize.coins} 金幣與 +${gainExp} EXP${champLogSuffix}！`,
+                    text: `🏁 ${weekTag}：你的寵物「${r.petName}」在【${trackTitle}】獲得${rankTitle}，派發 +${prize.coins} 金幣、+${gainExp} EXP${chestLogSuffix}${champLogSuffix}！`,
                     time: timeStr,
                     ts: nowTs
                 };
@@ -10955,6 +11147,7 @@ async function distributePetRacePrizesToWinners(settledDoc) {
                 const targetPatch = {
                     coins: nextCoins,
                     exp: nextExp,
+                    petChests: nextChests,
                     logs: nextLogs,
                     updatedAt: nowTs
                 };
@@ -11002,30 +11195,62 @@ async function distributePetRacePrizesToWinners(settledDoc) {
             if (!pid || claimedMap[pid]) continue;
 
             const rank = idx + 1;
+            const prize = PET_RACE_PRIZE_TABLE[rank] || { coins: 50, exp: 0, snacks: 0, chests: 0, isParticipation: true };
             claimedMap[pid] = nowTs;
             await fbPut(`${PET_RACE_GLOBAL_NODE}/seasons/${seasonId}/claimedBy/${pid}`, nowTs);
 
             const isSelf = Boolean(myPid && pid === myPid && farmState.myFarm && !farmState.isReadOnlyGuest);
-            const logItem = {
-                id: `LOG_${nowTs}_RACE_${seasonId}`,
-                category: 'system',
-                text: `🏁 ${weekTag}：你的寵物「${r.petName}」在【${trackTitle}】獲得第 ${rank} 名（共 ${allRankedEntries.length} 位參賽），繼續特訓下次衝擊前 5 名！`,
-                time: timeStr,
-                ts: nowTs
-            };
-
             if (isSelf) {
+                const gainExp = prize.exp > 0 ? applyExpBonus(prize.exp, farmState.myFarm) : 0;
+                const gainCoins = Math.max(0, Number(prize.coins || 0));
+                const nextCoins = Number(farmState.myFarm.coins || 0) + gainCoins;
+                const nextExp = Number(farmState.myFarm.exp || 0) + gainExp;
+                const logText = prize.isParticipation
+                    ? `🏁 ${weekTag}：你的寵物「${r.petName}」在【${trackTitle}】獲得第 ${rank} 名（共 ${allRankedEntries.length} 位參賽），派發參賽鼓勵獎 +${gainCoins} 金幣！`
+                    : `🏁 ${weekTag}：你的寵物「${r.petName}」在【${trackTitle}】獲得第 ${rank} 名（共 ${allRankedEntries.length} 位參賽），派發 +${gainCoins} 金幣、+${gainExp} EXP！`;
+                const logItem = {
+                    id: `LOG_${nowTs}_RACE_${seasonId}`,
+                    category: 'system',
+                    text: logText,
+                    time: timeStr,
+                    ts: nowTs
+                };
                 const nextLogs = sanitizeVisitorLogsList([logItem, ...(farmState.myFarm.logs || [])], nowTs);
+                farmState.myFarm.coins = nextCoins;
+                farmState.myFarm.exp = nextExp;
                 farmState.myFarm.logs = nextLogs;
                 farmState.myFarm.updatedAt = nowTs;
-                await fbPatch(`${FARM_ROOT_NODE}/${pid}`, { logs: nextLogs, updatedAt: nowTs });
+                await Promise.all([
+                    fbPatch(`${FARM_ROOT_NODE}/${pid}`, { coins: nextCoins, exp: nextExp, logs: nextLogs, updatedAt: nowTs }),
+                    syncFarmLightIndex(pid, farmState.nickname, nextExp)
+                ]);
                 renderAllFarmUI();
+                showFarmToast(
+                    prize.isParticipation ? `🏅 寵物大賽參賽鼓勵獎（第 ${rank} 名）！` : `🏅 寵物大賽得名派獎（第 ${rank} 名）！`,
+                    prize.isParticipation
+                        ? `你的寵物「${r.petName}」在【${trackTitle}】完成比賽（第 ${rank} 名），參賽獎勵 +${gainCoins} 金幣已直接派發！`
+                        : `你的寵物「${r.petName}」在【${trackTitle}】獲得第 ${rank} 名，獎勵 +${gainCoins} 金幣、+${gainExp} EXP 已直接派發！`
+                );
             } else {
                 const rawTarget = await fbGet(`${FARM_ROOT_NODE}/${pid}`);
                 if (!rawTarget || typeof rawTarget !== 'object') continue;
                 const normTarget = normalizeFarmDoc(rawTarget, pid, String(r.playerName || `玩家_${pid}`));
+                const gainExp = prize.exp > 0 ? applyExpBonus(prize.exp, normTarget) : 0;
+                const gainCoins = Math.max(0, Number(prize.coins || 0));
+                const nextCoins = Number(normTarget.coins || 0) + gainCoins;
+                const nextExp = Number(normTarget.exp || 0) + gainExp;
+                const logText = prize.isParticipation
+                    ? `🏁 ${weekTag}：你的寵物「${r.petName}」在【${trackTitle}】獲得第 ${rank} 名（共 ${allRankedEntries.length} 位參賽），派發參賽鼓勵獎 +${gainCoins} 金幣！`
+                    : `🏁 ${weekTag}：你的寵物「${r.petName}」在【${trackTitle}】獲得第 ${rank} 名（共 ${allRankedEntries.length} 位參賽），派發 +${gainCoins} 金幣、+${gainExp} EXP！`;
+                const logItem = {
+                    id: `LOG_${nowTs}_RACE_${seasonId}`,
+                    category: 'system',
+                    text: logText,
+                    time: timeStr,
+                    ts: nowTs
+                };
                 const nextLogs = sanitizeVisitorLogsList([logItem, ...(normTarget.logs || [])], nowTs);
-                await fbPatch(`${FARM_ROOT_NODE}/${pid}`, { logs: nextLogs, updatedAt: nowTs });
+                await fbPatch(`${FARM_ROOT_NODE}/${pid}`, { coins: nextCoins, exp: nextExp, logs: nextLogs, updatedAt: nowTs });
             }
         }
 
@@ -11403,12 +11628,12 @@ function renderPetRaceTabHtml(myPets, nowTs) {
 
         const claimBannerHtml = myWinnerItem && prizeInfo
             ? `<div class="px-2.5 py-1.5 rounded-xl bg-emerald-100 border border-emerald-600 text-[11px] font-black text-emerald-900 text-center">
-                   🎉 恭喜上榜（${prizeInfo.medal}）！獎勵 ${prizeInfo.coins} 金幣＋${prizeInfo.exp} EXP 已直接派發並寫入手札
+                   🎉 恭喜上榜（${prizeInfo.medal}）！獎勵 ${prizeInfo.coins} 金幣＋${prizeInfo.exp} EXP${prizeInfo.chests > 0 ? `＋🎁寶箱×${prizeInfo.chests}` : ''} 已直接派發並寫入手札
                </div>`
             : '';
 
         const rowsHtml = settled.top5.map((r, i) => {
-            const rankTitle = i === 0 ? '🥇冠軍' : (i === 1 ? '🥈亞軍' : (i === 2 ? '🥉季軍' : `${i + 1}️⃣第${i + 1}名`));
+            const rankTitle = i === 0 ? '🥇第1名' : (i === 1 ? '🥈第2名' : (i === 2 ? '🥉第3名' : `${i + 1}️⃣第${i + 1}名`));
             const icon = r.petType === 'relay_3' ? '🤝' : getPetSpeciesIcon(r.petType);
             const isMine = !r.isNpc && String(r.playerId) === myPid;
             const pCfg = PET_RACE_PRIZE_TABLE[i + 1] || { coins: 50, exp: 5 };
@@ -11425,8 +11650,7 @@ function renderPetRaceTabHtml(myPets, nowTs) {
                         ${scoreStr ? `<span class="text-[11px] font-black text-[#4a3228] shrink-0 tabular-nums">${scoreStr}</span>` : ''}
                     </div>
                     <div class="flex items-center justify-between gap-1.5 text-[10px] font-black text-[#5a3e2b]">
-                        <span class="tabular-nums flex items-center flex-wrap">${statusPill}⚡${r.speed} 🏃${r.agility} ❤️${r.stamina}</span>
-                        <span class="text-[9px] font-bold text-[#785c46] shrink-0">獎勵：${pCfg.coins}金幣+${pCfg.exp}EXP${i === 0 ? '+金幣1%(2天)' : ''}</span>
+                        <span class="tabular-nums flex items-center gap-1.5 flex-wrap">${statusPill}<span>⚡${r.speed}</span><span>🏃${r.agility}</span><span>❤️${r.stamina}</span></span>
                     </div>
                 </div>
             `;
@@ -11465,8 +11689,69 @@ function renderPetRaceTabHtml(myPets, nowTs) {
 
     const localTestPanelHtml = renderLocalPetRaceTestPanelHtml(alivePets, track);
 
+    const topPrizeBarHtml = `
+        <div class="rounded-2xl bg-[#fff8eb] border-2 border-[#6b4430] overflow-hidden shadow-2xs">
+            <button type="button" onclick="togglePetRacePrizeRuleBox()"
+                class="w-full px-3 py-2 flex items-center justify-between gap-2 text-left hover:bg-[#f5e7cc]/60 transition">
+                <span class="text-xs font-black text-[#8f4452]">🏆 賽事獎勵說明</span>
+                <span class="px-2 py-0.5 rounded-full bg-[#ffe27a] border border-[#593a28] text-[10px] font-black text-[#4a3228] shrink-0">
+                    ${_showPetRacePrizeRuleBox ? '▲ 收合獎勵' : '▼ 點擊查看'}
+                </span>
+            </button>
+            ${_showPetRacePrizeRuleBox ? `
+                <div class="px-3 pb-2.5 pt-1.5 border-t border-[#6b4430]/25 bg-white space-y-1 text-[11px] font-bold text-[#4a3228]">
+                    <div class="flex items-center justify-between gap-2 py-0.5">
+                        <span class="font-black shrink-0 whitespace-nowrap">🥇 第 1 名</span>
+                        <span class="text-[#8f4452] font-black text-right">1000 金幣 ＋ 50 EXP ＋ 🎁寶箱×3 ＋ 金幣+1%(2天)</span>
+                    </div>
+                    <div class="flex items-center justify-between py-0.5 border-t border-[#6b4430]/15">
+                        <span class="font-black">🥈 第 2 名</span>
+                        <span class="text-[#5a3e2b] font-black">600 金幣 ＋ 40 EXP ＋ 🎁寶箱×2</span>
+                    </div>
+                    <div class="flex items-center justify-between py-0.5 border-t border-[#6b4430]/15">
+                        <span class="font-black">🥉 第 3 名</span>
+                        <span class="text-[#5a3e2b] font-black">450 金幣 ＋ 35 EXP ＋ 🎁寶箱×1</span>
+                    </div>
+                    <div class="flex items-center justify-between py-0.5 border-t border-[#6b4430]/15">
+                        <span class="font-black">4️⃣ 第 4 名</span>
+                        <span class="text-[#6e503b]">350 金幣 ＋ 30 EXP</span>
+                    </div>
+                    <div class="flex items-center justify-between py-0.5 border-t border-[#6b4430]/15">
+                        <span class="font-black">5️⃣ 第 5 名</span>
+                        <span class="text-[#6e503b]">300 金幣 ＋ 25 EXP</span>
+                    </div>
+                    <div class="flex items-center justify-between py-0.5 border-t border-[#6b4430]/15">
+                        <span class="font-black">6️⃣ 第 6 名</span>
+                        <span class="text-[#6e503b]">250 金幣 ＋ 20 EXP</span>
+                    </div>
+                    <div class="flex items-center justify-between py-0.5 border-t border-[#6b4430]/15">
+                        <span class="font-black">7️⃣ 第 7 名</span>
+                        <span class="text-[#6e503b]">200 金幣 ＋ 16 EXP</span>
+                    </div>
+                    <div class="flex items-center justify-between py-0.5 border-t border-[#6b4430]/15">
+                        <span class="font-black">8️⃣ 第 8 名</span>
+                        <span class="text-[#6e503b]">150 金幣 ＋ 12 EXP</span>
+                    </div>
+                    <div class="flex items-center justify-between py-0.5 border-t border-[#6b4430]/15">
+                        <span class="font-black">9️⃣ 第 9 名</span>
+                        <span class="text-[#6e503b]">100 金幣 ＋ 8 EXP</span>
+                    </div>
+                    <div class="flex items-center justify-between py-0.5 border-t border-[#6b4430]/15">
+                        <span class="font-black">🔟 第 10 名</span>
+                        <span class="text-[#6e503b]">60 金幣 ＋ 5 EXP</span>
+                    </div>
+                    <div class="flex items-center justify-between py-0.5 border-t border-[#6b4430]/15">
+                        <span class="font-black">🐾 第 11 名以後（參賽獎）</span>
+                        <span class="text-[#6e503b]">50 金幣</span>
+                    </div>
+                </div>
+            ` : ''}
+        </div>
+    `;
+
     return `
         <div class="space-y-2.5 max-h-[65vh] overflow-y-auto pr-0.5">
+            ${topPrizeBarHtml}
             ${statusBannerHtml}
             ${champBuffBannerHtml}
             ${registrationSectionHtml}
@@ -11698,10 +11983,12 @@ async function claimScheduledPetRaceReward(seasonId) {
         const nextCoins = Number(farmState.myFarm.coins || 0) + prize.coins;
         const nextExp = Number(farmState.myFarm.exp || 0) + gainExp;
         const nextSnacks = Math.max(0, Number(farmState.myFarm.snacks || 0)) + prize.snacks;
+        const nextChests = getMyPetChestCount() + Math.max(0, Math.floor(Number(prize.chests || 0)));
 
         farmState.myFarm.coins = nextCoins;
         farmState.myFarm.exp = nextExp;
         farmState.myFarm.snacks = nextSnacks;
+        farmState.myFarm.petChests = nextChests;
         farmState.myFarm.updatedAt = nowTs;
 
         await Promise.all([
@@ -11710,6 +11997,7 @@ async function claimScheduledPetRaceReward(seasonId) {
                 coins: nextCoins,
                 exp: nextExp,
                 snacks: nextSnacks,
+                petChests: nextChests,
                 updatedAt: nowTs
             }),
             syncFarmLightIndex(myPid, farmState.nickname, nextExp)
@@ -12031,7 +12319,7 @@ function runLocalMultiPetRaceSimulation(instant = false) {
         const topScore = Math.max(1, top5[0].score);
         const rowsHtml = top5.map((r, i) => {
             const rank = i + 1;
-            const rankTitle = i === 0 ? '🥇冠軍' : (i === 1 ? '🥈亞軍' : (i === 2 ? '🥉季軍' : `${rank}️⃣第${rank}名`));
+            const rankTitle = i === 0 ? '🥇第1名' : (i === 1 ? '🥈第2名' : (i === 2 ? '🥉第3名' : `${rank}️⃣第${rank}名`));
             const prize = PET_RACE_PRIZE_TABLE[rank] || { coins: 50, exp: 5 };
             const icon = r.petType === 'relay_3' ? '🤝' : getPetSpeciesIcon(r.petType);
             const pct = Math.max(42, Math.min(100, Math.round((r.score / topScore) * 100)));
@@ -12047,8 +12335,7 @@ function runLocalMultiPetRaceSimulation(instant = false) {
                         <span class="text-[11px] font-black text-[#4a3228] shrink-0 tabular-nums">${r.score.toFixed(2)} 公里</span>
                     </div>
                     <div class="flex items-center justify-between gap-1.5 text-[10px] font-black text-[#5a3e2b]">
-                        <span class="tabular-nums flex items-center flex-wrap">${statusPill}⚡${r.speed} 🏃${r.agility} ❤️${r.stamina}</span>
-                        <span class="text-[9px] font-bold text-[#785c46] shrink-0">獎勵：${prize.coins}金幣+${prize.exp}EXP${rank === 1 ? '+金幣1%(2天)' : ''}</span>
+                        <span class="tabular-nums flex items-center gap-1.5 flex-wrap">${statusPill}<span>⚡${r.speed}</span><span>🏃${r.agility}</span><span>❤️${r.stamina}</span></span>
                     </div>
                     <div class="w-full h-1.5 rounded-full bg-[#f5e7cc] overflow-hidden">
                         <div class="h-full rounded-full ${r.isMe ? 'bg-gradient-to-r from-[#ff758f] to-[#e06883]' : 'bg-[#f59e0b]'}" style="width: ${pct}%;"></div>
