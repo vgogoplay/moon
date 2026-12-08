@@ -9740,11 +9740,14 @@ function updateGardenBagBadge() {
     }
 }
 
-// 寶箱內容物抽取：98% 機率獲得隨機 1~5 個寵物零食，2% 機率獲得隨機 1 件寵物服飾（一般款隨機 1 項 +1、稀有款起始隨機 2 項 +1 並有 5% 全能力 +1）
+// 寶箱內容物抽取：95% 機率獲得隨機 1~5 個寵物零食，5% 機率獲得隨機 1 件一般款寵物服飾（不含稀有款，隨機 1 項能力 +1、5% 雙能力 +1）
 function rollSinglePetRaceChestReward() {
-    const isGearHit = Math.random() < 0.02; // 2% 服飾機率
-    if (isGearHit && Array.isArray(PET_GEAR_CATALOG) && PET_GEAR_CATALOG.length > 0) {
-        const pickedCfg = PET_GEAR_CATALOG[Math.floor(Math.random() * PET_GEAR_CATALOG.length)];
+    const isGearHit = Math.random() < 0.05; // 5% 服飾機率
+    const normalGearPool = Array.isArray(PET_GEAR_CATALOG)
+        ? PET_GEAR_CATALOG.filter(g => g && !g.isRareItem)
+        : [];
+    if (isGearHit && normalGearPool.length > 0) {
+        const pickedCfg = normalGearPool[Math.floor(Math.random() * normalGearPool.length)];
         const rolledStats = rollRandomPetGearStats(pickedCfg);
         return {
             kind: 'gear',
@@ -9893,7 +9896,7 @@ function renderGardenBagModal() {
                                     ×${chestCount}
                                 </span>
                             </div>
-                            <div class="text-[10px] font-bold text-[#6e503b]">內含寵物零食 1～5 個（98%）或隨機寵物服飾（2%）</div>
+                            <div class="text-[10px] font-bold text-[#6e503b]">內含寵物零食 1～5 個（95%）或隨機寵物服飾（5%）</div>
                         </div>
                     </div>
                 </div>
