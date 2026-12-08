@@ -136,7 +136,7 @@ function renderHomeFateWall(forceRender = false) {
 }
 
 // ==================== 前台首頁：即時統計下拉切換（預設僅讀取男／女人數統計；切換時按需讀取 MBTI 與 北中南東地區分布） ====================
-const HOME_STATS_COOLDOWN_MS = 180000;
+const HOME_STATS_COOLDOWN_MS = 86400000;
 let lastHomeStatsRenderTs = 0;
 let currentHomeStatsDimension = 'gender';
 const homeStatsCategoryCache = {
@@ -186,8 +186,26 @@ async function onHomeStatsDimensionChange(dimension) {
 }
 window.onHomeStatsDimensionChange = onHomeStatsDimensionChange;
 
+function getCurrentStats2100SlotId() {
+    if (typeof CloudSync !== 'undefined' && typeof CloudSync.getLatestStats2100Slot === 'function') {
+        return CloudSync.getLatestStats2100Slot(Date.now()).slotId;
+    }
+    const taipeiNow = new Date(Date.now() + 8 * 60 * 60 * 1000);
+    let slotUtcMs = Date.UTC(taipeiNow.getUTCFullYear(), taipeiNow.getUTCMonth(), taipeiNow.getUTCDate(), 21 - 8, 0, 0, 0);
+    if (taipeiNow.getUTCHours() < 21) slotUtcMs -= 24 * 60 * 60 * 1000;
+    const st = new Date(slotUtcMs + 8 * 60 * 60 * 1000);
+    return `${st.getUTCFullYear()}-${String(st.getUTCMonth() + 1).padStart(2, '0')}-${String(st.getUTCDate()).padStart(2, '0')}_2100`;
+}
+
 function isValidPublicStatBucket(category, bucket) {
     if (!bucket || typeof bucket !== 'object') return false;
+    const isLocalSandbox = (typeof CloudSync !== 'undefined' && typeof CloudSync.isLocalSandboxMode === 'function')
+        ? CloudSync.isLocalSandboxMode()
+        : false;
+    if (!isLocalSandbox) {
+        const expectedSlotId = getCurrentStats2100SlotId();
+        if (String(bucket.slotId || '') !== expectedSlotId) return false;
+    }
     if (category === 'gender') {
         const m = Number(bucket.male || 0);
         const f = Number(bucket.female || 0);
@@ -342,7 +360,7 @@ function renderHomeStatsCharts(forceRender = false) {
 
     totalBadge.textContent = `總計 ${displayTotalCount} 人`;
     const ratioTag = document.getElementById('genderRatioSummaryTag');
-    if (ratioTag) ratioTag.textContent = `男 ${maleCount} 女 ${femaleCount}`;
+    if (ratioTag) ratioTag.textContent = `男 ${maleCount} 女 ${femaleCount}（每日 21:00 更新）`;
     const statMaleText = document.getElementById('statMaleText');
     const statFemaleText = document.getElementById('statFemaleText');
     const statMaleBar = document.getElementById('statMaleBar');
