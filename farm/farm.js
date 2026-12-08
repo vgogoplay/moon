@@ -4612,16 +4612,16 @@ function getPetColorPalette(petType, colorId = '') {
     return found || list[0];
 }
 
-// ==================== 🎩 寵物裝備系統（先開放帽子・衣服・每件 10,000 金幣・購買隨機 +1 能力，5% 機率雙能力 +1） ====================
+// ==================== 🎩 寵物裝備系統（先開放帽子・衣服・一般每件 8,000 金幣・稀有每件 50,000 金幣・購買隨機 +1 能力，5% 機率雙能力 +1） ====================
 const PET_GEAR_CATALOG = [
     // 帽子（hat）
-    { id: 'hat_straw',     slot: 'hat',    name: '牧場草帽',     icon: '👒', price: 10000, desc: '陽光牧場風草帽' },
-    { id: 'hat_sakura',    slot: 'hat',    name: '櫻花貝雷帽',   icon: '🌸', price: 10000, desc: '粉嫩和風貝雷帽' },
-    { id: 'hat_crown',     slot: 'hat',    name: '黃金小皇冠',   icon: '👑', price: 10000, desc: '閃耀尊榮小皇冠' },
+    { id: 'hat_straw',     slot: 'hat',    name: '牧場草帽',     icon: '👒', price: 8000,  isRareItem: false, desc: '陽光牧場風草帽' },
+    { id: 'hat_sakura',    slot: 'hat',    name: '櫻花貝雷帽',   icon: '🌸', price: 8000,  isRareItem: false, desc: '粉嫩和風貝雷帽' },
+    { id: 'hat_crown',     slot: 'hat',    name: '黃金小皇冠',   icon: '👑', price: 50000, isRareItem: true,  desc: '隨機2種能力+1' },
     // 衣服（outfit）
-    { id: 'outfit_farmer', slot: 'outfit', name: '丹寧小吊帶褲', icon: '👖', price: 10000, desc: '耐跑牧場工作服' },
-    { id: 'outfit_haori',  slot: 'outfit', name: '和風紅白羽織', icon: '👘', price: 10000, desc: '神社祭典小羽織' },
-    { id: 'outfit_cape',   slot: 'outfit', name: '星光疾風披風', icon: '🦸', price: 10000, desc: '輕盈飛揚小披風' }
+    { id: 'outfit_farmer', slot: 'outfit', name: '丹寧小吊帶褲', icon: '👖', price: 8000,  isRareItem: false, desc: '耐跑牧場工作服' },
+    { id: 'outfit_haori',  slot: 'outfit', name: '和風紅白羽織', icon: '👘', price: 8000,  isRareItem: false, desc: '神社祭典小羽織' },
+    { id: 'outfit_cape',   slot: 'outfit', name: '星光疾風披風', icon: '🦸', price: 50000, isRareItem: true,  desc: '隨機2種能力+1' }
 ];
 
 const PET_GEAR_SLOT_LABELS = {
@@ -4633,6 +4633,17 @@ function getPetGearConfig(gearId) {
     if (!gearId) return null;
     const cleanId = (typeof gearId === 'object') ? String(gearId.cfgId || gearId.gearId || '') : String(gearId);
     return PET_GEAR_CATALOG.find(g => g.id === cleanId.trim()) || null;
+}
+
+function isPetGearConsideredRare(itemOrStats, cfg = null) {
+    const resolvedCfg = cfg || (itemOrStats ? getPetGearConfig(itemOrStats.cfgId || itemOrStats.id) : null);
+    const sumStats = itemOrStats
+        ? (Number(itemOrStats.speed || 0) + Number(itemOrStats.agility || 0) + Number(itemOrStats.stamina || 0))
+        : 0;
+    if (resolvedCfg && resolvedCfg.isRareItem) {
+        return sumStats >= 3; // 稀有款本身起始為 2 項能力 +1，觸發 5% 則為 3 項各 +1
+    }
+    return sumStats >= 2;
 }
 
 function formatPetGearBonusText(statsObj) {
@@ -4653,9 +4664,17 @@ function rollRandomPetGearStats(cfg) {
         keys[i] = keys[j];
         keys[j] = tmp;
     }
-    const isDoubleLucky = Math.random() < 0.05; // 5% 機率隨機 2 項能力 +1，否則隨機 1 項能力 +1
-    const pickedKeys = isDoubleLucky ? keys.slice(0, 2) : keys.slice(0, 1);
-    const out = { speed: 0, agility: 0, stamina: 0, isDoubleLucky };
+    const isLuckyHit = Math.random() < 0.05;
+    if (cfg && cfg.isRareItem) {
+        // 稀有裝備（黃金小皇冠 / 星光疾風披風）：起始隨機 2 種能力 +1，5% 機率各能力 +1（3 種全 +1）
+        const pickedKeys = isLuckyHit ? keys.slice(0, 3) : keys.slice(0, 2);
+        const out = { speed: 0, agility: 0, stamina: 0, isDoubleLucky: isLuckyHit, isAllThreeLucky: isLuckyHit };
+        pickedKeys.forEach(k => { out[k] = 1; });
+        return out;
+    }
+    // 一般裝備：起始隨機 1 種能力 +1，5% 機率隨機 2 種能力 +1
+    const pickedKeys = isLuckyHit ? keys.slice(0, 2) : keys.slice(0, 1);
+    const out = { speed: 0, agility: 0, stamina: 0, isDoubleLucky: isLuckyHit, isAllThreeLucky: false };
     pickedKeys.forEach(k => { out[k] = 1; });
     return out;
 }
@@ -5622,10 +5641,15 @@ async function buyPetGearItem(gearId) {
             updatedAt: nowTs
         });
 
-        if (rolled.isDoubleLucky) {
+        if (rolled.isAllThreeLucky) {
+            showFarmToast(
+                '🌟 5% 奇蹟全能力覺醒！',
+                `恭喜獲得【${cfg.icon} ${cfg.name}】，觸發 5% 奇蹟【各能力 +1】（${bonusText}）！快去「🐾 寵物 → 👗 換裝」穿戴吧！`
+            );
+        } else if (rolled.isDoubleLucky) {
             showFarmToast(
                 '🌟 獲得稀有服飾！',
-                `恭喜獲得【${cfg.icon} ${cfg.name}（稀有）】，附加能力：【${bonusText}】！快去「🐾 寵物 → 👗 換裝」穿戴吧！`
+                `恭喜獲得【${cfg.icon} ${cfg.name}】，附加能力：【${bonusText}】！快去「🐾 寵物 → 👗 換裝」穿戴吧！`
             );
         } else {
             showFarmToast(
@@ -5727,10 +5751,13 @@ function renderPetEquipmentTabHtml(myPets, nowTs) {
         const equippedItem = eq[slot];
         const cfg = equippedItem ? getPetGearConfig(equippedItem.cfgId) : null;
         const statLabel = equippedItem ? formatPetGearBonusText(equippedItem) : '';
-        const isEquippedRare = equippedItem && (Number(equippedItem.speed || 0) + Number(equippedItem.agility || 0) + Number(equippedItem.stamina || 0)) >= 2;
+        const isEquippedRare = equippedItem && isPetGearConsideredRare(equippedItem, cfg);
         return `
             <div class="p-2 rounded-xl bg-white border-2 border-[#6b4430] flex flex-col items-center text-center space-y-1">
-                <div class="text-[10px] font-black text-[#8f4452]">${PET_GEAR_SLOT_LABELS[slot]}</div>
+                <div class="flex items-center justify-center gap-1 flex-wrap">
+                    <span class="text-[10px] font-black text-[#8f4452]">${PET_GEAR_SLOT_LABELS[slot]}</span>
+                    ${(cfg && cfg.isRareItem) ? `<span class="px-1 py-0.2 rounded bg-amber-200 border border-amber-500 text-[8px] font-black text-amber-900">(稀有)</span>` : ''}
+                </div>
                 <div class="text-xl leading-none py-0.5">${cfg ? cfg.icon : '⬜'}</div>
                 <div class="flex items-center justify-center gap-1 w-full min-w-0">
                     <span class="text-[10px] font-black text-[#4a3228] truncate">${cfg ? escapeHtml(cfg.name) : '未穿戴'}</span>
@@ -5777,7 +5804,7 @@ function renderPetEquipmentTabHtml(myPets, nowTs) {
             ${filteredBagItems.map(item => {
                 const cfg = getPetGearConfig(item.cfgId);
                 const statTxt = formatPetGearBonusText(item);
-                const isDouble = (Number(item.speed || 0) + Number(item.agility || 0) + Number(item.stamina || 0)) >= 2;
+                const isDouble = isPetGearConsideredRare(item, cfg);
                 const isWornHere = Boolean(item._isEquipped);
                 const cardBorderCls = isWornHere
                     ? 'border-emerald-600 bg-emerald-50/45'
@@ -5787,6 +5814,7 @@ function renderPetEquipmentTabHtml(myPets, nowTs) {
                         <div class="flex flex-col items-center space-y-0.5 w-full">
                             <div class="flex items-center justify-center gap-1 flex-wrap">
                                 <span class="px-1 py-0.2 rounded bg-[#f5e7cc] text-[8px] font-black text-[#6e503b]">${PET_GEAR_SLOT_LABELS[cfg.slot]}</span>
+                                ${cfg.isRareItem ? `<span class="px-1 py-0.2 rounded bg-amber-200 border border-amber-500 text-[8px] font-black text-amber-900">(稀有)</span>` : ''}
                                 ${isWornHere ? `<span class="px-1 py-0.2 rounded bg-emerald-100 border border-emerald-600 text-[8px] font-black text-emerald-800">穿戴中</span>` : ''}
                             </div>
                             <span class="text-2xl py-0.5">${cfg.icon}</span>
@@ -6386,17 +6414,20 @@ function renderPetShopModal() {
                     return `
                         <div class="p-2 rounded-2xl bg-white border-2 border-[#6b4430] shadow-[0_2px_0_#4d2f20] flex flex-col items-center text-center justify-between space-y-1">
                             <div class="flex flex-col items-center space-y-0.5 w-full">
-                                <span class="px-1.5 py-0.2 rounded bg-[#f5e7cc] text-[9px] font-black text-[#6e503b]">${PET_GEAR_SLOT_LABELS[cfg.slot]}</span>
+                                <div class="flex items-center justify-center gap-1 flex-wrap">
+                                    <span class="px-1.5 py-0.2 rounded bg-[#f5e7cc] text-[9px] font-black text-[#6e503b]">${PET_GEAR_SLOT_LABELS[cfg.slot]}</span>
+                                </div>
                                 <span class="text-2xl sm:text-3xl py-0.5">${cfg.icon}</span>
                                 <div class="text-[11px] font-black text-[#4a3228] truncate w-full">${escapeHtml(cfg.name)}</div>
-                                <div class="text-[9px] font-bold text-[#6e503b] leading-tight line-clamp-1">${escapeHtml(cfg.desc)}</div>
+                                ${cfg.isRareItem ? `<div class="text-[9px] font-bold text-[#8f4452] leading-tight">${escapeHtml(cfg.desc)}</div>` : ''}
                                 ${ownedBag > 0
                                     ? `<span class="px-1.5 py-0.2 rounded bg-emerald-100 border border-emerald-600 text-[9px] font-black text-emerald-800">持有 ${ownedBag} 件</span>`
                                     : `<span class="text-[9px] font-bold text-gray-400">衣櫃 0 件</span>`}
+                                ${cfg.isRareItem ? `<span class="px-1.5 py-0.2 rounded bg-amber-200 border border-amber-500 text-[9px] font-black text-amber-900">(稀有)</span>` : ''}
                             </div>
                             <button type="button" onclick="buyPetGearItem('${cfg.id}')"
                                 class="w-full py-1.5 px-1 rounded-xl bg-gradient-to-b from-[#ffe27a] to-[#f4c44e] hover:opacity-95 border-2 border-[#593a28] text-[10px] font-black text-[#4a3228] shadow-2xs leading-tight">
-                                🪙 ${cfg.price} 購買
+                                🪙 ${cfg.price >= 10000 && cfg.price % 10000 === 0 ? `${cfg.price / 10000}萬` : `${cfg.price}元`}
                             </button>
                         </div>
                     `;
