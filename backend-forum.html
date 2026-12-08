@@ -324,16 +324,6 @@
                         <button type="button" id="clearAdminForumSearchBtn" onclick="clearAdminForumSearch()" class="hidden text-gray-400 hover:text-rose-600 font-bold px-1">✕</button>
                     </div>
 
-                    <div class="admin-field-box !py-1.5 !px-3 flex items-center gap-1.5">
-                        <span class="text-[#8f4452] font-bold shrink-0">每頁：</span>
-                        <select id="adminForumPerPageSelect" onchange="onAdminForumPerPageChange(this.value)" class="h-7 px-2 admin-input-box font-bold text-[#8f4452]">
-                            <option value="5" selected>5 篇</option>
-                            <option value="10">10 篇</option>
-                            <option value="20">20 篇</option>
-                            <option value="50">50 篇</option>
-                        </select>
-                    </div>
-
                     <button type="button" id="adminForumRefreshBtn" onclick="refreshAdminForumIndex(true)" class="px-3.5 py-2.5 rounded-xl bg-white border border-pink-300 text-[#8f4452] font-semibold hover:bg-pink-50 transition">
                         ↻ 刷新列表
                     </button>
@@ -483,7 +473,7 @@
     <script src="shared/cloud-store.js?v=20261205opt2"></script>
     <!-- 後台共用狀態與頁面模組 -->
     <script src="backend/state.js?v=20261129agerange"></script>
-    <script src="backend/forum.js?v=20261208raceadm10"></script>
+    <script src="backend/forum.js?v=20261208raceadm11"></script>
     <!-- 渲染左側選單與登入驗證 -->
     <script src="backend/layout.js?v=20261129agerange"></script>
 </body>

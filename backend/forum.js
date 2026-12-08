@@ -9,7 +9,7 @@ let adminForumIndexList = [];
 let adminForumTagFilter = 'ALL';
 let adminForumSearchKeyword = '';
 let adminForumCurrentPage = 1;
-let adminForumPerPage = 5;
+let adminForumPerPage = '5';
 
 let selectedAdminForumPostId = '';
 let selectedAdminForumPostDetail = null;
@@ -35,6 +35,91 @@ function escapeForumAdminHtml(str) {
         .replace(/>/g, '&gt;')
         .replace(/"/g, '&quot;')
         .replace(/'/g, '&#39;');
+}
+
+function buildAdminPaginationBarHtml({
+    totalItems = 0,
+    currentPage = 1,
+    pageSize = '5',
+    unitLabel = '人',
+    sizeLabelPrefix = '顯示人數：',
+    onPageFn = 'goToAdminForumPage',
+    onSizeFn = 'onAdminForumPerPageChange'
+}) {
+    const sizeStr = String(pageSize || '5');
+    const isShowAll = sizeStr === 'all';
+    const numericPageSize = isShowAll ? Math.max(1, totalItems) : Math.max(1, parseInt(sizeStr, 10) || 5);
+    const totalPages = isShowAll ? 1 : Math.max(1, Math.ceil(totalItems / numericPageSize));
+    const safePage = Math.max(1, Math.min(totalPages, parseInt(currentPage, 10) || 1));
+
+    const sizeQuickBtnsHtml = [
+        { val: '5', label: `5 ${unitLabel}` },
+        { val: '10', label: `10 ${unitLabel}` },
+        { val: '50', label: `50 ${unitLabel}` },
+        { val: 'all', label: '全部' }
+    ].map(opt => {
+        const active = sizeStr === opt.val;
+        return `<button type="button" onclick="${onSizeFn}('${opt.val}')" class="px-2.5 h-7 rounded-lg font-bold transition ${active ? 'bg-[#c96a7b] text-white shadow-sm' : 'bg-white border border-pink-300 text-[#8f4452] hover:bg-pink-100'}">${opt.label}</button>`;
+    }).join('');
+
+    if (totalItems === 0) {
+        return `
+            <div class="flex flex-wrap items-center justify-between gap-2 text-[11px]">
+                <span class="text-gray-400">共 0 ${unitLabel}資料</span>
+                <div class="flex flex-wrap items-center gap-1.5 bg-white px-2.5 py-1 rounded-xl border border-pink-200">
+                    <span class="text-gray-500 font-bold">${sizeLabelPrefix}</span>
+                    ${sizeQuickBtnsHtml}
+                </div>
+            </div>
+        `;
+    }
+
+    const startIdx = isShowAll ? 0 : (safePage - 1) * numericPageSize;
+    const showFrom = startIdx + 1;
+    const showTo = isShowAll ? totalItems : Math.min(startIdx + numericPageSize, totalItems);
+
+    const pageBtns = [];
+    for (let p = 1; p <= totalPages; p++) {
+        if (p === 1 || p === totalPages || Math.abs(p - safePage) <= 1) {
+            const isCur = p === safePage;
+            pageBtns.push(`
+                <button type="button" onclick="${onPageFn}(${p})" class="min-w-[30px] h-7 px-2 rounded-lg font-bold transition ${isCur ? 'bg-[#c96a7b] text-white shadow-sm' : 'bg-white border border-pink-200 text-[#8f4452] hover:bg-pink-50'}">
+                    ${p}
+                </button>
+            `);
+        } else if (pageBtns[pageBtns.length - 1] !== '<span class="px-1 text-gray-400">...</span>') {
+            pageBtns.push('<span class="px-1 text-gray-400">...</span>');
+        }
+    }
+
+    const modeSummaryText = isShowAll
+        ? `目前已顯示全部 <strong>${totalItems}</strong> ${unitLabel}`
+        : `第 <strong>${safePage}</strong> / ${totalPages} 頁，每頁 ${numericPageSize} ${unitLabel}`;
+
+    return `
+        <div class="flex flex-wrap items-center justify-between gap-2 text-[11px]">
+            <div class="text-gray-600 font-medium">
+                顯示第 <strong class="text-[#8f4452]">${showFrom}～${showTo}</strong> ${unitLabel}，共 <strong class="text-[#8f4452]">${totalItems}</strong> ${unitLabel}（${modeSummaryText}）
+            </div>
+            <div class="flex flex-wrap items-center gap-2">
+                <div class="flex flex-wrap items-center gap-1.5 bg-white px-2.5 py-1 rounded-xl border border-pink-200">
+                    <span class="text-gray-500 font-bold">${sizeLabelPrefix}</span>
+                    ${sizeQuickBtnsHtml}
+                </div>
+                ${isShowAll ? '' : `
+                    <div class="flex flex-wrap items-center gap-1.5">
+                        <button type="button" onclick="${onPageFn}(${safePage - 1})" ${safePage <= 1 ? 'disabled' : ''} class="px-2.5 h-7 rounded-lg bg-white border border-pink-200 text-[#8f4452] font-semibold hover:bg-pink-50 disabled:opacity-40 disabled:cursor-not-allowed">
+                            ◀ 上一頁
+                        </button>
+                        ${pageBtns.join('')}
+                        <button type="button" onclick="${onPageFn}(${safePage + 1})" ${safePage >= totalPages ? 'disabled' : ''} class="px-2.5 h-7 rounded-lg bg-white border border-pink-200 text-[#8f4452] font-semibold hover:bg-pink-50 disabled:opacity-40 disabled:cursor-not-allowed">
+                            下一頁 ▶
+                        </button>
+                    </div>
+                `}
+            </div>
+        </div>
+    `;
 }
 
 function formatAdminForumTime(ts) {
@@ -232,8 +317,8 @@ function clearAdminForumSearch() {
 }
 
 function onAdminForumPerPageChange(val) {
-    const parsed = parseInt(val, 10);
-    adminForumPerPage = [5, 10, 20, 50].includes(parsed) ? parsed : 5;
+    const strVal = String(val || '5');
+    adminForumPerPage = ['5', '10', '50', 'all'].includes(strVal) ? strVal : '5';
     adminForumCurrentPage = 1;
     renderAdminForumList();
 }
@@ -323,12 +408,14 @@ function renderAdminForumList() {
         countTextEl.textContent = `符合 ${filtered.length} 篇`;
     }
 
-    const totalPages = Math.max(1, Math.ceil(filtered.length / adminForumPerPage));
+    const isForumShowAll = String(adminForumPerPage) === 'all';
+    const numericForumPerPage = isForumShowAll ? Math.max(1, filtered.length) : Math.max(1, parseInt(adminForumPerPage, 10) || 5);
+    const totalPages = isForumShowAll ? 1 : Math.max(1, Math.ceil(filtered.length / numericForumPerPage));
     if (adminForumCurrentPage > totalPages) adminForumCurrentPage = totalPages;
     if (adminForumCurrentPage < 1) adminForumCurrentPage = 1;
 
-    const startIdx = (adminForumCurrentPage - 1) * adminForumPerPage;
-    const pageItems = filtered.slice(startIdx, startIdx + adminForumPerPage);
+    const startIdx = isForumShowAll ? 0 : (adminForumCurrentPage - 1) * numericForumPerPage;
+    const pageItems = isForumShowAll ? filtered : filtered.slice(startIdx, startIdx + numericForumPerPage);
 
     if (pageItems.length === 0) {
         listEl.innerHTML = `<div class="p-8 text-center text-xs text-gray-400">目前沒有符合條件的討論區文章</div>`;
@@ -381,23 +468,15 @@ function renderAdminForumList() {
     }
 
     if (paginationEl) {
-        if (filtered.length <= adminForumPerPage && totalPages <= 1) {
-            paginationEl.innerHTML = `<span class="text-gray-500">共 ${filtered.length} 篇文章</span>`;
-        } else {
-            const showFrom = filtered.length === 0 ? 0 : startIdx + 1;
-            const showTo = Math.min(startIdx + adminForumPerPage, filtered.length);
-            paginationEl.innerHTML = `
-                <span class="text-gray-500">顯示 ${showFrom}～${showTo} 篇（第 ${adminForumCurrentPage}/${totalPages} 頁）</span>
-                <div class="flex items-center gap-1.5">
-                    <button type="button" onclick="goToAdminForumPage(${adminForumCurrentPage - 1})" ${adminForumCurrentPage <= 1 ? 'disabled' : ''} class="px-2.5 py-1 rounded-lg bg-white border border-pink-200 text-[#8f4452] font-bold hover:bg-pink-50 disabled:opacity-40">
-                        ◀ 上一頁
-                    </button>
-                    <button type="button" onclick="goToAdminForumPage(${adminForumCurrentPage + 1})" ${adminForumCurrentPage >= totalPages ? 'disabled' : ''} class="px-2.5 py-1 rounded-lg bg-white border border-pink-200 text-[#8f4452] font-bold hover:bg-pink-50 disabled:opacity-40">
-                        下一頁 ▶
-                    </button>
-                </div>
-            `;
-        }
+        paginationEl.innerHTML = buildAdminPaginationBarHtml({
+            totalItems: filtered.length,
+            currentPage: adminForumCurrentPage,
+            pageSize: adminForumPerPage,
+            unitLabel: '篇',
+            sizeLabelPrefix: '顯示篇數：',
+            onPageFn: 'goToAdminForumPage',
+            onSizeFn: 'onAdminForumPerPageChange'
+        });
     }
 }
 
@@ -1223,8 +1302,10 @@ let adminPetRaceState = {
     latestSettledSeasonId: '',
     selectedHistorySeasonId: '',
     selectedDayMode: 'AUTO', // 'AUTO' | 'WED' | 'SAT'
-    entriesPage: 1,          // 1: 1~5, 2: 6~10
-    top10Page: 1,            // 1: 1~5, 2: 6~10
+    entriesPage: 1,
+    entriesPageSize: '5',    // '5' | '10' | '50' | 'all'
+    top10Page: 1,
+    top10PageSize: '5',      // '5' | '10' | '50' | 'all'
     isBusy: false
 };
 
@@ -1498,16 +1579,36 @@ function onAdminPetRaceDayModeChange(mode) {
 window.onAdminPetRaceDayModeChange = onAdminPetRaceDayModeChange;
 
 function setAdminPetRaceEntriesPage(page) {
-    adminPetRaceState.entriesPage = page === 2 ? 2 : 1;
+    const p = parseInt(page, 10);
+    if (isNaN(p) || p < 1) return;
+    adminPetRaceState.entriesPage = p;
     renderAdminPetRacePanel();
 }
 window.setAdminPetRaceEntriesPage = setAdminPetRaceEntriesPage;
 
+function onAdminPetRaceEntriesPageSizeChange(val) {
+    const s = String(val || '5');
+    adminPetRaceState.entriesPageSize = ['5', '10', '50', 'all'].includes(s) ? s : '5';
+    adminPetRaceState.entriesPage = 1;
+    renderAdminPetRacePanel();
+}
+window.onAdminPetRaceEntriesPageSizeChange = onAdminPetRaceEntriesPageSizeChange;
+
 function setAdminPetRaceTop10Page(page) {
-    adminPetRaceState.top10Page = page === 2 ? 2 : 1;
+    const p = parseInt(page, 10);
+    if (isNaN(p) || p < 1) return;
+    adminPetRaceState.top10Page = p;
     renderAdminPetRacePanel();
 }
 window.setAdminPetRaceTop10Page = setAdminPetRaceTop10Page;
+
+function onAdminPetRaceTop10PageSizeChange(val) {
+    const s = String(val || '5');
+    adminPetRaceState.top10PageSize = ['5', '10', '50', 'all'].includes(s) ? s : '5';
+    adminPetRaceState.top10Page = 1;
+    renderAdminPetRacePanel();
+}
+window.onAdminPetRaceTop10PageSizeChange = onAdminPetRaceTop10PageSizeChange;
 
 async function refreshAdminPetRacePanel(showFeedback = false) {
     const btn = document.getElementById('adminPetRaceRefreshBtn');
@@ -1621,16 +1722,19 @@ function renderAdminPetRacePanel() {
         countBadge.textContent = `${entryList.length} ${isDuoSeason ? '組' : '筆'}報名`;
     }
 
-    // 左側報名名單分頁：第一頁（1～5）、第二頁（6～10）
-    const entryPage = adminPetRaceState.entriesPage === 2 ? 2 : 1;
-    const entryStartIdx = entryPage === 2 ? 5 : 0;
-    const pagedEntries = entryList.slice(entryStartIdx, entryStartIdx + 5);
+    // 左側報名名單分頁（支援 5 人 / 10 人 / 50 人 / 全部 與頁碼切換）
+    const entrySizeStr = String(adminPetRaceState.entriesPageSize || '5');
+    const isEntryShowAll = entrySizeStr === 'all';
+    const numericEntrySize = isEntryShowAll ? Math.max(1, entryList.length) : Math.max(1, parseInt(entrySizeStr, 10) || 5);
+    const totalEntryPages = isEntryShowAll ? 1 : Math.max(1, Math.ceil(entryList.length / numericEntrySize));
+    if (adminPetRaceState.entriesPage > totalEntryPages) adminPetRaceState.entriesPage = totalEntryPages;
+    if (adminPetRaceState.entriesPage < 1) adminPetRaceState.entriesPage = 1;
+    const entryStartIdx = isEntryShowAll ? 0 : (adminPetRaceState.entriesPage - 1) * numericEntrySize;
+    const pagedEntries = isEntryShowAll ? entryList : entryList.slice(entryStartIdx, entryStartIdx + numericEntrySize);
 
     if (entriesListEl) {
         if (entryList.length === 0) {
             entriesListEl.innerHTML = `<div class="p-4 text-center text-xs text-gray-400">目前尚無玩家報名本期${isDuoSeason ? '雙人組隊' : '單人'}賽事（若現在手動完成比賽，系統將自動補入園區示範選手湊滿前 10 名）</div>`;
-        } else if (pagedEntries.length === 0) {
-            entriesListEl.innerHTML = `<div class="p-4 text-center text-xs text-gray-400">第二頁（第 6～10 名額）目前尚無玩家報名，目前共有 ${entryList.length} ${isDuoSeason ? '組' : '筆'}報名。</div>`;
         } else {
             entriesListEl.innerHTML = pagedEntries.map((e, i) => {
                 const seqNum = entryStartIdx + i + 1;
@@ -1657,19 +1761,16 @@ function renderAdminPetRacePanel() {
 
     if (entriesPagEl) {
         entriesPagEl.innerHTML = `
-            <div class="grid grid-cols-2 gap-1.5">
-                <button type="button" onclick="setAdminPetRaceEntriesPage(1)"
-                    class="py-1.5 px-2 rounded-xl border text-xs font-bold transition ${entryPage === 1
-                        ? 'bg-amber-100 border-amber-400 text-[#8f4452] shadow-2xs'
-                        : 'bg-white hover:bg-amber-50/60 border-gray-200 text-gray-600'}">
-                    第一頁（1～5名）
-                </button>
-                <button type="button" onclick="setAdminPetRaceEntriesPage(2)"
-                    class="py-1.5 px-2 rounded-xl border text-xs font-bold transition ${entryPage === 2
-                        ? 'bg-amber-100 border-amber-400 text-[#8f4452] shadow-2xs'
-                        : 'bg-white hover:bg-amber-50/60 border-gray-200 text-gray-600'}">
-                    第二頁（6～10名）
-                </button>
+            <div class="p-2.5 rounded-xl bg-amber-50/50 border border-amber-200/80">
+                ${buildAdminPaginationBarHtml({
+                    totalItems: entryList.length,
+                    currentPage: adminPetRaceState.entriesPage,
+                    pageSize: entrySizeStr,
+                    unitLabel: isDuoSeason ? '組' : '人',
+                    sizeLabelPrefix: isDuoSeason ? '顯示組數：' : '顯示人數：',
+                    onPageFn: 'setAdminPetRaceEntriesPage',
+                    onSizeFn: 'onAdminPetRaceEntriesPageSizeChange'
+                })}
             </div>
         `;
     }
@@ -1717,75 +1818,73 @@ function renderAdminPetRacePanel() {
         settledMetaEl.textContent = `${targetIsDuo ? '👥雙人賽' : '🐾單人賽'}｜賽道：${targetSettled.trackName || '--'} ｜ 真實報名：${Number(targetSettled.totalParticipants || 0)} ${targetIsDuo ? '組' : '人'} ｜ 結算於 ${formatAdminForumTime(targetSettled.settledAt)}`;
     }
 
-    const topPage = adminPetRaceState.top10Page === 2 ? 2 : 1;
-    const topStartIdx = topPage === 2 ? 5 : 0;
-    const pagedTopList = settledList.slice(topStartIdx, topStartIdx + 5);
+    const topSizeStr = String(adminPetRaceState.top10PageSize || '5');
+    const isTopShowAll = topSizeStr === 'all';
+    const numericTopSize = isTopShowAll ? Math.max(1, settledList.length) : Math.max(1, parseInt(topSizeStr, 10) || 5);
+    const totalTopPages = isTopShowAll ? 1 : Math.max(1, Math.ceil(settledList.length / numericTopSize));
+    if (adminPetRaceState.top10Page > totalTopPages) adminPetRaceState.top10Page = totalTopPages;
+    if (adminPetRaceState.top10Page < 1) adminPetRaceState.top10Page = 1;
+    const topStartIdx = isTopShowAll ? 0 : (adminPetRaceState.top10Page - 1) * numericTopSize;
+    const pagedTopList = isTopShowAll ? settledList : settledList.slice(topStartIdx, topStartIdx + numericTopSize);
 
     if (top5ListEl) {
-        if (pagedTopList.length === 0) {
-            top5ListEl.innerHTML = `<div class="p-6 text-center text-xs text-gray-400">此舊場次僅記錄前 5 名，無第 6～10 名資料。</div>`;
-        } else {
-            top5ListEl.innerHTML = pagedTopList.map((r, idxInPage) => {
-                const rank = Number(r.rank || (topStartIdx + idxInPage + 1));
-                const prize = ADMIN_PET_RACE_PRIZE_MAP[rank] || { coins: 50, exp: 0, chests: 0, medal: `#${rank}` };
-                const isDuoRow = Boolean(r.isDuo && r.partnerName);
-                const icon = isDuoRow ? '👥' : getAdminPetSpeciesIcon(r.petType);
-                const isNpc = Boolean(r.isNpc);
-                const p1Claimed = !isNpc && Boolean(claimedMap[String(r.playerId)]);
-                const p2Claimed = !isNpc && isDuoRow && Boolean(claimedMap[String(r.partnerId)]);
-                const hasClaimed = isDuoRow ? (p1Claimed && p2Claimed) : p1Claimed;
-                const statusTag = isNpc
-                    ? `<span class="px-2 py-0.5 rounded-full bg-gray-100 text-gray-500 text-[10px] font-bold">園區示範</span>`
-                    : (hasClaimed
-                        ? `<span class="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-700 text-[10px] font-bold">✅ 已派獎</span>`
-                        : `<span class="px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 text-[10px] font-bold">⏳ 待派獎</span>`);
-                const upsetTag = r.upset
-                    ? `<span class="px-1.5 py-0.5 rounded bg-rose-100 text-rose-700 text-[10px] font-bold">💥 臨場失常</span>`
-                    : '';
-                const surgeTag = r.surge
-                    ? `<span class="px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-700 text-[10px] font-bold">🔥 超常爆發</span>`
-                    : '';
-                const titleHtml = isDuoRow
-                    ? `${prize.medal} ${icon}${escapeForumAdminHtml(r.petName)}＆${escapeForumAdminHtml(r.partnerPetName || '')} ${upsetTag}${surgeTag}`
-                    : `${prize.medal} ${icon}${escapeForumAdminHtml(r.petName)}&amp;<span class="text-[#8f4452]">${escapeForumAdminHtml(r.playerName)}${isNpc ? '' : ` (ID:${escapeForumAdminHtml(r.playerId)})`}</span> ${upsetTag}${surgeTag}`;
-                const duoOwnersSubHtml = isDuoRow
-                    ? `<div class="text-[10px] font-bold text-[#8f4452] truncate">👥 ${escapeForumAdminHtml(r.playerName)}${isNpc ? '' : ` (ID:${escapeForumAdminHtml(r.playerId)})`} ＆ ${escapeForumAdminHtml(r.partnerName)}${isNpc ? '' : ` (ID:${escapeForumAdminHtml(r.partnerId)})`}</div>`
-                    : '';
-                const chestText = prize.chests > 0 ? `+🎁寶箱×${prize.chests}` : '';
+        top5ListEl.innerHTML = pagedTopList.map((r, idxInPage) => {
+            const rank = Number(r.rank || (topStartIdx + idxInPage + 1));
+            const prize = ADMIN_PET_RACE_PRIZE_MAP[rank] || { coins: 50, exp: 0, chests: 0, medal: `#${rank}` };
+            const isDuoRow = Boolean(r.isDuo && r.partnerName);
+            const icon = isDuoRow ? '👥' : getAdminPetSpeciesIcon(r.petType);
+            const isNpc = Boolean(r.isNpc);
+            const p1Claimed = !isNpc && Boolean(claimedMap[String(r.playerId)]);
+            const p2Claimed = !isNpc && isDuoRow && Boolean(claimedMap[String(r.partnerId)]);
+            const hasClaimed = isDuoRow ? (p1Claimed && p2Claimed) : p1Claimed;
+            const statusTag = isNpc
+                ? `<span class="px-2 py-0.5 rounded-full bg-gray-100 text-gray-500 text-[10px] font-bold">園區示範</span>`
+                : (hasClaimed
+                    ? `<span class="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-700 text-[10px] font-bold">✅ 已派獎</span>`
+                    : `<span class="px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 text-[10px] font-bold">⏳ 待派獎</span>`);
+            const upsetTag = r.upset
+                ? `<span class="px-1.5 py-0.5 rounded bg-rose-100 text-rose-700 text-[10px] font-bold">💥 臨場失常</span>`
+                : '';
+            const surgeTag = r.surge
+                ? `<span class="px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-700 text-[10px] font-bold">🔥 超常爆發</span>`
+                : '';
+            const titleHtml = isDuoRow
+                ? `${prize.medal} ${icon}${escapeForumAdminHtml(r.petName)}＆${escapeForumAdminHtml(r.partnerPetName || '')} ${upsetTag}${surgeTag}`
+                : `${prize.medal} ${icon}${escapeForumAdminHtml(r.petName)}&amp;<span class="text-[#8f4452]">${escapeForumAdminHtml(r.playerName)}${isNpc ? '' : ` (ID:${escapeForumAdminHtml(r.playerId)})`}</span> ${upsetTag}${surgeTag}`;
+            const duoOwnersSubHtml = isDuoRow
+                ? `<div class="text-[10px] font-bold text-[#8f4452] truncate">👥 ${escapeForumAdminHtml(r.playerName)}${isNpc ? '' : ` (ID:${escapeForumAdminHtml(r.playerId)})`} ＆ ${escapeForumAdminHtml(r.partnerName)}${isNpc ? '' : ` (ID:${escapeForumAdminHtml(r.partnerId)})`}</div>`
+                : '';
+            const chestText = prize.chests > 0 ? `+🎁寶箱×${prize.chests}` : '';
 
-                return `
-                    <div class="p-2.5 rounded-xl border ${isNpc ? 'bg-gray-50/70 border-gray-200' : 'bg-[#fffafb] border-pink-200'} flex items-center justify-between gap-2 text-xs">
-                        <div class="min-w-0 space-y-0.5">
-                            <div class="font-bold text-[#4a3228] truncate">
-                                ${titleHtml}
-                            </div>
-                            ${duoOwnersSubHtml}
-                            <div class="text-[10px] text-gray-600">
-                                ⚡速度 ${Number(r.speed || 0)} ｜ 🏃敏捷 ${Number(r.agility || 0)} ｜ ❤️體力 ${Number(r.stamina || 0)} ｜ 成績 <strong>${Number(r.score || 0).toFixed(2)} 公里</strong> ｜ 獎勵 ${prize.coins}金幣+${prize.exp}EXP${chestText}
-                            </div>
+            return `
+                <div class="p-2.5 rounded-xl border ${isNpc ? 'bg-gray-50/70 border-gray-200' : 'bg-[#fffafb] border-pink-200'} flex items-center justify-between gap-2 text-xs">
+                    <div class="min-w-0 space-y-0.5">
+                        <div class="font-bold text-[#4a3228] truncate">
+                            ${titleHtml}
                         </div>
-                        <div class="shrink-0">${statusTag}</div>
+                        ${duoOwnersSubHtml}
+                        <div class="text-[10px] text-gray-600">
+                            ⚡速度 ${Number(r.speed || 0)} ｜ 🏃敏捷 ${Number(r.agility || 0)} ｜ ❤️體力 ${Number(r.stamina || 0)} ｜ 成績 <strong>${Number(r.score || 0).toFixed(2)} 公里</strong> ｜ 獎勵 ${prize.coins}金幣+${prize.exp}EXP${chestText}
+                        </div>
                     </div>
-                `;
-            }).join('');
-        }
+                    <div class="shrink-0">${statusTag}</div>
+                </div>
+            `;
+        }).join('');
     }
 
     if (top10PagEl) {
         top10PagEl.innerHTML = `
-            <div class="grid grid-cols-2 gap-1.5">
-                <button type="button" onclick="setAdminPetRaceTop10Page(1)"
-                    class="py-1.5 px-2 rounded-xl border text-xs font-bold transition ${topPage === 1
-                        ? 'bg-pink-100 border-pink-400 text-[#8f4452] shadow-2xs'
-                        : 'bg-white hover:bg-pink-50/60 border-gray-200 text-gray-600'}">
-                    第一頁（1～5名）
-                </button>
-                <button type="button" onclick="setAdminPetRaceTop10Page(2)"
-                    class="py-1.5 px-2 rounded-xl border text-xs font-bold transition ${topPage === 2
-                        ? 'bg-pink-100 border-pink-400 text-[#8f4452] shadow-2xs'
-                        : 'bg-white hover:bg-pink-50/60 border-gray-200 text-gray-600'}">
-                    第二頁（6～10名）
-                </button>
+            <div class="p-2.5 rounded-xl bg-pink-50/50 border border-pink-200/80">
+                ${buildAdminPaginationBarHtml({
+                    totalItems: settledList.length,
+                    currentPage: adminPetRaceState.top10Page,
+                    pageSize: topSizeStr,
+                    unitLabel: targetIsDuo ? '組' : '人',
+                    sizeLabelPrefix: targetIsDuo ? '顯示組數：' : '顯示人數：',
+                    onPageFn: 'setAdminPetRaceTop10Page',
+                    onSizeFn: 'onAdminPetRaceTop10PageSizeChange'
+                })}
             </div>
         `;
     }
