@@ -125,8 +125,33 @@ document.addEventListener('DOMContentLoaded', async () => {
     if (!document.getElementById('tab-forum')?.classList.contains('hidden') && typeof refreshForum === 'function') {
         refreshForum();
     }
-    renderProfileForm();
+    if (typeof renderProfileForm === 'function') renderProfileForm();
     refreshAllUI();
+    if (typeof window.YuelaoLazyModules !== 'undefined') {
+        const isLoggedPlayer = Boolean(appState && appState.playerId);
+        const prewarmAll = () => {
+            window.YuelaoLazyModules.ensure([
+                'frontend/profile.js',
+                'frontend/friends-chat.js',
+                'frontend/friends-chat-extras.js',
+                'frontend/activities-lucky-auto.js',
+                'frontend/forum.js',
+                'frontend/wishes.js'
+            ]).then(() => {
+                if (typeof renderProfileForm === 'function') renderProfileForm();
+                if (typeof updateMailboxBadge === 'function') updateMailboxBadge();
+                if (typeof updateReportReplyBadge === 'function') updateReportReplyBadge();
+                if (typeof updateFriendUnreadDot === 'function') updateFriendUnreadDot();
+                if (typeof updateWishNavBadge === 'function') updateWishNavBadge();
+                if (typeof renderHomeDailyNumberMatchCard === 'function') renderHomeDailyNumberMatchCard(true);
+            }).catch(() => {});
+        };
+        if (isLoggedPlayer) {
+            prewarmAll();
+        } else {
+            setTimeout(prewarmAll, 4500);
+        }
+    }
     if (typeof syncAlreadyReadSingleMailsReceipts === 'function') {
         syncAlreadyReadSingleMailsReceipts();
     }
@@ -1066,10 +1091,15 @@ window.toggleBottomMoreMenu = toggleBottomMoreMenu;
 window.closeBottomMoreMenu = closeBottomMoreMenu;
 window.syncBottomMoreNavIndicators = syncBottomMoreNavIndicators;
 
-function switchTab(tabName) {
+async function switchTab(tabName) {
     closeBottomMoreMenu();
     document.querySelectorAll('.tab-view').forEach(el => el.classList.add('hidden'));
     document.getElementById(`tab-${tabName}`).classList.remove('hidden');
+    if (typeof window.YuelaoLazyModules !== 'undefined' && typeof window.YuelaoLazyModules.ensureForTab === 'function') {
+        try {
+            await window.YuelaoLazyModules.ensureForTab(tabName);
+        } catch (eLazy) {}
+    }
 
     const isMoreSubTab = ['profile', 'lucky-number', 'wishes'].includes(tabName);
     document.querySelectorAll('.nav-btn').forEach(btn => {
@@ -1083,6 +1113,10 @@ function switchTab(tabName) {
 
     if (tabName === 'home' && typeof renderHomeStatsCharts === 'function') {
         renderHomeStatsCharts(true);
+    }
+
+    if (tabName === 'profile' && typeof renderProfileForm === 'function') {
+        renderProfileForm();
     }
 
     if (tabName === 'forum') {
