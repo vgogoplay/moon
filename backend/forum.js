@@ -1206,17 +1206,25 @@ const ADMIN_PET_RACE_TRACK_LIST = [
 ];
 
 const ADMIN_PET_RACE_PRIZE_MAP = {
-    1: { coins: 300, exp: 30, medal: '🥇 第 1 名' },
-    2: { coins: 200, exp: 20, medal: '🥈 第 2 名' },
-    3: { coins: 150, exp: 15, medal: '🥉 第 3 名' },
-    4: { coins: 100, exp: 10, medal: '4️⃣ 第 4 名' },
-    5: { coins: 50,  exp: 5,  medal: '5️⃣ 第 5 名' }
+    1:  { coins: 1000, exp: 50, chests: 3, medal: '🥇 第 1 名' },
+    2:  { coins: 600,  exp: 40, chests: 2, medal: '🥈 第 2 名' },
+    3:  { coins: 450,  exp: 35, chests: 1, medal: '🥉 第 3 名' },
+    4:  { coins: 350,  exp: 30, chests: 0, medal: '4️⃣ 第 4 名' },
+    5:  { coins: 300,  exp: 25, chests: 0, medal: '5️⃣ 第 5 名' },
+    6:  { coins: 250,  exp: 20, chests: 0, medal: '6️⃣ 第 6 名' },
+    7:  { coins: 200,  exp: 16, chests: 0, medal: '7️⃣ 第 7 名' },
+    8:  { coins: 150,  exp: 12, chests: 0, medal: '8️⃣ 第 8 名' },
+    9:  { coins: 100,  exp: 8,  chests: 0, medal: '9️⃣ 第 9 名' },
+    10: { coins: 60,   exp: 5,  chests: 0, medal: '🔟 第 10 名' }
 };
 
 let adminPetRaceState = {
     seasonsMap: {},
     latestSettledSeasonId: '',
     selectedHistorySeasonId: '',
+    selectedDayMode: 'AUTO', // 'AUTO' | 'WED' | 'SAT'
+    entriesPage: 1,          // 1: 1~5, 2: 6~10
+    top10Page: 1,            // 1: 1~5, 2: 6~10
     isBusy: false
 };
 
@@ -1239,44 +1247,69 @@ function adminRaceSeededRng(seedStr) {
 }
 
 function getAdminRaceTrackForSeason(seasonId) {
+    const isDuo = String(seasonId || '').endsWith('_SAT');
+    const pool = isDuo
+        ? ADMIN_PET_RACE_TRACK_LIST.filter(t => t.mode !== 'relay_3')
+        : ADMIN_PET_RACE_TRACK_LIST;
     const rng = adminRaceSeededRng(`TRACK_PICK_${seasonId}`);
-    const idx = Math.floor(rng() * ADMIN_PET_RACE_TRACK_LIST.length);
-    return ADMIN_PET_RACE_TRACK_LIST[idx] || ADMIN_PET_RACE_TRACK_LIST[0];
+    const idx = Math.floor(rng() * pool.length);
+    return pool[idx] || pool[0];
 }
 
-function getAdminCurrentPetRaceSchedule(nowMs = Date.now()) {
+function buildAdminScheduleForDay(taipeiProbe) {
+    const dow = taipeiProbe.getUTCDay();
+    const y = taipeiProbe.getUTCFullYear();
+    const m = String(taipeiProbe.getUTCMonth() + 1).padStart(2, '0');
+    const d = String(taipeiProbe.getUTCDate()).padStart(2, '0');
+    const dStr = `${y}-${m}-${d}`;
+    const settleMs = Date.UTC(y, Number(m) - 1, Number(d), 20 - 8, 1, 0, 0);
+    const isDuo = dow === 6;
+    const weekLabel = dow === 3 ? '週三' : '週六';
+    const dayTag = dow === 3 ? 'WED' : 'SAT';
+    const seasonId = `${dStr}_${dayTag}`;
+    const track = getAdminRaceTrackForSeason(seasonId);
+    return {
+        seasonId,
+        dateStr: dStr,
+        dow,
+        isDuo,
+        weekLabel,
+        title: `${m}/${d}（${weekLabel}）${isDuo ? '雙人組隊賽' : '單人賽'}`,
+        track,
+        settleMs
+    };
+}
+
+function getAdminCurrentPetRaceSchedule(nowMs = Date.now(), preferredMode = adminPetRaceState.selectedDayMode) {
     const taipeiMs = nowMs + 8 * 60 * 60 * 1000;
-    let addDays = 0;
-    while (addDays <= 7) {
+    const candidates = [];
+    for (let addDays = 0; addDays <= 7; addDays++) {
         const probe = new Date(taipeiMs + addDays * 24 * 60 * 60 * 1000);
         const dow = probe.getUTCDay();
         if (dow === 3 || dow === 6) {
-            const y = probe.getUTCFullYear();
-            const m = String(probe.getUTCMonth() + 1).padStart(2, '0');
-            const d = String(probe.getUTCDate()).padStart(2, '0');
-            const dStr = `${y}-${m}-${d}`;
-            const settleMs = Date.UTC(y, Number(m) - 1, Number(d), 21 - 8, 5, 0, 0);
-            if (addDays === 0 && nowMs >= settleMs) {
-                addDays += 1;
-                continue;
-            }
-            const weekLabel = dow === 3 ? '週三' : '週六';
-            const seasonId = `${dStr}_${dow === 3 ? 'WED' : 'SAT'}`;
-            const track = getAdminRaceTrackForSeason(seasonId);
-            return {
-                seasonId,
-                title: `${m}/${d}（${weekLabel}）月老盃寵物大賽`,
-                track
-            };
+            const item = buildAdminScheduleForDay(probe);
+            if (addDays === 0 && nowMs >= item.settleMs) continue;
+            candidates.push(item);
         }
-        addDays += 1;
     }
+    if (preferredMode === 'WED') {
+        const wed = candidates.find(c => !c.isDuo);
+        if (wed) return wed;
+    } else if (preferredMode === 'SAT') {
+        const sat = candidates.find(c => c.isDuo);
+        if (sat) return sat;
+    }
+    if (candidates.length > 0) return candidates[0];
+
     const d = new Date(taipeiMs);
     const fallbackId = `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}-${String(d.getUTCDate()).padStart(2, '0')}_WED`;
     return {
         seasonId: fallbackId,
-        title: '月老盃寵物大賽',
-        track: getAdminRaceTrackForSeason(fallbackId)
+        isDuo: false,
+        weekLabel: '週三',
+        title: '週三單人賽',
+        track: getAdminRaceTrackForSeason(fallbackId),
+        settleMs: nowMs + 3600000
     };
 }
 
@@ -1285,16 +1318,19 @@ function getAdminPetSpeciesIcon(petType) {
     if (petType === 'cat') return '🐱';
     if (petType === 'rabbit') return '🐰';
     if (petType === 'relay_3') return '🤝';
+    if (petType === 'duo') return '👥';
     return '🐾';
 }
 
 function computeAdminPetRaceSettlementDoc(seasonId, seasonDoc) {
     const entriesObj = (seasonDoc && seasonDoc.entries && typeof seasonDoc.entries === 'object') ? seasonDoc.entries : {};
+    const isDuoSeason = Boolean(seasonDoc && seasonDoc.isDuo) || String(seasonId).endsWith('_SAT');
     const track = (seasonDoc && seasonDoc.trackId && ADMIN_PET_RACE_TRACK_LIST.find(t => t.id === seasonDoc.trackId))
         || getAdminRaceTrackForSeason(seasonId);
 
     const rawEntries = Object.values(entriesObj).filter(e => e && e.playerId && e.petName);
     const entryList = rawEntries.filter(e => {
+        if (isDuoSeason) return Boolean(e.isDuo && e.partnerId && e.partnerPetName);
         if (track.mode === 'species_only') return String(e.petType || '') === track.allowedType;
         if (track.mode === 'relay_3') return Array.isArray(e.relayPets) && e.relayPets.length === 3;
         return true;
@@ -1302,17 +1338,37 @@ function computeAdminPetRaceSettlementDoc(seasonId, seasonDoc) {
 
     const rng = adminRaceSeededRng(`RESULT_${seasonId}`);
     const npcSingleFillers = [
-        { playerId: 'NPC_1', playerName: '月老廟書童', petId: 'NPC_P1', petName: '閃電兔', petType: 'rabbit', petColor: '', speed: 12, agility: 9, stamina: 7, isNpc: true },
-        { playerId: 'NPC_2', playerName: '櫻花茶屋掌櫃', petId: 'NPC_P2', petName: '橘子貓', petType: 'cat', petColor: '', speed: 9, agility: 12, stamina: 7, isNpc: true },
-        { playerId: 'NPC_3', playerName: '紅線工坊匠人', petId: 'NPC_P3', petName: '忠犬阿柴', petType: 'dog', petColor: '', speed: 7, agility: 9, stamina: 12, isNpc: true },
-        { playerId: 'NPC_4', playerName: '祈願池守衛', petId: 'NPC_P4', petName: '雪球兔', petType: 'rabbit', petColor: '', speed: 11, agility: 8, stamina: 6, isNpc: true },
-        { playerId: 'NPC_5', playerName: '桃花林園丁', petId: 'NPC_P5', petName: '黑糖柴', petType: 'dog', petColor: '', speed: 6, agility: 8, stamina: 11, isNpc: true }
+        { playerId: 'NPC_1',  playerName: '月老廟書童',   petId: 'NPC_P1',  petName: '閃電兔', petType: 'rabbit', petColor: '', speed: 12, agility: 9,  stamina: 7,  isNpc: true },
+        { playerId: 'NPC_2',  playerName: '櫻花茶屋掌櫃', petId: 'NPC_P2',  petName: '橘子貓', petType: 'cat',    petColor: '', speed: 9,  agility: 12, stamina: 7,  isNpc: true },
+        { playerId: 'NPC_3',  playerName: '紅線工坊匠人', petId: 'NPC_P3',  petName: '忠犬阿柴', petType: 'dog',  petColor: '', speed: 7,  agility: 9,  stamina: 12, isNpc: true },
+        { playerId: 'NPC_4',  playerName: '祈願池守衛',   petId: 'NPC_P4',  petName: '雪球兔', petType: 'rabbit', petColor: '', speed: 11, agility: 8,  stamina: 6,  isNpc: true },
+        { playerId: 'NPC_5',  playerName: '桃花林園丁',   petId: 'NPC_P5',  petName: '黑糖柴', petType: 'dog',    petColor: '', speed: 6,  agility: 8,  stamina: 11, isNpc: true },
+        { playerId: 'NPC_6',  playerName: '竹林隱士',     petId: 'NPC_P6',  petName: '小花喵', petType: 'cat',    petColor: '', speed: 8,  agility: 10, stamina: 6,  isNpc: true },
+        { playerId: 'NPC_7',  playerName: '星夜占卜師',   petId: 'NPC_P7',  petName: '月見兔', petType: 'rabbit', petColor: '', speed: 10, agility: 7,  stamina: 6,  isNpc: true },
+        { playerId: 'NPC_8',  playerName: '晴空牧場主',   petId: 'NPC_P8',  petName: '小虎犬', petType: 'dog',    petColor: '', speed: 6,  agility: 7,  stamina: 10, isNpc: true },
+        { playerId: 'NPC_9',  playerName: '神社茶屋娘',   petId: 'NPC_P9',  petName: '糰子貓', petType: 'cat',    petColor: '', speed: 7,  agility: 9,  stamina: 6,  isNpc: true },
+        { playerId: 'NPC_10', playerName: '富士山山友',   petId: 'NPC_P10', petName: '豆豆犬', petType: 'dog',    petColor: '', speed: 6,  agility: 6,  stamina: 9,  isNpc: true }
+    ];
+
+    const npcDuoFillers = [
+        { playerId: 'NPC_DUO_1',  playerName: '月老廟書童',   partnerId: 'NPC_DUO_1B',  partnerName: '紅線小仙子', petId: 'NPC_DP1',  petName: '閃電兔', partnerPetName: '雪球喵', petType: 'duo', speed: 22, agility: 20, stamina: 16, isDuo: true, isNpc: true },
+        { playerId: 'NPC_DUO_2',  playerName: '櫻花茶屋掌櫃', partnerId: 'NPC_DUO_2B',  partnerName: '糰子師傅',   petId: 'NPC_DP2',  petName: '橘子貓', partnerPetName: '忠犬阿柴', petType: 'duo', speed: 18, agility: 22, stamina: 18, isDuo: true, isNpc: true },
+        { playerId: 'NPC_DUO_3',  playerName: '祈願池守衛',   partnerId: 'NPC_DUO_3B',  partnerName: '桃花林園丁', petId: 'NPC_DP3',  petName: '雪球兔', partnerPetName: '黑糖柴', petType: 'duo', speed: 19, agility: 18, stamina: 20, isDuo: true, isNpc: true },
+        { playerId: 'NPC_DUO_4',  playerName: '星夜占卜師',   partnerId: 'NPC_DUO_4B',  partnerName: '晴空牧場主', petId: 'NPC_DP4',  petName: '星光兔', partnerPetName: '小虎犬', petType: 'duo', speed: 17, agility: 19, stamina: 17, isDuo: true, isNpc: true },
+        { playerId: 'NPC_DUO_5',  playerName: '竹林隱士',     partnerId: 'NPC_DUO_5B',  partnerName: '神社茶屋娘', petId: 'NPC_DP5',  petName: '阿福',   partnerPetName: '紅豆喵', petType: 'duo', speed: 16, agility: 17, stamina: 19, isDuo: true, isNpc: true },
+        { playerId: 'NPC_DUO_6',  playerName: '紅線工坊匠人', partnerId: 'NPC_DUO_6B',  partnerName: '祈願巫女',   petId: 'NPC_DP6',  petName: '赤丸',   partnerPetName: '雲朵兔', petType: 'duo', speed: 16, agility: 16, stamina: 18, isDuo: true, isNpc: true },
+        { playerId: 'NPC_DUO_7',  playerName: '富士山山友',   partnerId: 'NPC_DUO_7B',  partnerName: '桃花源園丁', petId: 'NPC_DP7',  petName: '大麥',   partnerPetName: '泡芙兔', petType: 'duo', speed: 15, agility: 16, stamina: 17, isDuo: true, isNpc: true },
+        { playerId: 'NPC_DUO_8',  playerName: '櫻花小町',     partnerId: 'NPC_DUO_8B',  partnerName: '月下旅人',   petId: 'NPC_DP8',  petName: '麻糬柴', partnerPetName: '黑糖貓', petType: 'duo', speed: 15, agility: 15, stamina: 16, isDuo: true, isNpc: true },
+        { playerId: 'NPC_DUO_9',  playerName: '茶屋小二',     partnerId: 'NPC_DUO_9B',  partnerName: '花見少女',   petId: 'NPC_DP9',  petName: '茶茶丸', partnerPetName: '奶糖喵', petType: 'duo', speed: 14, agility: 15, stamina: 15, isDuo: true, isNpc: true },
+        { playerId: 'NPC_DUO_10', playerName: '守門小童',     partnerId: 'NPC_DUO_10B', partnerName: '御苑花匠',   petId: 'NPC_DP10', petName: '旺財',   partnerPetName: '年糕兔', petType: 'duo', speed: 14, agility: 14, stamina: 14, isDuo: true, isNpc: true }
     ];
 
     const pool = [...entryList];
     let npcIdx = 0;
-    while (pool.length < 5 && npcIdx < 5) {
-        if (track.mode === 'species_only') {
+    while (pool.length < 10 && npcIdx < 10) {
+        if (isDuoSeason) {
+            pool.push(npcDuoFillers[npcIdx]);
+        } else if (track.mode === 'species_only') {
             const spType = track.allowedType;
             const baseByType = {
                 dog: { speed: 5, agility: 7, stamina: 10 },
@@ -1321,9 +1377,9 @@ function computeAdminPetRaceSettlementDoc(seasonId, seasonDoc) {
             };
             const base = baseByType[spType] || baseByType.dog;
             const namesByType = {
-                dog: ['忠犬阿柴', '黑糖柴', '豆豆犬', '赤丸', '小虎犬'],
-                cat: ['橘子貓', '小花喵', '雪球喵', '麻糬貓', '黑糖喵'],
-                rabbit: ['閃電兔', '雪球兔', '月見兔', '白玉兔', '跳跳兔']
+                dog: ['忠犬阿柴', '黑糖柴', '豆豆犬', '赤丸', '小虎犬', '阿福', '大麥', '旺財', '茶茶丸', '可可犬'],
+                cat: ['橘子貓', '小花喵', '雪球喵', '麻糬貓', '黑糖喵', '糰子貓', '奶糖喵', '布丁貓', '芝麻喵', '紅豆喵'],
+                rabbit: ['閃電兔', '雪球兔', '月見兔', '白玉兔', '跳跳兔', '雲朵兔', '風鈴兔', '泡芙兔', '星光兔', '年糕兔']
             };
             pool.push({
                 playerId: `NPC_${npcIdx + 1}`,
@@ -1338,7 +1394,7 @@ function computeAdminPetRaceSettlementDoc(seasonId, seasonDoc) {
                 isNpc: true
             });
         } else if (track.mode === 'relay_3') {
-            const bonus = (4 - npcIdx);
+            const bonus = Math.max(0, 5 - Math.floor(npcIdx / 2));
             const team = [
                 { petId: `NPC_R${npcIdx}_1`, petName: '閃電兔', petType: 'rabbit', speed: 10 + bonus, agility: 7 + bonus, stamina: 5 + bonus },
                 { petId: `NPC_R${npcIdx}_2`, petName: '橘子貓', petType: 'cat', speed: 7 + bonus, agility: 10 + bonus, stamina: 5 + bonus },
@@ -1371,27 +1427,34 @@ function computeAdminPetRaceSettlementDoc(seasonId, seasonDoc) {
 
         const conditionRoll = rng();
         let upset = false;
+        let surge = false;
         let luck = 0.88 + rng() * 0.24;
         if (conditionRoll < 0.12) {
             upset = true;
             luck = 0.62 + rng() * 0.12;
         } else if (conditionRoll > 0.92) {
+            surge = true;
             luck = 1.14 + rng() * 0.08;
         }
 
         return {
             playerId: String(item.playerId),
             playerName: String(item.playerName || '神祕園丁'),
+            partnerId: String(item.partnerId || ''),
+            partnerName: String(item.partnerName || ''),
             petId: String(item.petId || ''),
             petName: String(item.petName || '毛孩'),
-            petType: String(item.petType || 'dog'),
+            partnerPetName: String(item.partnerPetName || ''),
+            petType: String(item.petType || (isDuoSeason ? 'duo' : 'dog')),
             petColor: String(item.petColor || ''),
             relayPets: Array.isArray(item.relayPets) ? item.relayPets : null,
+            isDuo: Boolean(item.isDuo || isDuoSeason),
             speed: sp,
             agility: ag,
             stamina: st,
             isNpc: Boolean(item.isNpc),
             upset,
+            surge,
             score: Number((raw * luck).toFixed(2))
         };
     });
@@ -1401,14 +1464,16 @@ function computeAdminPetRaceSettlementDoc(seasonId, seasonDoc) {
         return a.playerId.localeCompare(b.playerId);
     });
 
-    const top5 = scored.slice(0, 5).map((r, i) => ({
+    const top10 = scored.slice(0, 10).map((r, i) => ({
         ...r,
         rank: i + 1
     }));
+    const top5 = top10.slice(0, 5);
 
     return {
         seasonId,
         title: String((seasonDoc && seasonDoc.title) || seasonId),
+        isDuo: isDuoSeason,
         settled: true,
         settledAt: Date.now(),
         settledByAdmin: true,
@@ -1418,10 +1483,31 @@ function computeAdminPetRaceSettlementDoc(seasonId, seasonDoc) {
         allowedType: track.allowedType,
         totalParticipants: entryList.length,
         entries: entriesObj,
+        duoInvites: (seasonDoc && seasonDoc.duoInvites && typeof seasonDoc.duoInvites === 'object') ? seasonDoc.duoInvites : {},
+        top10,
         top5,
         claimedBy: (seasonDoc && seasonDoc.claimedBy && typeof seasonDoc.claimedBy === 'object') ? seasonDoc.claimedBy : {}
     };
 }
+
+function onAdminPetRaceDayModeChange(mode) {
+    adminPetRaceState.selectedDayMode = ['WED', 'SAT'].includes(mode) ? mode : 'AUTO';
+    adminPetRaceState.entriesPage = 1;
+    renderAdminPetRacePanel();
+}
+window.onAdminPetRaceDayModeChange = onAdminPetRaceDayModeChange;
+
+function setAdminPetRaceEntriesPage(page) {
+    adminPetRaceState.entriesPage = page === 2 ? 2 : 1;
+    renderAdminPetRacePanel();
+}
+window.setAdminPetRaceEntriesPage = setAdminPetRaceEntriesPage;
+
+function setAdminPetRaceTop10Page(page) {
+    adminPetRaceState.top10Page = page === 2 ? 2 : 1;
+    renderAdminPetRacePanel();
+}
+window.setAdminPetRaceTop10Page = setAdminPetRaceTop10Page;
 
 async function refreshAdminPetRacePanel(showFeedback = false) {
     const btn = document.getElementById('adminPetRaceRefreshBtn');
@@ -1453,7 +1539,7 @@ async function refreshAdminPetRacePanel(showFeedback = false) {
 
         renderAdminPetRacePanel();
         if (showFeedback && typeof appendLog === 'function') {
-            appendLog('<span class="text-amber-300">[寵物賽跑]</span> 已刷新最新賽季報名與前 5 名結算名單。');
+            appendLog('<span class="text-amber-300">[寵物賽跑]</span> 已刷新最新單人／雙人賽季報名與前 10 名結算名單。');
         }
     } finally {
         if (btn) {
@@ -1464,17 +1550,23 @@ async function refreshAdminPetRacePanel(showFeedback = false) {
 }
 
 function renderAdminPetRacePanel() {
-    const sched = getAdminCurrentPetRaceSchedule(Date.now());
+    const sched = getAdminCurrentPetRaceSchedule(Date.now(), adminPetRaceState.selectedDayMode);
     const seasonsMap = adminPetRaceState.seasonsMap || {};
     const curDoc = seasonsMap[sched.seasonId] || {
         seasonId: sched.seasonId,
         title: sched.title,
+        isDuo: sched.isDuo,
         trackId: sched.track.id,
         trackName: sched.track.name,
         settled: false,
         entries: {}
     };
-    const track = (curDoc.trackId && ADMIN_PET_RACE_TRACK_LIST.find(t => t.id === curDoc.trackId)) || sched.track;
+    const isDuoSeason = Boolean(curDoc.isDuo || sched.isDuo);
+    const trackListForSeason = isDuoSeason
+        ? ADMIN_PET_RACE_TRACK_LIST.filter(t => t.mode !== 'relay_3')
+        : ADMIN_PET_RACE_TRACK_LIST;
+    const track = (curDoc.trackId && trackListForSeason.find(t => t.id === curDoc.trackId)) || sched.track;
+
     const entriesObj = (curDoc.entries && typeof curDoc.entries === 'object') ? curDoc.entries : {};
     const entryList = Object.values(entriesObj)
         .filter(e => e && e.playerId)
@@ -1484,11 +1576,20 @@ function renderAdminPetRacePanel() {
     const titleEl = document.getElementById('adminPetRaceCurrentTitle');
     const subEl = document.getElementById('adminPetRaceCurrentSub');
     const forceBtn = document.getElementById('adminPetRaceForceSettleBtn');
+    const headerLabelEl = document.getElementById('adminPetRaceEntriesHeaderLabel');
     const countBadge = document.getElementById('adminPetRaceEntryCountBadge');
     const entriesListEl = document.getElementById('adminPetRaceEntriesList');
+    const entriesPagEl = document.getElementById('adminPetRaceEntriesPagination');
+
+    const dayModeSelEl = document.getElementById('adminPetRaceDayModeSelect');
+    if (dayModeSelEl) {
+        dayModeSelEl.value = adminPetRaceState.selectedDayMode || 'AUTO';
+    }
 
     if (badgeEl) {
-        badgeEl.textContent = curDoc.settled ? '✅ 本期已提前結算' : '🟢 本期報名進行中';
+        badgeEl.textContent = curDoc.settled
+            ? `✅ ${isDuoSeason ? '雙人賽' : '單人賽'}已結算`
+            : `🟢 ${isDuoSeason ? '雙人組隊' : '單人賽'}報名中`;
         badgeEl.className = curDoc.settled
             ? 'text-xs px-2.5 py-1 rounded-full bg-emerald-100 text-emerald-800 font-bold'
             : 'text-xs px-2.5 py-1 rounded-full bg-amber-100 text-amber-900 font-bold';
@@ -1498,33 +1599,51 @@ function renderAdminPetRacePanel() {
     }
     const trackSelEl = document.getElementById('adminPetRaceTrackOverrideSelect');
     if (trackSelEl) {
-        trackSelEl.innerHTML = ADMIN_PET_RACE_TRACK_LIST.map(t => {
+        trackSelEl.innerHTML = trackListForSeason.map(t => {
             const sel = t.id === track.id ? 'selected' : '';
             return `<option value="${escapeForumAdminHtml(t.id)}" ${sel}>${escapeForumAdminHtml(t.name)}</option>`;
         }).join('');
     }
     if (subEl) {
         subEl.textContent = curDoc.settled
-            ? `結算時間：${formatAdminForumTime(curDoc.settledAt)}（可隨時重新結算或等待下期）`
-            : '原定每週三、週六 21:00 截止、21:05 自動結算（點擊右側按鈕可立即手動完成比賽）';
+            ? `結算時間：${formatAdminForumTime(curDoc.settledAt)}（可隨時重新結算或切換另一場次）`
+            : `原定${sched.weekLabel} 20:00 截止、20:01 自動結算（19:31 起鎖定陣容；點擊右側可立即手動結算）`;
     }
     if (forceBtn) {
         forceBtn.textContent = curDoc.settled ? '🔄 重新手動結算本期比賽' : '🏁 手動完成比賽並結算';
     }
-    if (countBadge) {
-        countBadge.textContent = `${entryList.length} 筆報名`;
+    if (headerLabelEl) {
+        headerLabelEl.textContent = isDuoSeason
+            ? '👥 本期已報名雙人組隊列表（1～5第一頁・6～10第二頁）'
+            : '📋 本期已報名玩家寵物列表（1～5第一頁・6～10第二頁）';
     }
+    if (countBadge) {
+        countBadge.textContent = `${entryList.length} ${isDuoSeason ? '組' : '筆'}報名`;
+    }
+
+    // 左側報名名單分頁：第一頁（1～5）、第二頁（6～10）
+    const entryPage = adminPetRaceState.entriesPage === 2 ? 2 : 1;
+    const entryStartIdx = entryPage === 2 ? 5 : 0;
+    const pagedEntries = entryList.slice(entryStartIdx, entryStartIdx + 5);
+
     if (entriesListEl) {
         if (entryList.length === 0) {
-            entriesListEl.innerHTML = `<div class="p-4 text-center text-xs text-gray-400">目前尚無玩家報名本期賽事（若現在手動完成比賽，系統將自動補入園區示範毛孩湊滿前 5 名）</div>`;
+            entriesListEl.innerHTML = `<div class="p-4 text-center text-xs text-gray-400">目前尚無玩家報名本期${isDuoSeason ? '雙人組隊' : '單人'}賽事（若現在手動完成比賽，系統將自動補入園區示範選手湊滿前 10 名）</div>`;
+        } else if (pagedEntries.length === 0) {
+            entriesListEl.innerHTML = `<div class="p-4 text-center text-xs text-gray-400">第二頁（第 6～10 名額）目前尚無玩家報名，目前共有 ${entryList.length} ${isDuoSeason ? '組' : '筆'}報名。</div>`;
         } else {
-            entriesListEl.innerHTML = entryList.map((e, idx) => {
-                const icon = getAdminPetSpeciesIcon(e.petType);
+            entriesListEl.innerHTML = pagedEntries.map((e, i) => {
+                const seqNum = entryStartIdx + i + 1;
+                const isDuoRow = Boolean(e.isDuo && e.partnerName);
+                const icon = isDuoRow ? '👥' : getAdminPetSpeciesIcon(e.petType);
+                const titleLineHtml = isDuoRow
+                    ? `#${seqNum} ${icon} ${escapeForumAdminHtml(e.petName)}＆${escapeForumAdminHtml(e.partnerPetName || '')} <span class="text-[11px] text-[#8f4452]">（${escapeForumAdminHtml(e.playerName)} [ID:${escapeForumAdminHtml(e.playerId)}] ＆ ${escapeForumAdminHtml(e.partnerName)} [ID:${escapeForumAdminHtml(e.partnerId)}]）</span>`
+                    : `#${seqNum} ${icon} ${escapeForumAdminHtml(e.petName)} <span class="text-[11px] text-[#8f4452]">（主人：${escapeForumAdminHtml(e.playerName)} / ID:${escapeForumAdminHtml(e.playerId)}）</span>`;
                 return `
                     <div class="p-2 rounded-xl bg-[#fffafb] border border-pink-100 flex items-center justify-between gap-2 text-xs">
                         <div class="min-w-0">
                             <div class="font-bold text-[#5e464a] truncate">
-                                #${idx + 1} ${icon} ${escapeForumAdminHtml(e.petName)} <span class="text-[11px] text-[#8f4452]">（主人：${escapeForumAdminHtml(e.playerName)} / ID:${escapeForumAdminHtml(e.playerId)}）</span>
+                                ${titleLineHtml}
                             </div>
                             <div class="text-[10px] text-gray-500">
                                 ⚡速度 ${Number(e.speed || 0)} ｜ 🏃敏捷 ${Number(e.agility || 0)} ｜ ❤️體力 ${Number(e.stamina || 0)} ・ 報名於 ${formatAdminForumTime(e.registeredAt)}
@@ -1536,10 +1655,30 @@ function renderAdminPetRacePanel() {
         }
     }
 
-    // 渲染右側「賽後前 5 名名單」與場次切換下拉選單
+    if (entriesPagEl) {
+        entriesPagEl.innerHTML = `
+            <div class="grid grid-cols-2 gap-1.5">
+                <button type="button" onclick="setAdminPetRaceEntriesPage(1)"
+                    class="py-1.5 px-2 rounded-xl border text-xs font-bold transition ${entryPage === 1
+                        ? 'bg-amber-100 border-amber-400 text-[#8f4452] shadow-2xs'
+                        : 'bg-white hover:bg-amber-50/60 border-gray-200 text-gray-600'}">
+                    第一頁（1～5名）
+                </button>
+                <button type="button" onclick="setAdminPetRaceEntriesPage(2)"
+                    class="py-1.5 px-2 rounded-xl border text-xs font-bold transition ${entryPage === 2
+                        ? 'bg-amber-100 border-amber-400 text-[#8f4452] shadow-2xs'
+                        : 'bg-white hover:bg-amber-50/60 border-gray-200 text-gray-600'}">
+                    第二頁（6～10名）
+                </button>
+            </div>
+        `;
+    }
+
+    // 渲染右側「賽後前 10 名名單」與場次切換下拉選單（1~5第一頁、6~10第二頁）
     const histSelect = document.getElementById('adminPetRaceHistorySelect');
     const settledMetaEl = document.getElementById('adminPetRaceSettledMeta');
     const top5ListEl = document.getElementById('adminPetRaceTop5List');
+    const top10PagEl = document.getElementById('adminPetRaceTop10Pagination');
 
     const settledIds = Object.keys(seasonsMap)
         .filter(sid => seasonsMap[sid] && seasonsMap[sid].settled)
@@ -1551,68 +1690,121 @@ function renderAdminPetRacePanel() {
         } else {
             histSelect.innerHTML = settledIds.map(sid => {
                 const s = seasonsMap[sid];
+                const tagPrefix = (s.isDuo || String(sid).endsWith('_SAT')) ? '👥[雙人] ' : '🐾[單人] ';
                 const sel = sid === adminPetRaceState.selectedHistorySeasonId ? 'selected' : '';
-                return `<option value="${escapeForumAdminHtml(sid)}" ${sel}>${escapeForumAdminHtml(s.title || sid)}</option>`;
+                return `<option value="${escapeForumAdminHtml(sid)}" ${sel}>${tagPrefix}${escapeForumAdminHtml(s.title || sid)}</option>`;
             }).join('');
         }
     }
 
     const targetSettled = adminPetRaceState.selectedHistorySeasonId ? seasonsMap[adminPetRaceState.selectedHistorySeasonId] : null;
-    if (!targetSettled || !Array.isArray(targetSettled.top5) || targetSettled.top5.length === 0) {
-        if (settledMetaEl) settledMetaEl.textContent = '尚未有已結算的前 5 名紀錄';
+    const settledList = targetSettled
+        ? (Array.isArray(targetSettled.top10) && targetSettled.top10.length > 0
+            ? targetSettled.top10
+            : (Array.isArray(targetSettled.top5) ? targetSettled.top5 : []))
+        : [];
+
+    if (!targetSettled || settledList.length === 0) {
+        if (settledMetaEl) settledMetaEl.textContent = '尚未有已結算的前 10 名紀錄';
         if (top5ListEl) top5ListEl.innerHTML = `<div class="p-6 text-center text-xs text-gray-400">尚無已結算賽事紀錄，可點擊左側「🏁 手動完成比賽並結算」立即開跑！</div>`;
+        if (top10PagEl) top10PagEl.innerHTML = '';
         return;
     }
 
     const claimedMap = (targetSettled.claimedBy && typeof targetSettled.claimedBy === 'object') ? targetSettled.claimedBy : {};
+    const targetIsDuo = Boolean(targetSettled.isDuo || String(targetSettled.seasonId || '').endsWith('_SAT'));
     if (settledMetaEl) {
-        settledMetaEl.textContent = `賽道：${targetSettled.trackName || '--'} ｜ 真實報名：${Number(targetSettled.totalParticipants || 0)} 人 ｜ 結算於 ${formatAdminForumTime(targetSettled.settledAt)}`;
+        settledMetaEl.textContent = `${targetIsDuo ? '👥雙人賽' : '🐾單人賽'}｜賽道：${targetSettled.trackName || '--'} ｜ 真實報名：${Number(targetSettled.totalParticipants || 0)} ${targetIsDuo ? '組' : '人'} ｜ 結算於 ${formatAdminForumTime(targetSettled.settledAt)}`;
     }
+
+    const topPage = adminPetRaceState.top10Page === 2 ? 2 : 1;
+    const topStartIdx = topPage === 2 ? 5 : 0;
+    const pagedTopList = settledList.slice(topStartIdx, topStartIdx + 5);
+
     if (top5ListEl) {
-        top5ListEl.innerHTML = targetSettled.top5.map((r, i) => {
-            const rank = i + 1;
-            const prize = ADMIN_PET_RACE_PRIZE_MAP[rank] || { coins: 100, exp: 10, medal: `#${rank}` };
-            const icon = getAdminPetSpeciesIcon(r.petType);
-            const isNpc = Boolean(r.isNpc);
-            const hasClaimed = !isNpc && Boolean(claimedMap[String(r.playerId)]);
-            const statusTag = isNpc
-                ? `<span class="px-2 py-0.5 rounded-full bg-gray-100 text-gray-500 text-[10px] font-bold">園區示範</span>`
-                : (hasClaimed
-                    ? `<span class="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-700 text-[10px] font-bold">✅ 已領獎</span>`
-                    : `<span class="px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 text-[10px] font-bold">⏳ 待領獎</span>`);
-            const upsetTag = r.upset
-                ? `<span class="px-1.5 py-0.5 rounded bg-rose-100 text-rose-700 text-[10px] font-bold">💥 臨場失常</span>`
-                : '';
-            return `
-                <div class="p-2.5 rounded-xl border ${isNpc ? 'bg-gray-50/70 border-gray-200' : 'bg-[#fffafb] border-pink-200'} flex items-center justify-between gap-2 text-xs">
-                    <div class="min-w-0 space-y-0.5">
-                        <div class="font-bold text-[#4a3228] truncate">
-                            ${prize.medal} ${icon}${escapeForumAdminHtml(r.petName)}&amp;<span class="text-[#8f4452]">${escapeForumAdminHtml(r.playerName)}${isNpc ? '' : ` (ID:${escapeForumAdminHtml(r.playerId)})`}</span>
-                            ${upsetTag}
+        if (pagedTopList.length === 0) {
+            top5ListEl.innerHTML = `<div class="p-6 text-center text-xs text-gray-400">此舊場次僅記錄前 5 名，無第 6～10 名資料。</div>`;
+        } else {
+            top5ListEl.innerHTML = pagedTopList.map((r, idxInPage) => {
+                const rank = Number(r.rank || (topStartIdx + idxInPage + 1));
+                const prize = ADMIN_PET_RACE_PRIZE_MAP[rank] || { coins: 50, exp: 0, chests: 0, medal: `#${rank}` };
+                const isDuoRow = Boolean(r.isDuo && r.partnerName);
+                const icon = isDuoRow ? '👥' : getAdminPetSpeciesIcon(r.petType);
+                const isNpc = Boolean(r.isNpc);
+                const p1Claimed = !isNpc && Boolean(claimedMap[String(r.playerId)]);
+                const p2Claimed = !isNpc && isDuoRow && Boolean(claimedMap[String(r.partnerId)]);
+                const hasClaimed = isDuoRow ? (p1Claimed && p2Claimed) : p1Claimed;
+                const statusTag = isNpc
+                    ? `<span class="px-2 py-0.5 rounded-full bg-gray-100 text-gray-500 text-[10px] font-bold">園區示範</span>`
+                    : (hasClaimed
+                        ? `<span class="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-700 text-[10px] font-bold">✅ 已派獎</span>`
+                        : `<span class="px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 text-[10px] font-bold">⏳ 待派獎</span>`);
+                const upsetTag = r.upset
+                    ? `<span class="px-1.5 py-0.5 rounded bg-rose-100 text-rose-700 text-[10px] font-bold">💥 臨場失常</span>`
+                    : '';
+                const surgeTag = r.surge
+                    ? `<span class="px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-700 text-[10px] font-bold">🔥 超常爆發</span>`
+                    : '';
+                const titleHtml = isDuoRow
+                    ? `${prize.medal} ${icon}${escapeForumAdminHtml(r.petName)}＆${escapeForumAdminHtml(r.partnerPetName || '')} ${upsetTag}${surgeTag}`
+                    : `${prize.medal} ${icon}${escapeForumAdminHtml(r.petName)}&amp;<span class="text-[#8f4452]">${escapeForumAdminHtml(r.playerName)}${isNpc ? '' : ` (ID:${escapeForumAdminHtml(r.playerId)})`}</span> ${upsetTag}${surgeTag}`;
+                const duoOwnersSubHtml = isDuoRow
+                    ? `<div class="text-[10px] font-bold text-[#8f4452] truncate">👥 ${escapeForumAdminHtml(r.playerName)}${isNpc ? '' : ` (ID:${escapeForumAdminHtml(r.playerId)})`} ＆ ${escapeForumAdminHtml(r.partnerName)}${isNpc ? '' : ` (ID:${escapeForumAdminHtml(r.partnerId)})`}</div>`
+                    : '';
+                const chestText = prize.chests > 0 ? `+🎁寶箱×${prize.chests}` : '';
+
+                return `
+                    <div class="p-2.5 rounded-xl border ${isNpc ? 'bg-gray-50/70 border-gray-200' : 'bg-[#fffafb] border-pink-200'} flex items-center justify-between gap-2 text-xs">
+                        <div class="min-w-0 space-y-0.5">
+                            <div class="font-bold text-[#4a3228] truncate">
+                                ${titleHtml}
+                            </div>
+                            ${duoOwnersSubHtml}
+                            <div class="text-[10px] text-gray-600">
+                                ⚡速度 ${Number(r.speed || 0)} ｜ 🏃敏捷 ${Number(r.agility || 0)} ｜ ❤️體力 ${Number(r.stamina || 0)} ｜ 成績 <strong>${Number(r.score || 0).toFixed(2)} 公里</strong> ｜ 獎勵 ${prize.coins}金幣+${prize.exp}EXP${chestText}
+                            </div>
                         </div>
-                        <div class="text-[10px] text-gray-600">
-                            ⚡速度 ${Number(r.speed || 0)} ｜ 🏃敏捷 ${Number(r.agility || 0)} ｜ ❤️體力 ${Number(r.stamina || 0)} ｜ 綜合分 <strong>${Number(r.score || 0).toFixed(2)}</strong> ｜ 獎金 ${prize.coins}金幣+${prize.exp}EXP
-                        </div>
+                        <div class="shrink-0">${statusTag}</div>
                     </div>
-                    <div class="shrink-0">${statusTag}</div>
-                </div>
-            `;
-        }).join('');
+                `;
+            }).join('');
+        }
+    }
+
+    if (top10PagEl) {
+        top10PagEl.innerHTML = `
+            <div class="grid grid-cols-2 gap-1.5">
+                <button type="button" onclick="setAdminPetRaceTop10Page(1)"
+                    class="py-1.5 px-2 rounded-xl border text-xs font-bold transition ${topPage === 1
+                        ? 'bg-pink-100 border-pink-400 text-[#8f4452] shadow-2xs'
+                        : 'bg-white hover:bg-pink-50/60 border-gray-200 text-gray-600'}">
+                    第一頁（1～5名）
+                </button>
+                <button type="button" onclick="setAdminPetRaceTop10Page(2)"
+                    class="py-1.5 px-2 rounded-xl border text-xs font-bold transition ${topPage === 2
+                        ? 'bg-pink-100 border-pink-400 text-[#8f4452] shadow-2xs'
+                        : 'bg-white hover:bg-pink-50/60 border-gray-200 text-gray-600'}">
+                    第二頁（6～10名）
+                </button>
+            </div>
+        `;
     }
 }
 
 function onAdminPetRaceSeasonSelect(seasonId) {
     adminPetRaceState.selectedHistorySeasonId = String(seasonId || '');
+    adminPetRaceState.top10Page = 1;
     renderAdminPetRacePanel();
 }
 
 async function adminForceSettleCurrentPetRace() {
     if (adminPetRaceState.isBusy) return;
-    const sched = getAdminCurrentPetRaceSchedule(Date.now());
+    const sched = getAdminCurrentPetRaceSchedule(Date.now(), adminPetRaceState.selectedDayMode);
     const seasonsMap = adminPetRaceState.seasonsMap || {};
     const existingDoc = seasonsMap[sched.seasonId] || {
         seasonId: sched.seasonId,
         title: sched.title,
+        isDuo: sched.isDuo,
         trackId: sched.track.id,
         trackName: sched.track.name,
         settled: false,
@@ -1622,7 +1814,7 @@ async function adminForceSettleCurrentPetRace() {
     const actionWord = existingDoc.settled ? '重新手動結算' : '立即手動完成比賽並結算';
     if (!confirm(`確定要${actionWord}【${sched.title}（${sched.track.name}）】嗎？
 
-結算後將立即產出前 5 名名單，上榜玩家即可在御花園領取獎勵！`)) {
+結算後將立即產出前 10 名名單並直接派發獎勵與手札紀錄！`)) {
         return;
     }
 
@@ -1633,7 +1825,6 @@ async function adminForceSettleCurrentPetRace() {
         btn.textContent = '結算中...';
     }
     try {
-        // 先抓取最新報名名單，避免漏掉剛報名的玩家
         let latestSeasonDoc = existingDoc;
         if (typeof CloudSync !== 'undefined' && CloudSync.isLocalSandboxMode()) {
             const root = getSandboxForumStore(ADMIN_PET_RACE_NODE);
@@ -1666,19 +1857,26 @@ async function adminForceSettleCurrentPetRace() {
             ]);
         }
 
-        // 直接派發前 5 名獎勵金幣與經驗給得名玩家，並寫入該玩家的庭園手札（logs）
         await distributeAdminPetRacePrizesToWinners(settledDoc);
 
         adminPetRaceState.seasonsMap[sched.seasonId] = settledDoc;
         adminPetRaceState.latestSettledSeasonId = sched.seasonId;
         adminPetRaceState.selectedHistorySeasonId = sched.seasonId;
+        adminPetRaceState.top10Page = 1;
         renderAdminPetRacePanel();
 
         if (typeof appendLog === 'function') {
-            appendLog(`<span class="text-amber-300">[寵物賽跑手動結算]</span> 已手動完成【${escapeForumAdminHtml(sched.title)}】，冠軍：<strong>${escapeForumAdminHtml(settledDoc.top5[0]?.petName || '--')}</strong>（${escapeForumAdminHtml(settledDoc.top5[0]?.playerName || '--')}）。`);
+            const champ = settledDoc.top10[0];
+            const champOwner = champ && champ.isDuo && champ.partnerName
+                ? `${champ.playerName}＆${champ.partnerName}`
+                : (champ?.playerName || '--');
+            const champPet = champ && champ.isDuo && champ.partnerPetName
+                ? `${champ.petName}＆${champ.partnerPetName}`
+                : (champ?.petName || '--');
+            appendLog(`<span class="text-amber-300">[寵物賽跑手動結算]</span> 已手動完成【${escapeForumAdminHtml(sched.title)}】，冠軍：<strong>${escapeForumAdminHtml(champPet)}</strong>（${escapeForumAdminHtml(champOwner)}）。`);
         }
         alert(`🏁 已完成【${sched.title}】比賽結算！
-前 5 名名單已公佈於右側列表與前台賽跑分頁。`);
+前 10 名名單已公佈於右側列表與前台賽跑分頁，獎勵已自動派發。`);
     } catch (err) {
         console.error('手動結算寵物賽跑失敗', err);
         alert('❌ 手動結算失敗，請檢查網路或管理員權限後再試。');
@@ -1691,8 +1889,13 @@ async function adminForceSettleCurrentPetRace() {
 window.refreshAdminPetRacePanel = refreshAdminPetRacePanel;
 window.onAdminPetRaceSeasonSelect = onAdminPetRaceSeasonSelect;
 window.adminForceSettleCurrentPetRace = adminForceSettleCurrentPetRace;
+
 async function distributeAdminPetRacePrizesToWinners(settledDoc) {
-    if (!settledDoc || !settledDoc.settled || !Array.isArray(settledDoc.top5)) return;
+    if (!settledDoc || !settledDoc.settled) return;
+    const rankList = Array.isArray(settledDoc.top10) && settledDoc.top10.length > 0
+        ? settledDoc.top10
+        : (Array.isArray(settledDoc.top5) ? settledDoc.top5 : []);
+    if (rankList.length === 0) return;
     if (typeof CloudSync === 'undefined' || CloudSync.isLocalSandboxMode()) return;
 
     const seasonId = String(settledDoc.seasonId || '').trim();
@@ -1701,68 +1904,89 @@ async function distributeAdminPetRacePrizesToWinners(settledDoc) {
     const nowTs = Date.now();
     const timeStr = new Date(nowTs).toLocaleTimeString('zh-TW', { hour: '2-digit', minute: '2-digit' });
     const expireMs = 2 * 24 * 60 * 60 * 1000;
+    const weekTag = seasonId.endsWith('_SAT') ? '週六雙人賽跑' : '週三單人賽跑';
+    const trackTitle = String(settledDoc.trackName || '月老盃寵物大賽');
 
-    for (let i = 0; i < settledDoc.top5.length; i++) {
-        const r = settledDoc.top5[i];
+    for (let i = 0; i < rankList.length; i++) {
+        const r = rankList[i];
         if (!r || r.isNpc) continue;
-        const pid = String(r.playerId || '').trim();
-        if (!pid || claimedMap[pid]) continue;
-
         const rank = Number(r.rank || (i + 1));
-        const prize = ADMIN_PET_RACE_PRIZE_MAP[rank];
-        if (!prize) continue;
+        const prize = ADMIN_PET_RACE_PRIZE_MAP[rank] || { coins: 50, exp: 0, chests: 0, medal: `🏅 第 ${rank} 名` };
 
-        const rankTitle = rank === 1 ? '🥇第1名冠軍' : (rank === 2 ? '🥈第2名亞軍' : (rank === 3 ? '🥉第3名季軍' : `🏅第${rank}名`));
-        const trackTitle = String(settledDoc.trackName || '月老盃寵物大賽');
+        const members = [];
+        const p1 = String(r.playerId || '').trim();
+        if (p1) {
+            members.push({
+                pid: p1,
+                petLabel: r.isDuo && r.partnerPetName ? `${r.petName}＆${r.partnerPetName}` : String(r.petName || '毛孩')
+            });
+        }
+        const p2 = String(r.partnerId || '').trim();
+        if (r.isDuo && p2 && p2 !== p1) {
+            members.push({
+                pid: p2,
+                petLabel: `${r.partnerPetName || r.petName}＆${r.petName}`
+            });
+        }
 
-        try {
-            const farmDoc = await CloudSync.getNodeOnce(`yuelao_farm/${pid}`);
-            if (!farmDoc || typeof farmDoc !== 'object') continue;
+        const rankTitle = rank === 1 ? '🥇第1名' : (rank === 2 ? '🥈第2名' : (rank === 3 ? '🥉第3名' : `🏅第${rank}名`));
+        const gainChests = Math.max(0, Math.floor(Number(prize.chests || 0)));
+        const chestLogSuffix = gainChests > 0 ? `、🎁 賽跑寶箱 ×${gainChests}` : '';
 
-            const isChamp = rank === 1;
-            const champLogSuffix = isChamp ? ' ＋【冠軍祝福：金幣 +1%（效期 2 天）】' : '';
-            const nextCoins = Math.max(0, Number(farmDoc.coins || 0)) + prize.coins;
-            const nextExp = Math.max(0, Number(farmDoc.exp || 0)) + prize.exp;
-            let nextRaceChampBuffUntil = Math.max(0, Number(farmDoc.petRaceChampCoinBuffUntil || 0));
-            if (isChamp) {
-                const baseStart = nextRaceChampBuffUntil > nowTs ? nextRaceChampBuffUntil : nowTs;
-                nextRaceChampBuffUntil = baseStart + 2 * 24 * 60 * 60 * 1000;
-            }
-            const rawLogs = Array.isArray(farmDoc.logs)
-                ? farmDoc.logs
-                : (farmDoc.logs && typeof farmDoc.logs === 'object' ? Object.values(farmDoc.logs) : []);
-            const logItem = {
-                id: `LOG_${nowTs}_RACE_${seasonId}`,
-                text: `🏆 寵物大賽喜報：「${r.petName}」在【${trackTitle}】榮獲${rankTitle}，直接派發 +${prize.coins} 金幣與 +${prize.exp} EXP${champLogSuffix}！`,
-                time: timeStr,
-                ts: nowTs
-            };
-            const nextLogs = [logItem, ...rawLogs]
-                .filter(item => item && typeof item === 'object' && item.text && (!item.ts || (nowTs - Number(item.ts)) <= expireMs))
-                .sort((a, b) => Number(b.ts || 0) - Number(a.ts || 0))
-                .slice(0, 9);
+        for (const m of members) {
+            if (!m.pid || claimedMap[m.pid]) continue;
+            try {
+                const farmDoc = await CloudSync.getNodeOnce(`yuelao_farm/${m.pid}`);
+                if (!farmDoc || typeof farmDoc !== 'object') continue;
 
-            const farmPatch = {
-                coins: nextCoins,
-                exp: nextExp,
-                logs: nextLogs,
-                updatedAt: nowTs
-            };
-            if (isChamp) {
-                farmPatch.petRaceChampCoinBuffUntil = nextRaceChampBuffUntil;
-            }
+                const isChamp = rank === 1;
+                const champLogSuffix = isChamp ? ' ＋【冠軍祝福：金幣 +1%（效期 2 天）】' : '';
+                const nextCoins = Math.max(0, Number(farmDoc.coins || 0)) + prize.coins;
+                const nextExp = Math.max(0, Number(farmDoc.exp || 0)) + prize.exp;
+                const nextChests = Math.max(0, Math.floor(Number(farmDoc.petChests || 0))) + gainChests;
+                let nextRaceChampBuffUntil = Math.max(0, Number(farmDoc.petRaceChampCoinBuffUntil || 0));
+                if (isChamp) {
+                    const baseStart = nextRaceChampBuffUntil > nowTs ? nextRaceChampBuffUntil : nowTs;
+                    nextRaceChampBuffUntil = baseStart + 2 * 24 * 60 * 60 * 1000;
+                }
+                const rawLogs = Array.isArray(farmDoc.logs)
+                    ? farmDoc.logs
+                    : (farmDoc.logs && typeof farmDoc.logs === 'object' ? Object.values(farmDoc.logs) : []);
+                const logItem = {
+                    id: `LOG_${nowTs}_RACE_${seasonId}_${m.pid}`,
+                    category: 'system',
+                    text: `🏁 ${weekTag}：你的出賽隊伍「${m.petLabel}」在【${trackTitle}】獲得${rankTitle}，派發 +${prize.coins} 金幣${prize.exp > 0 ? `、+${prize.exp} EXP` : ''}${chestLogSuffix}${champLogSuffix}！`,
+                    time: timeStr,
+                    ts: nowTs
+                };
+                const nextLogs = [logItem, ...rawLogs]
+                    .filter(item => item && typeof item === 'object' && item.text && (!item.ts || (nowTs - Number(item.ts)) <= expireMs))
+                    .sort((a, b) => Number(b.ts || 0) - Number(a.ts || 0))
+                    .slice(0, 9);
 
-            claimedMap[pid] = nowTs;
-            await Promise.all([
-                CloudSync.putNode(`${ADMIN_PET_RACE_NODE}/seasons/${seasonId}/claimedBy/${pid}`, nowTs),
-                CloudSync.patchNode(`yuelao_farm/${pid}`, farmPatch),
-                CloudSync.patchNode(`yuelao_farm_index/${pid}`, {
+                const farmPatch = {
+                    coins: nextCoins,
                     exp: nextExp,
+                    petChests: nextChests,
+                    logs: nextLogs,
                     updatedAt: nowTs
-                })
-            ]);
-        } catch (err) {
-            console.error(`派發寵物大賽獎勵給 ${pid} 失敗`, err);
+                };
+                if (isChamp) {
+                    farmPatch.petRaceChampCoinBuffUntil = nextRaceChampBuffUntil;
+                }
+
+                claimedMap[m.pid] = nowTs;
+                await Promise.all([
+                    CloudSync.putNode(`${ADMIN_PET_RACE_NODE}/seasons/${seasonId}/claimedBy/${m.pid}`, nowTs),
+                    CloudSync.patchNode(`yuelao_farm/${m.pid}`, farmPatch),
+                    CloudSync.patchNode(`yuelao_farm_index/${m.pid}`, {
+                        exp: nextExp,
+                        updatedAt: nowTs
+                    })
+                ]);
+            } catch (err) {
+                console.error(`派發寵物大賽獎勵給 ${m.pid} 失敗`, err);
+            }
         }
     }
     settledDoc.claimedBy = claimedMap;
@@ -1771,11 +1995,12 @@ async function distributeAdminPetRacePrizesToWinners(settledDoc) {
 async function adminChangeCurrentSeasonTrack(newTrackId) {
     const picked = ADMIN_PET_RACE_TRACK_LIST.find(t => t.id === newTrackId);
     if (!picked) return;
-    const sched = getAdminCurrentPetRaceSchedule(Date.now());
+    const sched = getAdminCurrentPetRaceSchedule(Date.now(), adminPetRaceState.selectedDayMode);
     const seasonsMap = adminPetRaceState.seasonsMap || {};
     const existing = seasonsMap[sched.seasonId] || {
         seasonId: sched.seasonId,
         title: sched.title,
+        isDuo: sched.isDuo,
         settled: false,
         entries: {}
     };
@@ -1783,6 +2008,7 @@ async function adminChangeCurrentSeasonTrack(newTrackId) {
         ...existing,
         seasonId: sched.seasonId,
         title: existing.title || sched.title,
+        isDuo: sched.isDuo,
         trackId: picked.id,
         trackName: picked.name
     };
@@ -1796,6 +2022,7 @@ async function adminChangeCurrentSeasonTrack(newTrackId) {
             await CloudSync.patchNode(`${ADMIN_PET_RACE_NODE}/seasons/${sched.seasonId}`, {
                 seasonId: sched.seasonId,
                 title: updatedDoc.title,
+                isDuo: sched.isDuo,
                 trackId: picked.id,
                 trackName: picked.name
             });
@@ -1813,7 +2040,7 @@ async function adminChangeCurrentSeasonTrack(newTrackId) {
 window.adminChangeCurrentSeasonTrack = adminChangeCurrentSeasonTrack;
 
 
-// 頁面初始化時自動載入寵物賽跑現況與歷屆前 5 名名單
+// 頁面初始化時自動載入寵物賽跑現況與歷屆前 10 名名單
 setTimeout(() => {
     refreshAdminPetRacePanel(false);
 }, 350);

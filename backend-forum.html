@@ -13,12 +13,12 @@
 </head>
 <body data-admin-page="forum">
     <div id="adminLayoutMount" class="space-y-6">
-        <!-- ==================== 0. 🏁 御花園寵物賽跑管理（手動提前開跑結算＆賽後前5名名單） ==================== -->
+        <!-- ==================== 0. 🏁 御花園寵物賽跑管理（手動提前開跑結算＆賽後前10名名單） ==================== -->
         <div class="card-jp rounded-2xl p-5 md:p-6 border-2 border-amber-300 bg-gradient-to-r from-white via-[#fffbeb] to-rose-50/40 space-y-4">
             <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                 <div>
-                    <h2 class="text-base md:text-lg font-bold font-serif-jp text-[#8f4452]">🏁 御花園寵物賽跑管理（手動提前完成比賽＆賽後前 5 名名單）</h2>
-                    <p class="text-xs text-gray-500 mt-0.5">每週三、週六 21:00 截止、21:05 自動結算；後台可隨時<strong>手動提前完成比賽</strong>並檢視各期完整排名與領獎狀態</p>
+                    <h2 class="text-base md:text-lg font-bold font-serif-jp text-[#8f4452]">🏁 御花園寵物賽跑管理（單人／雙人組隊賽＆賽後前 10 名名單）</h2>
+                    <p class="text-xs text-gray-500 mt-0.5">每週三（單人賽）、週六（雙人組隊賽）<strong>20:00 截止、20:01 自動結算</strong>（賽前 30 分鐘 19:31 起鎖定陣容）；後台可切換單人／雙人場次並<strong>手動提前完成比賽</strong></p>
                 </div>
                 <div class="flex items-center gap-2 self-start sm:self-auto">
                     <span id="adminPetRaceStatusBadge" class="text-xs px-2.5 py-1 rounded-full bg-amber-100 text-amber-900 font-bold">
@@ -40,8 +40,14 @@
                             <div id="adminPetRaceCurrentSub" class="text-[11px] text-gray-500 mt-0.5">--</div>
                         </div>
                         <div class="flex flex-wrap items-center gap-1.5">
+                            <select id="adminPetRaceDayModeSelect" onchange="onAdminPetRaceDayModeChange(this.value)"
+                                class="h-8 px-2 admin-input-box text-xs font-bold text-[#8f4452]" title="切換週三單人賽／週六雙人組隊賽">
+                                <option value="AUTO">📅 自動最近場次</option>
+                                <option value="WED">🐾 週三單人賽</option>
+                                <option value="SAT">👥 週六雙人組隊賽</option>
+                            </select>
                             <select id="adminPetRaceTrackOverrideSelect" onchange="adminChangeCurrentSeasonTrack(this.value)"
-                                class="h-8 px-2 admin-input-box text-xs font-bold text-[#8f4452] max-w-[190px]" title="切換本期賽事選項">
+                                class="h-8 px-2 admin-input-box text-xs font-bold text-[#8f4452] max-w-[185px]" title="切換本期賽事選項">
                             </select>
                             <button type="button" id="adminPetRaceForceSettleBtn" onclick="adminForceSettleCurrentPetRace()"
                                 class="px-3.5 py-2 rounded-xl bg-gradient-to-r from-amber-500 to-rose-500 text-white text-xs font-bold shadow hover:opacity-95 transition">
@@ -51,30 +57,127 @@
                     </div>
 
                     <div class="flex items-center justify-between text-xs font-bold text-[#5e464a]">
-                        <span>📋 本期已報名玩家寵物列表</span>
+                        <span id="adminPetRaceEntriesHeaderLabel">📋 本期已報名玩家寵物列表</span>
                         <span id="adminPetRaceEntryCountBadge" class="px-2 py-0.5 rounded-full bg-pink-50 border border-pink-200 text-[#8f4452]">0 筆報名</span>
                     </div>
-                    <div id="adminPetRaceEntriesList" class="space-y-1.5 max-h-[260px] overflow-y-auto pr-1">
+                    <div id="adminPetRaceEntriesList" class="space-y-1.5 pr-1">
                         <div class="p-4 text-center text-xs text-gray-400">載入報名名單中...</div>
                     </div>
+                    <div id="adminPetRaceEntriesPagination" class="pt-1"></div>
                 </div>
 
-                <!-- 右側：賽後前 5 名名單（可切換歷屆已結算場次） -->
+                <!-- 右側：賽後前 10 名名單（1~5名第一頁、6~10名第二頁，可切換歷屆已結算場次） -->
                 <div class="lg:col-span-6 rounded-2xl border-2 border-pink-200 bg-white p-4 space-y-3">
                     <div class="flex flex-wrap items-center justify-between gap-2 border-b border-pink-100 pb-2.5">
                         <div>
-                            <div class="text-sm font-bold text-[#8f4452]">🏆 賽後結算名單（前 5 名＆完整名次）</div>
+                            <div class="text-sm font-bold text-[#8f4452]">🏆 賽後結算名單（前 10 名＆雙人組隊紀錄）</div>
                             <div id="adminPetRaceSettledMeta" class="text-[11px] text-gray-500 mt-0.5">--</div>
                         </div>
                         <select id="adminPetRaceHistorySelect" onchange="onAdminPetRaceSeasonSelect(this.value)"
-                            class="h-8 px-2.5 admin-input-box text-xs font-bold text-[#8f4452] max-w-[210px]">
+                            class="h-8 px-2.5 admin-input-box text-xs font-bold text-[#8f4452] max-w-[220px]">
                             <option value="">載入已結算場次...</option>
                         </select>
                     </div>
 
-                    <div id="adminPetRaceTop5List" class="space-y-2 max-h-[300px] overflow-y-auto pr-1">
+                    <div id="adminPetRaceTop5List" class="space-y-2 pr-1">
                         <div class="p-6 text-center text-xs text-gray-400">尚無已結算賽事紀錄</div>
                     </div>
+                    <div id="adminPetRaceTop10Pagination" class="pt-1"></div>
+                </div>
+            </div>
+
+            <!-- 📊 各賽事項目影響能力值權重與計算規則紀錄表 -->
+            <div class="rounded-2xl border-2 border-amber-200 bg-white p-4 space-y-2.5">
+                <div class="flex flex-wrap items-center justify-between gap-2 border-b border-amber-100 pb-2">
+                    <div class="text-xs sm:text-sm font-bold text-[#8f4452]">📊 8 大寵物賽事影響能力值權重與成績計算紀錄</div>
+                    <span class="text-[11px] px-2.5 py-0.5 rounded-full bg-amber-50 border border-amber-200 text-amber-900 font-bold">
+                        週三單人賽 ／ 週六雙人組隊賽（20:00 截止・20:01 自動結算前 10 名）
+                    </span>
+                </div>
+                <div class="overflow-x-auto">
+                    <table class="w-full text-left border-collapse text-xs">
+                        <thead>
+                            <tr class="bg-amber-50/80 text-[#8f4452] border-b border-amber-200">
+                                <th class="py-2 px-2.5 font-bold whitespace-nowrap">賽事項目</th>
+                                <th class="py-2 px-2.5 font-bold whitespace-nowrap">圈數／限制</th>
+                                <th class="py-2 px-2.5 font-bold whitespace-nowrap text-center">⚡ 速度權重</th>
+                                <th class="py-2 px-2.5 font-bold whitespace-nowrap text-center">🏃 敏捷權重</th>
+                                <th class="py-2 px-2.5 font-bold whitespace-nowrap text-center">❤️ 體力權重</th>
+                                <th class="py-2 px-2.5 font-bold whitespace-nowrap">主要優勢方向</th>
+                            </tr>
+                        </thead>
+                        <tbody class="divide-y divide-amber-100 text-[#4a3228]">
+                            <tr class="hover:bg-amber-50/40">
+                                <td class="py-2 px-2.5 font-bold whitespace-nowrap">🌸 櫻花短跑衝刺賽</td>
+                                <td class="py-2 px-2.5 text-gray-600 whitespace-nowrap">1 圈・不限品種</td>
+                                <td class="py-2 px-2.5 text-center font-black text-rose-600">68%</td>
+                                <td class="py-2 px-2.5 text-center">22%</td>
+                                <td class="py-2 px-2.5 text-center">10%</td>
+                                <td class="py-2 px-2.5 text-[11px] text-gray-600">極度吃重⚡速度爆發力</td>
+                            </tr>
+                            <tr class="hover:bg-amber-50/40">
+                                <td class="py-2 px-2.5 font-bold whitespace-nowrap">🌿 庭園障礙越野賽</td>
+                                <td class="py-2 px-2.5 text-gray-600 whitespace-nowrap">5 圈・不限品種</td>
+                                <td class="py-2 px-2.5 text-center">28%</td>
+                                <td class="py-2 px-2.5 text-center font-black text-emerald-700">52%</td>
+                                <td class="py-2 px-2.5 text-center">20%</td>
+                                <td class="py-2 px-2.5 text-[11px] text-gray-600">主吃🏃敏捷閃避與過障</td>
+                            </tr>
+                            <tr class="hover:bg-amber-50/40">
+                                <td class="py-2 px-2.5 font-bold whitespace-nowrap">🏔️ 富士山耐力馬拉松</td>
+                                <td class="py-2 px-2.5 text-gray-600 whitespace-nowrap">10 圈・不限品種</td>
+                                <td class="py-2 px-2.5 text-center">18%</td>
+                                <td class="py-2 px-2.5 text-center">20%</td>
+                                <td class="py-2 px-2.5 text-center font-black text-amber-700">62%</td>
+                                <td class="py-2 px-2.5 text-[11px] text-gray-600">長距離耐力主吃❤️體力</td>
+                            </tr>
+                            <tr class="hover:bg-amber-50/40">
+                                <td class="py-2 px-2.5 font-bold whitespace-nowrap">👑 御花園全能三項錦標賽</td>
+                                <td class="py-2 px-2.5 text-gray-600 whitespace-nowrap">8 圈・不限品種</td>
+                                <td class="py-2 px-2.5 text-center font-bold text-[#8f4452]">34%</td>
+                                <td class="py-2 px-2.5 text-center font-bold text-[#8f4452]">33%</td>
+                                <td class="py-2 px-2.5 text-center font-bold text-[#8f4452]">33%</td>
+                                <td class="py-2 px-2.5 text-[11px] text-gray-600">三項能力平均加權（水桶全能型）</td>
+                            </tr>
+                            <tr class="hover:bg-amber-50/40">
+                                <td class="py-2 px-2.5 font-bold whitespace-nowrap">🐶 忠犬雪原拉力賽</td>
+                                <td class="py-2 px-2.5 text-gray-600 whitespace-nowrap">6 圈・限定狗狗</td>
+                                <td class="py-2 px-2.5 text-center">25%</td>
+                                <td class="py-2 px-2.5 text-center">25%</td>
+                                <td class="py-2 px-2.5 text-center font-black text-amber-700">50%</td>
+                                <td class="py-2 px-2.5 text-[11px] text-gray-600">限定狗狗，❤️體力佔一半比重</td>
+                            </tr>
+                            <tr class="hover:bg-amber-50/40">
+                                <td class="py-2 px-2.5 font-bold whitespace-nowrap">🐱 靈貓屋簷飛躍賽</td>
+                                <td class="py-2 px-2.5 text-gray-600 whitespace-nowrap">4 圈・限定貓咪</td>
+                                <td class="py-2 px-2.5 text-center">30%</td>
+                                <td class="py-2 px-2.5 text-center font-black text-emerald-700">55%</td>
+                                <td class="py-2 px-2.5 text-center">15%</td>
+                                <td class="py-2 px-2.5 text-[11px] text-gray-600">限定貓咪，🏃敏捷佔最高比重</td>
+                            </tr>
+                            <tr class="hover:bg-amber-50/40">
+                                <td class="py-2 px-2.5 font-bold whitespace-nowrap">🐰 玉兔月下疾走賽</td>
+                                <td class="py-2 px-2.5 text-gray-600 whitespace-nowrap">2 圈・限定兔子</td>
+                                <td class="py-2 px-2.5 text-center font-black text-rose-600">60%</td>
+                                <td class="py-2 px-2.5 text-center">25%</td>
+                                <td class="py-2 px-2.5 text-center">15%</td>
+                                <td class="py-2 px-2.5 text-[11px] text-gray-600">限定兔子，主吃⚡速度衝刺</td>
+                            </tr>
+                            <tr class="hover:bg-amber-50/40">
+                                <td class="py-2 px-2.5 font-bold whitespace-nowrap">🤝 三寵同心接力錦標賽</td>
+                                <td class="py-2 px-2.5 text-gray-600 whitespace-nowrap">6 圈・單人 3 隻接力</td>
+                                <td class="py-2 px-2.5 text-center font-bold text-[#8f4452]">34%</td>
+                                <td class="py-2 px-2.5 text-center font-bold text-[#8f4452]">33%</td>
+                                <td class="py-2 px-2.5 text-center font-bold text-[#8f4452]">33%</td>
+                                <td class="py-2 px-2.5 text-[11px] text-gray-600">3 隻出賽寵物能力加總後平均加權</td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+                <div class="p-2.5 rounded-xl bg-amber-50/70 border border-amber-200/80 text-[11px] text-[#5e464a] leading-relaxed space-y-0.5">
+                    <div>・<strong>基礎成績公式</strong> ＝ <code>(速度＋服飾加成) × 速度權重 ＋ (敏捷＋服飾加成) × 敏捷權重 ＋ (體力＋服飾加成) × 體力權重</code></div>
+                    <div>・<strong>臨場發揮倍率</strong>：一般正常發揮為 <strong>88% ～ 112%</strong>；有 <strong>12%</strong> 機率臨場失常（<strong>62% ～ 74%</strong>），<strong>8%</strong> 機率超常爆發（<strong>114% ～ 122%</strong>）。</div>
+                    <div>・<strong>週六雙人組隊賽</strong>：將兩位組隊玩家各自出賽寵物的速度、敏捷、體力（含各自服飾加成）相加後，套用當期抽出的賽道權重計算總成績；雙方皆可於賽前 30 分鐘前（19:31 前）更換出賽寵物。</div>
                 </div>
             </div>
         </div>
@@ -380,7 +483,7 @@
     <script src="shared/cloud-store.js?v=20261205opt2"></script>
     <!-- 後台共用狀態與頁面模組 -->
     <script src="backend/state.js?v=20261129agerange"></script>
-    <script src="backend/forum.js?v=20261206raceadm9"></script>
+    <script src="backend/forum.js?v=20261208raceadm10"></script>
     <!-- 渲染左側選單與登入驗證 -->
     <script src="backend/layout.js?v=20261129agerange"></script>
 </body>
