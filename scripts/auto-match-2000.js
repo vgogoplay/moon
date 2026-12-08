@@ -547,6 +547,56 @@ function buildPairProfileRecord(u) {
 }
 
 // ==================== 主流程 ====================
+async function refreshDaily2100PublicStats(idToken, usersRaw, nowMs = Date.now()) {
+    const taipeiOffsetMs = 8 * 60 * 60 * 1000;
+    const taipeiNow = new Date(nowMs + taipeiOffsetMs);
+    let slotUtcMs = Date.UTC(taipeiNow.getUTCFullYear(), taipeiNow.getUTCMonth(), taipeiNow.getUTCDate(), 21 - 8, 0, 0, 0);
+    if (taipeiNow.getUTCHours() < 21) slotUtcMs -= 24 * 60 * 60 * 1000;
+    const st = new Date(slotUtcMs + taipeiOffsetMs);
+    const sy = st.getUTCFullYear();
+    const sm = String(st.getUTCMonth() + 1).padStart(2, '0');
+    const sd = String(st.getUTCDate()).padStart(2, '0');
+    const slotId = `${sy}-${sm}-${sd}_2100`;
+    const slotLabel = `${sm}/${sd} 21:00`;
+
+    const existingGender = await fbGet('yuelao_public_stats/gender', idToken).catch(() => null);
+    if (existingGender && existingGender.slotId === slotId && (Number(existingGender.male || 0) + Number(existingGender.female || 0)) > 0) {
+        return;
+    }
+
+    let usersMap = (usersRaw && typeof usersRaw === 'object') ? usersRaw : null;
+    if (!usersMap || Object.keys(usersMap).length === 0) {
+        usersMap = await fbGet(USER_INDEX_KEY, idToken).catch(() => ({}));
+    }
+    const validUsers = Object.values(usersMap || {}).filter(u => u && typeof u === 'object' && u.id);
+    if (validUsers.length === 0) return;
+
+    let male = 0, female = 0;
+    let iCount = 0, eCount = 0, untestedCount = 0;
+    let north = 0, central = 0, south = 0, east = 0;
+    validUsers.forEach(u => {
+        if (u.gender === '男') male++;
+        else if (u.gender === '女') female++;
+        const mbti = String(u.mbti || '').trim().toUpperCase();
+        if (mbti.startsWith('I')) iCount++;
+        else if (mbti.startsWith('E')) eCount++;
+        else untestedCount++;
+        const reg = String(u.region || inferRegionByCity(u.city) || '').trim();
+        if (reg === '北部') north++;
+        else if (reg === '中部') central++;
+        else if (reg === '南部') south++;
+        else if (reg === '東部') east++;
+    });
+    const ts = Date.now();
+    const summary = {
+        gender: { male, female, total: male + female, slotId, slotLabel, updatedAt: ts },
+        mbti: { iCount, eCount, untestedCount, total: iCount + eCount + untestedCount, slotId, slotLabel, updatedAt: ts },
+        region: { north, central, south, east, total: north + central + south + east, slotId, slotLabel, updatedAt: ts }
+    };
+    await fbPut('yuelao_public_stats', summary, idToken);
+    console.log(`📊 已更新每日 21:00 人數統計快照 (${slotLabel})：男 ${male}、女 ${female}（共 ${male + female} 人）`);
+}
+
 async function main() {
     const email = (process.env.FIREBASE_ADMIN_EMAIL || '').trim();
     const password = (process.env.FIREBASE_ADMIN_PASSWORD || '').trim();
@@ -608,6 +658,8 @@ async function main() {
 
     let targetSession = (process.env.FORCE_RUN_SESSION || '').trim();
     let dateKey = `${tpeNow.toDateString()}_2000`;
+
+    await refreshDaily2100PublicStats(idToken, usersRaw, Date.now());
 
     if (!targetSession) {
         const slot = resolveTargetDrawSlot(tpeNow, batchOffset);
