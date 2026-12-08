@@ -1061,6 +1061,16 @@ function renderWishWallTab(forceRender = false) {
     const pastHistoryBox = document.getElementById('wishWallPastHistorySection');
     const openBadge = document.getElementById('wishWallOpenCountBadge');
     if (!creatorBox || !publicListBox) return;
+    if (typeof CloudSync !== 'undefined' && !CloudSync.isLocalSandboxMode() && CloudSync.tree &&
+        CloudSync.tree[WISH_WALL_KEY] === undefined && !window._wishWallOnDemandFetching) {
+        window._wishWallOnDemandFetching = true;
+        CloudSync.fetchPlayerPaths([WISH_WALL_KEY]).then(() => {
+            if (typeof updateWishNavBadge === 'function') updateWishNavBadge();
+            renderWishWallTab(true);
+        }).catch(() => {}).finally(() => {
+            window._wishWallOnDemandFetching = false;
+        });
+    }
 
     const wishes = (typeof Store !== 'undefined' && typeof Store.getWishWallPosts === 'function')
         ? Store.getWishWallPosts()
