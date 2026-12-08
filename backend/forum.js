@@ -1337,6 +1337,63 @@ function getAdminRaceTrackForSeason(seasonId) {
     return pool[idx] || pool[0];
 }
 
+// 依場次 seasonId 產生「最高權重 ±5% 浮動並分配給其餘兩項」的本場實際能力值權重
+function getAdminSeasonFluctuatedTrackWeights(track, seasonId) {
+    const base = (track && track.weights) ? track.weights : { speed: 0.34, agility: 0.33, stamina: 0.33 };
+    const pct = {
+        speed: Math.round(Number(base.speed || 0) * 100),
+        agility: Math.round(Number(base.agility || 0) * 100),
+        stamina: Math.round(Number(base.stamina || 0) * 100)
+    };
+    const keys = ['speed', 'agility', 'stamina'];
+    let maxKey = keys[0];
+    for (const k of keys) {
+        if (pct[k] > pct[maxKey]) maxKey = k;
+    }
+    const others = keys.filter(k => k !== maxKey);
+    const rng = adminRaceSeededRng(`WEIGHT_FLUCT_${seasonId || 'DEFAULT'}`);
+
+    const maxDecrease = Math.min(5, Math.max(0, pct[maxKey] - 1));
+    const maxIncrease = Math.min(5, Math.max(0, (pct[others[0]] - 1) + (pct[others[1]] - 1)));
+    const minDelta = -maxDecrease;
+    const maxDelta = maxIncrease;
+    const span = maxDelta - minDelta + 1;
+    const delta = span > 0 ? (minDelta + Math.floor(rng() * span)) : 0;
+
+    const shiftForOthers = -delta;
+    let d0 = 0;
+    let d1 = 0;
+    if (shiftForOthers > 0) {
+        d0 = Math.floor(rng() * (shiftForOthers + 1));
+        d1 = shiftForOthers - d0;
+    } else if (shiftForOthers < 0) {
+        const needReduce = -shiftForOthers;
+        const maxRed0 = Math.min(needReduce, Math.max(0, pct[others[0]] - 1));
+        const minRed0 = Math.max(0, needReduce - Math.max(0, pct[others[1]] - 1));
+        const red0 = minRed0 + Math.floor(rng() * (maxRed0 - minRed0 + 1));
+        const red1 = needReduce - red0;
+        d0 = -red0;
+        d1 = -red1;
+    }
+
+    const finalPct = {
+        ...pct,
+        [maxKey]: pct[maxKey] + delta,
+        [others[0]]: pct[others[0]] + d0,
+        [others[1]]: pct[others[1]] + d1
+    };
+
+    return {
+        speed: Number((finalPct.speed / 100).toFixed(2)),
+        agility: Number((finalPct.agility / 100).toFixed(2)),
+        stamina: Number((finalPct.stamina / 100).toFixed(2)),
+        pct: finalPct,
+        basePct: pct,
+        delta,
+        maxKey
+    };
+}
+
 function buildAdminScheduleForDay(taipeiProbe) {
     const dow = taipeiProbe.getUTCDay();
     const y = taipeiProbe.getUTCFullYear();
@@ -1503,7 +1560,7 @@ function computeAdminPetRaceSettlementDoc(seasonId, seasonDoc) {
         const sp = Math.max(1, Number(item.speed || 5));
         const ag = Math.max(1, Number(item.agility || 5));
         const st = Math.max(1, Number(item.stamina || 5));
-        const w = track.weights;
+        const w = (seasonDoc && seasonDoc.appliedWeights) ? seasonDoc.appliedWeights : getAdminSeasonFluctuatedTrackWeights(track, seasonId);
         const raw = sp * w.speed + ag * w.agility + st * w.stamina;
 
         const conditionRoll = rng();
@@ -1561,6 +1618,7 @@ function computeAdminPetRaceSettlementDoc(seasonId, seasonDoc) {
         trackId: track.id,
         trackName: track.name,
         trackMode: track.mode,
+        appliedWeights: (seasonDoc && seasonDoc.appliedWeights) ? seasonDoc.appliedWeights : getAdminSeasonFluctuatedTrackWeights(track, seasonId),
         allowedType: track.allowedType,
         totalParticipants: entryList.length,
         entries: entriesObj,
@@ -1706,9 +1764,11 @@ function renderAdminPetRacePanel() {
         }).join('');
     }
     if (subEl) {
+        const fw = (curDoc && curDoc.appliedWeights) ? curDoc.appliedWeights : getAdminSeasonFluctuatedTrackWeights(track, sched.seasonId);
+        const wStr = `本場浮動權重：⚡速度 ${Math.round(fw.speed * 100)}% / 🏃敏捷 ${Math.round(fw.agility * 100)}% / ❤️體力 ${Math.round(fw.stamina * 100)}%`;
         subEl.textContent = curDoc.settled
-            ? `結算時間：${formatAdminForumTime(curDoc.settledAt)}（可隨時重新結算或切換另一場次）`
-            : `原定${sched.weekLabel} 20:00 截止、20:01 自動結算（19:31 起鎖定陣容；點擊右側可立即手動結算）`;
+            ? `結算時間：${formatAdminForumTime(curDoc.settledAt)} ｜ ${wStr}`
+            : `原定${sched.weekLabel} 20:00 截止、20:01 自動結算（19:31 起鎖定）｜ ${wStr}`;
     }
     if (forceBtn) {
         forceBtn.textContent = curDoc.settled ? '🔄 重新手動結算本期比賽' : '🏁 手動完成比賽並結算';
@@ -1815,7 +1875,9 @@ function renderAdminPetRacePanel() {
     const claimedMap = (targetSettled.claimedBy && typeof targetSettled.claimedBy === 'object') ? targetSettled.claimedBy : {};
     const targetIsDuo = Boolean(targetSettled.isDuo || String(targetSettled.seasonId || '').endsWith('_SAT'));
     if (settledMetaEl) {
-        settledMetaEl.textContent = `${targetIsDuo ? '👥雙人賽' : '🐾單人賽'}｜賽道：${targetSettled.trackName || '--'} ｜ 真實報名：${Number(targetSettled.totalParticipants || 0)} ${targetIsDuo ? '組' : '人'} ｜ 結算於 ${formatAdminForumTime(targetSettled.settledAt)}`;
+        const sfw = targetSettled.appliedWeights || null;
+        const sfwStr = sfw ? ` ｜ 實際權重 ⚡${Math.round(sfw.speed * 100)}%/🏃${Math.round(sfw.agility * 100)}%/❤️${Math.round(sfw.stamina * 100)}%` : '';
+        settledMetaEl.textContent = `${targetIsDuo ? '👥雙人賽' : '🐾單人賽'}｜賽道：${targetSettled.trackName || '--'}${sfwStr} ｜ 真實報名：${Number(targetSettled.totalParticipants || 0)} ${targetIsDuo ? '組' : '人'} ｜ 結算於 ${formatAdminForumTime(targetSettled.settledAt)}`;
     }
 
     const topSizeStr = String(adminPetRaceState.top10PageSize || '5');

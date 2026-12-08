@@ -89,7 +89,7 @@
             <!-- 📊 各賽事項目影響能力值權重與計算規則紀錄表 -->
             <div class="rounded-2xl border-2 border-amber-200 bg-white p-4 space-y-2.5">
                 <div class="flex flex-wrap items-center justify-between gap-2 border-b border-amber-100 pb-2">
-                    <div class="text-xs sm:text-sm font-bold text-[#8f4452]">📊 8 大寵物賽事影響能力值權重與成績計算紀錄</div>
+                    <div class="text-xs sm:text-sm font-bold text-[#8f4452]">📊 8 大寵物賽事基準能力值權重與每場 ±5% 浮動規則紀錄</div>
                     <span class="text-[11px] px-2.5 py-0.5 rounded-full bg-amber-50 border border-amber-200 text-amber-900 font-bold">
                         週三單人賽 ／ 週六雙人組隊賽（20:00 截止・20:01 自動結算前 10 名）
                     </span>
@@ -175,7 +175,8 @@
                     </table>
                 </div>
                 <div class="p-2.5 rounded-xl bg-amber-50/70 border border-amber-200/80 text-[11px] text-[#5e464a] leading-relaxed space-y-0.5">
-                    <div>・<strong>基礎成績公式</strong> ＝ <code>(速度＋服飾加成) × 速度權重 ＋ (敏捷＋服飾加成) × 敏捷權重 ＋ (體力＋服飾加成) × 體力權重</code></div>
+                    <div>・<strong>每場權重浮動規則（最高項 ±5%）</strong>：每場開賽時會將該賽事「最高基準權重」隨機浮動 <strong>-5% ～ +5%</strong>，並把差額分配給另外兩項能力（總和維持 100%）。例如基準 <code>68% / 22% / 10%</code>，實際開賽可能浮動為 <code>63% / 22% / 15%</code>、<code>63% / 25% / 12%</code>、<code>64% / 24% / 12%</code> 或 <code>72% / 20% / 8%</code>。</div>
+                    <div>・<strong>基礎成績公式</strong> ＝ <code>(速度＋服飾加成) × 本場速度權重 ＋ (敏捷＋服飾加成) × 本場敏捷權重 ＋ (體力＋服飾加成) × 本場體力權重</code></div>
                     <div>・<strong>臨場發揮倍率</strong>：一般正常發揮為 <strong>88% ～ 112%</strong>；有 <strong>12%</strong> 機率臨場失常（<strong>62% ～ 74%</strong>），<strong>8%</strong> 機率超常爆發（<strong>114% ～ 122%</strong>）。</div>
                     <div>・<strong>週六雙人組隊賽</strong>：將兩位組隊玩家各自出賽寵物的速度、敏捷、體力（含各自服飾加成）相加後，套用當期抽出的賽道權重計算總成績；雙方皆可於賽前 30 分鐘前（19:31 前）更換出賽寵物。</div>
                 </div>
@@ -473,7 +474,7 @@
     <script src="shared/cloud-store.js?v=20261205opt2"></script>
     <!-- 後台共用狀態與頁面模組 -->
     <script src="backend/state.js?v=20261129agerange"></script>
-    <script src="backend/forum.js?v=20261208raceadm11"></script>
+    <script src="backend/forum.js?v=20261208raceadm12"></script>
     <!-- 渲染左側選單與登入驗證 -->
     <script src="backend/layout.js?v=20261129agerange"></script>
 </body>

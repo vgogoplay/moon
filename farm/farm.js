@@ -10863,6 +10863,63 @@ function getTrackForSeason(seasonId) {
     return PET_RACE_TRACK_LIST[idx] || PET_RACE_TRACK_LIST[0];
 }
 
+// 依場次 seasonId 產生「最高權重 ±5% 浮動並分配給其餘兩項」的本場實際能力值權重
+function getSeasonFluctuatedTrackWeights(track, seasonId) {
+    const base = (track && track.weights) ? track.weights : { speed: 0.34, agility: 0.33, stamina: 0.33 };
+    const pct = {
+        speed: Math.round(Number(base.speed || 0) * 100),
+        agility: Math.round(Number(base.agility || 0) * 100),
+        stamina: Math.round(Number(base.stamina || 0) * 100)
+    };
+    const keys = ['speed', 'agility', 'stamina'];
+    let maxKey = keys[0];
+    for (const k of keys) {
+        if (pct[k] > pct[maxKey]) maxKey = k;
+    }
+    const others = keys.filter(k => k !== maxKey);
+    const rng = createSeededRng(`WEIGHT_FLUCT_${seasonId || 'DEFAULT'}`);
+
+    const maxDecrease = Math.min(5, Math.max(0, pct[maxKey] - 1));
+    const maxIncrease = Math.min(5, Math.max(0, (pct[others[0]] - 1) + (pct[others[1]] - 1)));
+    const minDelta = -maxDecrease;
+    const maxDelta = maxIncrease;
+    const span = maxDelta - minDelta + 1;
+    const delta = span > 0 ? (minDelta + Math.floor(rng() * span)) : 0;
+
+    const shiftForOthers = -delta;
+    let d0 = 0;
+    let d1 = 0;
+    if (shiftForOthers > 0) {
+        d0 = Math.floor(rng() * (shiftForOthers + 1));
+        d1 = shiftForOthers - d0;
+    } else if (shiftForOthers < 0) {
+        const needReduce = -shiftForOthers;
+        const maxRed0 = Math.min(needReduce, Math.max(0, pct[others[0]] - 1));
+        const minRed0 = Math.max(0, needReduce - Math.max(0, pct[others[1]] - 1));
+        const red0 = minRed0 + Math.floor(rng() * (maxRed0 - minRed0 + 1));
+        const red1 = needReduce - red0;
+        d0 = -red0;
+        d1 = -red1;
+    }
+
+    const finalPct = {
+        ...pct,
+        [maxKey]: pct[maxKey] + delta,
+        [others[0]]: pct[others[0]] + d0,
+        [others[1]]: pct[others[1]] + d1
+    };
+
+    return {
+        speed: Number((finalPct.speed / 100).toFixed(2)),
+        agility: Number((finalPct.agility / 100).toFixed(2)),
+        stamina: Number((finalPct.stamina / 100).toFixed(2)),
+        pct: finalPct,
+        basePct: pct,
+        delta,
+        maxKey
+    };
+}
+
 function buildScheduleDescriptorForDate(dateObj, nowMs) {
     const dow = dateObj.getUTCDay(); // 3=週三(單人), 6=週六(雙人)
     const y = dateObj.getUTCFullYear();
@@ -11097,7 +11154,7 @@ async function settlePetRaceSeasonIfNeeded(seasonId, seasonDoc) {
         const sp = Math.max(1, Number(item.speed || 5));
         const ag = Math.max(1, Number(item.agility || 5));
         const st = Math.max(1, Number(item.stamina || 5));
-        const w = track.weights;
+        const w = (seasonDoc && seasonDoc.appliedWeights) ? seasonDoc.appliedWeights : getSeasonFluctuatedTrackWeights(track, seasonId);
         let raw = sp * w.speed + ag * w.agility + st * w.stamina;
 
         // 臨場狀態判定：平常為 ±12% 正常發揮；約 12% 機率在比賽中突然失常分心（爆冷落敗），也有 8% 機率超常爆發
@@ -11155,6 +11212,7 @@ async function settlePetRaceSeasonIfNeeded(seasonId, seasonDoc) {
         trackId: track.id,
         trackName: track.name,
         trackMode: track.mode,
+        appliedWeights: (seasonDoc && seasonDoc.appliedWeights) ? seasonDoc.appliedWeights : getSeasonFluctuatedTrackWeights(track, seasonId),
         allowedType: track.allowedType,
         totalParticipants: entryList.length,
         entries: entriesObj,
@@ -11371,7 +11429,7 @@ async function distributePetRacePrizesToWinners(settledDoc) {
                 const ag = Math.max(1, Number(e.agility || 1));
                 const st = Math.max(1, Number(e.stamina || 1));
                 const tr = PET_RACE_TRACK_LIST.find(t => t.id === settledDoc.trackId) || PET_RACE_TRACK_LIST[0];
-                const w = tr.weights;
+                const w = (settledDoc && settledDoc.appliedWeights) ? settledDoc.appliedWeights : getSeasonFluctuatedTrackWeights(tr, seasonId);
                 const rng = createSeededRng(`RACE_${seasonId}_${e.playerId}`);
                 const raw = sp * w.speed + ag * w.agility + st * w.stamina;
                 const cRoll = rng();
@@ -12078,11 +12136,11 @@ function renderPetRaceTabHtml(myPets, nowTs) {
                     <div class="flex items-center justify-between gap-1.5 text-[#4a3228]">
                         <span class="truncate">🎲 本期賽事：<strong>${escapeHtml(track.name)}</strong></span>
                     </div>
-                    <div class="text-[10px] font-bold text-[#8f4452]">${modeRuleBadge}</div>
+                    <div class="text-[10px] font-bold text-[#8f4452]">📊 每場賽事的計算方式不同</div>
+                    <div class="text-[10px] font-bold text-[#6e4750]">${modeRuleBadge}</div>
                 </div>
                 <div class="text-[10px] font-bold text-[#6e4750] leading-snug space-y-0.5">
                     <div>⏰ 每週三（單人）＆ 週六（雙人）<strong>20:00 截止</strong>，<strong>20:01 自動結算</strong>！</div>
-                    <div class="text-[#8f4452]">🔄 <strong>賽前 30 分鐘前（19:31 前）</strong>已報名仍可隨時更換出賽寵物，30 分鐘內鎖定不可更改！</div>
                 </div>
             </div>
         `
@@ -13677,9 +13735,10 @@ function runLocalMultiPetRaceSimulation(instant = false) {
     const myPets = getFarmPetsArray(farmState.myFarm);
     const participants = buildSimulatedPetEntriesForTrack(track, myPets, nowTs, _localRaceSimState.extraTeamsCount, isDuoSim);
 
-    // 依正式比賽相同權重與 12% 失常 / 8% 爆發公式計算最終成績
+    // 依正式比賽相同浮動權重（最高項 ±5%）與 12% 失常 / 8% 爆發公式計算最終成績
+    const simFluctWeights = getSeasonFluctuatedTrackWeights(track, `SIM_${Date.now()}_${Math.random()}`);
     const scored = participants.map(item => {
-        const w = track.weights;
+        const w = simFluctWeights;
         const raw = item.speed * w.speed + item.agility * w.agility + item.stamina * w.stamina;
         const roll = Math.random();
         let upset = false;
@@ -13708,6 +13767,7 @@ function runLocalMultiPetRaceSimulation(instant = false) {
     _localRaceSimState.lastScoredTop10 = top10;
     _localRaceSimState.lastTotalCount = scored.length;
     _localRaceSimState.lastTrackName = track.name;
+    _localRaceSimState.lastAppliedWeights = simFluctWeights;
     _localRaceSimState.lastIsDuoSim = isDuoSim;
     _localRaceSimState.lastMyFinalIdx = scored.findIndex(r => r.isMe);
     _localRaceSimState.lastMyPetName = _localRaceSimState.lastMyFinalIdx >= 0 ? scored[_localRaceSimState.lastMyFinalIdx].petName : '';
