@@ -1,7 +1,7 @@
 /* farm/farm-pets-coop.js - 御花園守護寵物、服飾裝備商店與雙人同心花盆模組 */
 
 // ==================== 🐾 御花園守護寵物系統（最多9隻・主人長壓1秒拖曳） ====================
-const PET_BASE_PRICE_COINS = 500;
+const PET_BASE_PRICE_COINS = 200;
 const PET_PRICE_STEP_COINS = 200;
 const PET_MAX_COUNT = 9;
 const PET_RENEW_PRICE_COINS = 500;
@@ -131,7 +131,7 @@ let lastSpokenPetId = '';
 const freeRoamPetCoords = {}; // { [petId]: { xPct, yPct, targetX, targetY, pauseUntil, flip } }
 const petRenewalPromptedIds = new Set();
 
-const PET_TIERED_PRICES = [500, 700, 900, 1300, 1700, 3000, 4000, 6000, 9000];
+const PET_TIERED_PRICES = [200, 700, 900, 1300, 1700, 3000, 4000, 6000, 9000];
 
 function getNextPetAdoptionPrice(ownedCount) {
     const n = Math.max(0, Math.floor(Number(ownedCount) || 0));
