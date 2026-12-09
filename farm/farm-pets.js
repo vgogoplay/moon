@@ -566,15 +566,8 @@ function getSinglePetRuntimeState(pet, nowTs = Date.now(), feederSnapOverride = 
     );
     const fSnap = feederSnapOverride || (doc ? computePetFeederSnapshot(doc, nowTs) : null);
     const hasFeederFood = Boolean(isAlive && fSnap && fSnap.foodRemain > 0);
-    const effectiveLastFedAt = Math.max(
-        Number(pet.lastFedAt || 0),
-        Number((fSnap && fSnap.fedUntilTs) || 0)
-    );
-    const elapsedSinceFed = nowTs - effectiveLastFedAt;
-    const remainFedMs = hasFeederFood
-        ? Math.max(1000, fSnap.remainFeederSec * 1000)
-        : Math.max(0, PET_FED_DURATION_MS - elapsedSinceFed);
-    const isFed = isAlive && (hasFeederFood || remainFedMs > 0);
+    const remainFedMs = hasFeederFood ? Math.max(1000, fSnap.remainFeederSec * 1000) : 0;
+    const isFed = isAlive && hasFeederFood;
     return {
         isAlive,
         isFed,
@@ -1576,8 +1569,6 @@ function renderMyPetsInfoModal() {
         const pStats = normalizeSinglePetStats(pet);
         const pGearBonus = getPetGearBonusTotals(pStats);
         const speciesIcon = pet.type === 'dog' ? '🐶' : (pet.type === 'rabbit' ? '🐰' : '🐱');
-        const lifeText = st.isAlive ? '7天' : '已到期';
-        const fedText = st.isFed ? '🟢 已餵食' : '⚠️ 需餵食';
         const petIdxInList = myPets.findIndex(x => String(x.id) === String(pet.id));
         const petRenewPrice = getPetRenewCost(pet, petIdxInList);
         const actionBtnHtml = !st.isAlive
@@ -1585,10 +1576,7 @@ function renderMyPetsInfoModal() {
                    class="w-full py-1.5 px-1.5 rounded-lg bg-gradient-to-b from-[#ff9eb5] to-[#e06883] border-2 border-[#593a28] text-[10px] font-black text-white leading-tight">
                    💖 ${petRenewPrice}復活7天
                </button>`
-            : `<button type="button" onclick="feedMyPatrolPet('${escapeHtml(String(pet.id))}')"
-                   class="w-full py-1.5 px-1.5 rounded-lg bg-[#ffe27a] hover:bg-[#ffeb9e] border-2 border-[#593a28] text-[10px] font-black text-[#4a3228] leading-tight">
-                   🍖 餵食
-               </button>`;
+            : '';
 
         return `
             <div class="p-2 rounded-xl bg-[#fff8eb] border-2 border-[#6b4430] flex flex-col items-center text-center space-y-1">
@@ -1597,10 +1585,6 @@ function renderMyPetsInfoModal() {
                 <div class="w-full px-1 py-0.5 rounded bg-white/90 border border-[#6b4430]/30 text-[9px] font-black text-[#5a3e2b] leading-tight">
                     ⚡${pStats.speed + pGearBonus.speed} 🏃${pStats.agility + pGearBonus.agility} ❤️${pStats.stamina + pGearBonus.stamina}
                 </div>
-                <div class="text-[10px] font-bold text-[#5a3e2b] leading-tight">
-                    壽命：<span class="${st.isAlive ? 'text-emerald-700' : 'text-rose-600'} font-black">${lifeText}</span>
-                </div>
-                <div class="text-[10px] font-black leading-tight ${st.isFed ? 'text-emerald-700' : 'text-rose-600'}">${fedText}</div>
                 ${actionBtnHtml}
             </div>
         `;
@@ -1638,7 +1622,7 @@ function renderMyPetsInfoModal() {
             </div>
 
             <div class="text-[10px] font-bold text-[#6e503b]">
-                📌 10 份食物可讓 6 隻寵物吃 8 小時（單獨手動餵食有機率提升能力）
+                📌 寵物壽命7天，食物0會肚子餓(┛`д´)┛
             </div>
 
             <div class="space-y-1.5">
