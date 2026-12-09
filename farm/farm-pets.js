@@ -1,6 +1,6 @@
 /* farm/farm-pets-coop.js - 御花園守護寵物、服飾裝備商店與雙人同心花盆模組 */
 
-// ==================== 🐾 御花園守護寵物系統（1~3隻+200/4~6隻+400/7~9隻+600・最多9隻・主人長壓1秒拖曳） ====================
+// ==================== 🐾 御花園守護寵物系統（最多9隻・主人長壓1秒拖曳） ====================
 const PET_BASE_PRICE_COINS = 500;
 const PET_PRICE_STEP_COINS = 200;
 const PET_MAX_COUNT = 9;
@@ -131,7 +131,7 @@ let lastSpokenPetId = '';
 const freeRoamPetCoords = {}; // { [petId]: { xPct, yPct, targetX, targetY, pauseUntil, flip } }
 const petRenewalPromptedIds = new Set();
 
-const PET_TIERED_PRICES = [500, 700, 900, 1300, 1700, 2100, 2700, 3300, 3900];
+const PET_TIERED_PRICES = [500, 700, 900, 1300, 1700, 3000, 4000, 6000, 9000];
 
 function getNextPetAdoptionPrice(ownedCount) {
     const n = Math.max(0, Math.floor(Number(ownedCount) || 0));
@@ -2129,12 +2129,12 @@ function renderPetShopModal() {
         ? `
             <div class="p-3 rounded-2xl bg-[#fff4d4] border-2 border-[#6b4430] text-xs space-y-1">
                 <div class="font-black text-[#5a3e2b]">
-                    🏡 目前已領養 ${ownedCount} / ${PET_MAX_COUNT} 隻寵物（飽足狀態抵擋偷菜機率：${computePetBlockChancePct(ownedCount)}%）
+                    🏡 目前已領養 ${ownedCount} / ${PET_MAX_COUNT} 隻寵物（防偷機率：${computePetBlockChancePct(ownedCount)}%）
                 </div>
                 <div class="text-[11px] font-bold text-[#6e503b]">
                     ${isPetCapReached
                         ? `🎉 已達目前最多飼養上限（<strong>${PET_MAX_COUNT} 隻</strong>）！`
-                        : `再領養第 ${nextCount} 隻需 <strong>${nextPrice} 元</strong>，飽足時防偷機率提升至 <strong>${nextChance}%</strong>（上限 ${PET_MAX_COUNT} 隻）！`}
+                        : `領養寵物費用隨增長，下次新增寵物，防偷機率提升至 <strong>${nextChance}%</strong>！`}
                 </div>
             </div>
         `
