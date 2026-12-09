@@ -1405,7 +1405,33 @@
                 if (typeof window.isProfileComplete !== 'function') {
                     window.isProfileComplete = function() {
                         const s = (typeof appState !== 'undefined' && appState) ? appState : {};
-                        return Boolean(s.playerId && s.nickname && s.gender && s.age && s.city);
+                        if (!s.playerId) return false;
+                        const prof = (s.profile && typeof s.profile === 'object') ? s.profile : {};
+                        if (typeof FIELD_SECTIONS !== 'undefined' && Array.isArray(FIELD_SECTIONS) && typeof isFieldRequired === 'function') {
+                            for (const sec of FIELD_SECTIONS) {
+                                for (const f of (sec.fields || [])) {
+                                    if (!isFieldRequired(f)) continue;
+                                    if (f.type === 'regionCity') {
+                                        const cityVal = String(prof.city || '').trim();
+                                        const regVal = String(prof.region || (typeof inferRegionByCity === 'function' ? inferRegionByCity(cityVal) : '') || '').trim();
+                                        if (!regVal || !cityVal) return false;
+                                    } else if (f.type === 'mbtiTwoStep') {
+                                        const code = String(prof.mbti || '').trim();
+                                        const grp = String(prof.mbtiGroup || (typeof inferMbtiGroup === 'function' ? inferMbtiGroup(code) : '') || '').trim();
+                                        if (!grp || (grp !== '不知道 / 沒測過' && !code)) return false;
+                                    } else if (f.type === 'petTwoStep') {
+                                        const petVal = String(prof.hasPet || '').trim();
+                                        const petStatus = String(prof.hasPetStatus || (typeof inferPetStatus === 'function' ? inferPetStatus(petVal) : '') || '').trim();
+                                        if (!petStatus) return false;
+                                    } else {
+                                        const val = prof[f.key];
+                                        if (Array.isArray(val) ? val.length === 0 : !String(val || '').trim()) return false;
+                                    }
+                                }
+                            }
+                            return true;
+                        }
+                        return Boolean(prof.nickname && prof.gender && prof.age && prof.city);
                     };
                     window.isProfileComplete._isLazyStub = true;
                 }
@@ -1417,7 +1443,7 @@
     </script>
     <!-- 前台首屏核心模組 -->
     <script defer src="frontend/state.js?v=20261208lazy3"></script>
-    <script defer src="frontend/activities.js?v=20261208stats2100c"></script>
+    <script defer src="frontend/activities.js?v=20261209regbtn1"></script>
     <script defer src="frontend/activities-daily-widgets.js?v=20261208split2"></script>
     <script>
         function scrollToHomeSection(targetId) {

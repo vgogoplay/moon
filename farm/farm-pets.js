@@ -8,6 +8,117 @@ const PET_RENEW_PRICE_COINS = 500;
 const PET_SNACK_PRICE_COINS = 100;
 const PET_LIFESPAN_MS = 7 * 24 * 60 * 60 * 1000;   // 7 天壽命
 const PET_FED_DURATION_MS = 8 * 60 * 60 * 1000;    // 每 8 小時需餵食一次
+const PET_FEEDER_MAX_FOOD = 10;
+const PET_FEEDER_UPGRADE_COST_COINS = 5000;
+// 10 份食物可讓 6 隻寵物吃滿 8 小時 => 總能量 = 6 隻 × 8 小時 = 48 寵·小時 => 每 1 份食物 = 4.8 寵·小時 (17,280,000 寵·毫秒)
+const PET_FOOD_PET_HOURS = 4.8;
+const PET_FOOD_PET_MS = PET_FOOD_PET_HOURS * 60 * 60 * 1000; // 17,280,000 ms
+
+function getPetFeederMaxFood(farmDoc) {
+    const extraCap = Math.max(0, Math.floor(Number((farmDoc && farmDoc.petFeederExtraCap) || 0)));
+    return PET_FEEDER_MAX_FOOD + extraCap;
+}
+
+function getPetFeederBowlSvg(foodCount = 0, size = 52, maxCap = PET_FEEDER_MAX_FOOD) {
+    if (typeof getRanchFeederBowlSvg === 'function') {
+        return getRanchFeederBowlSvg(foodCount, size, maxCap);
+    }
+    return `<div class="text-3xl">🥣</div>`;
+}
+
+function computePetFeederSnapshot(farmDoc, nowTs = Date.now()) {
+    const maxFood = getPetFeederMaxFood(farmDoc);
+    if (!farmDoc || typeof farmDoc !== 'object') {
+        return {
+            foodRemain: 0,
+            foodInt: 0,
+            maxFood: PET_FEEDER_MAX_FOOD,
+            aliveCount: 0,
+            remainFeederSec: 0,
+            fedUntilTs: 0,
+            changed: false
+        };
+    }
+    const allPets = getFarmPetsArray(farmDoc);
+    const alivePets = allPets.filter(p => Number(p.expiresAt || 0) > nowTs);
+    const aliveCount = alivePets.length;
+
+    let food = Math.max(0, Math.min(maxFood, Number(farmDoc.petFeederFood || 0)));
+    let lastTick = Number(farmDoc.petFeederLastTickAt || 0);
+    let fedUntilTs = 0;
+    let changed = false;
+
+    if (food > 0) {
+        if (!lastTick || lastTick > nowTs) {
+            lastTick = nowTs;
+            changed = true;
+        }
+        const dtMs = Math.max(0, nowTs - lastTick);
+        if (aliveCount > 0 && dtMs > 0) {
+            const totalPetMsCapacity = food * PET_FOOD_PET_MS;
+            const consumedPetMs = aliveCount * dtMs;
+            if (consumedPetMs < totalPetMsCapacity) {
+                const consumedFood = consumedPetMs / PET_FOOD_PET_MS;
+                food = Math.max(0, Number((food - consumedFood).toFixed(6)));
+                fedUntilTs = nowTs;
+                lastTick = nowTs;
+                changed = true;
+            } else {
+                const msUntilEmpty = Math.floor(totalPetMsCapacity / aliveCount);
+                fedUntilTs = lastTick + msUntilEmpty;
+                food = 0;
+                lastTick = fedUntilTs;
+                changed = true;
+            }
+        } else if (aliveCount > 0) {
+            fedUntilTs = nowTs;
+        } else {
+            if (dtMs > 0) {
+                lastTick = nowTs;
+                changed = true;
+            }
+        }
+    } else {
+        fedUntilTs = lastTick > 0 ? lastTick : 0;
+    }
+
+    const foodInt = food > 1e-6 ? Math.max(1, Math.min(maxFood, Math.ceil(food - 1e-6))) : 0;
+    let remainFeederSec = 0;
+    if (foodInt >= 2 && aliveCount > 0) {
+        remainFeederSec = Math.max(1, Math.ceil((foodInt * PET_FOOD_PET_MS) / (aliveCount * 1000)));
+    } else if (foodInt === 1 && aliveCount > 0) {
+        remainFeederSec = Math.max(1, Math.ceil((food * PET_FOOD_PET_MS) / (aliveCount * 1000)));
+    }
+
+    return {
+        foodRemain: food,
+        foodInt,
+        maxFood,
+        aliveCount,
+        remainFeederSec,
+        fedUntilTs,
+        changed
+    };
+}
+
+let _lastPetFeederCloudSyncAt = 0;
+function syncPetFeederStateIfNeeded(farmDoc, isOwner, nowTs = Date.now()) {
+    const snap = computePetFeederSnapshot(farmDoc, nowTs);
+    if (snap.changed && farmDoc) {
+        farmDoc.petFeederFood = snap.foodRemain;
+        farmDoc.petFeederLastTickAt = snap.foodRemain > 0 ? nowTs : snap.fedUntilTs;
+        if (isOwner && farmState.playerId && !farmState.isReadOnlyGuest && (nowTs - _lastPetFeederCloudSyncAt >= 15000 || snap.foodRemain <= 0)) {
+            _lastPetFeederCloudSyncAt = nowTs;
+            fbPatch(`${FARM_ROOT_NODE}/${farmState.playerId}`, {
+                petFeederFood: snap.foodRemain,
+                petFeederLastTickAt: farmDoc.petFeederLastTickAt
+            }).catch(() => {});
+        }
+    }
+    return snap;
+}
+
+
 const PET_BUBBLE_SHOW_MS = 2000;                   // 對話出現 2 秒
 const PET_BUBBLE_HIDE_MS = 5000;                   // 對話消失 5 秒
 
@@ -445,15 +556,29 @@ function getFarmPetsArray(farmDoc) {
     return valid;
 }
 
-function getSinglePetRuntimeState(pet, nowTs = Date.now()) {
+function getSinglePetRuntimeState(pet, nowTs = Date.now(), feederSnapOverride = null, ownerFarmDoc = null) {
     const remainLifeMs = Math.max(0, Number(pet.expiresAt || 0) - nowTs);
     const isAlive = remainLifeMs > 0;
-    const elapsedSinceFed = nowTs - Number(pet.lastFedAt || 0);
-    const remainFedMs = Math.max(0, PET_FED_DURATION_MS - elapsedSinceFed);
-    const isFed = isAlive && remainFedMs > 0;
+    const doc = ownerFarmDoc || (
+        (farmState.viewingOwnerId && farmState.viewingOwnerId !== farmState.playerId)
+            ? farmState.viewingFarm
+            : farmState.myFarm
+    );
+    const fSnap = feederSnapOverride || (doc ? computePetFeederSnapshot(doc, nowTs) : null);
+    const hasFeederFood = Boolean(isAlive && fSnap && fSnap.foodRemain > 0);
+    const effectiveLastFedAt = Math.max(
+        Number(pet.lastFedAt || 0),
+        Number((fSnap && fSnap.fedUntilTs) || 0)
+    );
+    const elapsedSinceFed = nowTs - effectiveLastFedAt;
+    const remainFedMs = hasFeederFood
+        ? Math.max(1000, fSnap.remainFeederSec * 1000)
+        : Math.max(0, PET_FED_DURATION_MS - elapsedSinceFed);
+    const isFed = isAlive && (hasFeederFood || remainFedMs > 0);
     return {
         isAlive,
         isFed,
+        remainFedMs,
         pet
     };
 }
@@ -467,8 +592,9 @@ function computePetBlockChancePct(fedCount) {
 
 function getGardenPetDefenseInfo(farmDoc, nowTs = Date.now()) {
     const allPets = getFarmPetsArray(farmDoc);
+    const fSnap = farmDoc ? computePetFeederSnapshot(farmDoc, nowTs) : null;
     const activeFedPets = allPets.filter(p => {
-        const st = getSinglePetRuntimeState(p, nowTs);
+        const st = getSinglePetRuntimeState(p, nowTs, fSnap, farmDoc);
         return st.isAlive && st.isFed;
     });
     const blockChancePct = computePetBlockChancePct(activeFedPets.length);
@@ -660,6 +786,7 @@ function renderPatrolPetStage() {
 }
 
 function tickPatrolPetStatus() {
+    if (!Boolean(farmState.viewingOwnerId && farmState.viewingOwnerId !== farmState.playerId) && farmState.myFarm && !farmState.isReadOnlyGuest) { syncPetFeederStateIfNeeded(farmState.myFarm, true, Date.now()); }
     const isVisiting = Boolean(farmState.viewingOwnerId && farmState.viewingOwnerId !== farmState.playerId);
     if (!isVisiting) {
         checkAndPromptPetExpiration();
@@ -1479,39 +1606,256 @@ function renderMyPetsInfoModal() {
         `;
     }).join('');
 
-    const alivePetsCount = myPets.filter(p => getSinglePetRuntimeState(p, nowTs).isAlive).length;
-    const hungryAliveCount = myPets.filter(p => {
-        const st = getSinglePetRuntimeState(p, nowTs);
-        return st.isAlive && !st.isFed;
-    }).length;
-    const feedAllBtnLabel = hungryAliveCount > 0
-        ? `🍖 一鍵餵食飢餓寵物(${hungryAliveCount} 隻) /// 持有零食 ：${mySnacks}份`
-        : `🍖 一鍵全部餵食(${alivePetsCount} 隻) /// 持有零食 ：${mySnacks}份`;
+    const petFeederSnap = syncPetFeederStateIfNeeded(farmState.myFarm, true, nowTs);
+    const petFeederStatusSubText = petFeederSnap.foodInt > 0
+        ? (petFeederSnap.aliveCount > 0
+            ? `🟢 飼料充足，${petFeederSnap.aliveCount} 隻寵物自動進食中（約 ${formatJpRemainTime(petFeederSnap.remainFeederSec)}）`
+            : '🟢 飼料充足，領養寵物後即自動開始享用')
+        : '⚠️ 飼料盆已空，放入食物讓寵物自動吃飯';
+
+    const petFeederBoxHtml = `
+        <div class="p-3 rounded-2xl bg-gradient-to-br from-[#fff8eb] to-[#ffefc2] border-2 border-[#6b4430] space-y-2">
+            <div class="flex items-center justify-between gap-2">
+                <div class="flex items-center gap-2.5 min-w-0">
+                    ${getPetFeederBowlSvg(petFeederSnap.foodRemain, 48, petFeederSnap.maxFood)}
+                    <div class="min-w-0">
+                        <div class="font-black text-xs sm:text-sm text-[#4a3228] whitespace-nowrap">
+                            🥣 寵物飼料盆(${petFeederSnap.foodInt}/${petFeederSnap.maxFood}個食物)
+                        </div>
+                        <div class="text-[10px] sm:text-[11px] font-bold ${petFeederSnap.foodInt > 0 ? 'text-emerald-700' : 'text-[#be123c]'} mt-0.5 leading-snug">
+                            ${petFeederStatusSubText}
+                        </div>
+                    </div>
+                </div>
+                <span class="px-2.5 py-1 rounded-full bg-white border border-[#6b4430] text-[10px] font-black text-[#5a3e2b] shrink-0">
+                    持有 ${mySnacks} 份
+                </span>
+            </div>
+
+            <div class="w-full h-2.5 rounded-full bg-[#e2cfb0] border border-[#593a28] overflow-hidden">
+                <div class="h-full bg-gradient-to-r from-[#ffca3a] to-[#f77f00] transition-all duration-300"
+                    style="width: ${Math.min(100, Math.round((petFeederSnap.foodInt / petFeederSnap.maxFood) * 100))}%"></div>
+            </div>
+
+            <div class="text-[10px] font-bold text-[#6e503b]">
+                📌 10 份食物可讓 6 隻寵物吃 8 小時（單獨手動餵食有機率提升能力）
+            </div>
+
+            <div class="space-y-1.5">
+                <div class="grid grid-cols-3 gap-1.5">
+                    <button type="button" onclick="addFoodToPetFeeder(1)"
+                        class="py-2 px-1.5 rounded-xl bg-white hover:bg-[#fffdf8] border-2 border-[#593a28] text-[11px] sm:text-xs font-black text-[#4a3228] shadow-2xs leading-tight">
+                        🥣 放入食物
+                    </button>
+                    <button type="button" onclick="addFoodToPetFeeder('fill')"
+                        class="py-2 px-1.5 rounded-xl bg-gradient-to-b from-[#ffe27a] to-[#f4c44e] hover:brightness-105 border-2 border-[#593a28] text-[11px] sm:text-xs font-black text-[#4a3228] shadow-2xs leading-tight">
+                        ⚡ 一鍵放入
+                    </button>
+                    <button type="button" onclick="upgradePetFeederCapacity()"
+                        class="py-1.5 px-1.5 rounded-xl bg-white hover:bg-[#fffdf8] border-2 border-[#593a28] text-[10px] sm:text-[11px] font-black text-[#4a3228] shadow-2xs leading-tight">
+                        ⬆️ 擴充上限<br><span class="text-[9px] sm:text-[10px]">5000元+1上限</span>
+                    </button>
+                </div>
+                <div class="grid grid-cols-3 gap-1.5">
+                    <button type="button" onclick="buyFoodFromPetModal(1)"
+                        class="py-2 px-1.5 rounded-xl bg-white hover:bg-[#fffdf8] border-2 border-[#593a28] text-xs font-black text-[#4a3228] leading-tight shadow-2xs">
+                        🍖 購買1個
+                    </button>
+                    <button type="button" onclick="buyFoodFromPetModal(5)"
+                        class="py-2 px-1.5 rounded-xl bg-white hover:bg-[#fffdf8] border-2 border-[#593a28] text-xs font-black text-[#4a3228] leading-tight shadow-2xs">
+                        🍖 購買5個
+                    </button>
+                    <button type="button" onclick="buyFoodFromPetModal(10)"
+                        class="py-2 px-1.5 rounded-xl bg-white hover:bg-[#fffdf8] border-2 border-[#593a28] text-xs font-black text-[#4a3228] leading-tight shadow-2xs">
+                        🍖 購買10個
+                    </button>
+                </div>
+            </div>
+        </div>
+    `;
 
     bodyEl.innerHTML = `
         ${tabsHtml}
-        <div class="flex flex-wrap items-center justify-between gap-1.5 px-3 py-2 rounded-xl bg-[#f5e7cc] border-2 border-[#6b4430] text-xs font-black text-[#5a3e2b]">
-            <span>🍖 每8小時需要吃飯，餵食有機率提升能力</span>
-        </div>
+        ${petFeederBoxHtml}
 
-        ${alivePetsCount > 0 ? `
-            <button type="button" onclick="feedAllMyPatrolPets()"
-                class="w-full py-2.5 px-3 rounded-xl bg-gradient-to-b from-[#ff9eb5] to-[#e06883] border-2 border-[#593a28] text-xs sm:text-sm font-black text-white shadow-2xs">
-                ${feedAllBtnLabel}
-            </button>
-        ` : ''}
-
-        <div class="grid grid-cols-3 gap-1.5 sm:gap-2 max-h-[48vh] overflow-y-auto pr-0.5">
+        <div class="grid grid-cols-3 gap-1.5 sm:gap-2 max-h-[38vh] overflow-y-auto pr-0.5">
             ${petsCardsHtml}
         </div>
 
         <button type="button" onclick="closeModalPanel('petInteractModal'); openPetShopModal();"
-            class="w-full py-2.5 px-3 rounded-xl bg-white hover:bg-[#fff8eb] border-2 border-[#6b4430] text-xs font-black text-[#6e503b]">
-            🏪 前往商店購買寵物或零食
+            class="w-full py-2 px-3 rounded-xl bg-white hover:bg-[#fff8eb] border-2 border-[#6b4430] text-xs font-black text-[#6e503b]">
+            🏪 前往商店購買寵物或裝備
         </button>
     `;
     restorePetModalScroll();
 }
+
+async function buyFoodFromPetModal(qty = 1) {
+    if (farmState.isReadOnlyGuest || !farmState.myFarm) return;
+    const count = Math.max(1, Math.floor(Number(qty) || 1));
+    const totalCost = count * PET_SNACK_PRICE_COINS;
+    const curCoins = Math.max(0, Number(farmState.myFarm.coins || 0));
+
+    if (curCoins < totalCost) {
+        showFarmToast('🪙 金幣不足', `購買 ${count} 個食物需要 ${totalCost} 金幣，你目前只有 ${curCoins} 金幣！`);
+        return;
+    }
+
+    const nowTs = Date.now();
+    farmState.myFarm.coins = curCoins - totalCost;
+    syncFarmLightIndex(farmState.playerId, farmState.nickname, farmState.myFarm.exp);
+    farmState.myFarm.snacks = Math.max(0, Number(farmState.myFarm.snacks || 0)) + count;
+    farmState.myFarm.updatedAt = nowTs;
+
+    renderAllFarmUI();
+    renderMyPetsInfoModal();
+
+    await fbPatch(`${FARM_ROOT_NODE}/${farmState.playerId}`, {
+        coins: farmState.myFarm.coins,
+        snacks: farmState.myFarm.snacks,
+        updatedAt: nowTs
+    });
+
+    showFarmToast('🍖 購買食物成功！', `已購買 ${count} 個食物（-${totalCost} 金幣），目前持有 ${farmState.myFarm.snacks} 份！`);
+}
+
+async function addFoodToPetFeeder(addQty = 1) {
+    if (farmState.isReadOnlyGuest || !farmState.myFarm) return;
+    const nowTs = Date.now();
+    const snap = syncPetFeederStateIfNeeded(farmState.myFarm, true, nowTs);
+    const maxFoodCap = snap.maxFood || getPetFeederMaxFood(farmState.myFarm);
+    const curFood = snap.foodRemain;
+    const freeSpace = Math.max(0, maxFoodCap - curFood);
+
+    if (freeSpace < 0.01) {
+        showFarmToast(`🥣 寵物飼料盆已滿（上限 ${maxFoodCap} 個）`, `目前寵物飼料盆已經放滿 ${maxFoodCap} 個食物囉！`);
+        return;
+    }
+
+    const curSnacks = Math.max(0, Number(farmState.myFarm.snacks || 0));
+    if (curSnacks <= 0) {
+        showFarmToast('🍖 持有食物不足', '目前沒有食物囉，請先點「🍖 購買食物」購買再放入飼料盆！');
+        return;
+    }
+
+    const maxAddableWhole = Math.max(1, Math.floor(freeSpace + 1e-6));
+    const wantAdd = addQty === 'fill' ? maxAddableWhole : Math.max(1, Math.floor(Number(addQty) || 1));
+    const actualAdd = Math.min(wantAdd, maxAddableWhole, curSnacks);
+    if (actualAdd <= 0) return;
+
+    const nextFood = Math.min(maxFoodCap, Number((curFood + actualAdd).toFixed(6)));
+    farmState.myFarm.snacks = curSnacks - actualAdd;
+    farmState.myFarm.petFeederFood = nextFood;
+    farmState.myFarm.petFeederLastTickAt = nowTs;
+    farmState.myFarm.updatedAt = nowTs;
+
+    renderAllFarmUI();
+    renderMyPetsInfoModal();
+
+    await fbPatch(`${FARM_ROOT_NODE}/${farmState.playerId}`, {
+        snacks: farmState.myFarm.snacks,
+        petFeederFood: nextFood,
+        petFeederLastTickAt: nowTs,
+        updatedAt: nowTs
+    });
+
+    const afterSnap = computePetFeederSnapshot(farmState.myFarm, nowTs);
+    const durationHint = afterSnap.aliveCount > 0
+        ? `目前 ${afterSnap.aliveCount} 隻寵物共可享用約 ${formatJpRemainTime(afterSnap.remainFeederSec)}！`
+        : '領養守護寵物後就會自動開始享用飼料盆囉！';
+
+    showFarmToast(
+        `🥣 已放入 ${actualAdd} 個食物至寵物飼料盆！`,
+        `目前盆內共有 ${afterSnap.foodInt} / ${afterSnap.maxFood} 個食物（剩餘持有 ${farmState.myFarm.snacks} 份）！
+${durationHint}`
+    );
+}
+
+function upgradePetFeederCapacity() {
+    if (farmState.isReadOnlyGuest || !farmState.myFarm) return;
+    const curExtra = Math.max(0, Math.floor(Number(farmState.myFarm.petFeederExtraCap || 0)));
+    const curMax = PET_FEEDER_MAX_FOOD + curExtra;
+    const nextMax = curMax + 1;
+    const curCoins = Math.max(0, Number(farmState.myFarm.coins || 0));
+    if (curCoins < PET_FEEDER_UPGRADE_COST_COINS) {
+        showFarmToast('🪙 金幣不足', `擴充寵物飼料盆上限（${curMax} → ${nextMax}）需要 ${PET_FEEDER_UPGRADE_COST_COINS.toLocaleString()} 金幣，你目前只有 ${curCoins.toLocaleString()} 金幣！`);
+        return;
+    }
+
+    const titleEl = document.getElementById('ranchFeederUpgradeModalTitle');
+    if (titleEl) titleEl.textContent = '🥣 擴充寵物飼料盆上限';
+    const bodyEl = document.getElementById('ranchFeederUpgradeModalBody');
+    if (!bodyEl) return;
+
+    bodyEl.innerHTML = `
+        <div class="flex justify-center">${getPetFeederBowlSvg(nextMax, 76, nextMax)}</div>
+        <p class="text-xs sm:text-sm text-[#4a3228] font-extrabold leading-relaxed">
+            確定要擴充「<strong>🐾 我的守護寵物・寵物飼料盆</strong>」的最大食物容量嗎？<br>
+            容量上限將永久提升 <strong class="text-[#265c3b]">+1 個食物</strong>（<strong>${curMax} → ${nextMax} 個</strong>）！
+        </p>
+        <div class="text-[11px] font-bold text-[#6e503b] bg-[#f5e7cc] px-3 py-2 rounded-xl border border-[#6b4430]">
+            🪙 所需花費：<strong>${PET_FEEDER_UPGRADE_COST_COINS.toLocaleString()} 金幣</strong>（目前持有 ${curCoins.toLocaleString()} 金幣）
+        </div>
+        <div class="grid grid-cols-2 gap-2.5 pt-1">
+            <button type="button" onclick="closeModalPanel('ranchFeederUpgradeModal')"
+                class="py-2.5 px-3 rounded-2xl bg-[#f5e6c8] hover:bg-[#efe0c2] border-2.5 border-[#6b4430] text-xs font-black text-[#5a3e2b]">
+                取消
+            </button>
+            <button type="button" id="confirmPetFeederUpgradeBtn" onclick="confirmUpgradePetFeederCapacity()"
+                class="py-2.5 px-3 rounded-2xl bg-gradient-to-b from-[#7be495] to-[#48b86b] hover:brightness-105 border-2.5 border-[#593a28] text-xs font-black text-white shadow-xs">
+                ⬆️ 確認擴充（${PET_FEEDER_UPGRADE_COST_COINS.toLocaleString()} 元）
+            </button>
+        </div>
+    `;
+    openModalPanel('ranchFeederUpgradeModal');
+}
+
+async function confirmUpgradePetFeederCapacity() {
+    if (farmState.isReadOnlyGuest || !farmState.myFarm) {
+        closeModalPanel('ranchFeederUpgradeModal');
+        return;
+    }
+    const curExtra = Math.max(0, Math.floor(Number(farmState.myFarm.petFeederExtraCap || 0)));
+    const curMax = PET_FEEDER_MAX_FOOD + curExtra;
+    const nextMax = curMax + 1;
+    const curCoins = Math.max(0, Number(farmState.myFarm.coins || 0));
+    if (curCoins < PET_FEEDER_UPGRADE_COST_COINS) {
+        closeModalPanel('ranchFeederUpgradeModal');
+        showFarmToast('🪙 金幣不足', `擴充寵物飼料盆上限（${curMax} → ${nextMax}）需要 ${PET_FEEDER_UPGRADE_COST_COINS.toLocaleString()} 金幣，你目前只有 ${curCoins.toLocaleString()} 金幣！`);
+        return;
+    }
+
+    const btn = document.getElementById('confirmPetFeederUpgradeBtn');
+    if (btn) btn.disabled = true;
+
+    const nowTs = Date.now();
+    const nextExtra = curExtra + 1;
+    farmState.myFarm.coins = curCoins - PET_FEEDER_UPGRADE_COST_COINS;
+    farmState.myFarm.petFeederExtraCap = nextExtra;
+    farmState.myFarm.updatedAt = nowTs;
+
+    closeModalPanel('ranchFeederUpgradeModal');
+    renderAllFarmUI();
+    renderMyPetsInfoModal();
+
+    await Promise.all([
+        fbPatch(`${FARM_ROOT_NODE}/${farmState.playerId}`, {
+            coins: farmState.myFarm.coins,
+            petFeederExtraCap: nextExtra,
+            updatedAt: nowTs
+        }),
+        syncFarmLightIndex(farmState.playerId, farmState.nickname, farmState.myFarm.exp)
+    ]);
+
+    showFarmToast(
+        '🥣 寵物飼料盆上限擴充成功！',
+        `已花費 ${PET_FEEDER_UPGRADE_COST_COINS.toLocaleString()} 金幣，寵物飼料盆最大容量永久提升為 ${nextMax} 個食物！`
+    );
+}
+window.buyFoodFromPetModal = buyFoodFromPetModal;
+window.addFoodToPetFeeder = addFoodToPetFeeder;
+window.upgradePetFeederCapacity = upgradePetFeederCapacity;
+window.confirmUpgradePetFeederCapacity = confirmUpgradePetFeederCapacity;
 
 // 餵食驚喜加成：每次餵食寵物有 5% 機率讓速度、敏捷或體力其中一項隨機 +1（不超過上限）
 function tryRollFeedBonusStat(petObj) {
@@ -1737,7 +2081,7 @@ function renderPetShopModal() {
                                 </span>
                             </div>
                             <div class="text-[11px] font-bold text-[#4a3228] leading-relaxed">
-                                專用於「💞 紅線同心花盆」！當<strong>雙方澆水完成並開始倒數</strong>時，於同心花盆視窗中使用，可立即縮短 <strong>10 分鐘</strong> 倒數時間。
+                                用於紅線同心花盆 使用後可縮短10分鐘
                             </div>
                         </div>
                     </div>
@@ -1770,7 +2114,7 @@ function renderPetShopModal() {
                                 </span>
                             </div>
                             <div class="text-[11px] font-bold text-[#6e503b] leading-relaxed">
-                                餵食守護寵物補充體力，每 8 小時需餵食 1 次，吃飽才會抵擋偷菜。
+                                要記得餵食(｡◕﹃◕｡)
                             </div>
                         </div>
                     </div>
@@ -1878,7 +2222,6 @@ function renderPetShopModal() {
     const gearSectionHtml = `
         <div class="space-y-2.5">
             <div class="px-3 py-2 rounded-xl bg-[#e0f2fe] border-2 border-[#0369a1]/60 text-[11px] font-black text-[#0c4a6e] space-y-0.5">
-                <div>👗 帽子與衣服</div>
                 <div class="text-[10px] font-bold text-[#0369a1]">🎲 隨機賦予1項能力+1，有5%的機率獲得更好的能力</div>
             </div>
             <div class="grid grid-cols-3 gap-1.5 sm:gap-2 max-h-[54vh] overflow-y-auto pr-0.5">

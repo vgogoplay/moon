@@ -315,18 +315,13 @@ function renderPetTrainingTabHtml(myPets, nowTs) {
             </div>
         `
         : `
-            <div class="p-2.5 rounded-xl bg-[#fff8eb] border-2 border-[#6b4430] text-[11px] font-bold text-[#5a3e2b]">
-                🎲 點擊下方任一特訓項目，將從目前 <strong>${alivePets.length} 隻</strong>存活寵物中<strong>隨機抽出 1 隻</strong>提升能力（每日限 1 次・花費 500 金幣＋對應食材）！
+            <div class="px-3 py-2 rounded-xl bg-[#ecfdf5] border-2 border-[#059669] text-[11px] font-black text-[#065f46]">
+                🎲 每日隨機 提升1隻寵物的能力
             </div>
         `;
 
     return `
         <div class="space-y-2.5 max-h-[62vh] overflow-y-auto pr-0.5">
-            <div class="px-3 py-2 rounded-xl bg-[#ecfdf5] border-2 border-[#059669] text-[11px] font-black text-[#065f46] flex items-center justify-between gap-2">
-                <span>🎲 每日隨機 1 隻寵物特訓 1 次</span>
-                <span>續約復活保留能力</span>
-            </div>
-
             ${statusBanner}
 
             <div class="grid grid-cols-3 gap-1.5">${petsOverviewHtml}</div>
@@ -1703,17 +1698,15 @@ function renderPetRaceTabHtml(myPets, nowTs) {
     const remainToCloseSec = Math.max(0, Math.ceil((sched.regCloseMs - nowTs) / 1000));
     const remainToSettleSec = Math.max(0, Math.ceil((sched.settleMs - nowTs) / 1000));
 
-    // 當週賽事項目總覽（3 個選項：預設「不選擇」、週三單人賽、週六雙人賽；點選後才展開下方對應報名區）
+    // 當週賽事總覽（精簡好讀版）
     const noSelectCardHtml = `
         <button type="button" onclick="selectWeeklyPetRaceSeason('none')"
-            class="w-full text-left p-2.5 rounded-xl border-2 transition cursor-pointer ${!hasSelectedSeason
-                ? 'bg-[#fff0f3] border-[#c96a7b] shadow-2xs ring-2 ring-[#ff9eb5]/45'
-                : 'bg-white border-[#6b4430]/35 hover:bg-[#fff8eb] hover:border-[#6b4430]/70'} flex items-center justify-between gap-2 text-[10px]">
-            <div class="min-w-0">
-                <div class="font-black text-[#4a3228]">${!hasSelectedSeason ? '👉 ' : ''}⏸️ 不選擇（收合下方賽事報名）</div>
-            </div>
+            class="w-full text-left px-2.5 py-2 rounded-xl border-2 transition cursor-pointer ${!hasSelectedSeason
+                ? 'bg-[#fff0f3] border-[#c96a7b] shadow-2xs'
+                : 'bg-white border-[#6b4430]/35 hover:bg-[#fff8eb]'} flex items-center justify-between gap-2 text-[10px]">
+            <span class="font-black text-[#4a3228]">⏸️ 不選擇（收合報名）</span>
             <span class="px-1.5 py-0.5 rounded-full ${!hasSelectedSeason ? 'bg-[#ff758f] text-white' : 'bg-[#f5e7cc] text-[#6e503b]'} text-[9px] font-black shrink-0">
-                ${!hasSelectedSeason ? '目前狀態' : '點擊收合'}
+                ${!hasSelectedSeason ? '已收合' : '收合'}
             </span>
         </button>
     `;
@@ -1731,19 +1724,19 @@ function renderPetRaceTabHtml(myPets, nowTs) {
             : (isMyRegInCard
                 ? `<span class="px-1.5 py-0.5 rounded-full bg-emerald-100 border border-emerald-500 text-emerald-800 text-[9px] font-black shrink-0">✅ 已報名</span>`
                 : (isSelected
-                    ? `<span class="px-1.5 py-0.5 rounded-full bg-[#ff758f] text-white text-[9px] font-black shrink-0">檢視報名中</span>`
-                    : `<span class="px-1.5 py-0.5 rounded-full bg-[#fff3bf] border border-[#d97706]/50 text-[#7c4d12] text-[9px] font-black shrink-0">點擊選擇報名</span>`));
+                    ? `<span class="px-1.5 py-0.5 rounded-full bg-[#ff758f] text-white text-[9px] font-black shrink-0">報名中</span>`
+                    : `<span class="px-1.5 py-0.5 rounded-full bg-[#fff3bf] border border-[#d97706]/50 text-[#7c4d12] text-[9px] font-black shrink-0">選擇</span>`));
         const typeBadge = wItem.isDuo
             ? `<span class="px-1.5 py-0.2 rounded bg-purple-100 border border-purple-400 text-purple-900 text-[9px] font-black shrink-0">👥 雙人組隊</span>`
             : `<span class="px-1.5 py-0.2 rounded bg-sky-100 border border-sky-400 text-sky-900 text-[9px] font-black shrink-0">🐾 單人賽</span>`;
         return `
             <button type="button" onclick="selectWeeklyPetRaceSeason('${escapeHtml(wItem.seasonId)}')"
-                class="w-full text-left p-2.5 rounded-xl border-2 transition cursor-pointer ${isSelected
-                    ? 'bg-[#fff0f3] border-[#c96a7b] shadow-2xs ring-2 ring-[#ff9eb5]/45'
-                    : 'bg-white border-[#6b4430]/35 hover:bg-[#fff8eb] hover:border-[#6b4430]/70'} flex items-center justify-between gap-2 text-[10px]">
+                class="w-full text-left px-2.5 py-2 rounded-xl border-2 transition cursor-pointer ${isSelected
+                    ? 'bg-[#fff0f3] border-[#c96a7b] shadow-2xs'
+                    : 'bg-white border-[#6b4430]/35 hover:bg-[#fff8eb]'} flex items-center justify-between gap-2 text-[10px]">
                 <div class="min-w-0 space-y-0.5">
                     <div class="flex items-center gap-1.5 flex-wrap font-black text-[#4a3228]">
-                        <span>${isSelected ? '👉 ' : ''}${wItem.monthDayStr}（${wItem.weekLabel}）20:01</span>
+                        <span>${wItem.monthDayStr}（${wItem.weekLabel}）20:00</span>
                         ${typeBadge}
                     </div>
                     <div class="font-bold text-[#6e503b] truncate">${escapeHtml(wTrack.name)}</div>
@@ -1755,70 +1748,27 @@ function renderPetRaceTabHtml(myPets, nowTs) {
 
     const weeklyOverviewBoxHtml = `
         <div class="p-2.5 rounded-2xl bg-[#fffdf8] border-2 border-[#6b4430] space-y-1.5">
-            <div class="flex items-center justify-between gap-1">
-                <span class="text-xs font-black text-[#4a3228]">📅 當週賽事項目總覽（請選擇賽事）</span>
-                <span class="text-[9px] font-bold text-[#785c46]">週三單人 ／ 週六雙人</span>
+            <div class="space-y-0.5">
+                <div class="text-xs font-black text-[#4a3228]">📅 當週賽事（週三單人／週六雙人）</div>
+                <div class="text-[10px] font-bold text-[#8f4452]">📊 每場賽事的計算方式不同</div>
             </div>
-            <div class="space-y-1.5">${noSelectCardHtml}${weeklyScheduleCardsHtml}</div>
+            <div class="space-y-1">${noSelectCardHtml}${weeklyScheduleCardsHtml}</div>
         </div>
     `;
 
-    const modeRuleBadge = sched.isDuo
-        ? (track.mode === 'species_only'
-            ? `👥 雙人組隊（雙方皆須派【${getPetSpeciesLabel(track.allowedType)}】・受邀方按接受才完成報名）`
-            : '👥 雙人組隊賽（邀請 1 位好友組隊，對方按下「接受」才算報名完成）')
-        : (track.mode === 'species_only'
-            ? `🔒 單人賽・僅限【${getPetSpeciesLabel(track.allowedType)}】`
-            : (track.mode === 'relay_3'
-                ? '🤝 單人接力・需選【3 隻存活寵物】'
-                : '🐾 單人賽・不限品種（任選 1 隻存活寵物）'));
-
     const statusBannerHtml = sched.phase === 'open'
-        ? `
-            <div class="p-3 rounded-2xl bg-[#fff0f3] border-2 border-[#c96a7b] text-[11px] font-black text-[#8f4452] space-y-1.5">
-                <div class="flex items-center justify-between gap-2">
-                    <span class="truncate">🏆 ${sched.title}</span>
-                    <span class="px-2 py-0.5 rounded-full bg-white border border-[#c96a7b]/60 text-[10px] font-black text-[#8f4452] shrink-0 whitespace-nowrap">
-                        ${signupBadgeText}
-                    </span>
-                </div>
-                <div class="p-2 rounded-xl bg-white/95 border border-[#c96a7b]/45 space-y-1">
-                    <div class="flex items-center justify-between gap-1.5 text-[#4a3228]">
-                        <span class="truncate">🎲 本期賽事：<strong>${escapeHtml(track.name)}</strong></span>
-                    </div>
-                    <div class="text-[10px] font-bold text-[#8f4452]">📊 每場賽事的計算方式不同</div>
-                    <div class="text-[10px] font-bold text-[#6e4750]">${modeRuleBadge}</div>
-                </div>
-                <div class="text-[10px] font-bold text-[#6e4750] leading-snug space-y-0.5">
-                    <div>⏰ 每週三（單人）＆ 週六（雙人）<strong>20:00 截止</strong>，<strong>20:01 自動結算</strong>！</div>
-                </div>
-            </div>
-        `
+        ? ''
         : (sched.phase === 'settled'
             ? `
-                <div class="p-3 rounded-2xl bg-gray-100 border-2 border-gray-400 text-[11px] font-black text-gray-700 space-y-1">
-                    <div class="flex items-center justify-between gap-2">
-                        <span class="truncate">🏁 ${sched.title}（${escapeHtml(track.name)}）・已完賽結算</span>
-                        <span class="px-2 py-0.5 rounded-full bg-white border border-gray-400 text-[10px] font-black text-gray-700 shrink-0 whitespace-nowrap">
-                            ${signupBadgeText}
-                        </span>
-                    </div>
-                    <div class="text-[10px] font-bold text-gray-600">
-                        本場賽事已於 ${sched.monthDayStr} 20:01 完成結算，可點擊上方切換至當週其他未開跑場次進行報名！
-                    </div>
+                <div class="p-2.5 rounded-2xl bg-gray-100 border-2 border-gray-400 text-[11px] font-black text-gray-700 flex items-center justify-between gap-2">
+                    <span class="truncate">🏁 ${sched.title}（${escapeHtml(track.name)}）・已結算</span>
+                    <span class="px-2 py-0.5 rounded-full bg-white border border-gray-400 text-[10px] shrink-0">${signupBadgeText}</span>
                 </div>
             `
             : `
-                <div class="p-3 rounded-2xl bg-[#fef3c7] border-2 border-[#d97706] text-[11px] font-black text-[#92400e] space-y-1">
-                    <div class="flex items-center justify-between gap-2">
-                        <span class="truncate">⏳ ${sched.title}（${escapeHtml(track.name)}）・20:00 報名已截止！</span>
-                        <span class="px-2 py-0.5 rounded-full bg-white border border-[#d97706]/60 text-[10px] font-black text-[#92400e] shrink-0 whitespace-nowrap">
-                            ${signupBadgeText}
-                        </span>
-                    </div>
-                    <div class="text-[10px] font-bold">
-                        距離 <strong>20:01 自動開跑結算</strong>（${formatJpRemainTime(remainToSettleSec)}），請稍候揭曉前 5 名！
-                    </div>
+                <div class="p-2.5 rounded-2xl bg-[#fef3c7] border-2 border-[#d97706] text-[11px] font-black text-[#92400e] flex items-center justify-between gap-2">
+                    <span class="truncate">⏳ ${sched.title}・已截止（${formatJpRemainTime(remainToSettleSec)} 後開跑）</span>
+                    <span class="px-2 py-0.5 rounded-full bg-white border border-[#d97706]/60 text-[10px] shrink-0">${signupBadgeText}</span>
                 </div>
             `);
 
@@ -1951,7 +1901,7 @@ function renderPetRaceTabHtml(myPets, nowTs) {
                     </div>
                     <div class="text-[10px] font-bold text-[#5a3e2b]">
                         對方出賽寵物：<strong>${escapeHtml(invItem.fromPetName)}</strong>（⚡${invItem.fromSpeed} / 🏃${invItem.fromAgility} / ❤️${invItem.fromStamina}）<br>
-                        按下「✅ 接受組隊報名」後雙方即正式完成雙人報名（其他邀請將同步自動移除）！
+                        按「接受」即完成雙人報名。
                     </div>
                     <div class="grid grid-cols-2 gap-1.5">
                         <button type="button" onclick="acceptDuoPetRaceInvite('${escapeHtml(invItem.inviteId)}')" ${canAccept ? '' : 'disabled'}
@@ -1978,7 +1928,7 @@ function renderPetRaceTabHtml(myPets, nowTs) {
                             ⏳ 申請中：已邀請「${escapeHtml(outgoingInvite.toName)}」組隊，等待對方按接受…
                         </div>
                         <div class="text-[10px] font-bold text-[#785c46]">
-                            對方按下「接受」後即完成雙人報名；若對方先接受了其他人的邀請，此申請將自動取消。
+                            對方按「接受」即完成組隊報名。
                         </div>
                         <button type="button" onclick="cancelOrDeclineDuoPetRaceInvite('${escapeHtml(outgoingInvite.inviteId)}')"
                             class="w-full py-1.5 px-2.5 rounded-xl bg-white hover:bg-gray-50 border-2 border-[#6b4430] text-[11px] font-black text-[#6e503b]">
@@ -2016,15 +1966,15 @@ function renderPetRaceTabHtml(myPets, nowTs) {
 
                     const canSendInvite = sched.phase === 'open' && Boolean(selectedDuoPartnerId);
                     const sendBtnText = sched.phase !== 'open'
-                        ? '🔒 本場報名已截止（20:01 準時結算）'
+                        ? '🔒 報名已截止'
                         : (!selectedDuoPartnerId
-                            ? '👥 請先點選 1 位未鎖定的好友'
-                            : '💌 發送雙人組隊邀請（需對方按接受）');
+                            ? '👥 請選擇 1 位好友'
+                            : '💌 發送組隊邀請');
 
                     inviteActionHtml = `
                         ${incomingCardsHtml}
                         <div class="space-y-1.5">
-                            <div class="text-[10px] font-black text-[#5a3e2b]">2️⃣ 選擇要邀請的雙人賽搭檔（已組隊或已申請中者不可選）：</div>
+                            <div class="text-[10px] font-black text-[#5a3e2b]">2️⃣ 選擇組隊好友：</div>
                             <div class="grid grid-cols-2 gap-1.5 max-h-28 overflow-y-auto">${friendBtnsHtml}</div>
                             <button type="button" onclick="sendDuoPetRaceInvite()" ${canSendInvite ? '' : 'disabled'}
                                 class="w-full py-2.5 px-3 rounded-xl border-2 border-[#593a28] text-xs font-black shadow-2xs transition ${canSendInvite
@@ -2039,8 +1989,9 @@ function renderPetRaceTabHtml(myPets, nowTs) {
 
             registrationSectionHtml = `
                 <div class="p-3 rounded-2xl bg-[#fff8eb] border-2 border-[#6b4430] space-y-2">
-                    <div class="text-[11px] font-black text-[#5a3e2b]">
-                        1️⃣ 選擇你的出賽寵物（存活中皆可參賽）：
+                    <div class="flex items-center justify-between gap-2 text-[11px] font-black text-[#5a3e2b]">
+                        <span>1️⃣ 選擇寵物</span>
+                        <span class="px-2 py-0.5 rounded-full bg-white border border-[#c96a7b]/60 text-[10px] font-black text-[#8f4452] shrink-0 whitespace-nowrap">${signupBadgeText}</span>
                     </div>
                     <div class="flex flex-wrap gap-1.5">${petSelectorHtml}</div>
                     <div class="px-2.5 py-1.5 rounded-xl bg-white border border-[#6b4430]/40 flex items-center justify-between gap-2 text-[11px] font-black text-[#4a3228]">
@@ -2101,14 +2052,14 @@ function renderPetRaceTabHtml(myPets, nowTs) {
         const relayBtnText = isLockedRegistered
             ? '🔒 賽前 30 分鐘已鎖定出賽陣容（不可更改）'
             : (sched.phase !== 'open'
-                ? '🔒 本場報名已截止（20:01 準時結算）'
+                ? '🔒 報名已截止'
                 : (alivePets.length < 3
                     ? `🐾 存活寵物不足 3 隻（目前 ${alivePets.length}/3 隻）`
                     : (pickedPets.length < 3
                         ? `🤝 請點選滿 3 隻寵物組成接力隊（已選 ${pickedPets.length}/3 隻）`
                         : (isRegistered
-                            ? '🔄 確認更換 3 隻接力隊伍（賽前 30 分鐘鎖定）'
-                            : '📝 確認派出 3 隻接力隊參賽（賽前 30 分鐘鎖定）'))));
+                            ? '🔄 更換 3 隻接力隊'
+                            : '📝 確認派出 3 隻接力隊'))));
 
         const myRegStatusHtml = isLockedRegistered
             ? ''
@@ -2116,14 +2067,15 @@ function renderPetRaceTabHtml(myPets, nowTs) {
                 <div class="px-2.5 py-1.5 rounded-xl bg-[#f5e7cc]/80 border border-[#6b4430]/40 text-[10px] font-bold text-[#5a3e2b]">
                     ${isRegistered
                         ? `✅ 已完成報名（目前陣容：<strong>${escapeHtml(myEntry.petName)}</strong>），賽前 30 分鐘前（19:31 前）仍可重新選擇並更換出賽陣容！`
-                        : '💡 提示：報名後在<strong>賽前 30 分鐘前（19:31 前）</strong>皆可隨時更換出賽寵物，30 分鐘內鎖定不可更改！'}
+                        : '💡 賽前 30 分鐘前（19:31 前）可隨時更換出賽寵物。'}
                 </div>
             `;
 
         registrationSectionHtml = `
             <div class="p-3 rounded-2xl bg-[#fff8eb] border-2 border-[#6b4430] space-y-2">
-                <div class="flex items-center justify-between gap-1 text-[11px] font-black text-[#5a3e2b]">
-                    <span>1️⃣ ${isLockedRegistered ? '賽前 30 分鐘已鎖定接力隊伍' : `點選 3 隻存活寵物組成接力隊（已選 ${pickedPets.length}/3 隻）`}</span>
+                <div class="flex items-center justify-between gap-2 text-[11px] font-black text-[#5a3e2b]">
+                    <span>1️⃣ 選擇寵物（已選 ${pickedPets.length}/3 隻）</span>
+                    <span class="px-2 py-0.5 rounded-full bg-white border border-[#c96a7b]/60 text-[10px] font-black text-[#8f4452] shrink-0 whitespace-nowrap">${signupBadgeText}</span>
                 </div>
                 <div class="flex flex-wrap gap-1.5">${relayButtonsHtml}</div>
                 <div class="px-2.5 py-1.5 rounded-xl bg-white border border-[#6b4430]/40 flex items-center justify-between text-[11px] font-black text-[#4a3228]">
@@ -2200,12 +2152,12 @@ function renderPetRaceTabHtml(myPets, nowTs) {
             const regBtnText = isLockedRegistered
                 ? `🔒 賽前 30 分鐘已鎖定「${myEntry.petName}」出賽（不可更改）`
                 : (sched.phase !== 'open'
-                    ? '🔒 本場報名已截止（20:01 準時結算）'
+                    ? '🔒 報名已截止'
                     : (isRegistered
                         ? (isUnchangedSingle
-                            ? `✅ 目前已派出「${chosenPet.name}」（賽前 30 分鐘鎖定）`
-                            : `🔄 確認更換為「${chosenPet.name}」出賽（賽前 30 分鐘鎖定）`)
-                        : `📝 確認派出「${chosenPet.name}」參賽（賽前 30 分鐘鎖定）`));
+                            ? `✅ 已派出「${chosenPet.name}」`
+                            : `🔄 更換為「${chosenPet.name}」出賽`)
+                        : `📝 確認派出「${chosenPet.name}」參賽`));
 
             const myRegStatusHtml = isLockedRegistered
                 ? ''
@@ -2213,14 +2165,15 @@ function renderPetRaceTabHtml(myPets, nowTs) {
                     <div class="px-2.5 py-1.5 rounded-xl bg-[#f5e7cc]/80 border border-[#6b4430]/40 text-[10px] font-bold text-[#5a3e2b]">
                         ${isRegistered
                             ? `✅ 已報名目前出賽：<strong>${escapeHtml(myEntry.petName)}</strong>，賽前 30 分鐘前（19:31 前）皆可點選其他寵物更換！`
-                            : '💡 提示：報名後在<strong>賽前 30 分鐘前（19:31 前）</strong>皆可隨時更換出賽寵物，30 分鐘內鎖定不可更改！'}
+                            : '💡 賽前 30 分鐘前（19:31 前）可隨時更換出賽寵物。'}
                     </div>
                 `;
 
             registrationSectionHtml = `
                 <div class="p-3 rounded-2xl bg-[#fff8eb] border-2 border-[#6b4430] space-y-2">
-                    <div class="text-[11px] font-black text-[#5a3e2b]">
-                        1️⃣ ${isLockedRegistered ? '賽前 30 分鐘已鎖定出賽寵物（不可更改）' : `選擇本場出賽寵物（${track.mode === 'species_only' ? `僅顯示符合資格的${getPetSpeciesLabel(track.allowedType)}` : '存活中皆可參賽'}）`}：
+                    <div class="flex items-center justify-between gap-2 text-[11px] font-black text-[#5a3e2b]">
+                        <span>1️⃣ 選擇寵物</span>
+                        <span class="px-2 py-0.5 rounded-full bg-white border border-[#c96a7b]/60 text-[10px] font-black text-[#8f4452] shrink-0 whitespace-nowrap">${signupBadgeText}</span>
                     </div>
                     <div class="flex flex-wrap gap-1.5">${petSelectorHtml}</div>
                     <div class="px-2.5 py-1.5 rounded-xl bg-white border border-[#6b4430]/40 flex items-center justify-between gap-2 text-[11px] font-black text-[#4a3228]">

@@ -383,6 +383,47 @@ async function unlockCoopHeartPotSlot(slotIdx) {
         return;
     }
 
+    const nowTs = Date.now();
+    if (rule.reqEggs && rule.reqEggs > 0) {
+        const myEggs = getOwnedFreshEggsCount(farmState.myFarm);
+        const deductEggs = Math.max(0, Number(rule.deductEggs || 0));
+        if (myEggs < rule.reqEggs) {
+            showFarmToast(
+                `🔒 同心 #${s + 1} 尚未達解鎖條件`,
+                `解鎖「💞 紅線同心 #${s + 1}」需要持有 ${rule.reqEggs} 顆新鮮雞蛋（解鎖時扣除 ${deductEggs} 顆，目前持有 ${myEggs} 顆）！
+解鎖後可額外與另一位好友同時共養，各盆達成 5/10/15/20 次的經驗與金幣加成會互相累積！`
+            );
+            return;
+        }
+        if (!confirm(`確定要解鎖「💞 紅線同心 #${s + 1}」嗎？\n（條件：持有 ${rule.reqEggs} 顆新鮮雞蛋，解鎖時將扣除 ${deductEggs} 顆新鮮雞蛋，剩餘 ${myEggs - deductEggs} 顆）`)) {
+            return;
+        }
+        deductFreshEggsFromBag(farmState.myFarm, deductEggs);
+        farmState.myFarm.unlockedCoopPotSlots = {
+            ...unlockedSlots,
+            [`s${s}`]: true
+        };
+        farmState.myFarm.updatedAt = nowTs;
+        farmState.viewingFarm = farmState.myFarm;
+
+        renderAllFarmUI();
+
+        await fbPatch(`${FARM_ROOT_NODE}/${farmState.playerId}`, {
+            bagMaterials: farmState.myFarm.bagMaterials || null,
+            bagItems: farmState.myFarm.bagItems || null,
+            [`unlockedCoopPotSlots/s${s}`]: true,
+            updatedAt: nowTs
+        });
+
+        const curMs = getAllCoopSlotsAggregatedBonuses(farmState.myFarm);
+        showFarmToast(
+            `🎉 同心 #${s + 1} 解鎖成功！`,
+            `已開啟第 ${s + 1} 盆「💞 紅線同心花盆」（已扣除 ${deductEggs} 顆新鮮雞蛋，剩餘 ${getOwnedFreshEggsCount(farmState.myFarm)} 顆）！
+目前全部同心花盆累計永久加成：經驗 +${curMs.expBonusPct}%、金幣 +${curMs.coinBonusPct}%！`
+        );
+        return;
+    }
+
     const curCoins = Number(farmState.myFarm.coins || 0);
     if (curCoins < rule.cost) {
         showFarmToast(
@@ -397,7 +438,6 @@ async function unlockCoopHeartPotSlot(slotIdx) {
         return;
     }
 
-    const nowTs = Date.now();
     farmState.myFarm.coins = curCoins - rule.cost;
     syncFarmLightIndex(farmState.playerId, farmState.nickname, farmState.myFarm.exp);
     farmState.myFarm.unlockedCoopPotSlots = {
@@ -440,11 +480,13 @@ function buildSingleSlotCoopHeartPotTileHtml(slotIdx, isVisiting, targetFarm, no
     const rule = COOP_POT_SLOT_RULES[s] || { slot: s, cost: 5000 };
     const slotField = getCoopSlotFieldName(s);
 
-    // 尚未解鎖該同心花盆槽位（第 2 盆 5000 / 第 3 盆 10000）
+    // 尚未解鎖該同心花盆槽位（第 2 盆 5000 金幣 / 第 3 盆 100 顆雞蛋解鎖並扣 50 顆）
     if (!isSlotUnlocked) {
+        const reqText = rule.reqEggs ? `${rule.reqEggs}顆蛋解鎖` : `${rule.cost} 金幣解鎖`;
+        const reqDetail = rule.reqEggs ? `需持有 ${rule.reqEggs} 顆新鮮雞蛋（扣 ${rule.deductEggs || 50} 顆）` : `需 ${rule.cost} 金幣`;
         if (isVisiting || farmState.isReadOnlyGuest) {
             return `
-                <div onclick="showFarmToast('🔒 尚未解鎖', '對方尚未解鎖第 ${s + 1} 盆紅線同心花盆（需 ${rule.cost} 金幣）！')" class="garden-plot-card">
+                <div onclick="showFarmToast('🔒 尚未解鎖', '對方尚未解鎖第 ${s + 1} 盆紅線同心花盆（${reqDetail}）！')" class="garden-plot-card">
                     <span class="glass-time-tag">🔒 同心 #${s + 1}</span>
                     ${getLockedCoopHeartPotSvg(s)}
                     <span class="-mt-1 px-1.5 sm:px-2.5 py-0.5 rounded-full bg-[#ebe2d3] border-2 border-[#6b4430] text-[#785c46] text-[9px] sm:text-[10px] font-black shadow-[0_2px_0_#5e4332] max-w-full truncate">
@@ -454,7 +496,8 @@ function buildSingleSlotCoopHeartPotTileHtml(slotIdx, isVisiting, targetFarm, no
             `;
         }
         const myCoins = Number((farmState.myFarm && farmState.myFarm.coins) || 0);
-        const canUnlock = myCoins >= rule.cost;
+        const myEggs = getOwnedFreshEggsCount(farmState.myFarm);
+        const canUnlock = rule.reqEggs ? (myEggs >= rule.reqEggs) : (myCoins >= rule.cost);
         return `
             <div onclick="unlockCoopHeartPotSlot(${s})" class="garden-plot-card">
                 <span class="glass-time-tag">🔒 同心 #${s + 1}</span>
@@ -462,7 +505,7 @@ function buildSingleSlotCoopHeartPotTileHtml(slotIdx, isVisiting, targetFarm, no
                 <span class="-mt-1 px-1.5 sm:px-2.5 py-0.5 rounded-full border-2 text-[9px] sm:text-[10px] font-black shadow-[0_2px_0_#5e4332] max-w-full truncate ${canUnlock
                     ? 'bg-[#ffe27a] text-[#4a3228] border-[#5e4332]'
                     : 'bg-[#ebe2d3] text-[#785c46] border-[#6b4430]'}">
-                    ${rule.cost} 金幣解鎖
+                    ${reqText}
                 </span>
             </div>
         `;
@@ -923,7 +966,7 @@ function renderCoopHeartPotModal() {
                         <div>${isUnlocked ? '💞' : '🔒'} 第 ${r.slot + 1} 盆</div>
                         <div class="text-[10px] font-bold mt-0.5">${isUnlocked
                             ? (slotInfo && slotInfo.count > 0 ? `已解鎖 (${slotInfo.count}次)` : '已解鎖')
-                            : `${r.cost} 金幣解鎖`}</div>
+                            : (r.reqEggs ? `${r.reqEggs}顆蛋(扣${r.deductEggs || 50})` : `${r.cost} 金幣解鎖`)}</div>
                     </button>
                 `;
             }).join('')}

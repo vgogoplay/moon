@@ -1917,7 +1917,8 @@ async function cancelCustomActivityRegistration() {
 function refreshAllUI() {
     const sysConfig = Store.getSystemConfig();
     const quota = Store.getGenderQuotaStatus();
-    const complete = isProfileComplete() && !!appState.playerId;
+    const hasRegisteredPlayerId = Boolean(appState && appState.playerId);
+    const complete = hasRegisteredPlayerId && isProfileComplete();
     const isBothGenderFullForNew = !appState.playerId && quota.bothFull;
     const batchNum = sysConfig.currentBatch;
     const sched = getBatchScheduleInfo(batchNum);

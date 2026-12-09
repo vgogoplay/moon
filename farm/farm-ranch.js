@@ -684,6 +684,98 @@ ${durationHint}`
     );
 }
 
+let _isFeedingVisitedRanch = false;
+async function feedVisitedRanchFeeder() {
+    if (_isFeedingVisitedRanch || farmState.isReadOnlyGuest || !farmState.myFarm || !farmState.viewingFarm) return;
+    const hostId = String(farmState.viewingOwnerId || farmState.viewingFarm.ownerId || '').trim();
+    if (!hostId || hostId === String(farmState.playerId || '').trim()) return;
+
+    const mySnacks = Math.max(0, Number(farmState.myFarm.snacks || 0));
+    if (mySnacks < 2) {
+        showFarmToast('🍖 持有食物不足（需 2 份）', `幫對方餵食雞 1 次需要消耗自己 2 份食物，你目前只有 ${mySnacks} 份喔！`);
+        return;
+    }
+
+    _isFeedingVisitedRanch = true;
+    try {
+        const nowTs = Date.now();
+        const latestHostRaw = await fbGet(`${FARM_ROOT_NODE}/${hostId}`);
+        const hostDoc = (latestHostRaw && typeof latestHostRaw === 'object') ? latestHostRaw : farmState.viewingFarm;
+        if (!hostDoc.ranchUnlocked) {
+            showFarmToast('🔒 對方尚未解鎖小牧場', '對方還沒有開啟後山小牧場喔！');
+            return;
+        }
+
+        const snap = computeRanchFeederSnapshot(hostDoc, nowTs);
+        const maxFoodCap = snap.maxFood || getRanchFeederMaxFood(hostDoc);
+        const curFood = snap.foodRemain;
+        const freeSpace = Math.max(0, maxFoodCap - curFood);
+        if (freeSpace < 1 - 1e-6) {
+            showFarmToast(`🥣 對方雞飼料盆已滿（${maxFoodCap}/${maxFoodCap}）`, '對方的雞飼料盆已經放滿食物囉，晚點再來幫忙吧！');
+            return;
+        }
+
+        let updatedChickens = Array.isArray(hostDoc.chickens) ? [...hostDoc.chickens] : [];
+        if (curFood <= 0 && updatedChickens.length > 0) {
+            const pausedSince = snap.fedUntilTs > 0 ? snap.fedUntilTs : nowTs;
+            const pausedDurationMs = Math.max(0, nowTs - pausedSince);
+            updatedChickens = updatedChickens.map(chk => {
+                if (Number(chk.expiresAt || 0) <= nowTs) return chk;
+                const stBefore = getChickenRuntimeState(chk, nowTs, snap);
+                if (stBefore.hasEggReady) return chk;
+                const prevEggAt = Number(chk.lastEggAt || chk.adoptedAt || nowTs);
+                return { ...chk, lastEggAt: prevEggAt + pausedDurationMs };
+            });
+        }
+
+        const nextHostFood = Math.min(maxFoodCap, Number((curFood + 1).toFixed(6)));
+        const nextMySnacks = mySnacks - 2;
+
+        farmState.myFarm.snacks = nextMySnacks;
+        farmState.myFarm.updatedAt = nowTs;
+        hostDoc.ranchFeederFood = nextHostFood;
+        hostDoc.ranchFeederLastTickAt = nowTs;
+        hostDoc.chickens = updatedChickens;
+        hostDoc.updatedAt = nowTs;
+        farmState.viewingFarm = hostDoc;
+
+        renderAllFarmUI();
+        renderChickenRanchModal();
+
+        const hostName = String(hostDoc.ownerName || '園主');
+        const timeStr = new Date(nowTs).toLocaleTimeString('zh-TW', { hour: '2-digit', minute: '2-digit' });
+        const logEntry = {
+            text: `🥣 ${farmState.nickname} 幫忙在雞飼料盆放入了 1 份食物！`,
+            time: timeStr,
+            ts: nowTs
+        };
+        const prevLogs = Array.isArray(hostDoc.logs) ? hostDoc.logs.slice(0, 19) : [];
+
+        await Promise.all([
+            fbPatch(`${FARM_ROOT_NODE}/${farmState.playerId}`, {
+                snacks: nextMySnacks,
+                updatedAt: nowTs
+            }),
+            fbPatch(`${FARM_ROOT_NODE}/${hostId}`, {
+                ranchFeederFood: nextHostFood,
+                ranchFeederLastTickAt: nowTs,
+                chickens: updatedChickens,
+                logs: [logEntry, ...prevLogs],
+                updatedAt: nowTs
+            })
+        ]);
+
+        const afterSnap = computeRanchFeederSnapshot(hostDoc, nowTs);
+        showFarmToast(
+            `🥣 已幫 ${hostName} 餵食小雞！`,
+            `消耗自己 2 份食物（剩餘 ${nextMySnacks} 份），成功幫對方飼料盆放入 1 個食物（目前 ${afterSnap.foodInt}/${afterSnap.maxFood}）！`
+        );
+    } finally {
+        _isFeedingVisitedRanch = false;
+    }
+}
+window.feedVisitedRanchFeeder = feedVisitedRanchFeeder;
+
 function upgradeRanchFeederCapacity() {
     if (farmState.isReadOnlyGuest || !farmState.myFarm) return;
     if (!farmState.myFarm.ranchUnlocked) {
@@ -699,6 +791,8 @@ function upgradeRanchFeederCapacity() {
         return;
     }
 
+    const titleEl = document.getElementById('ranchFeederUpgradeModalTitle');
+    if (titleEl) titleEl.textContent = '🥣 擴充雞飼料盆上限';
     const bodyEl = document.getElementById('ranchFeederUpgradeModalBody');
     if (!bodyEl) return;
 
@@ -947,7 +1041,17 @@ function renderChickenRanchModal() {
                         </button>
                     </div>
                 </div>
-            ` : ''}
+            ` : (!farmState.isReadOnlyGuest ? `
+                <div class="pt-1 space-y-1.5">
+                    <button type="button" onclick="feedVisitedRanchFeeder()"
+                        class="w-full py-2.5 px-3 rounded-xl bg-gradient-to-b from-[#ffe27a] to-[#f4c44e] hover:brightness-105 border-2 border-[#593a28] text-xs font-black text-[#4a3228] shadow-2xs flex items-center justify-center gap-1.5">
+                        <span>🥣 幫對方餵食雞（消耗 2 份食物 → +1 飼料）</span>
+                    </button>
+                    <div class="text-[10px] font-bold text-[#6e503b] text-center">
+                        🍖 我的持有食物：<strong>${mySnacks} 份</strong>（每幫對方放入 1 食物需消耗自己 2 份食物）
+                    </div>
+                </div>
+            ` : '')}
         </div>
     `;
 

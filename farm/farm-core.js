@@ -503,14 +503,48 @@ async function sponsorToriiShrine(amount = 100) {
     }
 }
 
+function getOwnedFreshEggsCount(farmDoc = null) {
+    const doc = farmDoc || farmState.myFarm;
+    if (!doc || typeof doc !== 'object') return 0;
+    const matCount = (doc.bagMaterials && typeof doc.bagMaterials === 'object')
+        ? Math.max(0, Math.floor(Number(doc.bagMaterials.ranch_egg || 0)))
+        : 0;
+    const legacyCount = (doc.bagItems && typeof doc.bagItems === 'object')
+        ? Math.max(0, Math.floor(Number(doc.bagItems.ranch_egg || 0)))
+        : 0;
+    return matCount + legacyCount;
+}
+
+function deductFreshEggsFromBag(farmDoc, qty) {
+    const need = Math.max(0, Math.floor(Number(qty) || 0));
+    if (!farmDoc || typeof farmDoc !== 'object' || need <= 0) return;
+    let remain = need;
+    if (farmDoc.bagMaterials && typeof farmDoc.bagMaterials === 'object') {
+        const curMat = Math.max(0, Math.floor(Number(farmDoc.bagMaterials.ranch_egg || 0)));
+        const takeMat = Math.min(curMat, remain);
+        const nextMat = curMat - takeMat;
+        remain -= takeMat;
+        if (nextMat > 0) farmDoc.bagMaterials.ranch_egg = nextMat;
+        else delete farmDoc.bagMaterials.ranch_egg;
+    }
+    if (remain > 0 && farmDoc.bagItems && typeof farmDoc.bagItems === 'object') {
+        const curLeg = Math.max(0, Math.floor(Number(farmDoc.bagItems.ranch_egg || 0)));
+        const takeLeg = Math.min(curLeg, remain);
+        const nextLeg = curLeg - takeLeg;
+        if (nextLeg > 0) farmDoc.bagItems.ranch_egg = nextLeg;
+        else delete farmDoc.bagItems.ranch_egg;
+    }
+}
+
 const SHRINE_SCENERY_ITEMS = [
     { id: 'torii', name: '朱紅鳥居神社', defaultUnlocked: false, isGlobalTorii: true, reqLevel: 1, reqCoins: 3000, coinBonusPct: 1, timeReducePct: 1, desc: '所有人累積贊助 3000 金幣解鎖（時效2天・未贊助 +1%・贊助1次以上 +2%・花王 +5% 金幣與減時間）' },
     { id: 'loverArch', name: '💞 戀人比翼花亭', defaultUnlocked: false, reqLevel: 1, reqCoins: 0, coinBonusPct: 0, timeReducePct: 0, linkedToCoopPot: true, desc: '與「💞 紅線同心花盆」連動' },
-    { id: 'sakuraBig', name: '八重櫻大樹', defaultUnlocked: false, reqLevel: 5, reqCoins: 800, coinBonusPct: 1, timeReducePct: 0, desc: '永久效益：採花金幣 +1%' },
-    { id: 'lantern', name: '祈願石燈籠', defaultUnlocked: false, reqLevel: 10, reqCoins: 3000, coinBonusPct: 0, timeReducePct: 1, desc: '永久效益：開花時間 -1%' },
-    { id: 'emaRack', name: '結緣繪馬架', defaultUnlocked: false, reqLevel: 15, reqCoins: 7500, coinBonusPct: 2, timeReducePct: 0, desc: '永久效益：採花金幣 +2%' },
-    { id: 'sakuraBush', name: '緋櫻花叢', defaultUnlocked: false, reqLevel: 20, reqCoins: 15000, coinBonusPct: 0, timeReducePct: 2, desc: '永久效益：開花時間 -2%' },
-    { id: 'fuji', name: '靈峰富士山', defaultUnlocked: false, reqLevel: 25, reqCoins: 30000, coinBonusPct: 3, timeReducePct: 0, desc: '永久效益：採花金幣 +3%' }
+    { id: 'eggShrine', name: '🥚 豐收玉蛋神龕', defaultUnlocked: false, isEggStageScenery: true, reqEggsStage1: 100, reqEggsStage2: 200, stage1TimeReducePct: 1, stage2CoinPct: 1, desc: '第1階：100 顆雞蛋解鎖（時間 -1%）｜第2階： 200 顆雞蛋（金幣 +1%）' },
+    { id: 'sakuraBig', name: '八重櫻大樹', defaultUnlocked: false, reqLevel: 5, reqCoins: 800, coinBonusPct: 1, timeReducePct: 0, desc: '永久效益：金幣 +1%' },
+    { id: 'lantern', name: '祈願石燈籠', defaultUnlocked: false, reqLevel: 10, reqCoins: 3000, coinBonusPct: 0, timeReducePct: 1, desc: '永久效益：時間 -1%' },
+    { id: 'emaRack', name: '結緣繪馬架', defaultUnlocked: false, reqLevel: 15, reqCoins: 7500, coinBonusPct: 2, timeReducePct: 0, desc: '永久效益：金幣 +2%' },
+    { id: 'sakuraBush', name: '緋櫻花叢', defaultUnlocked: false, reqLevel: 20, reqCoins: 15000, coinBonusPct: 0, timeReducePct: 2, desc: '永久效益：時間 -2%' },
+    { id: 'fuji', name: '靈峰富士山', defaultUnlocked: false, reqLevel: 25, reqCoins: 30000, coinBonusPct: 3, timeReducePct: 0, desc: '永久效益：金幣 +3%' }
 ];
 
 const RANDOM_VISIT_COOLDOWN_MS = 0;     // 隨機拜訪無冷卻時間
@@ -587,7 +621,7 @@ function getTodayDateStr() {
 const COOP_POT_SLOT_RULES = [
     { slot: 0, label: '第 1 盆', cost: 0, defaultUnlocked: true },
     { slot: 1, label: '第 2 盆', cost: 5000, defaultUnlocked: false },
-    { slot: 2, label: '第 3 盆', cost: 10000, defaultUnlocked: false }
+    { slot: 2, label: '第 3 盆', cost: 0, reqEggs: 100, deductEggs: 50, defaultUnlocked: false }
 ];
 
 function getUnlockedCoopPotSlots(farmDoc = null) {
@@ -746,6 +780,15 @@ function getCoopMilestoneBonuses(coopCount, farmDoc = null) {
     };
 }
 
+function getEggShrineStage(farmDoc = null) {
+    const doc = farmDoc || farmState.myFarm;
+    if (!doc || typeof doc !== 'object') return 0;
+    const rawStage = Math.max(0, Math.min(2, Math.floor(Number(doc.eggShrineStage || 0))));
+    if (rawStage > 0) return rawStage;
+    if (doc.unlockedScenery && doc.unlockedScenery.eggShrine) return 1;
+    return 0;
+}
+
 function applyExpBonus(baseExp, farmDoc = null) {
     const doc = farmDoc || farmState.myFarm;
     const ms = getAllCoopSlotsAggregatedBonuses(doc);
@@ -793,6 +836,13 @@ function getFarmSceneryBonuses(farmDoc) {
     } else {
         delete unlockedMap.loverArch;
     }
+    const eggStage = getEggShrineStage(farmDoc);
+    if (eggStage >= 1) {
+        unlockedMap.eggShrine = true;
+    } else {
+        delete unlockedMap.eggShrine;
+    }
+
     let coinBonusPct = 0;
     let timeReducePct = 0;
     let unlockedCount = 0;
@@ -802,6 +852,16 @@ function getFarmSceneryBonuses(farmDoc) {
                 unlockedCount += 1;
                 coinBonusPct += toriiBonus.coinPct;
                 timeReducePct += Number(toriiBonus.timeReducePct || 0);
+            }
+            return;
+        }
+        if (item.isEggStageScenery) {
+            if (eggStage >= 1) {
+                unlockedCount += 1;
+                timeReducePct += Number(item.stage1TimeReducePct || 1);
+                if (eggStage >= 2) {
+                    coinBonusPct += Number(item.stage2CoinPct || 1);
+                }
             }
             return;
         }
@@ -825,7 +885,7 @@ function getFarmSceneryBonuses(farmDoc) {
         coinBonusPct += 1;
     }
     const expBonusPct = coopMs.expBonusPct + toriiBonus.expPct;
-    return { coinBonusPct, expBonusPct, timeReducePct, unlockedCount, unlockedMap, coopCompletedCount: coopMs.coopCount, toriiBonus, hasEggQuestCoinBuff, eggBuffUntil, hasPetRaceChampCoinBuff, raceChampBuffUntil };
+    return { coinBonusPct, expBonusPct, timeReducePct, unlockedCount, unlockedMap, eggStage, coopCompletedCount: coopMs.coopCount, toriiBonus, hasEggQuestCoinBuff, eggBuffUntil, hasPetRaceChampCoinBuff, raceChampBuffUntil };
 }
 
 function updateToriiPlaqueVisual(toriiInfo = null) {
@@ -861,7 +921,7 @@ function renderSceneryVisualsAndModal() {
     if (timeTag) timeTag.textContent = `時間 -${bonuses.timeReducePct}%`;
     if (countTag) countTag.textContent = String(bonuses.unlockedCount);
 
-    ['torii', 'loverArch', 'sakuraBig', 'lantern', 'emaRack', 'sakuraBush', 'fuji'].forEach(id => {
+    ['torii', 'loverArch', 'eggShrine', 'sakuraBig', 'lantern', 'emaRack', 'sakuraBush', 'fuji'].forEach(id => {
         const nodeEl = document.getElementById(`sceneryNode_${id}`);
         const lockEl = document.getElementById(`sceneryLock_${id}`);
         const isUnlocked = Boolean(bonuses.unlockedMap[id]);
@@ -925,7 +985,7 @@ function renderSceneryVisualsAndModal() {
                     </div>
                     <div class="text-[11px] font-bold text-[#5a3e2b] leading-relaxed space-y-0.5">
                         <div>・所有人累積贊助滿 <strong>3000 金幣</strong> 解鎖（時效 <strong>2 天</strong>）</div>
-                        <div>・解鎖效益（加金幣 & 減時間）：未贊助 <strong>1%</strong>｜贊助1次以上 <strong>2%</strong>｜花王 <strong>5%</strong></div>
+                        <div>・解鎖效益（金幣＆時間）：未贊助 <strong>1%</strong>｜贊助1次以上 <strong>2%</strong>｜花王 <strong>5%</strong></div>
                         <div>・我的贊助：<strong>${myDonateCount} 次</strong>（共 ${myDonated} 金幣・持有 ${myCoins} 金幣）</div>
                     </div>
                     <div class="grid grid-cols-2 gap-2">
@@ -943,9 +1003,35 @@ function renderSceneryVisualsAndModal() {
         }
 
         const unlocked = Boolean(item.defaultUnlocked || myBonuses.unlockedMap[item.id]);
-        const canUnlock = !unlocked && !item.linkedToCoopPot && myLevel >= item.reqLevel && myCoins >= item.reqCoins;
+        const myEggs = getOwnedFreshEggsCount(farmState.myFarm);
+        const canUnlock = !unlocked && !item.linkedToCoopPot && !item.isEggStageScenery && myLevel >= item.reqLevel && myCoins >= item.reqCoins;
         let btnHtml = '';
-        if (item.linkedToCoopPot) {
+        let dynamicDesc = item.desc;
+        if (item.isEggStageScenery) {
+            const stg = getEggShrineStage(farmState.myFarm);
+            if (stg === 0) {
+                const canS1 = myEggs >= item.reqEggsStage1;
+                dynamicDesc = `第1階：100 顆雞蛋解鎖（時間 -1%）｜第2階： 200 顆雞蛋（金幣 +1%）`;
+                btnHtml = `<button type="button" onclick="unlockOrUpgradeEggScenery()"
+                    class="px-3 py-1.5 rounded-xl border-2 border-[#593a28] text-xs font-black shrink-0 ${canS1
+                        ? 'bg-[#ffe27a] hover:bg-[#ffeb9e] text-[#4a3228]'
+                        : 'bg-[#ebe2d3] text-[#785c46]'}">
+                    🥚 解鎖 100顆(1階段)
+                </button>`;
+            } else if (stg === 1) {
+                const canS2 = myEggs >= item.reqEggsStage2;
+                dynamicDesc = `✅ 第1階已生效（時間 -1%）｜第2階： 200 顆雞蛋（金幣 +1%）`;
+                btnHtml = `<button type="button" onclick="unlockOrUpgradeEggScenery()"
+                    class="px-3 py-1.5 rounded-xl border-2 border-[#593a28] text-xs font-black shrink-0 ${canS2
+                        ? 'bg-gradient-to-b from-[#ff9eb5] to-[#e06883] text-white'
+                        : 'bg-[#ebe2d3] text-[#785c46]'}">
+                    🥚 升級 200顆(2階段)
+                </button>`;
+            } else {
+                dynamicDesc = `✅ 已滿階解鎖：永久時間 -1%、金幣 +1%`;
+                btnHtml = `<span class="px-3 py-1 rounded-full bg-[#e4f3d4] border-2 border-[#593a28] text-[#35521c] text-xs font-black shrink-0">✓ 滿階已解鎖</span>`;
+            }
+        } else if (item.linkedToCoopPot) {
             btnHtml = `<button type="button" onclick="closeModalPanel('sceneryUnlockModal'); openCoopHeartPotModal();"
                 class="px-3 py-1.5 rounded-xl border-2 border-[#593a28] text-xs font-black shrink-0 ${unlocked
                     ? 'bg-[#ffd6e0] text-[#8f4452]'
@@ -966,7 +1052,7 @@ function renderSceneryVisualsAndModal() {
             <div class="p-3 rounded-2xl border-2.5 ${unlocked ? 'border-[#6b4430] bg-white' : 'border-[#a68a72] bg-[#f7efe0]'} flex items-center justify-between gap-2">
                 <div class="min-w-0">
                     <div class="font-black text-xs sm:text-sm text-[#4a3228]">${escapeHtml(item.name)}</div>
-                    <div class="text-[11px] font-bold text-[#785c46] mt-0.5">${escapeHtml(item.desc)}</div>
+                    <div class="text-[11px] font-bold text-[#785c46] mt-0.5">${escapeHtml(dynamicDesc)}</div>
                 </div>
                 ${btnHtml}
             </div>
@@ -1001,6 +1087,22 @@ async function onSceneryItemClick(sceneryId) {
         return;
     }
 
+    if (item.isEggStageScenery) {
+        if (isVisiting) {
+            const vStage = getEggShrineStage(farmState.viewingFarm);
+            const msg = vStage >= 2
+                ? '對方已滿階解鎖「🥚 豐收玉蛋神龕」（時間 -1%、金幣 +1%）！'
+                : (vStage === 1
+                    ? '對方已解鎖第 1 階「🥚 豐收玉蛋神龕」（時間 -1%）！'
+                    : '對方尚未解鎖「🥚 豐收玉蛋神龕」（100 顆雞蛋解鎖時間 -1%、200 顆金幣 +1%）');
+            showFarmToast(`🥚 ${item.name}`, msg);
+        } else {
+            renderSceneryVisualsAndModal();
+            openModalPanel('sceneryUnlockModal');
+        }
+        return;
+    }
+
     if (isVisiting) {
         const unlocked = Boolean(farmState.viewingFarm && farmState.viewingFarm.unlockedScenery && farmState.viewingFarm.unlockedScenery[sceneryId]);
         showFarmToast(
@@ -1018,6 +1120,59 @@ async function onSceneryItemClick(sceneryId) {
         openModalPanel('sceneryUnlockModal');
     }
 }
+
+async function unlockOrUpgradeEggScenery() {
+    if (farmState.isReadOnlyGuest || !farmState.myFarm) return;
+    if (farmState.viewingOwnerId && farmState.viewingOwnerId !== farmState.playerId) return;
+
+    const curStage = getEggShrineStage(farmState.myFarm);
+    if (curStage >= 2) {
+        showFarmToast('🥚 豐收玉蛋神龕已滿階', '已享永久時間 -1% 與金幣 +1%！');
+        return;
+    }
+
+    const myEggs = getOwnedFreshEggsCount(farmState.myFarm);
+    const reqEggs = curStage === 0 ? 100 : 200;
+    const nextStage = curStage + 1;
+    const stageBenefitText = nextStage === 1 ? '時間 -1%' : '金幣 +1%（累計時間 -1%、金幣 +1%）';
+
+    if (myEggs < reqEggs) {
+        showFarmToast(
+            `🥚 新鮮雞蛋不足（需 ${reqEggs} 顆）`,
+            `${nextStage === 1 ? '解鎖' : '升級'}「🥚 豐收玉蛋神龕（第 ${nextStage} 階）」需要消耗 ${reqEggs} 顆新鮮雞蛋，你目前背包共有 ${myEggs} 顆！`
+        );
+        return;
+    }
+
+    if (!confirm(`確定要投入 ${reqEggs} 顆新鮮雞蛋，${nextStage === 1 ? '解鎖' : '升級'}「🥚 豐收玉蛋神龕（第 ${nextStage} 階）」嗎？\n將永久獲得：${stageBenefitText}！`)) {
+        return;
+    }
+
+    const nowTs = Date.now();
+    deductFreshEggsFromBag(farmState.myFarm, reqEggs);
+    if (!farmState.myFarm.unlockedScenery || typeof farmState.myFarm.unlockedScenery !== 'object') {
+        farmState.myFarm.unlockedScenery = {};
+    }
+    farmState.myFarm.unlockedScenery.eggShrine = true;
+    farmState.myFarm.eggShrineStage = nextStage;
+    farmState.myFarm.updatedAt = nowTs;
+    farmState.viewingFarm = farmState.myFarm;
+
+    renderAllFarmUI();
+    await fbPatch(`${FARM_ROOT_NODE}/${farmState.playerId}`, {
+        bagMaterials: farmState.myFarm.bagMaterials || null,
+        bagItems: farmState.myFarm.bagItems || null,
+        'unlockedScenery/eggShrine': true,
+        eggShrineStage: nextStage,
+        updatedAt: nowTs
+    });
+
+    showFarmToast(
+        `🎉 豐收玉蛋神龕第 ${nextStage} 階達成！`,
+        `已投入 ${reqEggs} 顆新鮮雞蛋（剩餘 ${getOwnedFreshEggsCount(farmState.myFarm)} 顆），永久獲得「${stageBenefitText}」！`
+    );
+}
+window.unlockOrUpgradeEggScenery = unlockOrUpgradeEggScenery;
 
 async function unlockSceneryItem(sceneryId) {
     if (farmState.viewingOwnerId && farmState.viewingOwnerId !== farmState.playerId) return;
