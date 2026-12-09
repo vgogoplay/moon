@@ -691,8 +691,8 @@ async function feedVisitedRanchFeeder() {
     if (!hostId || hostId === String(farmState.playerId || '').trim()) return;
 
     const mySnacks = Math.max(0, Number(farmState.myFarm.snacks || 0));
-    if (mySnacks < 2) {
-        showFarmToast('🍖 持有食物不足（需 2 份）', `幫對方餵食雞 1 次需要消耗自己 2 份食物，你目前只有 ${mySnacks} 份喔！`);
+    if (mySnacks < 3) {
+        showFarmToast('🍖 持有食物不足（需 3 份）', `幫對方餵食雞 1 次需要消耗自己 3 份食物，你目前只有 ${mySnacks} 份喔！`);
         return;
     }
 
@@ -729,7 +729,7 @@ async function feedVisitedRanchFeeder() {
         }
 
         const nextHostFood = Math.min(maxFoodCap, Number((curFood + 1).toFixed(6)));
-        const nextMySnacks = mySnacks - 2;
+        const nextMySnacks = mySnacks - 3;
 
         farmState.myFarm.snacks = nextMySnacks;
         farmState.myFarm.updatedAt = nowTs;
@@ -768,7 +768,7 @@ async function feedVisitedRanchFeeder() {
         const afterSnap = computeRanchFeederSnapshot(hostDoc, nowTs);
         showFarmToast(
             `🥣 已幫 ${hostName} 餵食小雞！`,
-            `消耗自己 2 份食物（剩餘 ${nextMySnacks} 份），成功幫對方飼料盆放入 1 個食物（目前 ${afterSnap.foodInt}/${afterSnap.maxFood}）！`
+            `消耗自己 3 份食物（剩餘 ${nextMySnacks} 份），成功幫對方飼料盆放入 1 個食物（目前 ${afterSnap.foodInt}/${afterSnap.maxFood}）！`
         );
     } finally {
         _isFeedingVisitedRanch = false;
@@ -1045,10 +1045,10 @@ function renderChickenRanchModal() {
                 <div class="pt-1 space-y-1.5">
                     <button type="button" onclick="feedVisitedRanchFeeder()"
                         class="w-full py-2.5 px-3 rounded-xl bg-gradient-to-b from-[#ffe27a] to-[#f4c44e] hover:brightness-105 border-2 border-[#593a28] text-xs font-black text-[#4a3228] shadow-2xs flex items-center justify-center gap-1.5">
-                        <span>🥣 幫對方餵食雞（消耗 2 份食物 → +1 飼料）</span>
+                        <span>🥣 幫對方餵食雞（消耗 3 份食物 → +1 飼料）</span>
                     </button>
                     <div class="text-[10px] font-bold text-[#6e503b] text-center">
-                        🍖 我的持有食物：<strong>${mySnacks} 份</strong>（每幫對方放入 1 食物需消耗自己 2 份食物）
+                        🍖 我的持有食物：<strong>${mySnacks} 份</strong>（每幫對方放入 1 食物需消耗自己 3 份食物）
                     </div>
                 </div>
             ` : '')}
