@@ -1686,6 +1686,10 @@ function createDefaultFarmProfile(playerId, nickname) {
         ranchFeederFood: 0,
         ranchFeederExtraCap: 0,
         ranchFeederLastTickAt: 0,
+        petFeederFood: 0,
+        petFeederExtraCap: 0,
+        petFeederLastTickAt: 0,
+        eggShrineStage: 0,
         totalEggsCollected: 0,
         chickens: [],
         bagMaterials: {},
@@ -1811,6 +1815,16 @@ function normalizeFarmDoc(rawDoc, playerId, nickname) {
         ranchFeederExtraCap: Math.max(0, Math.floor(Number(rawDoc.ranchFeederExtraCap || 0))),
         ranchFeederFood: Math.max(0, Math.min(getRanchFeederMaxFood(rawDoc), Number(rawDoc.ranchFeederFood || 0))),
         ranchFeederLastTickAt: Number(rawDoc.ranchFeederLastTickAt || 0),
+        petFeederExtraCap: Math.max(0, Math.floor(Number(rawDoc.petFeederExtraCap || 0))),
+        petFeederFood: Math.max(
+            0,
+            Math.min(
+                (typeof getPetFeederMaxFood === 'function' ? getPetFeederMaxFood(rawDoc) : (10 + Math.max(0, Math.floor(Number(rawDoc.petFeederExtraCap || 0))))),
+                Number(rawDoc.petFeederFood || 0)
+            )
+        ),
+        petFeederLastTickAt: Number(rawDoc.petFeederLastTickAt || 0),
+        eggShrineStage: getEggShrineStage(rawDoc),
         totalEggsCollected: Math.max(
             0,
             Math.floor(Number(rawDoc.totalEggsCollected || 0)),
