@@ -1622,7 +1622,7 @@ function renderMyPetsInfoModal() {
             </div>
 
             <div class="text-[10px] font-bold text-[#6e503b]">
-                📌 寵物壽命7天，食物0會肚子餓(┛`д´)┛
+                📌 寵物壽命7天，食物0會肚子餓(┛\`д´)┛
             </div>
 
             <div class="space-y-1.5">
