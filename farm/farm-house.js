@@ -2807,9 +2807,16 @@ function rsStepRestaurantSimulation(dtSec, preCtx = null) {
     }
     rsRestaurantSim.guests = nextGuests;
     rsRestaurantSim.liveCustomerCount = nextGuests.filter(g => g.state !== 'leaving').length;
-    if (rsRestaurantSim.liveCustomerCount === 0) {
+    const _curLvForAlert = (ctx && ctx.stageInfo) ? ctx.stageInfo.lv : 1;
+    const _totalUnlockedStock = RS_DISH_RECIPES
+        .filter(r => _curLvForAlert >= r.unlockLv)
+        .reduce((acc, r) => acc + Math.max(0, Number(rsRestaurantSim.stock[r.id] ?? 0)), 0);
+
+    if (_totalUnlockedStock <= 0) {
+        rsRestaurantSim.zeroGuestReason = rsDiagnoseZeroGuestReason(ctx);
+    } else if (rsRestaurantSim.liveCustomerCount === 0) {
         rsRestaurantSim.zeroGuestDurationSec += dtSec;
-        if (rsRestaurantSim.zeroGuestDurationSec >= 60) {
+        if (rsRestaurantSim.zeroGuestDurationSec >= 12) {
             rsRestaurantSim.zeroGuestReason = rsDiagnoseZeroGuestReason(ctx);
         }
     } else {
@@ -3825,7 +3832,7 @@ function renderRestaurantStreetsMainStage() {
             innerDrawer = `
                 <div class="flex items-center justify-between pb-2 border-b border-[#D9C3B8]">
                     <span class="font-jp-serif text-xs font-black text-[#382826]">📜 經營階段藍圖（目前 Lv.${stg.lv}）</span>
-                    <button type="button" onclick="rsToggleDrawer('none')" class="shrine-wood-tab-btn px-2.5 py-1 text-xs font-bold">收起 ✕</button>
+                    <button type="button" onclick="rsToggleDrawer('none')" ontouchend="event.preventDefault(); rsToggleDrawer('none');" class="shrine-wood-tab-btn px-2.5 py-1 text-xs font-bold">收起 ✕</button>
                 </div>
                 <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-2">
                     ${RS_PROGRESSION_STAGES.map(st => {
@@ -3857,7 +3864,7 @@ function renderRestaurantStreetsMainStage() {
                             ⏱️ 12:00 / 21:00 更新（下次 ${winInfo.nextTimeLabel}）
                         </span>
                     </div>
-                    <button type="button" onclick="rsToggleDrawer('none')" class="shrine-wood-tab-btn px-2.5 py-1 text-xs font-bold">收起 ✕</button>
+                    <button type="button" onclick="rsToggleDrawer('none')" ontouchend="event.preventDefault(); rsToggleDrawer('none');" class="shrine-wood-tab-btn px-2.5 py-1 text-xs font-bold">收起 ✕</button>
                 </div>
                 <div class="max-h-60 overflow-y-auto divide-y divide-[#EADCD4] pt-1">
                     ${entries.length === 0 ? `
@@ -3899,7 +3906,7 @@ function renderRestaurantStreetsMainStage() {
             innerDrawer = `
                 <div class="flex items-center justify-between gap-2 pb-2 border-b border-[#D9C3B8]">
                     <span class="font-jp-serif text-xs font-black text-[#382826]">📊 昨日收益報表（00:00 ~ 23:59）</span>
-                    <button type="button" onclick="rsToggleDrawer('none')" class="shrine-wood-tab-btn px-2.5 py-1 text-xs font-bold">收起 ✕</button>
+                    <button type="button" onclick="rsToggleDrawer('none')" ontouchend="event.preventDefault(); rsToggleDrawer('none');" class="shrine-wood-tab-btn px-2.5 py-1 text-xs font-bold">收起 ✕</button>
                 </div>
                 ${rep ? `
                     <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-2 text-xs tabular-nums">
@@ -3948,7 +3955,7 @@ function renderRestaurantStreetsMainStage() {
                                 : `<span class="px-2 py-0.5 rounded-full bg-[#5F8568] text-white text-[10px] font-black">Lv.5滿級</span>`}
                             <button type="button" onclick="rsRemoveSelectedEquip()" class="shrine-omamori-btn px-2 py-0.5 rounded-xl bg-[#FBE4E6] border border-[#D94E4F] text-xs font-bold text-[#B8393A]">收回</button>
                         ` : ''}
-                        <button type="button" onclick="rsToggleDrawer('none')" class="shrine-wood-tab-btn px-2.5 py-0.5 text-xs font-bold">收起 ✕</button>
+                        <button type="button" onclick="rsToggleDrawer('none')" ontouchend="event.preventDefault(); rsToggleDrawer('none');" class="shrine-wood-tab-btn px-2.5 py-0.5 text-xs font-bold">收起 ✕</button>
                     </div>
                 </div>
 
@@ -4014,7 +4021,7 @@ function renderRestaurantStreetsMainStage() {
                     <span class="font-jp-serif text-xs font-black text-[#382826]">📦 進貨與定價</span>
                     <div class="flex items-center gap-1.5">
 
-                        <button type="button" onclick="rsToggleDrawer('none')" class="shrine-wood-tab-btn px-2.5 py-1 text-xs font-bold">收起 ✕</button>
+                        <button type="button" onclick="rsToggleDrawer('none')" ontouchend="event.preventDefault(); rsToggleDrawer('none');" class="shrine-wood-tab-btn px-2.5 py-1 text-xs font-bold">收起 ✕</button>
                     </div>
                 </div>
                 <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-2">
@@ -4061,7 +4068,10 @@ function renderRestaurantStreetsMainStage() {
                                             <span class="text-[#7A6563]">・成本 $${unitCost}</span>
                                             <span class="text-[#5F8568]">(賺$${netProfit} / +${pImpact.markupPct}%)</span>
                                         </div>
-                                        <button type="button" onclick="rsRestockSingleItem('${r.id}')" class="px-1.5 py-0.5 rounded bg-[#F8EFEA] border border-[#8C5A3C] shrink-0">+10($${batchCost})</button>
+                                        <div class="flex items-center gap-1 shrink-0">
+                                            <button type="button" onclick="rsRestockSingleItem('${r.id}', 1)" class="px-1.5 py-0.5 rounded bg-[#FFFDFB] hover:bg-[#F8EFEA] border border-[#8C5A3C] shrink-0">+1($${unitCost})</button>
+                                            <button type="button" onclick="rsRestockSingleItem('${r.id}', 10)" class="px-1.5 py-0.5 rounded bg-[#F8EFEA] hover:bg-[#F3E1D6] border border-[#8C5A3C] shrink-0">+10($${batchCost})</button>
+                                        </div>
                                     </div>
                                     <div class="flex items-center justify-between gap-1 text-[10px] font-bold">
                                         <span class="${pImpact.badgeCls} truncate">${pImpact.badgeText}</span>
@@ -4080,7 +4090,7 @@ function renderRestaurantStreetsMainStage() {
             innerDrawer = `
                 <div class="flex items-center justify-between gap-2 pb-2 border-b border-[#D9C3B8]">
                     <span class="font-jp-serif text-xs font-black text-[#382826]">⏰ 員工擴編（廚師 ${curChefs}/3 ・ 接待 ${curWaiters}/3）與員工餐</span>
-                    <button type="button" onclick="rsToggleDrawer('none')" class="shrine-wood-tab-btn px-2.5 py-1 text-xs font-bold">收起 ✕</button>
+                    <button type="button" onclick="rsToggleDrawer('none')" ontouchend="event.preventDefault(); rsToggleDrawer('none');" class="shrine-wood-tab-btn px-2.5 py-1 text-xs font-bold">收起 ✕</button>
                 </div>
 
                 <!-- 員工餐食物補給（精簡顯示） -->
@@ -4440,9 +4450,10 @@ function renderRestaurantStreetsMainStage() {
                         📖教學
                     </button>
                     <span class="font-jp-serif text-xs font-black text-[#382826] truncate max-w-[125px] sm:max-w-[200px]">${escapeHtml(compactShopTitle)}</span>
-                    <button type="button" id="rsZeroGuestAlertBtn" onclick="rsShowZeroGuestAlert()"
-                        class="${rsRestaurantSim.zeroGuestReason ? '' : 'hidden'} px-1.5 py-0.2 rounded-full bg-[#FEE2E2] border border-[#DC2626] text-[#DC2626] text-[10.5px] font-black animate-bounce shrink-0 shadow-xs"
-                        title="點擊查看為何目前 0 客人">
+                    <button type="button" id="rsZeroGuestAlertBtn"
+                        onclick="rsShowZeroGuestAlert(event)" ontouchend="event.preventDefault(); rsShowZeroGuestAlert(event);"
+                        class="${rsRestaurantSim.zeroGuestReason ? '' : 'hidden'} px-2 py-0.5 rounded-full bg-[#FEE2E2] border border-[#DC2626] text-[#DC2626] text-[11px] font-black animate-bounce shrink-0 shadow-xs"
+                        title="點擊查看為何目前 0 客人或貨 0">
                         ⚠️
                     </button>
                     <span class="text-[10.5px] font-bold text-[#7A6563] tabular-nums shrink-0">
@@ -5883,20 +5894,21 @@ function rsSetPromoItem(dishId) {
     }
 }
 
-async function rsRestockSingleItem(dishId) {
+async function rsRestockSingleItem(dishId, qty = 10) {
     const ctx = rsGetActiveContext();
     if (!ctx.canEdit || !farmState.myFarm) return;
+    const addQty = Math.max(1, Math.floor(Number(qty) || 10));
     const dish = RS_DISH_RECIPES.find(r => r.id === dishId) || RS_DISH_RECIPES[0];
     const unitCost = rsGetUnitCostPrice(dish);
-    const batchCost = unitCost * 10;
+    const totalCost = unitCost * addQty;
     const myCoins = Math.max(0, Number(ctx.coins || 0));
-    if (myCoins < batchCost) {
-        showFarmToast('💵 茶屋資金不足', `補貨「${dish.name}」+10 份需要 $${batchCost}（單份成本 $${unitCost}）！${rsGetInsufficientFundsHint()}`);
+    if (myCoins < totalCost) {
+        showFarmToast('💵 茶屋資金不足', `補貨「${dish.name}」+${addQty} 份需要 $${totalCost}（單份成本 $${unitCost}）！${rsGetInsufficientFundsHint()}`);
         return;
     }
-    rsRestaurantSim.stock[dishId] = Math.max(0, Number(rsRestaurantSim.stock[dishId] || 0)) + 10;
-    await rsPersistState(ctx.cafe, myCoins - batchCost);
-    showFarmToast('📦 補貨完成（+10 份）', `花費 $${batchCost}（單份成本 $${unitCost}），已補充「${dish.name}」庫存！`);
+    rsRestaurantSim.stock[dishId] = Math.max(0, Number(rsRestaurantSim.stock[dishId] || 0)) + addQty;
+    await rsPersistState(ctx.cafe, myCoins - totalCost);
+    showFarmToast(`📦 補貨完成（+${addQty} 份）`, `花費 $${totalCost}（單份成本 $${unitCost}），已補充「${dish.name}」庫存！`);
 }
 
 async function rsRestockAllItems() {
@@ -6153,10 +6165,11 @@ async function rsLocalTestAddStranger() {
 window.rsLocalTestAdjustStats = rsLocalTestAdjustStats;
 window.rsLocalTestApplyCustomInputs = rsLocalTestApplyCustomInputs;
 
-function rsShowZeroGuestAlert() {
+function rsShowZeroGuestAlert(e) {
+    if (e && typeof e.stopPropagation === 'function') e.stopPropagation();
     const ctx = rsGetActiveContext();
     const reason = rsRestaurantSim.zeroGuestReason || rsDiagnoseZeroGuestReason(ctx);
-    showFarmToast('⚠️ 為何目前沒有客人？', reason);
+    showFarmToast('⚠️ 茶屋營業提醒', reason);
 }
 window.rsShowZeroGuestAlert = rsShowZeroGuestAlert;
 
@@ -6581,12 +6594,12 @@ if (typeof window !== 'undefined') {
         window.addEventListener(evt, recordUserInteraction, { passive: true, capture: true });
     });
 
-    if (typeof window.closeFarmToast !== 'function') {
-        window.closeFarmToast = function () {
-            const box = document.getElementById('farmToastBox');
-            if (box) box.classList.add('hidden');
-        };
-    }
+    window.closeFarmToast = function (e) {
+        if (e && typeof e.stopPropagation === 'function') e.stopPropagation();
+        const box = document.getElementById('farmToastBox');
+        if (box) box.classList.add('hidden');
+        clearTimeout(window._farmToastTimer);
+    };
 
     if (typeof window.wakeFarmFromSleepMode !== 'function') {
         window.wakeFarmFromSleepMode = function (e) {
