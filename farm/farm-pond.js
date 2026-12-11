@@ -11,7 +11,6 @@ const POND_HANDLING_FEE_RATE = 0.10; // 放魚扣 10% 手續費（例如 100 元
 const POND_EARLY_CLOSE_WAIT_MS = 24 * 60 * 60 * 1000; // 開放釣魚滿 24 小時後，園主才可自行提早結束並重新設置
 
 const POND_LOCAL_BACKUP_PREFIX = 'yuelao_garden_pond_backup_v1_';
-const POND_DIRECTORY_NODE = 'yuelao_farm_ponds';
 const POND_DIRECTORY_LOCAL_KEY = 'yuelao_farm_ponds_dir_v1';
 
 let _pondModalActiveTab = 'current'; // 'current' | 'all'
@@ -35,6 +34,7 @@ function writeLocalPondDirectoryMap(mapObj) {
     } catch (e) {}
 }
 
+// 同步至已授權的 yuelao_farm_index/{ownerId}/activePond（完全符合 Firebase 安全規則）
 async function syncPondDirectoryEntry(ownerId, ownerName, pondStateObj, nowTs = Date.now()) {
     const oid = String(ownerId || '').trim();
     if (!oid || oid === '__GUEST_VIEWER__' || oid === '__LOCAL_TEST_POND_HOST__') return;
@@ -64,15 +64,22 @@ async function syncPondDirectoryEntry(ownerId, ownerName, pondStateObj, nowTs = 
         const idx = _pondDirectoryList.findIndex(x => x.ownerId === oid);
         if (idx !== -1) _pondDirectoryList[idx] = entry;
         else _pondDirectoryList.unshift(entry);
-        if (typeof fbPut === 'function') {
-            await fbPut(`${POND_DIRECTORY_NODE}/${oid}`, entry).catch(() => {});
+        if (typeof fbPatch === 'function' && typeof FARM_INDEX_NODE !== 'undefined') {
+            await fbPatch(`${FARM_INDEX_NODE}/${oid}`, {
+                id: oid,
+                name: entry.ownerName,
+                activePond: entry,
+                updatedAt: nowTs
+            }).catch(() => {});
         }
     } else {
         delete localMap[oid];
         writeLocalPondDirectoryMap(localMap);
         _pondDirectoryList = _pondDirectoryList.filter(x => x.ownerId !== oid);
-        if (typeof fbPut === 'function') {
-            await fbPut(`${POND_DIRECTORY_NODE}/${oid}`, null).catch(() => {});
+        if (typeof fbPatch === 'function' && typeof FARM_INDEX_NODE !== 'undefined') {
+            await fbPatch(`${FARM_INDEX_NODE}/${oid}`, {
+                activePond: null
+            }).catch(() => {});
         }
     }
 }
@@ -93,70 +100,38 @@ async function loadAllActivePondsDirectory(forceRefresh = false) {
         const mergedMap = { ...readLocalPondDirectoryMap() };
 
         if (typeof fbGet === 'function') {
-            let dirRaw = await fbGet(POND_DIRECTORY_NODE).catch(() => null);
-            if (dirRaw && typeof dirRaw === 'object') {
-                Object.keys(dirRaw).forEach(k => {
-                    const item = dirRaw[k];
-                    if (item && typeof item === 'object') {
-                        const oid = String(item.ownerId || k).trim();
-                        if (oid) mergedMap[oid] = { ...item, ownerId: oid };
+            const idxRaw = await fbGet(FARM_INDEX_NODE).catch(() => null);
+            const candidateIds = [];
+            if (idxRaw && typeof idxRaw === 'object') {
+                Object.keys(idxRaw).forEach(k => {
+                    const item = idxRaw[k];
+                    if (!item || typeof item !== 'object') return;
+                    const oid = String(item.id || k).trim();
+                    if (!oid || oid === '__GUEST_VIEWER__') return;
+                    candidateIds.push(oid);
+                    if (item.activePond && typeof item.activePond === 'object' && item.activePond.hasFish && Number(item.activePond.remainFish || 0) > 0 && Number(item.activePond.fishPrize || 0) > 0) {
+                        mergedMap[oid] = {
+                            ...item.activePond,
+                            ownerId: oid,
+                            ownerName: String(item.activePond.ownerName || item.name || item.nickname || `玩家_${oid}`)
+                        };
                     }
                 });
             }
 
-            // 若目錄尚無資料（或強制重新掃描），從活躍索引 yuelao_farm_index / 主表補齊現有已放魚且獎金仍在的魚池
-            if (Object.keys(mergedMap).length === 0 || forceRefresh) {
-                let candidateIds = [];
-                const idxRaw = await fbGet(FARM_INDEX_NODE).catch(() => null);
-                if (idxRaw && typeof idxRaw === 'object') {
-                    candidateIds = Object.keys(idxRaw).filter(id => id && id !== '__GUEST_VIEWER__');
-                }
-                if (candidateIds.length > 0) {
-                    const scanIds = candidateIds.slice(0, 60);
-                    await Promise.all(scanIds.map(async (cid) => {
-                        try {
-                            const pondNode = await fbGet(`${FARM_ROOT_NODE}/${cid}/fishingPond`);
-                            if (pondNode && typeof pondNode === 'object' && pondNode.hasFish && Number(pondNode.remainFish || 0) > 0 && Number(pondNode.fishPrize || 0) > 0) {
-                                const cName = String((idxRaw[cid] && (idxRaw[cid].name || idxRaw[cid].nickname)) || `玩家_${cid}`);
-                                const norm = getNormalizedGardenPondState({ ownerId: cid, ownerName: cName, fishingPond: pondNode }, nowTs);
-                                if (norm.hasFish && norm.remainFish > 0 && norm.fishPrize > 0) {
-                                    const entry = {
-                                        ownerId: cid,
-                                        ownerName: cName,
-                                        hasFish: true,
-                                        totalFish: norm.totalFish,
-                                        remainFish: norm.remainFish,
-                                        fishPrize: norm.fishPrize,
-                                        totalStones: norm.totalStones,
-                                        remainStones: norm.remainStones,
-                                        ticketFee: norm.ticketFee,
-                                        stockedAt: norm.stockedAt || nowTs,
-                                        updatedAt: nowTs
-                                    };
-                                    mergedMap[cid] = entry;
-                                    if (typeof fbPut === 'function') {
-                                        fbPut(`${POND_DIRECTORY_NODE}/${cid}`, entry).catch(() => {});
-                                    }
-                                }
-                            } else if (mergedMap[cid]) {
-                                delete mergedMap[cid];
-                                if (typeof fbPut === 'function') {
-                                    fbPut(`${POND_DIRECTORY_NODE}/${cid}`, null).catch(() => {});
-                                }
-                            }
-                        } catch (eSub) {}
-                    }));
-                } else {
-                    const allFarms = await fbGet(FARM_ROOT_NODE).catch(() => null);
-                    if (allFarms && typeof allFarms === 'object') {
-                        Object.keys(allFarms).forEach(cid => {
-                            const fdoc = allFarms[cid];
-                            if (!fdoc || typeof fdoc !== 'object') return;
-                            const norm = getNormalizedGardenPondState({ ...fdoc, ownerId: cid }, nowTs);
+            // 檢查近期活躍玩家（或全表）的 yuelao_farm/{cid}/fishingPond，補齊尚未寫入 activePond 摘要的魚池並清除已釣完的項目
+            if (candidateIds.length > 0) {
+                const scanIds = candidateIds.slice(0, 60);
+                await Promise.all(scanIds.map(async (cid) => {
+                    try {
+                        const pondNode = await fbGet(`${FARM_ROOT_NODE}/${cid}/fishingPond`);
+                        if (pondNode && typeof pondNode === 'object' && pondNode.hasFish && Number(pondNode.remainFish || 0) > 0 && Number(pondNode.fishPrize || 0) > 0) {
+                            const cName = String((idxRaw[cid] && (idxRaw[cid].name || idxRaw[cid].nickname)) || `玩家_${cid}`);
+                            const norm = getNormalizedGardenPondState({ ownerId: cid, ownerName: cName, fishingPond: pondNode }, nowTs);
                             if (norm.hasFish && norm.remainFish > 0 && norm.fishPrize > 0) {
-                                mergedMap[cid] = {
+                                const entry = {
                                     ownerId: cid,
-                                    ownerName: String(fdoc.ownerName || `玩家_${cid}`),
+                                    ownerName: cName,
                                     hasFish: true,
                                     totalFish: norm.totalFish,
                                     remainFish: norm.remainFish,
@@ -167,9 +142,42 @@ async function loadAllActivePondsDirectory(forceRefresh = false) {
                                     stockedAt: norm.stockedAt || nowTs,
                                     updatedAt: nowTs
                                 };
+                                mergedMap[cid] = entry;
+                                if (!idxRaw[cid] || !idxRaw[cid].activePond) {
+                                    fbPatch(`${FARM_INDEX_NODE}/${cid}`, { activePond: entry }).catch(() => {});
+                                }
                             }
-                        });
-                    }
+                        } else if (mergedMap[cid] && cid !== String(farmState.playerId || '').trim()) {
+                            delete mergedMap[cid];
+                            if (idxRaw[cid] && idxRaw[cid].activePond) {
+                                fbPatch(`${FARM_INDEX_NODE}/${cid}`, { activePond: null }).catch(() => {});
+                            }
+                        }
+                    } catch (eSub) {}
+                }));
+            } else {
+                const allFarms = await fbGet(FARM_ROOT_NODE).catch(() => null);
+                if (allFarms && typeof allFarms === 'object') {
+                    Object.keys(allFarms).forEach(cid => {
+                        const fdoc = allFarms[cid];
+                        if (!fdoc || typeof fdoc !== 'object') return;
+                        const norm = getNormalizedGardenPondState({ ...fdoc, ownerId: cid }, nowTs);
+                        if (norm.hasFish && norm.remainFish > 0 && norm.fishPrize > 0) {
+                            mergedMap[cid] = {
+                                ownerId: cid,
+                                ownerName: String(fdoc.ownerName || `玩家_${cid}`),
+                                hasFish: true,
+                                totalFish: norm.totalFish,
+                                remainFish: norm.remainFish,
+                                fishPrize: norm.fishPrize,
+                                totalStones: norm.totalStones,
+                                remainStones: norm.remainStones,
+                                ticketFee: norm.ticketFee,
+                                stockedAt: norm.stockedAt || nowTs,
+                                updatedAt: nowTs
+                            };
+                        }
+                    });
                 }
             }
         }
@@ -255,6 +263,59 @@ function switchGardenFishingPondTab(tabName) {
     }
 }
 
+async function viewPondDetailFromDirectory(ownerId) {
+    const targetId = String(ownerId || '').trim();
+    if (!targetId) return;
+    const myPid = String(farmState.playerId || '').trim();
+
+    if (myPid && targetId === myPid) {
+        farmState.viewingOwnerId = '';
+        farmState.viewingIsFriend = true;
+        farmState.viewingFarm = farmState.myFarm;
+        _pondModalActiveTab = 'current';
+        if (typeof renderAllFarmUI === 'function') renderAllFarmUI();
+        renderGardenFishingPondModal();
+        return;
+    }
+
+    const bodyEl = document.getElementById('gardenFishingPondModalBody');
+    if (bodyEl) {
+        bodyEl.innerHTML = `<div class="p-8 text-center text-xs font-bold text-sky-800">⏳ 正在前往查看魚池詳細資料...</div>`;
+    }
+
+    try {
+        const dirItem = _pondDirectoryList.find(x => x.ownerId === targetId);
+        const fallbackName = dirItem ? dirItem.ownerName : `玩家_${targetId}`;
+        const rawTarget = (typeof fbGet === 'function') ? await fbGet(`${FARM_ROOT_NODE}/${targetId}`) : null;
+        if (!rawTarget || typeof rawTarget !== 'object') {
+            showFarmToast('⚠️ 無法讀取該魚池', '找不到該玩家的庭園資料，請稍後再試！');
+            _pondModalActiveTab = 'all';
+            renderGardenFishingPondModal();
+            return;
+        }
+        const normDoc = (typeof normalizeFarmDoc === 'function')
+            ? normalizeFarmDoc(rawTarget, targetId, fallbackName)
+            : { ...rawTarget, ownerId: targetId, ownerName: rawTarget.ownerName || fallbackName };
+        normDoc.ownerId = targetId;
+        normDoc.ownerName = normDoc.ownerName || fallbackName;
+
+        const isFriend = Boolean(
+            Array.isArray(farmState.friends) && farmState.friends.some(f => String(f && f.id).trim() === targetId)
+        );
+        farmState.viewingOwnerId = targetId;
+        farmState.viewingIsFriend = isFriend;
+        farmState.viewingFarm = normDoc;
+        _pondModalActiveTab = 'current';
+
+        if (typeof renderAllFarmUI === 'function') renderAllFarmUI();
+        renderGardenFishingPondModal();
+    } catch (err) {
+        showFarmToast('⚠️ 連線異常', err.message || '讀取魚池詳細資料失敗');
+        _pondModalActiveTab = 'all';
+        renderGardenFishingPondModal();
+    }
+}
+
 function savePondLocalBackup(ownerId, pondObj) {
     try {
         const oid = String(ownerId || '').trim();
@@ -309,15 +370,27 @@ function computePondStockTotalCost(fishCount, fishPrize) {
     };
 }
 
+let _lastPondCloudHealAt = 0;
 function getNormalizedGardenPondState(farmDoc, nowTs = Date.now()) {
     let raw = (farmDoc && farmDoc.fishingPond && typeof farmDoc.fishingPond === 'object')
         ? farmDoc.fishingPond
         : null;
-    if (!raw && farmDoc && farmDoc.ownerId) {
-        const backup = loadPondLocalBackup(farmDoc.ownerId);
-        if (backup) {
-            raw = backup;
-            farmDoc.fishingPond = backup;
+    const oid = String((farmDoc && farmDoc.ownerId) || '').trim();
+    if (oid && oid !== '__GUEST_VIEWER__' && oid !== '__LOCAL_TEST_POND_HOST__') {
+        const backup = loadPondLocalBackup(oid);
+        if (backup && typeof backup === 'object') {
+            const rawStockedAt = Number((raw && raw.stockedAt) || 0);
+            const backupStockedAt = Number(backup.stockedAt || 0);
+            const shouldUseBackup = (!raw && backup.hasFish) || (backup.hasFish && backupStockedAt > rawStockedAt);
+            if (shouldUseBackup) {
+                raw = backup;
+                farmDoc.fishingPond = backup;
+                if (typeof fbPut === 'function' && (nowTs - _lastPondCloudHealAt) > 10000) {
+                    _lastPondCloudHealAt = nowTs;
+                    fbPut(`${FARM_ROOT_NODE}/${oid}/fishingPond`, backup).catch(() => {});
+                    syncPondDirectoryEntry(oid, String(farmDoc.ownerName || `玩家_${oid}`), backup, nowTs).catch(() => {});
+                }
+            }
         }
     }
     if (!raw) raw = {};
@@ -351,17 +424,20 @@ function getNormalizedGardenPondState(farmDoc, nowTs = Date.now()) {
         ? (earlyCloseUnlockAt - nowTs)
         : 0;
 
+    const awaitingClose = Boolean(!hasFish && raw.awaitingClose);
     const totalPoolSlots = hasFish ? (remainFish + remainStones) : 0;
     const catchProbPct = totalPoolSlots > 0 ? Number(((remainFish / totalPoolSlots) * 100).toFixed(1)) : 0;
 
     return {
         hasFish,
+        awaitingClose,
         totalFish,
         remainFish,
         fishPrize,
         totalStones,
         remainStones,
         ticketFee,
+        lastStockCost: Math.max(0, Math.floor(Number(raw.lastStockCost || 0))),
         collectedFees: Math.max(0, Math.floor(Number(raw.collectedFees || 0))),
         castCount: Math.max(0, Math.floor(Number(raw.castCount || 0))),
         stockedAt,
@@ -482,12 +558,14 @@ function renderGardenFishingPondSection() {
         `
         : `
             <div class="flex flex-wrap items-center gap-1.5">
-                <span class="px-2 py-0.5 rounded-full bg-white/85 border border-sky-300 text-[11px] font-black text-sky-900">
-                    🐟 魚 0 條
+                <span class="px-2.5 py-0.5 rounded-full bg-white/90 border border-sky-300 text-[11px] font-black text-slate-700">
+                    🐟 魚池沒有魚
                 </span>
-                <span class="px-2 py-0.5 rounded-full bg-white/85 border border-slate-300 text-[11px] font-black text-slate-700">
-                    🪨 石頭 0 顆
-                </span>
+                ${!isVisiting && pond.awaitingClose ? `
+                    <span class="px-2 py-0.5 rounded-full bg-amber-100 border border-amber-400 text-[11px] font-black text-amber-900">
+                        📜 有釣魚紀錄待結束
+                    </span>
+                ` : ''}
             </div>
         `;
 
@@ -506,10 +584,15 @@ function renderGardenFishingPondSection() {
                 class="px-3.5 py-2 rounded-xl bg-white/90 border-2 border-[#593a28] text-xs font-black text-[#5a3e2b] shadow-2xs shrink-0">
                 👀 查看魚池
                </button>`
-            : `<button type="button" onclick="openGardenFishingPondModal()"
-                class="px-3.5 py-2 rounded-xl bg-gradient-to-b from-[#7dd3fc] to-[#38bdf8] border-2 border-[#0c4a6e] text-xs font-black text-[#082f49] shadow-2xs shrink-0 active:scale-95">
-                🐟 買魚放池
-               </button>`);
+            : (pond.awaitingClose
+                ? `<button type="button" onclick="openGardenFishingPondModal()"
+                    class="px-3.5 py-2 rounded-xl bg-gradient-to-b from-[#fde68a] to-[#fbbf24] border-2 border-[#78350f] text-xs font-black text-[#451a03] shadow-2xs shrink-0 active:scale-95">
+                    📋 紀錄＆結束
+                   </button>`
+                : `<button type="button" onclick="openGardenFishingPondModal()"
+                    class="px-3.5 py-2 rounded-xl bg-gradient-to-b from-[#7dd3fc] to-[#38bdf8] border-2 border-[#0c4a6e] text-xs font-black text-[#082f49] shadow-2xs shrink-0 active:scale-95">
+                    🐟 買魚放池
+                   </button>`));
 
     secEl.innerHTML = `
         <div onclick="openGardenFishingPondModal()"
@@ -600,6 +683,8 @@ async function stockGardenFishingPond() {
         const nextCoins = myCoins - costInfo.totalCost;
         const nextPond = {
             hasFish: true,
+            awaitingClose: false,
+            lastStockCost: costInfo.totalCost,
             totalFish: fishCount,
             remainFish: fishCount,
             fishPrize,
@@ -632,9 +717,9 @@ async function stockGardenFishingPond() {
         renderGardenFishingPondModal();
 
         await Promise.all([
+            fbPut(`${FARM_ROOT_NODE}/${farmState.playerId}/fishingPond`, nextPond),
             fbPatch(`${FARM_ROOT_NODE}/${farmState.playerId}`, {
                 coins: nextCoins,
-                fishingPond: nextPond,
                 updatedAt: nowTs
             }),
             syncPondDirectoryEntry(
@@ -733,6 +818,76 @@ async function closeGardenFishingPondEarly() {
             '🛑 已結束本輪魚池',
             `已清空魚池並退回未釣出魚獎金 $${refundPrize}，現在可以重新設定並放新魚囉！`
         );
+    } catch (err) {
+        showFarmToast('⚠️ 操作失敗', err.message || '請稍後再試');
+    } finally {
+        _isPondActionInFlight = false;
+    }
+}
+
+// 當池裡的魚已被釣完（魚池沒有魚）時，園主查看紀錄後點擊「結束」即可清空本輪並重新設置魚池
+async function finishAndResetGardenFishingPond() {
+    if (_isPondActionInFlight) return;
+    if (farmState.isReadOnlyGuest || !farmState.myFarm) return;
+    if (farmState.viewingOwnerId && farmState.viewingOwnerId !== farmState.playerId) return;
+
+    const nowTs = Date.now();
+    const pond = getNormalizedGardenPondState(farmState.myFarm, nowTs);
+    if (pond.hasFish) {
+        showFarmToast('🐟 魚池裡還有魚喔', '池內還有魚尚未釣完，無法直接結束！');
+        return;
+    }
+
+    _isPondActionInFlight = true;
+    try {
+        const nextPond = {
+            hasFish: false,
+            awaitingClose: false,
+            lastStockCost: 0,
+            totalFish: 0,
+            remainFish: 0,
+            fishPrize: 0,
+            totalStones: 0,
+            remainStones: 0,
+            ticketFee: pond.ticketFee,
+            collectedFees: 0,
+            castCount: 0,
+            stockedAt: 0,
+            cooldownUntil: 0,
+            lastWinnerName: pond.lastWinnerName || '',
+            lastWinnerPrize: pond.lastWinnerPrize || 0,
+            lastCaughtAt: pond.lastCaughtAt || 0,
+            recentLogs: [
+                {
+                    text: `✅ 園主已確認本輪釣魚紀錄並結束結算（本輪實收釣魚費 +$${pond.collectedFees}），重新開放設置魚池`,
+                    ts: nowTs
+                },
+                ...pond.recentLogs
+            ].slice(0, 8)
+        };
+
+        farmState.myFarm.fishingPond = nextPond;
+        farmState.myFarm.updatedAt = nowTs;
+        savePondLocalBackup(farmState.playerId, nextPond);
+        farmState.viewingFarm = farmState.myFarm;
+
+        renderAllFarmUI();
+        renderGardenFishingPondModal();
+
+        if (typeof fbPut === 'function' && farmState.playerId && farmState.playerId !== '__GUEST_VIEWER__') {
+            await Promise.all([
+                fbPut(`${FARM_ROOT_NODE}/${farmState.playerId}/fishingPond`, nextPond),
+                fbPatch(`${FARM_ROOT_NODE}/${farmState.playerId}`, { updatedAt: nowTs }),
+                syncPondDirectoryEntry(
+                    farmState.playerId,
+                    String(farmState.nickname || farmState.myFarm.ownerName || `玩家_${farmState.playerId}`),
+                    nextPond,
+                    nowTs
+                )
+            ]);
+        }
+
+        showFarmToast('✅ 已結束本輪魚池', '現在可以重新設定魚數量、獎金、石頭數並放新魚囉！');
     } catch (err) {
         showFarmToast('⚠️ 操作失敗', err.message || '請稍後再試');
     } finally {
@@ -848,6 +1003,7 @@ async function castVisitorFishingRod(explicitHostId = '') {
             nextPond = {
                 ...pond,
                 hasFish: !allCaught,
+                awaitingClose: allCaught,
                 totalFish: allCaught ? 0 : pond.totalFish,
                 remainFish: nextRemainFish,
                 fishPrize: allCaught ? 0 : pond.fishPrize,
@@ -1021,32 +1177,17 @@ function renderGardenFishingPondModal() {
                 `
                 : _pondDirectoryList.map(item => {
                     const isMine = myPid && item.ownerId === myPid;
-                    const actionBtnHtml = isMine
-                        ? `<button type="button" onclick="switchGardenFishingPondTab('current')"
-                            class="px-3 py-2 rounded-xl bg-white hover:bg-sky-50 border-2 border-sky-400 text-xs font-black text-[#1e3a8a] shrink-0">
-                            ⚙️ 我的魚池
-                           </button>`
-                        : `<button type="button" onclick="castVisitorFishingRod('${escapeHtml(item.ownerId)}')"
-                            class="px-3.5 py-2 rounded-xl bg-gradient-to-b from-[#ffe27a] to-[#f4c44e] hover:opacity-95 border-2 border-[#593a28] text-xs font-black text-[#4a3228] shadow-2xs shrink-0 active:scale-95">
-                            🎣 投竿 ($${item.ticketFee})
-                           </button>`;
                     return `
-                        <div class="p-3 rounded-2xl bg-gradient-to-r from-sky-50 to-blue-50/70 border-2 border-sky-300 flex items-center justify-between gap-2.5">
-                            <div class="flex items-center gap-2.5 min-w-0">
-                                ${getPondSvgIllustration(true, item.remainFish, item.remainStones)}
-                                <div class="min-w-0 space-y-1">
-                                    <div class="flex items-center gap-1.5 flex-wrap">
-                                        <span class="font-jp-serif text-sm font-black text-[#1e3a8a] truncate">${escapeHtml(item.ownerName)} 的魚池</span>
-                                        ${isMine ? '<span class="px-1.5 py-0.2 rounded-full bg-amber-100 border border-amber-400 text-[10px] font-black text-amber-900">自己</span>' : ''}
-                                    </div>
-                                    <div class="flex flex-wrap items-center gap-1 text-[10.5px] font-black">
-                                        <span class="px-1.5 py-0.2 rounded-full bg-amber-100 border border-amber-300 text-amber-900">🐟 獎金 $${item.fishPrize}（剩 ${item.remainFish}/${item.totalFish} 條）</span>
-                                        <span class="px-1.5 py-0.2 rounded-full bg-white border border-slate-300 text-slate-700">🪨 石頭 ${item.remainStones} 顆</span>
-                                        <span class="px-1.5 py-0.2 rounded-full bg-emerald-100 border border-emerald-300 text-emerald-800">🎯 ${item.catchProbPct}%</span>
-                                    </div>
-                                </div>
+                        <div class="px-3.5 py-2.5 rounded-2xl bg-gradient-to-r from-sky-50 to-blue-50/70 border-2 border-sky-300 flex items-center justify-between gap-2.5">
+                            <div class="min-w-0 flex items-center gap-2 flex-wrap">
+                                <span class="font-jp-serif text-sm font-black text-[#1e3a8a] truncate">${escapeHtml(item.ownerName)} 的魚池</span>
+                                <span class="px-2 py-0.5 rounded-full bg-amber-100 border border-amber-300 text-xs font-black text-amber-900 shrink-0">剩 ${item.remainFish} 條魚</span>
+                                ${isMine ? '<span class="px-1.5 py-0.2 rounded-full bg-emerald-100 border border-emerald-300 text-[10px] font-black text-emerald-800 shrink-0">自己</span>' : ''}
                             </div>
-                            ${actionBtnHtml}
+                            <button type="button" onclick="viewPondDetailFromDirectory('${escapeHtml(item.ownerId)}')"
+                                class="px-3.5 py-2 rounded-xl bg-gradient-to-b from-[#ffe27a] to-[#f4c44e] hover:opacity-95 border-2 border-[#593a28] text-xs font-black text-[#4a3228] shadow-2xs shrink-0 active:scale-95">
+                                前往查看
+                            </button>
                         </div>
                     `;
                 }).join(''));
@@ -1207,6 +1348,45 @@ function renderGardenFishingPondModal() {
         return;
     }
 
+    // 園主自己視角：魚已全部被釣完（魚池沒有魚），顯示本輪結算與釣魚紀錄，點擊「結束」即可重新設置魚池
+    if (pond.awaitingClose) {
+        bodyEl.innerHTML = `${topTabsHtml}
+            <div class="p-4 rounded-2xl bg-gradient-to-b from-amber-50 to-sky-50 border-2 border-amber-300 space-y-3">
+                <div class="flex flex-col items-center text-center space-y-1.5">
+                    ${getPondSvgIllustration(false, 0, 0)}
+                    <h4 class="font-jp-serif text-base font-black text-[#1e3a8a]">🐟 魚池沒有魚（本輪錦鯉已全數被釣走）</h4>
+                    <p class="text-xs font-bold text-[#5a3e2b]">檢視下方訪客釣魚紀錄後，點擊「結束」即可重新設置魚池！</p>
+                </div>
+
+                <div class="grid grid-cols-3 gap-2 text-center">
+                    <div class="p-2 rounded-xl bg-white border border-amber-300">
+                        <div class="text-[10px] font-bold text-amber-700">本輪放入成本</div>
+                        <div class="text-sm font-black text-amber-600">$${pond.lastStockCost || 0}</div>
+                    </div>
+                    <div class="p-2 rounded-xl bg-white border border-emerald-300">
+                        <div class="text-[10px] font-bold text-emerald-700">本輪實收釣魚費</div>
+                        <div class="text-sm font-black text-emerald-600">+$${pond.collectedFees}</div>
+                    </div>
+                    <div class="p-2 rounded-xl bg-white border border-sky-300">
+                        <div class="text-[10px] font-bold text-sky-700">總吸引投竿次數</div>
+                        <div class="text-sm font-black text-[#1e3a8a]">${pond.castCount} 次</div>
+                    </div>
+                </div>
+
+                <button type="button" onclick="finishAndResetGardenFishingPond()"
+                    class="w-full py-3 rounded-2xl bg-gradient-to-b from-[#fde68a] to-[#f59e0b] hover:opacity-95 border-2.5 border-[#78350f] text-sm font-black text-[#451a03] shadow-md transition active:scale-95">
+                    ✅ 結束本輪並重新設置魚池
+                </button>
+            </div>
+
+            <div class="space-y-1.5 pt-1">
+                <div class="text-xs font-black text-[#5a3e2b]">📜 訪客釣魚紀錄</div>
+                <div class="space-y-1 max-h-44 overflow-y-auto">${logsHtml}</div>
+            </div>
+        `;
+        return;
+    }
+
     // 空池狀態：自訂設定面板
     const totalSlots = _pondDraftFishCount + _pondDraftStones;
     const probText = `${_pondDraftFishCount} / ${totalSlots} (${((_pondDraftFishCount / totalSlots) * 100).toFixed(1)}%)`;
@@ -1336,6 +1516,7 @@ async function debugSimulateVisitorCastOnMyPond() {
         nextPond = {
             ...pond,
             hasFish: !allCaught,
+            awaitingClose: allCaught,
             totalFish: allCaught ? 0 : pond.totalFish,
             remainFish: nextRemainFish,
             fishPrize: allCaught ? 0 : pond.fishPrize,
@@ -1487,6 +1668,7 @@ async function debugFastForwardPond24h() {
 window.debugSimulateVisitorCastOnMyPond = debugSimulateVisitorCastOnMyPond;
 window.debugFastForwardPond24h = debugFastForwardPond24h;
 window.closeGardenFishingPondEarly = closeGardenFishingPondEarly;
+window.finishAndResetGardenFishingPond = finishAndResetGardenFishingPond;
 window.debugVisitMockStrangerPond = debugVisitMockStrangerPond;
 
 window.computePondMinTicketFee = computePondMinTicketFee;
@@ -1499,4 +1681,5 @@ window.stockGardenFishingPond = stockGardenFishingPond;
 window.castVisitorFishingRod = castVisitorFishingRod;
 window.renderGardenFishingPondModal = renderGardenFishingPondModal;
 window.switchGardenFishingPondTab = switchGardenFishingPondTab;
+window.viewPondDetailFromDirectory = viewPondDetailFromDirectory;
 window.loadAllActivePondsDirectory = loadAllActivePondsDirectory;
