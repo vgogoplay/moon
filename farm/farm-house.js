@@ -419,6 +419,7 @@ let _rsLastCoopMetaRefreshAt = 0;
 let rsActiveDrawer = 'none';
 let rsStaffRosterExpanded = false;
 let rsShopExpansionExpanded = false;
+let rsShopCatalogExpanded = false;
 let rsSelectedPlaceEquipId = 'bistro_round_table';
 let rsSelectedPlacedUid = '';
 let rsMovingPlacedUid = '';
@@ -1523,7 +1524,7 @@ function rsNormalizeCafeDoc(rawS, allowLocalSnap = false, scopeId = '') {
     const usedCells = new Set();
     const cleanLayout = [];
     sourceLayout
-        .filter(it => it && typeof it === 'object' && it.id)
+        .filter(it => it && typeof it === 'object' && it.id && Boolean(RS_EQUIP_MAP[String(it.id).trim()]))
         .forEach((it, idx) => {
             const eid = String(it.id).trim();
             const meta = RS_EQUIP_MAP[eid];
@@ -1721,6 +1722,7 @@ function rsRenderEquipIsoSvg(item, cx, cy, isSelected) {
     if (meta && meta.sprite) {
         return `
             <g transform="translate(${cx}, ${cy})">
+                <ellipse cx="0" cy="-12" rx="34" ry="26" fill="rgba(0,0,0,0.001)"/>
                 <ellipse cx="0" cy="4" rx="22" ry="9.5" fill="rgba(56, 40, 38, 0.16)"/>
                 ${selGlow}
                 <image href="${meta.sprite}" x="${meta.ox}" y="${meta.oy}" width="${meta.w}" height="${meta.h}" preserveAspectRatio="xMidYMax meet"/>
@@ -4071,7 +4073,7 @@ function rsBindViewportCameraEvents() {
             rsCameraState.isDragging = false;
             rsCancelEquipLongPress();
 
-            if (wasDragging && !hadMoved && rsSelectedPlacedUid && Date.now() >= _rsSuppressClickUntil) {
+            if (wasDragging && !hadMoved && (rsSelectedPlacedUid || rsActiveDrawer === 'shop') && Date.now() >= _rsSuppressClickUntil) {
                 if (e.target && e.target.closest && e.target.closest('button')) return;
                 const ctx = rsGetActiveContext();
                 if (ctx && ctx.canEdit) {
@@ -4079,7 +4081,7 @@ function rsBindViewportCameraEvents() {
                     _rsSuppressClickUntil = Date.now() + 450;
                     if (hitCell && hitCell.inBounds) {
                         rsOnGridTileClick(hitCell.gx, hitCell.gy);
-                    } else {
+                    } else if (rsSelectedPlacedUid) {
                         rsClearSelectedEquip();
                     }
                 }
@@ -4436,32 +4438,99 @@ function renderRestaurantStreetsMainStage() {
                     </div>
                 </div>
 
-                <!-- 1. 商店設備（精簡字數） -->
-                <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-2">
-                    ${RS_EQUIPMENT_CATALOG.map(eq => {
-                        const locked = stg.lv < eq.unlockLv;
-                        const picked = !locked && !rsSelectedPlacedUid && rsSelectedPlaceEquipId === eq.id;
-                        const zoneTag = eq.zone === 'kitchen' ? '內場' : (eq.zone === 'pass' ? '送餐區' : '外場');
-                        return `
-                            <button type="button" onclick="rsSelectPlaceEquip('${eq.id}')"
-                                class="shrine-recipe-plaque p-2 text-left ${picked ? 'ring-2 ring-[#D94E4F] bg-[#FFF5F5]' : ''} ${locked ? 'opacity-65 bg-[#F5EFEA]' : ''}">
-                                <div class="flex items-center gap-2">
-                                    <img src="${eq.sprite}" alt="${escapeHtml(eq.name)}" class="w-9 h-9 object-contain shrink-0 rounded-lg bg-[#FCF7F2] p-0.5 border border-[#E5D3CE] ${locked ? 'grayscale' : ''}"/>
-                                    <div class="min-w-0">
-                                        <div class="font-jp-serif text-xs font-black text-[#382826] truncate">${locked ? '🔒' : ''}${eq.name}</div>
-                                        <div class="flex items-center gap-1 mt-0.5 text-[10px] font-bold tabular-nums">
-                                            <span class="px-1 rounded ${eq.zone === 'kitchen' ? 'bg-[#FEF3C7] text-[#92400E]' : (eq.zone === 'pass' ? 'bg-[#DBEAFE] text-[#1D4ED8]' : 'bg-[#ECFDF5] text-[#365314]')}">${zoneTag}</span>
-                                            ${locked
-                                                ? `<span class="text-[#D94E4F]">Lv.${eq.unlockLv}</span>`
-                                                : `<span class="text-[#8C5A3C]">$${eq.price}</span>`}
+                <!-- 1. 已購買（已擺放）裝備優先顯示在最前面 -->
+                ${(() => {
+                    const placedList = Array.isArray(ctx.cafe.layoutItems) ? ctx.cafe.layoutItems : [];
+                    if (placedList.length === 0) return '';
+                    return `
+                        <div class="pt-2 space-y-1.5">
+                            <div class="flex items-center justify-between">
+                                <span class="text-[11px] font-black text-[#5a3e2b]">⬆️ 已購買裝備升級（點擊直接升級・最高 Lv.5）</span>
+                                <span class="text-[10px] font-bold text-[#7A6563]">共 ${placedList.length} 件</span>
+                            </div>
+                            <div class="grid grid-cols-1 sm:grid-cols-2 gap-1.5 max-h-36 overflow-y-auto pr-0.5">
+                                ${placedList.map((it) => {
+                                    const m = RS_EQUIP_MAP[it.id];
+                                    if (!m) return '';
+                                    const b = rsGetEquipLevelBonus(m, it.level);
+                                    const isPicked = it.uid === rsSelectedPlacedUid;
+                                    return `
+                                        <div onclick="rsSelectPlacedEquipByUid('${escapeHtml(it.uid)}')"
+                                            class="px-2.5 py-1.5 rounded-xl border flex items-center justify-between gap-2 cursor-pointer transition ${isPicked
+                                                ? 'bg-[#FFF5F5] border-[#D94E4F] ring-1 ring-[#D94E4F]'
+                                                : 'bg-white hover:bg-[#FCF7F2] border-[#E5D3CE]'}">
+                                            <div class="flex items-center gap-2 min-w-0">
+                                                <img src="${m.sprite}" alt="${escapeHtml(m.name)}" class="w-8 h-8 object-contain shrink-0 rounded-lg bg-[#FCF7F2] p-0.5 border border-[#E5D3CE]"/>
+                                                <div class="min-w-0">
+                                                    <div class="text-[11px] font-black text-[#382826] truncate">
+                                                        ${escapeHtml(m.name)} <span class="px-1.5 py-0.2 rounded bg-amber-100 text-amber-900 text-[10px]">Lv.${b.lv}</span>
+                                                    </div>
+                                                    <div class="text-[10px] font-bold text-[#7A6563] truncate">${escapeHtml(b.label)}（第${Number(it.gy) + 1}排${Number(it.gx) + 1}格）</div>
+                                                </div>
+                                            </div>
+                                            ${b.lv < 5
+                                                ? `<button type="button" onclick="event.stopPropagation(); rsUpgradeEquipByUid('${escapeHtml(it.uid)}')"
+                                                    class="px-2 py-1 rounded-lg bg-gradient-to-b from-[#FFE699] to-[#E6B450] hover:opacity-95 border border-[#8C5A3C] text-[10.5px] font-black text-[#382826] shrink-0 active:scale-95">
+                                                    ⬆️Lv.${b.lv + 1} ($${b.upgradeCost})
+                                                </button>`
+                                                : `<span class="px-2 py-0.5 rounded-full bg-[#5F8568] text-white text-[10px] font-black shrink-0">Lv.5滿級</span>`}
                                         </div>
-                                        <div class="text-[9.5px] text-[#7A6563] truncate">${escapeHtml(eq.desc)}</div>
-                                    </div>
-                                </div>
-                            </button>
-                        `;
-                    }).join('')}
-                </div>
+                                    `;
+                                }).join('')}
+                            </div>
+                        </div>
+                    `;
+                })()}
+
+                <!-- 2. 購買新設備（2×2 預設顯示前 4 件桌子／基礎設備，其餘點擊展開） -->
+                ${(() => {
+                    const primaryEquipIds = new Set(['bistro_round_table', 'wood_banquet_table', 'food_display_counter', 'grill_station']);
+                    const orderedCatalog = [
+                        ...RS_EQUIPMENT_CATALOG.filter(eq => primaryEquipIds.has(eq.id)),
+                        ...RS_EQUIPMENT_CATALOG.filter(eq => !primaryEquipIds.has(eq.id))
+                    ];
+                    const visibleCatalog = rsShopCatalogExpanded ? orderedCatalog : orderedCatalog.slice(0, 4);
+                    const hiddenCount = Math.max(0, orderedCatalog.length - 4);
+                    return `
+                        <div class="pt-2.5 mt-2 border-t border-dashed border-[#D9C3B8] space-y-2">
+                            <div class="flex items-center justify-between">
+                                <span class="text-[11px] font-black text-[#5a3e2b]">🛒 購買新設備（先選品項，再點地圖綠色格子擺放）</span>
+                                <span class="text-[10px] font-bold text-[#7A6563]">2×2 精選</span>
+                            </div>
+                            <div class="grid grid-cols-2 gap-2">
+                                ${visibleCatalog.map(eq => {
+                                    const locked = stg.lv < eq.unlockLv;
+                                    const picked = !locked && !rsSelectedPlacedUid && rsSelectedPlaceEquipId === eq.id;
+                                    const zoneTag = eq.zone === 'kitchen' ? '內場' : (eq.zone === 'pass' ? '送餐區' : '外場');
+                                    return `
+                                        <button type="button" onclick="rsSelectPlaceEquip('${eq.id}')"
+                                            class="shrine-recipe-plaque p-2 text-left ${picked ? 'ring-2 ring-[#D94E4F] bg-[#FFF5F5]' : ''} ${locked ? 'opacity-65 bg-[#F5EFEA]' : ''}">
+                                            <div class="flex items-center gap-2">
+                                                <img src="${eq.sprite}" alt="${escapeHtml(eq.name)}" class="w-9 h-9 object-contain shrink-0 rounded-lg bg-[#FCF7F2] p-0.5 border border-[#E5D3CE] ${locked ? 'grayscale' : ''}"/>
+                                                <div class="min-w-0">
+                                                    <div class="font-jp-serif text-xs font-black text-[#382826] truncate">${locked ? '🔒' : ''}${eq.name}</div>
+                                                    <div class="flex items-center gap-1 mt-0.5 text-[10px] font-bold tabular-nums">
+                                                        <span class="px-1 rounded ${eq.zone === 'kitchen' ? 'bg-[#FEF3C7] text-[#92400E]' : (eq.zone === 'pass' ? 'bg-[#DBEAFE] text-[#1D4ED8]' : 'bg-[#ECFDF5] text-[#365314]')}">${zoneTag}</span>
+                                                        ${locked
+                                                            ? `<span class="text-[#D94E4F]">Lv.${eq.unlockLv}</span>`
+                                                            : `<span class="text-[#8C5A3C]">$${eq.price}</span>`}
+                                                    </div>
+                                                    <div class="text-[9.5px] text-[#7A6563] truncate">${escapeHtml(eq.desc)}</div>
+                                                </div>
+                                            </div>
+                                        </button>
+                                    `;
+                                }).join('')}
+                            </div>
+                            ${hiddenCount > 0 ? `
+                                <button type="button" onclick="rsToggleShopCatalog()"
+                                    class="w-full flex items-center justify-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-[#F8EFEA] hover:bg-[#EFE2DA] border border-[#D9C3B8] text-[11px] font-black text-[#5a3e2b] transition">
+                                    <span>${rsShopCatalogExpanded ? '▲ 收起更多裝備' : `▼ 展開更多裝備（還有 ${hiddenCount} 件造景／高級爐台）`}</span>
+                                </button>
+                            ` : ''}
+                        </div>
+                    `;
+                })()}
 
                 <!-- 2. 擴建專區（預設收合，點擊後展開） -->
                 <div class="pt-2.5 mt-2 border-t border-dashed border-[#D9C3B8] space-y-2">
@@ -5210,6 +5279,21 @@ function rsGetInsufficientFundsHint() {
         return `💡 櫃檯還有 $${pendingTips} 待領營業額，請點擊上方「老闆結帳+$${pendingTips}」領取資金！`;
     }
     return '💡 可點擊上方「老闆結帳+$」領取櫃檯營業額，或等待顧客結帳賺取茶屋資金！';
+}
+
+function rsSelectPlacedEquipByUid(uid) {
+    const targetUid = String(uid || '').trim();
+    if (!targetUid) return;
+    rsSelectedPlacedUid = (rsSelectedPlacedUid === targetUid) ? '' : targetUid;
+    rsMovingPlacedUid = '';
+    renderRestaurantStreetsMainStage();
+}
+
+async function rsUpgradeEquipByUid(uid) {
+    const targetUid = String(uid || '').trim();
+    if (!targetUid) return;
+    rsSelectedPlacedUid = targetUid;
+    await rsUpgradeSelectedEquip();
 }
 
 async function rsUpgradeSelectedEquip() {
@@ -6033,6 +6117,15 @@ function rsSelectPlaceEquip(equipId) {
     rsSelectedPlacedUid = '';
     rsSelectedPlaceEquipId = equipId;
     renderRestaurantStreetsMainStage();
+    if (meta && typeof showFarmToast === 'function') {
+        const zoneHint = meta.zone === 'kitchen'
+            ? '第 1 排（內場區）'
+            : (meta.zone === 'pass' ? '第 3 排（送餐區）' : '第 5 排以下（外場綠色格子，桌與桌須隔 1 格）');
+        showFarmToast(
+            `🛒 已選擇「${meta.name}」（$${meta.price}）`,
+            `請直接點擊上方地圖【${zoneHint}】的綠色空格即可購買並擺放！`
+        );
+    }
 }
 
 async function rsRefreshCoopMetaState(force = false) {
@@ -6411,6 +6504,8 @@ window.rsCancelEquipLongPress = rsCancelEquipLongPress;
 window.rsClearSelectedEquip = rsClearSelectedEquip;
 window.rsRemoveSelectedEquip = rsRemoveSelectedEquip;
 window.rsUpgradeSelectedEquip = rsUpgradeSelectedEquip;
+window.rsSelectPlacedEquipByUid = rsSelectPlacedEquipByUid;
+window.rsUpgradeEquipByUid = rsUpgradeEquipByUid;
 window.rsExpandGridSize = rsExpandGridSize;
 window.rsSwitchAwningTheme = rsSwitchAwningTheme;
 window.rsCookDish = rsCookDish;
@@ -6422,6 +6517,7 @@ window.rsUnlockStaffSlot = rsUnlockStaffSlot;
 window.rsFeedVisitedFriend = rsFeedVisitedFriend;
 window.rsVisitFriendRestaurant = rsVisitFriendRestaurant;
 window.rsToggleDrawer = rsToggleDrawer;
+window.rsToggleShopCatalog = rsToggleShopCatalog;
 window.rsSelectPlaceEquip = rsSelectPlaceEquip;
 window.rsSwitchMode = rsSwitchMode;
 window.rsSelectCoopPartner = rsSelectCoopPartner;
@@ -6620,6 +6716,11 @@ function rsToggleStaffRoster() {
 
 function rsToggleShopExpansion() {
     rsShopExpansionExpanded = !rsShopExpansionExpanded;
+    renderRestaurantStreetsMainStage();
+}
+
+function rsToggleShopCatalog() {
+    rsShopCatalogExpanded = !rsShopCatalogExpanded;
     renderRestaurantStreetsMainStage();
 }
 
