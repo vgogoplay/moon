@@ -182,8 +182,15 @@ function getResolvedManualHomeStats() {
             : null;
         if (sysCfg && sysCfg.manualHomeStats && typeof sysCfg.manualHomeStats === 'object') {
             const m = sysCfg.manualHomeStats;
+            const baseFixedMale = Math.max(0, Math.floor(Number(m.male ?? fallback.male) || 0));
+            let displayMale = baseFixedMale;
+            if (sysCfg.genderLimitEnabled && typeof Store !== 'undefined' && typeof Store.getGenderCounts === 'function' && sysCfg.maleLimitBaseRealCount !== null && sysCfg.maleLimitBaseRealCount !== undefined) {
+                const realMaleNow = Store.getGenderCounts().male;
+                const extraNewMales = Math.max(0, realMaleNow - Math.max(0, Number(sysCfg.maleLimitBaseRealCount) || 0));
+                displayMale = baseFixedMale + extraNewMales;
+            }
             return {
-                male: Math.max(0, Math.floor(Number(m.male ?? fallback.male) || 0)),
+                male: displayMale,
                 female: Math.max(0, Math.floor(Number(m.female ?? fallback.female) || 0)),
                 mbtiI: Math.max(0, Math.floor(Number(m.mbtiI ?? fallback.mbtiI) || 0)),
                 mbtiE: Math.max(0, Math.floor(Number(m.mbtiE ?? fallback.mbtiE) || 0)),

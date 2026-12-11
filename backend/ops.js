@@ -174,34 +174,45 @@ function renderOpsPageSection(batch, currentSched, maxDisplayBatch) {
         }
     }
 
-    const maleOffset = Math.max(0, Number(sysCfg.maleDisplayOffset || 0));
+    const hasManualStats = Boolean(sysCfg.manualHomeStats && typeof sysCfg.manualHomeStats === 'object');
+    const fixedDisplayBase = hasManualStats
+        ? Math.max(0, Math.floor(Number(sysCfg.manualHomeStats.male ?? 0) || 0))
+        : Math.max(0, Number(sysCfg.maleDisplayOffset || 0));
+    const openCap = Math.max(1, Number(sysCfg.genderLimitMax || 160));
+    const baseRealMale = (sysCfg.maleLimitBaseRealCount !== null && sysCfg.maleLimitBaseRealCount !== undefined)
+        ? Math.max(0, Number(sysCfg.maleLimitBaseRealCount) || 0)
+        : maleCount;
+    const newMalesAfterSet = Math.max(0, maleCount - baseRealMale);
+    const currentDisplayedMale = fixedDisplayBase + newMalesAfterSet;
+    const remainSlots = Math.max(0, openCap - currentDisplayedMale);
+
     const limitInput = document.getElementById('genderLimitMaxInput');
     if (limitInput && document.activeElement !== limitInput) {
-        limitInput.value = sysCfg.genderLimitMax;
+        limitInput.value = openCap;
     }
     const offsetInput = document.getElementById('maleDisplayOffsetInput');
     if (offsetInput && document.activeElement !== offsetInput) {
-        offsetInput.value = maleOffset;
+        offsetInput.value = fixedDisplayBase;
     }
-    const displayTotalEl = document.getElementById('genderLimitDisplayTotalText');
-    if (displayTotalEl) {
-        const curMax = limitInput ? (parseInt(limitInput.value, 10) || sysCfg.genderLimitMax) : sysCfg.genderLimitMax;
-        const curOff = offsetInput ? Math.max(0, parseInt(offsetInput.value, 10) || 0) : maleOffset;
-        displayTotalEl.textContent = `前台顯示共 ${curMax + curOff} 人`;
+    if (typeof previewGenderLimitTotalDisplay === 'function') {
+        previewGenderLimitTotalDisplay();
     }
     const genderLimitDesc = document.getElementById('genderLimitSwitchDesc');
     const genderLimitBtn = document.getElementById('toggleGenderLimitBtn');
     if (genderLimitDesc && genderLimitBtn) {
         if (sysCfg.genderLimitEnabled) {
-            const max = sysCfg.genderLimitMax;
-            const maleStatus = maleCount >= max ? '（已滿）' : '';
-            genderLimitDesc.className = 'text-[11px] text-emerald-600 font-semibold';
-            genderLimitDesc.textContent = `目前狀態：🟢 已開啟限制`;
+            const isFullNow = currentDisplayedMale >= openCap;
+            genderLimitDesc.className = isFullNow
+                ? 'text-[11px] text-rose-600 font-bold'
+                : 'text-[11px] text-emerald-600 font-semibold';
+            genderLimitDesc.textContent = isFullNow
+                ? `目前狀態：🚫 已額滿禁止男生註冊（目前 ${currentDisplayedMale} / 開放 ${openCap} 人，0 名額）`
+                : `目前狀態：🟢 已開啟限制（目前 ${currentDisplayedMale} / 開放 ${openCap} 人，還可再讓 ${remainSlots} 人註冊）`;
             genderLimitBtn.className = 'px-4 py-2 rounded-xl text-xs font-bold shadow transition bg-gray-700 text-white hover:bg-gray-800';
             genderLimitBtn.textContent = '關閉';
         } else {
             genderLimitDesc.className = 'text-[11px] text-gray-500 font-semibold';
-            genderLimitDesc.textContent = '目前狀態：⚪ 未開啟';
+            genderLimitDesc.textContent = `目前狀態：⚪ 未開啟（實際男生 ${maleCount} 人｜固定顯示 ${fixedDisplayBase} 人｜開放 ${openCap} 人）`;
             genderLimitBtn.className = 'px-4 py-2 rounded-xl text-xs font-bold shadow transition bg-[#c96a7b] text-white hover:opacity-95';
             genderLimitBtn.textContent = '開啟';
         }

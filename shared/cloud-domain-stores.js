@@ -1,3 +1,19 @@
+function normalizeManualHomeStatsConfig(rawObj) {
+    const src = (rawObj && typeof rawObj === 'object') ? rawObj : {};
+    return {
+        male: Math.max(0, Math.floor(Number(src.male ?? 150) || 0)),
+        female: Math.max(0, Math.floor(Number(src.female ?? 150) || 0)),
+        mbtiI: Math.max(0, Math.floor(Number(src.mbtiI ?? 180) || 0)),
+        mbtiE: Math.max(0, Math.floor(Number(src.mbtiE ?? 90) || 0)),
+        mbtiUntested: Math.max(0, Math.floor(Number(src.mbtiUntested ?? 30) || 0)),
+        regionNorth: Math.max(0, Math.floor(Number(src.regionNorth ?? 120) || 0)),
+        regionCentral: Math.max(0, Math.floor(Number(src.regionCentral ?? 70) || 0)),
+        regionSouth: Math.max(0, Math.floor(Number(src.regionSouth ?? 80) || 0)),
+        regionEast: Math.max(0, Math.floor(Number(src.regionEast ?? 30) || 0)),
+        noteText: String(src.noteText || '').trim()
+    };
+}
+
 /* shared/cloud-domain-stores.js - IdAllocator、Store（會員與禁字庫）、ChatStore（聊天室節點）、ActivityRegArchive 與心動抉擇同步模組 */
 
 // 4. 唯一玩家 ID 分配器（男 10001 起 / 女 20001 起，分配前強制與雲端同步並逐一核對空號，絕不重複）
@@ -168,12 +184,16 @@ const Store = {
                 profileLocked: sys.profileLocked !== undefined ? Boolean(sys.profileLocked) : false,
                 siteMaintenance: sys.siteMaintenance !== undefined ? Boolean(sys.siteMaintenance) : false,
                 genderLimitEnabled: sys.genderLimitEnabled !== undefined ? Boolean(sys.genderLimitEnabled) : false,
-                genderLimitMax: sys.genderLimitMax !== undefined ? Math.max(1, Number(sys.genderLimitMax)) : 30,
-                maleDisplayOffset: sys.maleDisplayOffset !== undefined ? Math.max(0, Number(sys.maleDisplayOffset) || 0) : 0,
+                genderLimitMax: sys.genderLimitMax !== undefined ? Math.max(1, Number(sys.genderLimitMax)) : 160,
+                maleDisplayOffset: sys.maleDisplayOffset !== undefined ? Math.max(0, Number(sys.maleDisplayOffset) || 0) : 150,
+                maleLimitBaseRealCount: (sys.maleLimitBaseRealCount !== undefined && sys.maleLimitBaseRealCount !== null && sys.maleLimitBaseRealCount !== '')
+                    ? Math.max(0, Math.floor(Number(sys.maleLimitBaseRealCount) || 0))
+                    : null,
                 wishEarlyCloseCanMatch: sys.wishEarlyCloseCanMatch !== undefined ? Boolean(sys.wishEarlyCloseCanMatch) : true,
                 maxFriendsLimit: sys.maxFriendsLimit !== undefined ? Math.max(0, Number(sys.maxFriendsLimit) || 0) : 5,
                 maleMaxFriendsLimit: sys.maleMaxFriendsLimit !== undefined ? Math.max(1, Number(sys.maleMaxFriendsLimit) || 4) : 4,
-                femaleMaxFriendsLimit: sys.femaleMaxFriendsLimit !== undefined ? Math.max(1, Number(sys.femaleMaxFriendsLimit) || 6) : 6
+                femaleMaxFriendsLimit: sys.femaleMaxFriendsLimit !== undefined ? Math.max(1, Number(sys.femaleMaxFriendsLimit) || 6) : 6,
+                manualHomeStats: normalizeManualHomeStatsConfig(sys.manualHomeStats)
             };
         } catch (e) {
             return {
@@ -189,7 +209,8 @@ const Store = {
                 wishEarlyCloseCanMatch: true,
                 maxFriendsLimit: 5,
                 maleMaxFriendsLimit: 4,
-                femaleMaxFriendsLimit: 6
+                femaleMaxFriendsLimit: 6,
+                manualHomeStats: normalizeManualHomeStatsConfig(null)
             };
         }
     },
@@ -280,20 +301,39 @@ const Store = {
     getGenderQuotaStatus() {
         const cfg = this.getSystemConfig();
         const counts = this.getGenderCounts();
-        const realLimit = Math.max(1, Number(cfg.genderLimitMax || 30));
-        const maleOffset = Math.max(0, Number(cfg.maleDisplayOffset || 0));
+        const manualStats = (cfg.manualHomeStats && typeof cfg.manualHomeStats === 'object')
+            ? cfg.manualHomeStats
+            : normalizeManualHomeStatsConfig(null);
+        const hasManualStats = Boolean(cfg.manualHomeStats && typeof cfg.manualHomeStats === 'object');
+
+        // 前台固定顯示人數（例如 150 人）與 前台開放人數上限（例如 160 人）
+        const fixedDisplayBase = hasManualStats
+            ? Math.max(0, Math.floor(Number(manualStats.male ?? 0) || 0))
+            : Math.max(0, Number(cfg.maleDisplayOffset || 0));
+        const openCapLimit = Math.max(1, Number(cfg.genderLimitMax || 160));
+        const baseRealMale = (cfg.maleLimitBaseRealCount !== null && cfg.maleLimitBaseRealCount !== undefined)
+            ? Math.max(0, Number(cfg.maleLimitBaseRealCount) || 0)
+            : counts.male;
+        const newMalesAfterSet = Math.max(0, counts.male - baseRealMale);
+        const currentDisplayedMale = fixedDisplayBase + newMalesAfterSet;
+        const remainingMaleSlots = Math.max(0, openCapLimit - currentDisplayedMale);
+
         const enabled = Boolean(cfg.genderLimitEnabled);
-        const maleFull = enabled && counts.male >= realLimit;
+        const maleFull = enabled && currentDisplayedMale >= openCapLimit;
         const femaleFull = false; // 女生不限制人數上限
         const bothFull = false;   // 女生不限制上限，不會出現男女皆滿鎖定
         return {
             enabled,
-            limit: realLimit + maleOffset,
-            realLimit,
-            maleDisplayOffset: maleOffset,
+            limit: openCapLimit,
+            realLimit: openCapLimit,
+            maleDisplayOffset: fixedDisplayBase,
+            fixedDisplayBase,
+            baseRealMale,
+            newMalesAfterSet,
+            remainingMaleSlots,
             realMaleCount: counts.male,
-            maleCount: counts.male + maleOffset,
-            femaleCount: counts.female,
+            maleCount: currentDisplayedMale,
+            femaleCount: hasManualStats ? Math.max(0, Math.floor(Number(manualStats.female ?? 0) || 0)) : counts.female,
             maleFull,
             femaleFull,
             bothFull

@@ -158,8 +158,11 @@ function getSystemConfig() {
         profileLocked: sys.profileLocked !== undefined ? Boolean(sys.profileLocked) : false,
         siteMaintenance: sys.siteMaintenance !== undefined ? Boolean(sys.siteMaintenance) : false,
         genderLimitEnabled: sys.genderLimitEnabled !== undefined ? Boolean(sys.genderLimitEnabled) : false,
-        genderLimitMax: sys.genderLimitMax !== undefined ? Math.max(1, Number(sys.genderLimitMax)) : 30,
-        maleDisplayOffset: sys.maleDisplayOffset !== undefined ? Math.max(0, Number(sys.maleDisplayOffset) || 0) : 0,
+        genderLimitMax: sys.genderLimitMax !== undefined ? Math.max(1, Number(sys.genderLimitMax)) : 160,
+        maleDisplayOffset: sys.maleDisplayOffset !== undefined ? Math.max(0, Number(sys.maleDisplayOffset) || 0) : 150,
+        maleLimitBaseRealCount: (sys.maleLimitBaseRealCount !== undefined && sys.maleLimitBaseRealCount !== null && sys.maleLimitBaseRealCount !== '')
+            ? Math.max(0, Math.floor(Number(sys.maleLimitBaseRealCount) || 0))
+            : null,
         wishEarlyCloseCanMatch: sys.wishEarlyCloseCanMatch !== undefined ? Boolean(sys.wishEarlyCloseCanMatch) : true,
         maxFriendsLimit: sys.maxFriendsLimit !== undefined ? Math.max(0, Number(sys.maxFriendsLimit) || 0) : 5,
         maleMaxFriendsLimit: sys.maleMaxFriendsLimit !== undefined ? Math.max(1, Number(sys.maleMaxFriendsLimit) || 4) : 4,
@@ -245,56 +248,100 @@ function toggleSiteMaintenanceSwitch() {
     renderAdminAll();
 }
 
+function getAdminCurrentRealMaleCount() {
+    let list = [];
+    if (typeof CloudSync !== 'undefined' && CloudSync.tree && typeof USER_INDEX_KEY !== 'undefined' && CloudSync.tree[USER_INDEX_KEY] && typeof CloudSync.tree[USER_INDEX_KEY] === 'object') {
+        list = Object.values(CloudSync.tree[USER_INDEX_KEY]).filter(u => u && typeof u === 'object' && u.id);
+    }
+    if (!Array.isArray(list) || list.length === 0) {
+        list = (typeof getUsers === 'function') ? getUsers() : [];
+    }
+    return list.filter(u => u && u.id && u.gender === '男').length;
+}
+
 function previewGenderLimitTotalDisplay() {
     const cfg = getSystemConfig();
     const maxEl = document.getElementById('genderLimitMaxInput');
     const offsetEl = document.getElementById('maleDisplayOffsetInput');
     const totalEl = document.getElementById('genderLimitDisplayTotalText');
     if (!totalEl) return;
-    const rawMax = maxEl ? parseInt(maxEl.value, 10) : NaN;
-    const validMax = (!isNaN(rawMax) && rawMax >= 1) ? rawMax : (cfg.genderLimitMax || 30);
-    const rawOffset = offsetEl ? parseInt(offsetEl.value, 10) : NaN;
-    const validOffset = (!isNaN(rawOffset) && rawOffset >= 0) ? rawOffset : (cfg.maleDisplayOffset || 0);
-    totalEl.textContent = `前台顯示共 ${validMax + validOffset} 人`;
+    const rawOpenCap = maxEl ? parseInt(maxEl.value, 10) : NaN;
+    const validOpenCap = (!isNaN(rawOpenCap) && rawOpenCap >= 1) ? rawOpenCap : (cfg.genderLimitMax || 160);
+    const rawFixed = offsetEl ? parseInt(offsetEl.value, 10) : NaN;
+    const validFixed = (!isNaN(rawFixed) && rawFixed >= 0) ? rawFixed : (cfg.maleDisplayOffset || 0);
+    const remain = Math.max(0, validOpenCap - validFixed);
+    if (remain > 0) {
+        totalEl.className = 'text-xs font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2.5 py-1 rounded-lg';
+        totalEl.textContent = `還可再讓 ${remain} 人註冊`;
+    } else {
+        totalEl.className = 'text-xs font-bold text-rose-700 bg-rose-50 border border-rose-200 px-2.5 py-1 rounded-lg';
+        totalEl.textContent = `已達上限（0 人可註冊）`;
+    }
 }
 
 function toggleGenderLimitSwitch() {
     const cfg = getSystemConfig();
-    const inputVal = Math.max(1, parseInt(document.getElementById('genderLimitMaxInput').value, 10) || cfg.genderLimitMax || 30);
+    const openCapVal = Math.max(1, parseInt(document.getElementById('genderLimitMaxInput').value, 10) || cfg.genderLimitMax || 160);
     const offsetEl = document.getElementById('maleDisplayOffsetInput');
-    const rawOffset = offsetEl ? parseInt(offsetEl.value, 10) : NaN;
-    const offsetVal = (!isNaN(rawOffset) && rawOffset >= 0) ? rawOffset : (cfg.maleDisplayOffset || 0);
+    const rawFixed = offsetEl ? parseInt(offsetEl.value, 10) : NaN;
+    const fixedVal = (!isNaN(rawFixed) && rawFixed >= 0) ? rawFixed : (cfg.maleDisplayOffset || 0);
     const nextEnabled = !cfg.genderLimitEnabled;
-    setSystemConfig({ genderLimitEnabled: nextEnabled, genderLimitMax: inputVal, maleDisplayOffset: offsetVal });
-    const displaySum = inputVal + offsetVal;
+    const realMaleNow = getAdminCurrentRealMaleCount();
+    const nextManualStats = { ...(cfg.manualHomeStats || {}), male: fixedVal };
+    setSystemConfig({
+        genderLimitEnabled: nextEnabled,
+        genderLimitMax: openCapVal,
+        maleDisplayOffset: fixedVal,
+        maleLimitBaseRealCount: realMaleNow,
+        manualHomeStats: nextManualStats
+    });
+    const remain = Math.max(0, openCapVal - fixedVal);
     const label = nextEnabled
-        ? `🟢 已開啟男生人數限制（男生上限 ${inputVal} 人＋固定 ${offsetVal} 人，前台顯示共 ${displaySum} 人 ／ 女生不限人數）`
+        ? `🟢 已開啟男生人數限制（前台固定顯示 ${fixedVal} 人 ／ 前台開放 ${openCapVal} 人，還可再讓 ${remain} 人註冊）`
         : '⚪ 已關閉男生人數限制（男女生皆不限制）';
     appendLog(`<span class="text-pink-300">[男生人數限制]</span> ${label}`);
-    renderAdminAll();
+    renderAdminAll(true);
 }
 
 function updateGenderLimitMax() {
     const cfg = getSystemConfig();
     const rawVal = parseInt(document.getElementById('genderLimitMaxInput').value, 10);
-    const validMax = (!isNaN(rawVal) && rawVal >= 1) ? rawVal : 30;
-    document.getElementById('genderLimitMaxInput').value = validMax;
-    setSystemConfig({ genderLimitMax: validMax });
-    const offsetVal = cfg.maleDisplayOffset || 0;
-    appendLog(`<span class="text-pink-300">[男生人數上限更新]</span> 男生人數上限已調整為 <strong>${validMax} 人</strong>（＋固定 ${offsetVal} 人，前台顯示共 <strong>${validMax + offsetVal} 人</strong>）。`);
-    renderAdminAll();
+    const validOpenCap = (!isNaN(rawVal) && rawVal >= 1) ? rawVal : 160;
+    document.getElementById('genderLimitMaxInput').value = validOpenCap;
+    const offsetEl = document.getElementById('maleDisplayOffsetInput');
+    const rawFixed = offsetEl ? parseInt(offsetEl.value, 10) : NaN;
+    const fixedVal = (!isNaN(rawFixed) && rawFixed >= 0) ? rawFixed : (cfg.maleDisplayOffset || 0);
+    const realMaleNow = getAdminCurrentRealMaleCount();
+    const nextManualStats = { ...(cfg.manualHomeStats || {}), male: fixedVal };
+    setSystemConfig({
+        genderLimitMax: validOpenCap,
+        maleDisplayOffset: fixedVal,
+        maleLimitBaseRealCount: realMaleNow,
+        manualHomeStats: nextManualStats
+    });
+    const remain = Math.max(0, validOpenCap - fixedVal);
+    appendLog(`<span class="text-pink-300">[前台開放人數更新]</span> 前台開放人數已調整為 <strong>${validOpenCap} 人</strong>（固定顯示 ${fixedVal} 人，還可再讓 <strong>${remain} 人</strong>註冊）。`);
+    renderAdminAll(true);
 }
 
 function updateMaleDisplayOffset() {
     const cfg = getSystemConfig();
     const offsetEl = document.getElementById('maleDisplayOffsetInput');
     const rawVal = offsetEl ? parseInt(offsetEl.value, 10) : NaN;
-    const validOffset = (!isNaN(rawVal) && rawVal >= 0) ? rawVal : 0;
-    if (offsetEl) offsetEl.value = validOffset;
-    setSystemConfig({ maleDisplayOffset: validOffset });
-    const maxVal = cfg.genderLimitMax || 30;
-    appendLog(`<span class="text-pink-300">[男生固定人數更新]</span> 男生固定人數已調整為 <strong>+${validOffset} 人</strong>（男生上限 ${maxVal} 人，前台顯示共 <strong>${maxVal + validOffset} 人</strong>）。`);
-    renderAdminAll();
+    const validFixed = (!isNaN(rawVal) && rawVal >= 0) ? rawVal : 0;
+    if (offsetEl) offsetEl.value = validFixed;
+    const openCapVal = Math.max(1, parseInt(document.getElementById('genderLimitMaxInput')?.value, 10) || cfg.genderLimitMax || 160);
+    const realMaleNow = getAdminCurrentRealMaleCount();
+    const nextManualStats = { ...(cfg.manualHomeStats || {}), male: validFixed };
+    setSystemConfig({
+        maleDisplayOffset: validFixed,
+        genderLimitMax: openCapVal,
+        maleLimitBaseRealCount: realMaleNow,
+        manualHomeStats: nextManualStats
+    });
+    const remain = Math.max(0, openCapVal - validFixed);
+    appendLog(`<span class="text-pink-300">[前台固定顯示人數更新]</span> 前台固定顯示人數已調整為 <strong>${validFixed} 人</strong>（前台開放 ${openCapVal} 人，還可再讓 <strong>${remain} 人</strong>註冊）。`);
+    renderAdminAll(true);
 }
 
 
@@ -2038,6 +2085,28 @@ window.toggleAdminWishWallCardExpand = toggleAdminWishWallCardExpand;
 window.toggleAdminWishWallPin = toggleAdminWishWallPin;
 
 
+function syncManualMaleFromOffsetInput() {
+    const offEl = document.getElementById('maleDisplayOffsetInput');
+    const manEl = document.getElementById('manualStatMaleInput');
+    if (offEl && manEl && offEl.value !== '') {
+        manEl.value = Math.max(0, Math.floor(Number(offEl.value) || 0));
+    }
+    previewGenderLimitTotalDisplay();
+    previewAdminManualHomeStats();
+}
+
+function syncOffsetFromManualMaleInput() {
+    const offEl = document.getElementById('maleDisplayOffsetInput');
+    const manEl = document.getElementById('manualStatMaleInput');
+    if (offEl && manEl && manEl.value !== '') {
+        offEl.value = Math.max(0, Math.floor(Number(manEl.value) || 0));
+    }
+    previewGenderLimitTotalDisplay();
+    previewAdminManualHomeStats();
+}
+window.syncManualMaleFromOffsetInput = syncManualMaleFromOffsetInput;
+window.syncOffsetFromManualMaleInput = syncOffsetFromManualMaleInput;
+
 function previewAdminManualHomeStats() {
     const readInt = (id) => Math.max(0, Math.floor(Number(document.getElementById(id)?.value || 0) || 0));
     const gTotal = readInt('manualStatMaleInput') + readInt('manualStatFemaleInput');
@@ -2065,10 +2134,23 @@ function saveAdminManualHomeStats() {
         regionEast: readInt('manualStatRegionEastInput'),
         noteText: String(document.getElementById('manualStatNoteInput')?.value || '').trim()
     };
-    setSystemConfig({ manualHomeStats: nextStats });
+    const curCfgBefore = getSystemConfig();
+    const realMaleNow = getAdminCurrentRealMaleCount();
+    const openCapVal = Math.max(1, Number(curCfgBefore.genderLimitMax || 160));
+    setSystemConfig({
+        manualHomeStats: nextStats,
+        maleDisplayOffset: nextStats.male,
+        maleLimitBaseRealCount: realMaleNow
+    });
     previewAdminManualHomeStats();
-    appendLog(`<span class="text-pink-300">[前台統計數據更新]</span> 已更新前台「紅線企劃・人數統計」純文字數據（男 ${nextStats.male} ／ 女 ${nextStats.female}）。`);
-    alert(`✅ 已保存前台「紅線企劃・人數統計」數據並同步至前台！\n\n・男／女：男 ${nextStats.male} 人 ／ 女 ${nextStats.female} 人（共 ${nextStats.male + nextStats.female} 人）\n・MBTI：I人 ${nextStats.mbtiI} ／ E人 ${nextStats.mbtiE} ／ 沒測過 ${nextStats.mbtiUntested}（共 ${nextStats.mbtiI + nextStats.mbtiE + nextStats.mbtiUntested} 人）\n・地區：北 ${nextStats.regionNorth} ／ 中 ${nextStats.regionCentral} ／ 南 ${nextStats.regionSouth} ／ 東 ${nextStats.regionEast}（共 ${nextStats.regionNorth + nextStats.regionCentral + nextStats.regionSouth + nextStats.regionEast} 人）`);
+    const remainSlots = Math.max(0, openCapVal - nextStats.male);
+    const quotaSyncHint = curCfgBefore.genderLimitEnabled
+        ? (remainSlots > 0
+            ? `\n\n🟢 男生人數限制連動：前台固定顯示 ${nextStats.male} 人 ／ 前台開放 ${openCapVal} 人，還可再讓 ${remainSlots} 位男生註冊！`
+            : `\n\n🚫 男生人數限制連動：前台固定顯示 ${nextStats.male} 人 ≥ 前台開放 ${openCapVal} 人，已額滿禁止新男生註冊！`)
+        : `\n\n💡 提示：已同步第 1 區塊「前台固定顯示人數」為 ${nextStats.male} 人（目前前台開放人數設為 ${openCapVal} 人，開啟限制後可再讓 ${remainSlots} 人註冊）。`;
+    appendLog(`<span class="text-pink-300">[前台統計數據更新]</span> 已更新前台「紅線企劃・人數統計」數據（男 ${nextStats.male} ／ 女 ${nextStats.female}）。`);
+    alert(`✅ 已保存前台「紅線企劃・人數統計」數據並同步至前台！\n\n・男／女：男 ${nextStats.male} 人 ／ 女 ${nextStats.female} 人（共 ${nextStats.male + nextStats.female} 人）\n・MBTI：I人 ${nextStats.mbtiI} ／ E人 ${nextStats.mbtiE} ／ 沒測過 ${nextStats.mbtiUntested}（共 ${nextStats.mbtiI + nextStats.mbtiE + nextStats.mbtiUntested} 人）\n・地區：北 ${nextStats.regionNorth} ／ 中 ${nextStats.regionCentral} ／ 南 ${nextStats.regionSouth} ／ 東 ${nextStats.regionEast}（共 ${nextStats.regionNorth + nextStats.regionCentral + nextStats.regionSouth + nextStats.regionEast} 人）${quotaSyncHint}`);
     renderAdminAll(true);
 }
 window.previewAdminManualHomeStats = previewAdminManualHomeStats;
