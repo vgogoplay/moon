@@ -11,6 +11,16 @@
     <link rel="preconnect" href="https://identitytoolkit.googleapis.com" crossorigin>
     <script src="https://cdn.tailwindcss.com"></script>
     <link rel="stylesheet" href="style.css?v=20261123fontopt">
+    <script>
+        (function(){
+            try {
+                var raw = localStorage.getItem('yuelao_system_batch');
+                if (raw && JSON.parse(raw).siteMaintenance === true) {
+                    document.documentElement.style.overflow = 'hidden';
+                }
+            } catch(e) {}
+        })();
+    </script>
 </head>
 <body class="pb-28 md:pb-28">
     <!-- 已停止櫻花飄落動畫 -->
@@ -1285,8 +1295,8 @@
     <script defer src="shared/schedule.js?v=20261203opt2"></script>
     <script defer src="shared/schema.js?v=20261130reqtag"></script>
     <script defer src="shared/auth.js?v=20261129agerange"></script>
-    <script defer src="shared/cloud-store.js?v=20261208stats2100c"></script>
-    <script defer src="shared/cloud-domain-stores.js?v=20261208split3"></script>
+    <script defer src="shared/cloud-store.js?v=20261211maint1"></script>
+    <script defer src="shared/cloud-domain-stores.js?v=20261211maint1"></script>
     <script defer src="shared/media-utils.js?v=20261208split2"></script>
     <script>
         window.YuelaoLazyModules = (function() {

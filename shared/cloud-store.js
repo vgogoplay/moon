@@ -1149,14 +1149,20 @@ const CloudSync = {
             }
         }
 
-        // 3. 系統開關與期數設定（含雲端強制更新版本號檢查）
+        // 3. 系統開關與期數設定（含全站維護模式強制刷新與雲端版本號檢查）
         if (t[SYSTEM_STATE_KEY] && typeof t[SYSTEM_STATE_KEY] === 'object') {
             this.writeLocalIfChanged(SYSTEM_STATE_KEY, JSON.stringify(t[SYSTEM_STATE_KEY]));
-            if (this.initialized && !this.isBackendContext()) {
-                setTimeout(() => this.checkRemoteAppVersionUpgrade(), 120);
+            if (!this.isBackendContext()) {
+                setTimeout(() => {
+                    this.checkSiteMaintenanceMode();
+                    if (this.initialized) this.checkRemoteAppVersionUpgrade();
+                }, 60);
             }
         } else if (t[SYSTEM_STATE_KEY] === null && localStorage.getItem(SYSTEM_STATE_KEY) !== null) {
             localStorage.removeItem(SYSTEM_STATE_KEY);
+            if (!this.isBackendContext()) {
+                setTimeout(() => this.checkSiteMaintenanceMode(), 60);
+            }
         }
 
         // 4. 管理員信箱（依時間新到舊排序）
@@ -1561,8 +1567,8 @@ const CloudSync = {
 
     // ===================== 方案 C：前後台省流混合同步（閒置降頻 + 跨頁 ETag 快取 + 後台按頁讀取） =====================
     PLAYER_SYNC_ENABLED: true,
-    PLAYER_HOT_NODES: ['yuelao_system_batch', 'yuelao_custom_activities', UNMATCHED_PAIRS_CLOUD_NODE, DAILY_NUMBER_MATCH_KEY],
-    PLAYER_COLD_NODES: ['yuelao_wish_wall', 'yuelao_mailbox', 'yuelao_reports', 'yuelao_forum_index'],
+    PLAYER_HOT_NODES: ['yuelao_system_batch', 'yuelao_custom_activities', DAILY_NUMBER_MATCH_KEY],
+    PLAYER_COLD_NODES: ['yuelao_mailbox', 'yuelao_reports'],
     PLAYER_HOT_INTERVAL_MS: 120000,  // P2：熱門節點每 120 秒（2 分鐘）+ 隨機抖動檢查一次
     PLAYER_COLD_INTERVAL_MS: 300000, // 冷門節點每 5 分鐘檢查一次
     PLAYER_USER_INDEX_INTERVAL_MS: 1800000, // 男女比例與 MBTI 統計索引每 30 分鐘檢查一次
@@ -1687,6 +1693,93 @@ const CloudSync = {
             } catch (e) {}
             this.triggerCacheBustReload('index.html');
             return true;
+        }
+        return false;
+    },
+
+    isSiteMaintenanceActive() {
+        try {
+            const sysNode = (this.tree && this.tree[SYSTEM_STATE_KEY] && typeof this.tree[SYSTEM_STATE_KEY] === 'object')
+                ? this.tree[SYSTEM_STATE_KEY]
+                : LocalJsonCache.get(SYSTEM_STATE_KEY, {});
+            return Boolean(sysNode && sysNode.siteMaintenance === true);
+        } catch (e) {
+            return false;
+        }
+    },
+
+    renderSiteMaintenanceOverlay() {
+        if (typeof document === 'undefined' || this.isBackendContext()) return;
+        const applyOverlay = () => {
+            if (document.getElementById('yuelaoSiteMaintenanceOverlay')) return;
+            const overlay = document.createElement('div');
+            overlay.id = 'yuelaoSiteMaintenanceOverlay';
+            overlay.style.cssText = 'position:fixed;inset:0;z-index:2147483647;background:linear-gradient(135deg,#fff5f7 0%,#ffe4ec 50%,#fff8eb 100%);display:flex;align-items:center;justify-content:center;padding:24px;text-align:center;font-family:"Noto Serif TC","PingFang TC","Microsoft JhengHei",sans-serif;';
+            overlay.innerHTML = `
+                <div style="max-width:440px;width:100%;background:rgba(255,255,255,0.96);border:2px solid #f4b6c2;border-radius:28px;padding:36px 28px;box-shadow:0 20px 45px rgba(143,68,82,0.16);">
+                    <div style="font-size:48px;line-height:1;margin-bottom:16px;">⛩️🛠️</div>
+                    <h1 style="font-size:22px;font-weight:800;color:#8f4452;margin:0 0 12px 0;letter-spacing:0.06em;">系統維護中</h1>
+                    <p style="font-size:14px;line-height:1.8;color:#5e464a;margin:0 0 20px 0;">
+                        月老神社目前正在進行系統維護與升級作業，<br>
+                        暫時無法使用各項服務，請稍後再回來看看喔！
+                    </p>
+                    <div style="display:inline-block;padding:8px 18px;border-radius:999px;background:#fff0f3;border:1px solid #f4b6c2;color:#b84d62;font-size:12px;font-weight:700;">
+                        🌸 維護完成後將自動恢復開放
+                    </div>
+                </div>
+            `;
+            document.documentElement.style.overflow = 'hidden';
+            if (document.body) {
+                document.body.style.overflow = 'hidden';
+                document.body.appendChild(overlay);
+            } else {
+                document.documentElement.appendChild(overlay);
+            }
+        };
+        if (document.body) applyOverlay();
+        else document.addEventListener('DOMContentLoaded', applyOverlay, { once: true });
+    },
+
+    checkSiteMaintenanceMode() {
+        if (this.isBackendContext() || typeof window === 'undefined') return false;
+        const active = this.isSiteMaintenanceActive();
+        const flagKey = 'yuelao_site_maintenance_mode_v1';
+        let prevFlag = '';
+        try { prevFlag = sessionStorage.getItem(flagKey) || ''; } catch (e) {}
+
+        if (active) {
+            if (prevFlag !== '1') {
+                try { sessionStorage.setItem(flagKey, '1'); } catch (e) {}
+                this.renderSiteMaintenanceOverlay();
+                if (!this._versionReloadTriggered) {
+                    this._versionReloadTriggered = true;
+                    setTimeout(() => {
+                        try {
+                            const url = new URL(window.location.href);
+                            url.searchParams.set('_maint', String(Date.now()));
+                            window.location.replace(url.toString());
+                        } catch (e) {
+                            window.location.reload();
+                        }
+                    }, 120);
+                }
+                return true;
+            }
+            this.renderSiteMaintenanceOverlay();
+            return true;
+        } else if (prevFlag === '1') {
+            try { sessionStorage.removeItem(flagKey); } catch (e) {}
+            if (!this._versionReloadTriggered) {
+                this._versionReloadTriggered = true;
+                try {
+                    const url = new URL(window.location.href);
+                    url.searchParams.delete('_maint');
+                    url.searchParams.set('_v', String(Date.now()));
+                    window.location.replace(url.toString());
+                } catch (e) {
+                    window.location.reload();
+                }
+            }
         }
         return false;
     },
@@ -1842,6 +1935,9 @@ const CloudSync = {
         }
         if (hydrateObjectDirect(SYSTEM_STATE_KEY, SYSTEM_STATE_KEY)) {
             this.fetchedTopNodes.add(SYSTEM_STATE_KEY);
+            if (!this.isBackendContext() && this.isSiteMaintenanceActive()) {
+                this.renderSiteMaintenanceOverlay();
+            }
         }
         if (hydrateArrayById(MAILBOX_KEY, MAILBOX_KEY)) {
             this.fetchedTopNodes.add(MAILBOX_KEY);
@@ -2034,6 +2130,10 @@ const CloudSync = {
                 queryParams = '';
                 etagCacheKey = path;
             }
+        } else if ((path === WISH_WALL_KEY || path === 'yuelao_forum_index') && !this.isBackendContext() && !options._noQuery && !options.fullList) {
+            const listLimit = Number(options.limit) || 35;
+            queryParams = `orderBy="$key"&limitToLast=${listLimit}`;
+            etagCacheKey = `${path}::keyLast${listLimit}`;
         }
         // 僅在本地已有快取且非首次冷啟動時才送出 ETag 標頭，避免初次載入觸發 7+ 次 CORS OPTIONS 預檢往返
         if (!options.skipEtagPreflight && !options.force && cache[etagCacheKey] && this.hasLocalCacheForPath(path)) {
@@ -2116,6 +2216,34 @@ const CloudSync = {
             });
         }
         return paths;
+    },
+
+    // 僅抓取本人配對好友的聊天摘要子節點（取代全服 yuelao_chat_meta 整包下載）
+    playerChatMetaPaths() {
+        const me = this.playerSelfId();
+        if (!me) return [];
+        const rec = this.tree && this.tree[USERS_KEY] ? this.tree[USERS_KEY][me] : null;
+        const pidSet = new Set(this.partnerIdsOf(rec));
+        if (typeof appState !== 'undefined' && appState && Array.isArray(appState.friends)) {
+            appState.friends.forEach(f => {
+                if (f && f.id) pidSet.add(String(f.id).trim());
+            });
+        }
+        return Array.from(pidSet).map(partnerId => `${CHAT_META_KEY}/${this.pairKeyOf(me, partnerId)}`);
+    },
+
+    // 僅查詢本人目前配對好友的解除配對墓碑子節點（取代全服 yuelao_unmatched_pairs 整包下載）
+    playerUnmatchedPairPaths() {
+        const me = this.playerSelfId();
+        if (!me) return [];
+        const rec = this.tree && this.tree[USERS_KEY] ? this.tree[USERS_KEY][me] : null;
+        const pidSet = new Set(this.partnerIdsOf(rec));
+        if (typeof appState !== 'undefined' && appState && Array.isArray(appState.friends)) {
+            appState.friends.forEach(f => {
+                if (f && f.id) pidSet.add(String(f.id).trim());
+            });
+        }
+        return Array.from(pidSet).map(partnerId => `${UNMATCHED_PAIRS_CLOUD_NODE}/${this.pairKeyOf(me, partnerId)}`);
     },
 
     // 玩家端低頻輪詢的動態節點（每 4 分鐘）：好友公開資料快照與 IG 解鎖節點
@@ -2365,24 +2493,25 @@ const CloudSync = {
         const isFriendsTabOpen = activeTab === 'friends';
         const isHomeTabOpen = activeTab === 'home';
 
-        // 依目前停留分頁精準分流：保留信箱/未讀紅點與系統狀態，非當前分頁的大型資料暫緩抓包
+        // 依目前停留分頁精準分流：僅查本人相關子節點（聊天摘要、解除配對墓碑），不抓全服大節點
         const baseHot = isHomeTabOpen
             ? this.PLAYER_HOT_NODES
             : ['yuelao_system_batch', DAILY_NUMBER_MATCH_KEY];
 
+        const scopedUnmatched = me ? this.playerUnmatchedPairPaths() : [];
         const dyn = isFriendsTabOpen
             ? this.playerHotDynamicPaths(true).filter(p => p !== this.activeRoomPath)
-            : [CHAT_META_KEY];
-        const hotNodes = mePath ? [...baseHot, mePath] : baseHot;
+            : (me ? this.playerChatMetaPaths() : []);
+        const hotNodes = mePath ? [...baseHot, mePath, ...scopedUnmatched] : baseHot;
         return this.pollPlayerNodes([...hotNodes, ...dyn]);
     },
 
     pollPlayerCold() {
         const activeTab = this.getActiveFrontendTabName();
-        // 信箱與檢舉狀態保留跨分頁通知偵測；討論區列表與祈願牆僅在對應分頁開啟時定期同步（切換分頁時會立即主動抓取）
+        // 討論區列表與祈願牆改為純按需載入（僅在對應分頁開啟時定期同步；切換分頁時立即主動抓取）
         const scopedCold = ['yuelao_mailbox', 'yuelao_reports'];
         if (activeTab === 'forum') scopedCold.push('yuelao_forum_index');
-        if (activeTab === 'wishes') scopedCold.push('yuelao_wish_wall');
+        if (activeTab === 'wishes') scopedCold.push(WISH_WALL_KEY);
         const coldDyn = activeTab === 'home' ? [`${PUBLIC_STATS_KEY}/gender`] : [];
         return this.pollPlayerNodes([...scopedCold, ...coldDyn]);
     },
@@ -2399,6 +2528,16 @@ const CloudSync = {
         };
         setTimeout(loopHot, this.PLAYER_HOT_INTERVAL_MS);
         setInterval(() => this.pollPlayerCold(), this.PLAYER_COLD_INTERVAL_MS);
+        setInterval(() => {
+            if (typeof document !== 'undefined' && document.hidden) return;
+            if (this.isLocalSandboxMode() || this.isBackendContext()) return;
+            this.conditionalGetNode(SYSTEM_STATE_KEY).then(r => {
+                if (r && r.status === 'changed') {
+                    this.applyStreamPatch(SYSTEM_STATE_KEY, r.data);
+                    this.applyTreeToLocalStorage();
+                }
+            }).catch(() => {});
+        }, 15000);
     },
 
     async fetchActiveChatRoomNow(roomPath, options = {}) {
@@ -2522,13 +2661,12 @@ const CloudSync = {
         this.hydrateTreeFromLocalStorage();
         this.loadPersistedEtags();
         const me = this.playerSelfId();
-        // 第一階段（首屏極速載入）：僅抓男女統計摘要、系統設定、專屬活動與本人資料（總計 < 5 KB）
+        // 第一階段（首屏極速載入）：僅抓男女統計摘要、系統設定、專屬活動與本人資料（保留持久化 ETag，重整時命中 304 零流量）
         const earlyNodes = [`${PUBLIC_STATS_KEY}/gender`, 'yuelao_system_batch', CUSTOM_ACTIVITIES_KEY];
         if (me) {
-            earlyNodes.push(UNMATCHED_PAIRS_CLOUD_NODE);
             earlyNodes.push(`${USERS_KEY}/${me}`);
         }
-        await this.fetchPlayerPaths(earlyNodes, { skipEtagPreflight: true });
+        await this.fetchPlayerPaths(earlyNodes);
         const currentStatsSlot = this.getLatestStats2100Slot(Date.now());
         const initialGenderStat = this.tree[PUBLIC_STATS_KEY] && this.tree[PUBLIC_STATS_KEY].gender;
         const hasValidInitialGender = initialGenderStat && typeof initialGenderStat === 'object' &&
@@ -2551,23 +2689,24 @@ const CloudSync = {
             try { this.onUpdateCallback(); } catch (eCb1) {}
         }
 
-        // 第二階段背景載入（純訪客跳過祈願牆 103KB、聊天摘要 30KB、解除配對 32KB、信件、回報、幸運數字等大節點，改於切換分頁時才按需讀取）
+        // 第二階段背景載入：
+        // 1. 祈願牆（yuelao_wish_wall）與討論區（yuelao_forum_index）改為純分頁按需載入（切換至該分頁才抓取最新 35 筆）
+        // 2. 聊天摘要（yuelao_chat_meta）與解除配對墓碑（yuelao_unmatched_pairs）僅讀取本人配對好友的精準子路徑
         const visitorSkipNodes = new Set([
-            CHAT_META_KEY,
             'yuelao_mailbox',
             'yuelao_reports',
-            UNMATCHED_PAIRS_CLOUD_NODE,
-            WISH_WALL_KEY,
-            DAILY_NUMBER_MATCH_KEY,
-            'yuelao_forum_index'
+            DAILY_NUMBER_MATCH_KEY
         ]);
-        const secondStagePaths = [...this.PLAYER_HOT_NODES, ...(me ? [CHAT_META_KEY] : [])]
+        const scopedSubPaths = me
+            ? [...this.playerChatMetaPaths(), ...this.playerUnmatchedPairPaths()]
+            : [];
+        const secondStagePaths = [...this.PLAYER_HOT_NODES, ...scopedSubPaths]
             .filter(p => !earlyNodes.includes(p) && (me || !visitorSkipNodes.has(p)));
         const restCold = Array.from(new Set([FATE_WALL_KEY, ...this.PLAYER_COLD_NODES]))
             .filter(p => !earlyNodes.includes(p) && !secondStagePaths.includes(p) && (me || !visitorSkipNodes.has(p)));
 
         Promise.all([
-            secondStagePaths.length > 0 ? this.fetchPlayerPaths(secondStagePaths, { skipEtagPreflight: true }) : Promise.resolve(),
+            secondStagePaths.length > 0 ? this.fetchPlayerPaths(secondStagePaths) : Promise.resolve(),
             restCold.length > 0 ? this.fetchPlayerPaths(restCold) : Promise.resolve()
         ]).then(() => {
             this.composePlayerUsers();

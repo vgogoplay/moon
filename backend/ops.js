@@ -158,6 +158,22 @@ function renderOpsPageSection(batch, currentSched, maxDisplayBatch) {
         }
     }
 
+    const maintDesc = document.getElementById('siteMaintenanceSwitchDesc');
+    const maintBtn = document.getElementById('toggleSiteMaintenanceBtn');
+    if (maintDesc && maintBtn) {
+        if (sysCfg.siteMaintenance) {
+            maintDesc.className = 'text-[11px] text-rose-600 font-bold mt-0.5';
+            maintDesc.textContent = '目前狀態：🚧 全站維護中（前台所有頁面已強制顯示維護畫面）';
+            maintBtn.className = 'px-4 py-2.5 rounded-xl text-xs font-bold shadow transition shrink-0 bg-emerald-600 text-white hover:bg-emerald-700';
+            maintBtn.textContent = '🟢 關閉維護模式（恢復營運）';
+        } else {
+            maintDesc.className = 'text-[11px] text-emerald-700 font-semibold mt-0.5';
+            maintDesc.textContent = '目前狀態：🟢 正常營運中（前台所有頁面正常開放瀏覽）';
+            maintBtn.className = 'px-4 py-2.5 rounded-xl text-xs font-bold shadow transition shrink-0 bg-rose-600 text-white hover:bg-rose-700';
+            maintBtn.textContent = '🚧 開啟全站維護模式';
+        }
+    }
+
     const maleOffset = Math.max(0, Number(sysCfg.maleDisplayOffset || 0));
     const limitInput = document.getElementById('genderLimitMaxInput');
     if (limitInput && document.activeElement !== limitInput) {

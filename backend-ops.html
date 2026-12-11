@@ -97,6 +97,20 @@
                     </div>
                     <div id="maleExtraSessionPlayersList" class="flex flex-wrap gap-2 pt-1"></div>
                 </div>
+
+                <!-- 5. 全站維護模式開關（開啟後前台所有頁面強制刷新並顯示維護中頁面） -->
+                <div class="md:col-span-2 p-4 rounded-2xl bg-rose-50/60 border-2 border-rose-300 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                    <div class="space-y-1 min-w-0">
+                        <p class="text-xs font-bold text-rose-900">5. 全站維護模式開關（強制刷新前台所有頁面）</p>
+                        <p id="siteMaintenanceSwitchDesc" class="text-[11px] text-emerald-700 font-semibold">目前狀態：🟢 正常營運中（前台所有頁面正常開放瀏覽）</p>
+                        <p class="text-[11px] text-gray-500 leading-relaxed">
+                            開啟後，前台所有頁面（首頁、御花園、茶屋等）將<strong>立即自動刷新並顯示「系統維護中」全螢幕畫面</strong>，正在使用中的玩家也會被強制刷新至維護頁面；關閉後前台會自動恢復正常。
+                        </p>
+                    </div>
+                    <button type="button" id="toggleSiteMaintenanceBtn" onclick="toggleSiteMaintenanceSwitch()" class="px-4 py-2.5 rounded-xl text-xs font-bold shadow transition shrink-0 bg-rose-600 text-white hover:bg-rose-700">
+                        🚧 開啟全站維護模式
+                    </button>
+                </div>
             </div>
         
             </div>
@@ -844,14 +858,14 @@
     <script src="shared/schedule.js?v=20261129agerange"></script>
     <script src="shared/schema.js?v=20261130reqtag"></script>
     <script src="shared/auth.js?v=20261129agerange"></script>
-    <script src="shared/cloud-store.js?v=20261205opt8"></script>
-    <script src="shared/cloud-domain-stores.js?v=20261208split3"></script>
+    <script src="shared/cloud-store.js?v=20261211maint1"></script>
+    <script src="shared/cloud-domain-stores.js?v=20261211maint1"></script>
     <script src="shared/media-utils.js?v=20261208split2"></script>
     <!-- 後台共用狀態與頁面模組 -->
-    <script src="backend/state.js?v=20261129agerange"></script>
+    <script src="backend/state.js?v=20261211maint1"></script>
     <script src="backend/matching.js?v=20261208split2"></script>
     <script src="backend/matching-manual.js?v=20261208split2"></script>
-    <script src="backend/ops.js?v=20261202jp87"></script>
+    <script src="backend/ops.js?v=20261211maint1"></script>
     <script src="backend/admin-shrine.js?v=20261206exp3"></script>
     <!-- 渲染左側選單與登入驗證 -->
     <script src="backend/layout.js?v=20261129agerange"></script>

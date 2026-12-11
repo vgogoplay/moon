@@ -156,6 +156,7 @@ function getSystemConfig() {
         batchOffset: batchOffset,
         registrationOpen: sys.registrationOpen !== undefined ? Boolean(sys.registrationOpen) : true,
         profileLocked: sys.profileLocked !== undefined ? Boolean(sys.profileLocked) : false,
+        siteMaintenance: sys.siteMaintenance !== undefined ? Boolean(sys.siteMaintenance) : false,
         genderLimitEnabled: sys.genderLimitEnabled !== undefined ? Boolean(sys.genderLimitEnabled) : false,
         genderLimitMax: sys.genderLimitMax !== undefined ? Math.max(1, Number(sys.genderLimitMax)) : 30,
         maleDisplayOffset: sys.maleDisplayOffset !== undefined ? Math.max(0, Number(sys.maleDisplayOffset) || 0) : 0,
@@ -214,6 +215,25 @@ function toggleProfileLockSwitch() {
     setSystemConfig({ profileLocked: nextLock });
     const label = nextLock ? '🔒 不讓玩家填寫資料（所有欄位反灰鎖定，隱私設定仍可修改）' : '🟢 開放填寫個人資料';
     appendLog(`<span class="text-amber-300">[前台開關連動]</span> 個人資料表單狀態已切換為：<strong>${label}</strong>`);
+    renderAdminAll();
+}
+
+function toggleSiteMaintenanceSwitch() {
+    const cfg = getSystemConfig();
+    const nextMaint = !cfg.siteMaintenance;
+    if (nextMaint) {
+        if (!confirm('🚧 確定要開啟「全站維護模式」嗎？\n\n開啟後，前台所有頁面（包含正在使用中的玩家）將立即強制刷新並顯示「系統維護中」頁面！')) {
+            return;
+        }
+    }
+    setSystemConfig({
+        siteMaintenance: nextMaint,
+        siteMaintenanceUpdatedAt: Date.now()
+    });
+    const label = nextMaint
+        ? '🚧 全站維護中（前台所有頁面已強制刷新並顯示維護中畫面）'
+        : '🟢 正常營運中（已解除全站維護模式）';
+    appendLog(`<span class="text-rose-400">[全站維護開關]</span> 全站維護狀態已切換為：<strong>${label}</strong>`);
     renderAdminAll();
 }
 
