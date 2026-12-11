@@ -330,7 +330,7 @@
 
                 <!-- 右上：商店 / 賽跑 / 好友 -->
                 <div class="flex items-center gap-1.5 shrink-0">
-                    <button type="button" id="openCozyHouseHudBtn" onclick="(function(){ const pid = String((window.farmState && window.farmState.playerId) || '').trim(); try { if (pid && pid !== '__GUEST_VIEWER__') window.name = JSON.stringify({ yuelao_farm_handoff_pid: pid, ts: Date.now() }); } catch(e){} window.location.href = (pid && pid !== '__GUEST_VIEWER__') ? ('restaurant.html?pid=' + encodeURIComponent(pid)) : 'restaurant.html'; })()" class="hidden washi-square-btn" title="前往獨立頁面：參道結緣茶屋">
+                    <button type="button" id="openCozyHouseHudBtn" onclick="(function(){ const pid = String((window.farmState && window.farmState.playerId) || '').trim(); try { if (pid && pid !== '__GUEST_VIEWER__') { const p = JSON.stringify({ yuelao_farm_handoff_pid: pid, ts: Date.now() }); window.name = p; sessionStorage.setItem('yuelao_farm_handoff_payload', p); } } catch(e){} window.location.href = 'restaurant.html'; })()" class="hidden washi-square-btn" title="前往獨立頁面：參道結緣茶屋">
                         <svg width="23" height="23" viewBox="0 0 32 32">
                             <path d="M3 12 L7 6 H25 L29 12 Z" fill="#e63946" stroke="#593a28" stroke-width="2.1" stroke-linejoin="round"/>
                             <path d="M3 12 Q7.3 16.5 11.6 12 Q16 16.5 20.3 12 Q24.6 16.5 29 12" fill="#fffdf8" stroke="#593a28" stroke-width="2"/>
@@ -800,9 +800,9 @@
                     } catch (err) {}
                 }
                 if (dest === 'teahouse') {
-                    window.location.href = hasValidPid ? ('restaurant.html?pid=' + encodeURIComponent(pid)) : 'restaurant.html';
+                    window.location.href = 'restaurant.html';
                 } else {
-                    window.location.href = hasValidPid ? ('../index.html?pid=' + encodeURIComponent(pid)) : '../index.html';
+                    window.location.href = '../index.html';
                 }
             }
             window.openFarmGoNavModal = openFarmGoNavModal;

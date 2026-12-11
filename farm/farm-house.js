@@ -6246,18 +6246,22 @@ function rsNavigateWithPlayerSession(targetUrl) {
     const nick = String((typeof farmState !== 'undefined' && farmState.nickname) || '').trim();
     if (pid && pid !== '__GUEST_VIEWER__') {
         try {
-            window.name = JSON.stringify({
+            const payload = JSON.stringify({
                 yuelao_farm_handoff_pid: pid,
                 yuelao_farm_handoff_nick: nick,
                 ts: Date.now()
             });
-            localStorage.setItem(FARM_SESSION_KEY, JSON.stringify({ playerId: pid, nickname: nick, ts: Date.now() }));
+            window.name = payload;
+            sessionStorage.setItem('yuelao_farm_handoff_payload', payload);
+            if (typeof MAIN_TAB_PLAYER_ID_KEY !== 'undefined') {
+                sessionStorage.setItem(MAIN_TAB_PLAYER_ID_KEY, pid);
+            }
+            if (typeof FARM_SESSION_KEY !== 'undefined') {
+                localStorage.setItem(FARM_SESSION_KEY, JSON.stringify({ playerId: pid, nickname: nick, ts: Date.now() }));
+            }
         } catch (err) { /* ignore */ }
-        const sep = targetUrl.includes('?') ? '&' : '?';
-        window.location.href = `${targetUrl}${sep}pid=${encodeURIComponent(pid)}`;
-    } else {
-        window.location.href = targetUrl;
     }
+    window.location.href = targetUrl;
 }
 
 async function bootStandaloneTeahousePage() {
@@ -6354,6 +6358,11 @@ async function bootStandaloneTeahousePage() {
     const syncPlayerSessionStorage = (resolvedPid, resolvedNick) => {
         if (!resolvedPid || resolvedPid === '__GUEST_VIEWER__') return;
         try {
+            const handoffPayload = JSON.stringify({
+                yuelao_farm_handoff_pid: resolvedPid,
+                yuelao_farm_handoff_nick: resolvedNick,
+                ts: Date.now()
+            });
             if (typeof FARM_SESSION_KEY !== 'undefined') {
                 localStorage.setItem(FARM_SESSION_KEY, JSON.stringify({
                     playerId: resolvedPid,
@@ -6364,11 +6373,16 @@ async function bootStandaloneTeahousePage() {
             if (typeof MAIN_TAB_PLAYER_ID_KEY !== 'undefined') {
                 sessionStorage.setItem(MAIN_TAB_PLAYER_ID_KEY, resolvedPid);
             }
-            window.name = JSON.stringify({
-                yuelao_farm_handoff_pid: resolvedPid,
-                yuelao_farm_handoff_nick: resolvedNick,
-                ts: Date.now()
-            });
+            sessionStorage.setItem('yuelao_farm_handoff_payload', handoffPayload);
+            window.name = handoffPayload;
+            // 同步清除網址列上的 ?pid= 參數，保持乾淨網址（.../farm/restaurant.html）
+            if (window.history && typeof window.history.replaceState === 'function' && window.location.search) {
+                const cleanParams = new URLSearchParams(window.location.search);
+                ['pid', 'playerId', 'id', 'code'].forEach(k => cleanParams.delete(k));
+                const nextSearch = cleanParams.toString();
+                const cleanUrl = window.location.pathname + (nextSearch ? `?${nextSearch}` : '') + (window.location.hash || '');
+                window.history.replaceState(null, '', cleanUrl);
+            }
         } catch (e) { /* ignore */ }
     };
 
