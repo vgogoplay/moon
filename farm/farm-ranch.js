@@ -135,19 +135,43 @@ function computeRanchFeederSnapshot(farmDoc, nowTs = Date.now()) {
     };
 }
 
-function syncRanchFeederStateIfNeeded(farmDoc, isOwner, nowTs = Date.now()) {
+let _lastRanchFeederCloudSyncAt = 0;
+let _lastRanchFeederCloudSig = '';
+function syncRanchFeederStateIfNeeded(farmDoc, isOwner, nowTs = Date.now(), forceSync = false) {
+    const prevFood = Number((farmDoc && farmDoc.ranchFeederFood) || 0);
     const snap = computeRanchFeederSnapshot(farmDoc, nowTs);
     if (snap.changed && farmDoc) {
         farmDoc.ranchFeederFood = snap.foodRemain;
         farmDoc.ranchFeederLastTickAt = snap.foodRemain > 0 ? nowTs : snap.fedUntilTs;
         if (isOwner && farmState.playerId && !farmState.isReadOnlyGuest) {
-            fbPatch(`${FARM_ROOT_NODE}/${farmState.playerId}`, {
-                ranchFeederFood: snap.foodRemain,
-                ranchFeederLastTickAt: farmDoc.ranchFeederLastTickAt
-            }).catch(() => {});
+            const justDepleted = prevFood > 0 && snap.foodRemain <= 0;
+            const sig = `${Number(snap.foodRemain.toFixed(4))}_${Math.floor(Number(farmDoc.ranchFeederLastTickAt || 0))}`;
+            if (sig !== _lastRanchFeederCloudSig && (forceSync || justDepleted || (nowTs - _lastRanchFeederCloudSyncAt) >= 60000)) {
+                _lastRanchFeederCloudSyncAt = nowTs;
+                _lastRanchFeederCloudSig = sig;
+                fbPatch(`${FARM_ROOT_NODE}/${farmState.playerId}`, {
+                    ranchFeederFood: snap.foodRemain,
+                    ranchFeederLastTickAt: farmDoc.ranchFeederLastTickAt
+                }).catch(() => {});
+            }
         }
     }
     return snap;
+}
+
+if (typeof window !== 'undefined' && !window._ranchFeederUnloadBound) {
+    window._ranchFeederUnloadBound = true;
+    const flushRanchFeederOnLeave = () => {
+        try {
+            if (farmState && farmState.myFarm && farmState.playerId && !farmState.isReadOnlyGuest) {
+                syncRanchFeederStateIfNeeded(farmState.myFarm, true, Date.now(), true);
+            }
+        } catch (e) {}
+    };
+    window.addEventListener('pagehide', flushRanchFeederOnLeave);
+    document.addEventListener('visibilitychange', () => {
+        if (document.visibilityState === 'hidden') flushRanchFeederOnLeave();
+    });
 }
 
 function getChickenEggCycleMs(chicken) {

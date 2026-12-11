@@ -102,20 +102,42 @@ function computePetFeederSnapshot(farmDoc, nowTs = Date.now()) {
 }
 
 let _lastPetFeederCloudSyncAt = 0;
-function syncPetFeederStateIfNeeded(farmDoc, isOwner, nowTs = Date.now()) {
+let _lastPetFeederCloudSig = '';
+function syncPetFeederStateIfNeeded(farmDoc, isOwner, nowTs = Date.now(), forceSync = false) {
+    const prevFood = Number((farmDoc && farmDoc.petFeederFood) || 0);
     const snap = computePetFeederSnapshot(farmDoc, nowTs);
     if (snap.changed && farmDoc) {
         farmDoc.petFeederFood = snap.foodRemain;
         farmDoc.petFeederLastTickAt = snap.foodRemain > 0 ? nowTs : snap.fedUntilTs;
-        if (isOwner && farmState.playerId && !farmState.isReadOnlyGuest && (nowTs - _lastPetFeederCloudSyncAt >= 15000 || snap.foodRemain <= 0)) {
-            _lastPetFeederCloudSyncAt = nowTs;
-            fbPatch(`${FARM_ROOT_NODE}/${farmState.playerId}`, {
-                petFeederFood: snap.foodRemain,
-                petFeederLastTickAt: farmDoc.petFeederLastTickAt
-            }).catch(() => {});
+        if (isOwner && farmState.playerId && !farmState.isReadOnlyGuest) {
+            const justDepleted = prevFood > 0 && snap.foodRemain <= 0;
+            const sig = `${Number(snap.foodRemain.toFixed(4))}_${Math.floor(Number(farmDoc.petFeederLastTickAt || 0))}`;
+            if (sig !== _lastPetFeederCloudSig && (forceSync || justDepleted || (nowTs - _lastPetFeederCloudSyncAt) >= 60000)) {
+                _lastPetFeederCloudSyncAt = nowTs;
+                _lastPetFeederCloudSig = sig;
+                fbPatch(`${FARM_ROOT_NODE}/${farmState.playerId}`, {
+                    petFeederFood: snap.foodRemain,
+                    petFeederLastTickAt: farmDoc.petFeederLastTickAt
+                }).catch(() => {});
+            }
         }
     }
     return snap;
+}
+
+if (typeof window !== 'undefined' && !window._petFeederUnloadBound) {
+    window._petFeederUnloadBound = true;
+    const flushPetFeederOnLeave = () => {
+        try {
+            if (farmState && farmState.myFarm && farmState.playerId && !farmState.isReadOnlyGuest) {
+                syncPetFeederStateIfNeeded(farmState.myFarm, true, Date.now(), true);
+            }
+        } catch (e) {}
+    };
+    window.addEventListener('pagehide', flushPetFeederOnLeave);
+    document.addEventListener('visibilitychange', () => {
+        if (document.visibilityState === 'hidden') flushPetFeederOnLeave();
+    });
 }
 
 
