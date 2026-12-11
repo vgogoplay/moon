@@ -1418,6 +1418,31 @@ async function rsVisitRandomStrangerCafe() {
     }
 }
 
+function rsMergeMonotonicLayoutItems(primaryList, secondaryList) {
+    const pArr = Array.isArray(primaryList) ? primaryList : [];
+    const sArr = Array.isArray(secondaryList) ? secondaryList : [];
+    if (sArr.length === 0) return pArr;
+    if (pArr.length === 0) return sArr;
+    const secByUid = new Map();
+    const secByKey = new Map();
+    sArr.forEach(it => {
+        if (!it || typeof it !== 'object' || !it.id) return;
+        const lv = Math.max(1, Math.min(5, Math.floor(Number(it.level || 1))));
+        if (it.uid) secByUid.set(String(it.uid), Math.max(lv, secByUid.get(String(it.uid)) || 1));
+        const cellKey = `${String(it.id).trim()}_${Math.floor(Number(it.gx || 0))}_${Math.floor(Number(it.gy || 0))}`;
+        secByKey.set(cellKey, Math.max(lv, secByKey.get(cellKey) || 1));
+    });
+    return pArr.map(it => {
+        if (!it || typeof it !== 'object' || !it.id) return it;
+        const curLv = Math.max(1, Math.min(5, Math.floor(Number(it.level || 1))));
+        const byUidLv = it.uid ? (secByUid.get(String(it.uid)) || 1) : 1;
+        const cellKey = `${String(it.id).trim()}_${Math.floor(Number(it.gx || 0))}_${Math.floor(Number(it.gy || 0))}`;
+        const byKeyLv = secByKey.get(cellKey) || 1;
+        const bestLv = Math.max(curLv, byUidLv, byKeyLv);
+        return bestLv !== curLv ? { ...it, level: bestLv } : it;
+    });
+}
+
 let _rsNormDocCacheKey = '';
 let _rsNormDocCacheVal = null;
 
@@ -1458,12 +1483,21 @@ function rsNormalizeCafeDoc(rawS, allowLocalSnap = false, scopeId = '') {
                 Number((localSnap && localSnap.gridSize) || RS_BASE_GRID_SIZE),
                 Number(baseObj.gridSize || RS_BASE_GRID_SIZE),
                 Number(mergedRaw.gridSize || RS_BASE_GRID_SIZE)
-            )
+            ),
+            layoutItems: allowLocalSnap
+                ? rsMergeMonotonicLayoutItems(
+                    Array.isArray(mergedRaw.layoutItems) ? mergedRaw.layoutItems : (mergedRaw.layoutItems && typeof mergedRaw.layoutItems === 'object' ? Object.values(mergedRaw.layoutItems) : []),
+                    useLocal
+                        ? (Array.isArray(baseObj.layoutItems) ? baseObj.layoutItems : (baseObj.layoutItems && typeof baseObj.layoutItems === 'object' ? Object.values(baseObj.layoutItems) : []))
+                        : (localSnap && Array.isArray(localSnap.layoutItems) ? localSnap.layoutItems : [])
+                )
+                : mergedRaw.layoutItems
         };
 
     const rawLayoutArr = Array.isArray(s.layoutItems) ? s.layoutItems : null;
+    const rawLayoutLvSig = rawLayoutArr ? rawLayoutArr.map(it => `${(it && it.uid) || ''}:${(it && it.level) || 1}`).join(',') : '';
     const rawNotesLen = Array.isArray(s.guestbookNotes) ? s.guestbookNotes.length : (s.guestbookNotes && typeof s.guestbookNotes === 'object' ? Object.keys(s.guestbookNotes).length : 0);
-    const normCacheKey = `${scopeId}|${allowLocalSnap ? 1 : 0}|${useLocal ? localTs : cloudTs}|${s.coins ?? 220}|${s.exp ?? 0}|${s.gridSize ?? 8}|${s.popularity ?? 100}|${s.likesCount ?? 1}|${rawNotesLen}|${s.unlockedChefs ?? 1}|${s.unlockedWaiters ?? 1}|${s.shopName || ''}|${s.awningTheme || ''}|${rawLayoutArr ? rawLayoutArr.length : -1}`;
+    const normCacheKey = `${scopeId}|${allowLocalSnap ? 1 : 0}|${useLocal ? localTs : cloudTs}|${s.coins ?? 220}|${s.exp ?? 0}|${s.gridSize ?? 8}|${s.popularity ?? 100}|${s.likesCount ?? 1}|${rawNotesLen}|${s.unlockedChefs ?? 1}|${s.unlockedWaiters ?? 1}|${s.shopName || ''}|${s.awningTheme || ''}|${rawLayoutArr ? rawLayoutArr.length : -1}|${rawLayoutLvSig}`;
     if (normCacheKey === _rsNormDocCacheKey && _rsNormDocCacheVal) {
         return _rsNormDocCacheVal;
     }
@@ -5111,6 +5145,13 @@ async function rsPersistState(nextCafe, nextCoins = null, nextExp = null, silent
                     _rsLoadedCloudUpdatedAt = remoteUpdated;
                     nextCafe.coins = Math.max(Number(nextCafe.coins || 0), Number(remoteCafe.coins || 0));
                     nextCafe.exp = Math.max(Number(nextCafe.exp || 0), Number(remoteCafe.exp || 0));
+                    nextCafe.gridSize = Math.max(Number(nextCafe.gridSize || RS_BASE_GRID_SIZE), Number(remoteCafe.gridSize || RS_BASE_GRID_SIZE));
+                    const remoteItems = Array.isArray(remoteCafe.layoutItems)
+                        ? remoteCafe.layoutItems
+                        : (remoteCafe.layoutItems && typeof remoteCafe.layoutItems === 'object' ? Object.values(remoteCafe.layoutItems) : []);
+                    if (Array.isArray(nextCafe.layoutItems) && remoteItems.length > 0) {
+                        nextCafe.layoutItems = rsMergeMonotonicLayoutItems(nextCafe.layoutItems, remoteItems);
+                    }
                 }
             }
         } catch (eMerge) { /* ignore network hiccup and proceed */ }
@@ -5194,8 +5235,9 @@ async function rsUpgradeSelectedEquip() {
     const nextBonus = rsGetEquipLevelBonus(meta, nextLv);
     cafe.layoutItems[idx] = { ...target, level: nextLv };
     cafe.popularity = Number(cafe.popularity || 0) + 2;
-    await rsPersistState(cafe, myCoins - bonus.upgradeCost);
-    showFarmToast(`⬆️ 「${meta.name}」升級至 Lv.${nextLv}！`, `最新效果：${nextBonus.label}（進度已自動保存）`);
+    rsSelectedPlacedUid = target.uid;
+    await rsPersistState(cafe, myCoins - bonus.upgradeCost, null, false, true);
+    showFarmToast(`⬆️ 「${meta.name}」升級至 Lv.${nextLv}！`, `最新效果：${nextBonus.label}（已即時同步雲端保存）`);
 }
 
 async function rsOnGridTileClick(gx, gy) {
@@ -5216,17 +5258,26 @@ async function rsOnGridTileClick(gx, gy) {
     if (hitIdx !== -1) {
         const hit = cafe.layoutItems[hitIdx];
         const hitMeta = RS_EQUIP_MAP[hit.id];
-        if (rsSelectedPlacedUid) {
+        if (rsSelectedPlacedUid === hit.uid) {
             rsSelectedPlacedUid = '';
             rsMovingPlacedUid = '';
             if (rsActiveDrawer === 'layout') rsActiveDrawer = 'none';
             renderRestaurantStreetsMainStage();
             return;
         }
-        if (typeof showFarmToast === 'function') {
+        rsSelectedPlacedUid = hit.uid;
+        rsMovingPlacedUid = '';
+        if (rsActiveDrawer !== 'shop' && rsActiveDrawer !== 'layout') {
+            rsActiveDrawer = 'shop';
+        }
+        renderRestaurantStreetsMainStage();
+        if (typeof showFarmToast === 'function' && hitMeta) {
+            const hitBonus = rsGetEquipLevelBonus(hitMeta, hit.level);
             showFarmToast(
-                `👆 長壓 1 秒可移動「${hitMeta ? hitMeta.name : '設備'}」`,
-                '按住桌子或設備 1 秒完成選取後，再點擊目標空格即可移動並自動保存！'
+                `✨ 已選取「${hitMeta.name}」Lv.${hitBonus.lv}`,
+                hitBonus.lv < 5
+                    ? `點擊下方「⬆️升級Lv.${hitBonus.lv + 1}($${hitBonus.upgradeCost})」可升級；長壓設備 1 秒可調整位置！`
+                    : '已達 Lv.5 最高等級！長壓設備 1 秒可調整位置。'
             );
         }
         return;

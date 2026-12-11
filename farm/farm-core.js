@@ -2139,16 +2139,18 @@ function normalizeFarmDoc(rawDoc, playerId, nickname) {
                 { uid: 'st_fountain', id: 'lion_stone_fountain', gx: 0, gy: 3, rot: 0 },
                 { uid: 'st_door', id: 'street_glass_door', gx: 6, gy: 3, rot: 0 }
             ];
+            const maxGridCoord = Math.max(7, Math.min(19, Math.floor(Number(rawS.gridSize || 8)) - 1));
             const cleanLayout = (rawLayout && rawLayout.length > 0 ? rawLayout : defaultLayout)
                 .filter(it => it && typeof it === 'object' && it.id)
                 .map((it, idx) => ({
                     uid: String(it.uid || `st_${idx}`),
                     id: String(it.id).trim(),
-                    gx: Math.max(0, Math.min(7, Math.floor(Number(it.gx || 0)))),
-                    gy: Math.max(0, Math.min(7, Math.floor(Number(it.gy || 0)))),
+                    gx: Math.max(0, Math.min(maxGridCoord, Math.floor(Number(it.gx || 0)))),
+                    gy: Math.max(0, Math.min(maxGridCoord, Math.floor(Number(it.gy || 0)))),
+                    level: Math.max(1, Math.min(5, Math.floor(Number(it.level || 1)))),
                     rot: Math.max(0, Math.min(3, Math.floor(Number(it.rot || 0))))
                 }))
-                .slice(0, 48);
+                .slice(0, 140);
             const rawStaff = (rawS.staffRoster && typeof rawS.staffRoster === 'object') ? rawS.staffRoster : {};
             const normStaff = (st, defObj) => ({
                 role: String((st && st.role) || defObj.role),

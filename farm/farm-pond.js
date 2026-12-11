@@ -1184,12 +1184,16 @@ function renderGardenFishingPondModal() {
                     const isMine = myPid && item.ownerId === myPid;
                     return `
                         <div class="px-3.5 py-2.5 rounded-2xl bg-gradient-to-r from-sky-50 to-blue-50/70 border-2 border-sky-300 flex items-center justify-between gap-2.5">
-                            <div class="min-w-0 flex items-center gap-2 flex-wrap">
-                                <span class="px-1.5 py-0.5 rounded-lg bg-[#1e3a8a] text-white text-[11px] font-black tabular-nums shrink-0">#${rankNo}</span>
-                                <span class="font-jp-serif text-sm font-black text-[#1e3a8a] truncate">${escapeHtml(item.ownerName)} 的魚池</span>
-                                <span class="px-2 py-0.5 rounded-full bg-amber-100 border border-amber-300 text-xs font-black text-amber-900 shrink-0">剩 ${item.remainFish} 條魚</span>
-                                <span class="px-2 py-0.5 rounded-full bg-emerald-100 border border-emerald-300 text-xs font-black text-emerald-800 shrink-0">🎯 ${item.catchProbPct}%</span>
-                                ${isMine ? '<span class="px-1.5 py-0.2 rounded-full bg-sky-100 border border-sky-300 text-[10px] font-black text-sky-900 shrink-0">自己</span>' : ''}
+                            <div class="min-w-0 flex-1 space-y-1.5">
+                                <div class="flex items-center gap-1.5 min-w-0">
+                                    <span class="px-1.5 py-0.5 rounded-lg bg-[#1e3a8a] text-white text-[11px] font-black tabular-nums shrink-0">#${rankNo}</span>
+                                    <span class="font-jp-serif text-sm font-black text-[#1e3a8a] truncate">${escapeHtml(item.ownerName)} 的魚池</span>
+                                    ${isMine ? '<span class="px-1.5 py-0.5 rounded-full bg-sky-100 border border-sky-300 text-[10px] font-black text-sky-900 shrink-0">自己</span>' : ''}
+                                </div>
+                                <div class="flex items-center gap-1.5 flex-wrap">
+                                    <span class="px-2 py-0.5 rounded-full bg-amber-100 border border-amber-300 text-xs font-black text-amber-900 shrink-0">剩 ${item.remainFish} 條魚</span>
+                                    <span class="px-2 py-0.5 rounded-full bg-emerald-100 border border-emerald-300 text-xs font-black text-emerald-800 shrink-0">🎯 ${item.catchProbPct}%</span>
+                                </div>
                             </div>
                             <button type="button" onclick="viewPondDetailFromDirectory('${escapeHtml(item.ownerId)}')"
                                 class="px-3.5 py-2 rounded-xl bg-gradient-to-b from-[#ffe27a] to-[#f4c44e] hover:opacity-95 border-2 border-[#593a28] text-xs font-black text-[#4a3228] shadow-2xs shrink-0 active:scale-95">
