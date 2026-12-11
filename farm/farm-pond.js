@@ -1,7 +1,7 @@
-/* farm/farm-pond.js - 御花園錦鯉釣魚池（園主自訂魚數量1~5條・單條最高500元・扣10%手續費・防轉錢動態收費・釣中派發金幣並同步好友系統） */
+/* farm/farm-pond.js - 御花園錦鯉釣魚池（園主自訂魚數量1~10條・單條最高500元・扣10%手續費・防轉錢動態收費・釣中派發金幣並同步好友系統） */
 
 const POND_MIN_FISH_COUNT = 1;
-const POND_MAX_FISH_COUNT = 5;
+const POND_MAX_FISH_COUNT = 10;
 const POND_MIN_STONES = 5;
 const POND_MAX_STONES = 20;
 const POND_MIN_FISH_PRIZE = 20;
@@ -9,6 +9,7 @@ const POND_MAX_FISH_PRIZE = 500; // 魚的最高獎金 500 元
 const POND_MAX_TICKET_FEE = 500;
 const POND_HANDLING_FEE_RATE = 0.10; // 放魚扣 10% 手續費（例如 100 元扣 110 元）
 const POND_EARLY_CLOSE_WAIT_MS = 24 * 60 * 60 * 1000; // 開放釣魚滿 24 小時後，園主才可自行提早結束並重新設置
+const POND_LOW_ODDS_EARLY_CLOSE_MAX_PCT = 16; // 剩餘 1 條魚且當前中獎率 <= 16% 時，園主免等 24 小時即可直接提早撤下
 
 const POND_LOCAL_BACKUP_PREFIX = 'yuelao_garden_pond_backup_v1_';
 const POND_DIRECTORY_LOCAL_KEY = 'yuelao_farm_ponds_dir_v1';
@@ -390,16 +391,17 @@ function getNormalizedGardenPondState(farmDoc, nowTs = Date.now()) {
         : 1;
     const ticketFee = Math.max(minAllowedFee, Math.min(POND_MAX_TICKET_FEE, Math.floor(Number(raw.ticketFee || minAllowedFee))));
 
-    const stockedAt = Math.max(0, Math.floor(Number(raw.stockedAt || 0)));
-    const earlyCloseUnlockAt = (hasFish && stockedAt > 0) ? (stockedAt + POND_EARLY_CLOSE_WAIT_MS) : 0;
-    const canEarlyClose = Boolean(hasFish && stockedAt > 0 && nowTs >= earlyCloseUnlockAt);
-    const remainEarlyCloseMs = (hasFish && !canEarlyClose && earlyCloseUnlockAt > nowTs)
-        ? (earlyCloseUnlockAt - nowTs)
-        : 0;
-
     const awaitingClose = Boolean(!hasFish && raw.awaitingClose);
     const totalPoolSlots = hasFish ? (remainFish + remainStones) : 0;
     const catchProbPct = totalPoolSlots > 0 ? Number(((remainFish / totalPoolSlots) * 100).toFixed(1)) : 0;
+
+    const stockedAt = Math.max(0, Math.floor(Number(raw.stockedAt || 0)));
+    const earlyCloseUnlockAt = (hasFish && stockedAt > 0) ? (stockedAt + POND_EARLY_CLOSE_WAIT_MS) : 0;
+    const isLastFishLowOdds = Boolean(hasFish && remainFish === 1 && catchProbPct <= POND_LOW_ODDS_EARLY_CLOSE_MAX_PCT);
+    const canEarlyClose = Boolean(hasFish && ((stockedAt > 0 && nowTs >= earlyCloseUnlockAt) || isLastFishLowOdds));
+    const remainEarlyCloseMs = (hasFish && !canEarlyClose && earlyCloseUnlockAt > nowTs)
+        ? (earlyCloseUnlockAt - nowTs)
+        : 0;
 
     return {
         hasFish,
@@ -737,8 +739,8 @@ async function closeGardenFishingPondEarly() {
     }
     if (!pond.canEarlyClose) {
         showFarmToast(
-            '⏳ 尚未滿 24 小時',
-            `開放釣魚滿 24 小時後才可提早結束（還需 ${formatPondRemainTime(pond.remainEarlyCloseMs)}），期間持續放著也沒關係喔！`
+            '⏳ 尚未符合提早結束條件',
+            `需開放釣魚滿 24 小時（還需 ${formatPondRemainTime(pond.remainEarlyCloseMs)}），或剩餘 1 條魚且中獎率 ≤ ${POND_LOW_ODDS_EARLY_CLOSE_MAX_PCT}% 時才可提早撤下！`
         );
         return;
     }
@@ -1313,7 +1315,7 @@ function renderGardenFishingPondModal() {
                 <div class="p-2.5 rounded-xl bg-white/90 border border-sky-200 text-xs text-[#334155] font-bold leading-relaxed">
                     ・單條魚獎金：<strong>$${pond.fishPrize}</strong>（總獎金 $${totalBasePrize}）｜單次訪客釣魚費：<strong>$${pond.ticketFee}</strong><br>
                     ・下一竿中獎機率：<strong>${pond.remainFish} / ${pond.totalPoolSlots} (${pond.catchProbPct}%)</strong><br>
-                    ・可持續放著讓訪客釣完為止；若想提早結束並重新設置，需<strong>開放釣魚滿 24 小時後</strong>才可自行結束。
+                    ・可持續放著讓訪客釣完為止；若想提早結束並重新設置，需<strong>開放釣魚滿 24 小時後</strong>（或<strong>剩 1 條魚且中獎率 ≤ 16%</strong>）即可提早撤下。
                 </div>
                 <div class="pt-0.5">
                     ${pond.canEarlyClose ? `
@@ -1408,13 +1410,13 @@ function renderGardenFishingPondModal() {
         <div class="space-y-3">
             <div class="px-3.5 py-2.5 rounded-2xl bg-sky-50 border border-sky-300 text-xs font-bold text-black leading-relaxed space-y-1">
                 <div>花費金幣買魚＆設定石頭數量，放入魚池，設置訪客釣魚收費！</div>
-                <div class="text-[11px] text-black">⏳ 放魚開放釣魚後，可持續放著讓訪客釣完為止；若想提早結束並重新設置，需<strong>開放滿 24 小時後</strong>才可自行結束（退回未釣出魚獎金本金）。</div>
+                <div class="text-[11px] text-black">⏳ 放魚開放釣魚後，可持續放著讓訪客釣完為止；若想提早結束並重新設置，需<strong>開放滿 24 小時後</strong>（或<strong>僅剩 1 條魚且中獎率 ≤ 16%</strong>）即可提早撤下並退回未釣出魚獎金本金。</div>
             </div>
             <!-- 4 項核心參數調整 -->
             <div class="p-3.5 rounded-2xl bg-[#fffdf8] border-2 border-[#d4b895] space-y-3">
                 <div>
                     <div class="flex items-center justify-between text-xs font-black text-[#5a3e2b] mb-1">
-                        <span>🐟 1. 設定魚的數量（最少 1 條、最多 5 條）</span>
+                        <span>🐟 1. 設定魚的數量（最少 1 條、最多 10 條）</span>
                         <span class="text-rose-700 text-sm">${_pondDraftFishCount} 條</span>
                     </div>
                     <input type="range" min="${POND_MIN_FISH_COUNT}" max="${POND_MAX_FISH_COUNT}" step="1" value="${_pondDraftFishCount}"
@@ -1422,7 +1424,7 @@ function renderGardenFishingPondModal() {
                         class="w-full accent-rose-500 cursor-pointer"/>
                     <div class="flex justify-between text-[10px] text-slate-400 font-bold">
                         <span>最少 1 條</span>
-                        <span>最多 5 條</span>
+                        <span>最多 10 條</span>
                     </div>
                 </div>
 
