@@ -163,11 +163,17 @@ function rsIsBlockedRow(gy) {
     return gy === RS_BLOCKED_ROW_1 || gy === RS_BLOCKED_ROW;
 }
 
-function rsHasAdjacentTableConflict(items, targetGx, targetGy, excludeUid = '') {
+function rsEquipNeedsSpacing(meta) {
+    return Boolean(meta && (meta.role === 'table' || meta.role === 'counter' || meta.role === 'stove'));
+}
+
+function rsHasAdjacentTableConflict(items, targetGx, targetGy, excludeUid = '', targetMeta = null) {
+    const targetRole = targetMeta && targetMeta.role ? targetMeta.role : 'table';
+    if (targetRole !== 'table' && targetRole !== 'counter' && targetRole !== 'stove') return false;
     return (items || []).some(it => {
         if (excludeUid && it.uid === excludeUid) return false;
         const meta = RS_EQUIP_MAP[it.id];
-        if (!meta || meta.role !== 'table') return false;
+        if (!meta || meta.role !== targetRole) return false;
         const dx = Math.abs(Number(it.gx) - targetGx);
         const dy = Math.abs(Number(it.gy) - targetGy);
         return dx <= 1 && dy <= 1;
@@ -436,10 +442,33 @@ function rsCancelEquipLongPress() {
 }
 
 let _rsMoveModalState = {
+    mode: 'move', // 'move' | 'buy'
     uid: '',
+    buyEquipId: '',
     targetGx: -1,
     targetGy: -1
 };
+
+function findFirstValidCellForEquip(ctx, meta, excludeUid = '') {
+    if (!ctx || !meta) return null;
+    const gridSize = rsGetGridSize(ctx);
+    const gridRows = rsGetGridRows(gridSize);
+    const items = (ctx.cafe && Array.isArray(ctx.cafe.layoutItems)) ? ctx.cafe.layoutItems : [];
+    const occSet = new Set(items.filter(it => !excludeUid || it.uid !== excludeUid).map(it => `${Number(it.gx)}_${Number(it.gy)}`));
+    for (let gy = 0; gy < gridRows; gy++) {
+        const isKitchen = gy === RS_KITCHEN_ROW;
+        const isPassBand = gy >= RS_PASS_START_ROW && gy <= RS_PASS_END_ROW;
+        const isBlockedBand = rsIsBlockedRow(gy);
+        const tileZone = isKitchen ? 'kitchen' : (isPassBand ? 'pass' : (isBlockedBand ? 'blocked' : 'dining'));
+        if (isBlockedBand || meta.zone !== tileZone) continue;
+        for (let gx = 0; gx < gridSize; gx++) {
+            if (occSet.has(`${gx}_${gy}`)) continue;
+            if (rsEquipNeedsSpacing(meta) && rsHasAdjacentTableConflict(items, gx, gy, excludeUid, meta)) continue;
+            return { gx, gy };
+        }
+    }
+    return null;
+}
 
 function openRsMoveEquipModal(uid) {
     const ctx = rsGetActiveContext();
@@ -451,7 +480,9 @@ function openRsMoveEquipModal(uid) {
     if (!found) return;
 
     _rsMoveModalState = {
+        mode: 'move',
         uid: targetUid,
+        buyEquipId: '',
         targetGx: Math.floor(Number(found.gx || 0)),
         targetGy: Math.floor(Number(found.gy || 0))
     };
@@ -462,10 +493,47 @@ function openRsMoveEquipModal(uid) {
     if (modalEl) modalEl.classList.remove('hidden');
 }
 
+function openRsBuyPlaceEquipModal(equipId) {
+    const ctx = rsGetActiveContext();
+    if (!ctx || !ctx.canEdit) return;
+    const eid = String(equipId || '').trim();
+    const meta = RS_EQUIP_MAP[eid];
+    if (!meta) return;
+    if (ctx.stageInfo.lv < meta.unlockLv) {
+        showFarmToast('🔒 尚未解鎖此家具', `「${meta.name}」需茶屋達到 Lv.${meta.unlockLv} 才會解鎖喔！`);
+        return;
+    }
+    const myCoins = Math.max(0, Number(ctx.coins || 0));
+    if (myCoins < meta.price) {
+        showFarmToast('💵 茶屋資金不足', `購置「${meta.name}」需要 $${meta.price}（目前持有 $${myCoins}）！${rsGetInsufficientFundsHint()}`);
+        return;
+    }
+    const firstSlot = findFirstValidCellForEquip(ctx, meta, '');
+    if (!firstSlot) {
+        const zoneHint = meta.zone === 'kitchen' ? '內場區' : (meta.zone === 'pass' ? '送餐區' : '外場區');
+        showFarmToast('📐 目前區域已擺滿', `${zoneHint}已經沒有可擺放「${meta.name}」的空格囉（餐桌之間須間隔 1 格），可先在商店「擴建店面」或收回舊設備！`);
+        return;
+    }
+
+    rsSelectedPlacedUid = '';
+    rsMovingPlacedUid = '';
+    rsSelectedPlaceEquipId = eid;
+    _rsMoveModalState = {
+        mode: 'buy',
+        uid: '',
+        buyEquipId: eid,
+        targetGx: firstSlot.gx,
+        targetGy: firstSlot.gy
+    };
+    renderRsMoveEquipModal();
+    const modalEl = document.getElementById('rsMoveEquipModal');
+    if (modalEl) modalEl.classList.remove('hidden');
+}
+
 function closeRsMoveEquipModal() {
     const modalEl = document.getElementById('rsMoveEquipModal');
     if (modalEl) modalEl.classList.add('hidden');
-    _rsMoveModalState = { uid: '', targetGx: -1, targetGy: -1 };
+    _rsMoveModalState = { mode: 'move', uid: '', buyEquipId: '', targetGx: -1, targetGy: -1 };
     rsSelectedPlacedUid = '';
     rsMovingPlacedUid = '';
     if (rsActiveDrawer === 'layout') rsActiveDrawer = 'none';
@@ -474,28 +542,41 @@ function closeRsMoveEquipModal() {
 
 function selectRsMoveTargetCell(gx, gy) {
     const ctx = rsGetActiveContext();
-    if (!ctx || !ctx.canEdit || !_rsMoveModalState.uid) return;
+    if (!ctx || !ctx.canEdit) return;
+    const isBuyMode = _rsMoveModalState.mode === 'buy';
+    if (!isBuyMode && !_rsMoveModalState.uid) return;
+
     const gridSize = rsGetGridSize(ctx);
     const gridRows = rsGetGridRows(gridSize);
     const nx = Math.max(0, Math.min(gridSize - 1, Math.floor(Number(gx))));
     const ny = Math.max(0, Math.min(gridRows - 1, Math.floor(Number(gy))));
     const items = ctx.cafe.layoutItems || [];
-    const movingItem = items.find(it => it.uid === _rsMoveModalState.uid);
-    if (!movingItem) return;
-    const meta = RS_EQUIP_MAP[movingItem.id];
+
+    let meta = null;
+    let excludeUid = '';
+    if (isBuyMode) {
+        meta = RS_EQUIP_MAP[_rsMoveModalState.buyEquipId];
+    } else {
+        const movingItem = items.find(it => it.uid === _rsMoveModalState.uid);
+        if (!movingItem) return;
+        meta = RS_EQUIP_MAP[movingItem.id];
+        excludeUid = movingItem.uid;
+    }
+    if (!meta) return;
+
     const isKitchen = ny === RS_KITCHEN_ROW;
     const isPassBand = ny >= RS_PASS_START_ROW && ny <= RS_PASS_END_ROW;
     const isBlockedBand = rsIsBlockedRow(ny);
     const tileZone = isKitchen ? 'kitchen' : (isPassBand ? 'pass' : (isBlockedBand ? 'blocked' : 'dining'));
 
-    if (!meta || isBlockedBand || meta.zone !== tileZone) {
+    if (isBlockedBand || meta.zone !== tileZone) {
         return;
     }
-    const occupiedByOther = items.some(it => it.uid !== movingItem.uid && Number(it.gx) === nx && Number(it.gy) === ny);
+    const occupiedByOther = items.some(it => (!excludeUid || it.uid !== excludeUid) && Number(it.gx) === nx && Number(it.gy) === ny);
     if (occupiedByOther) return;
-    if (meta.role === 'table' && rsHasAdjacentTableConflict(items, nx, ny, movingItem.uid)) {
+    if (rsEquipNeedsSpacing(meta) && rsHasAdjacentTableConflict(items, nx, ny, excludeUid, meta)) {
         if (typeof showFarmToast === 'function') {
-            showFarmToast('📏 桌子需要保留間隔', '相鄰八格內已有其他餐桌，請選擇隔開至少 1 格的綠色空格！');
+            showFarmToast('📏 設備需要保留間隔', '同類桌子／爐台之間須隔開至少 1 格，請選擇其他綠色空格！');
         }
         return;
     }
@@ -507,8 +588,75 @@ function selectRsMoveTargetCell(gx, gy) {
 
 async function confirmSaveRsMoveEquipModal() {
     const ctx = rsGetActiveContext();
-    if (!ctx || !ctx.canEdit || !_rsMoveModalState.uid) return;
+    if (!ctx || !ctx.canEdit) return;
+    const isBuyMode = _rsMoveModalState.mode === 'buy';
     const cafe = { ...ctx.cafe, layoutItems: [...(ctx.cafe.layoutItems || [])] };
+    const nx = _rsMoveModalState.targetGx;
+    const ny = _rsMoveModalState.targetGy;
+
+    if (isBuyMode) {
+        const meta = RS_EQUIP_MAP[_rsMoveModalState.buyEquipId];
+        if (!meta) {
+            closeRsMoveEquipModal();
+            return;
+        }
+        if (ctx.stageInfo.lv < meta.unlockLv) {
+            showFarmToast('🔒 尚未解鎖', `需達到 Lv.${meta.unlockLv} 才能購置！`);
+            return;
+        }
+        const myCoins = Math.max(0, Number(ctx.coins || 0));
+        if (myCoins < meta.price) {
+            showFarmToast('💵 茶屋資金不足', `購置「${meta.name}」需要 $${meta.price}！${rsGetInsufficientFundsHint()}`);
+            return;
+        }
+        const isKitchen = ny === RS_KITCHEN_ROW;
+        const isPassBand = ny >= RS_PASS_START_ROW && ny <= RS_PASS_END_ROW;
+        const isBlockedBand = rsIsBlockedRow(ny);
+        const tileZone = isKitchen ? 'kitchen' : (isPassBand ? 'pass' : (isBlockedBand ? 'blocked' : 'dining'));
+        if (isBlockedBand || meta.zone !== tileZone) {
+            showFarmToast('🚫 無法擺放於此區域', '請選擇該設備所屬區域內的綠色空格！');
+            return;
+        }
+        const occupied = cafe.layoutItems.some(it => Number(it.gx) === nx && Number(it.gy) === ny);
+        if (occupied) {
+            showFarmToast('🚫 該格已有其他設備', '請選擇其他空白格子！');
+            return;
+        }
+        if (rsEquipNeedsSpacing(meta) && rsHasAdjacentTableConflict(cafe.layoutItems, nx, ny, '', meta)) {
+            showFarmToast('📏 設備需要保留間隔', '同類桌子／爐台之間須隔開至少 1 格擺放！');
+            return;
+        }
+
+        cafe.layoutItems.push({
+            uid: `st_${Date.now()}_${Math.random().toString(36).slice(2, 5)}`,
+            id: meta.id,
+            gx: nx,
+            gy: ny,
+            level: 1,
+            rot: 0
+        });
+        const popAdd = Math.max(1, Math.round(Number(meta.charm || 2) * 0.35));
+        cafe.popularity = Number(cafe.popularity || 0) + popAdd;
+
+        const modalEl = document.getElementById('rsMoveEquipModal');
+        if (modalEl) modalEl.classList.add('hidden');
+        _rsMoveModalState = { mode: 'move', uid: '', buyEquipId: '', targetGx: -1, targetGy: -1 };
+        rsSelectedPlacedUid = '';
+        rsMovingPlacedUid = '';
+
+        await rsPersistState(cafe, myCoins - meta.price, null, false, true);
+        if (typeof showFarmToast === 'function') {
+            showFarmToast(
+                `🛒 成功購買「${meta.name}」並擺放！`,
+                meta.seats > 0
+                    ? `花費 $${meta.price} 擺放於第 ${ny + 1} 排・第 ${nx + 1} 格，店內客席座位 +${meta.seats} 位！`
+                    : `花費 $${meta.price} 擺放於第 ${ny + 1} 排・第 ${nx + 1} 格，口碑聲望 +${popAdd}！`
+            );
+        }
+        return;
+    }
+
+    if (!_rsMoveModalState.uid) return;
     const moveIdx = cafe.layoutItems.findIndex(it => it.uid === _rsMoveModalState.uid);
     if (moveIdx === -1) {
         closeRsMoveEquipModal();
@@ -516,8 +664,6 @@ async function confirmSaveRsMoveEquipModal() {
     }
     const movingItem = cafe.layoutItems[moveIdx];
     const meta = RS_EQUIP_MAP[movingItem.id];
-    const nx = _rsMoveModalState.targetGx;
-    const ny = _rsMoveModalState.targetGy;
 
     const isKitchen = ny === RS_KITCHEN_ROW;
     const isPassBand = ny >= RS_PASS_START_ROW && ny <= RS_PASS_END_ROW;
@@ -532,8 +678,8 @@ async function confirmSaveRsMoveEquipModal() {
         showFarmToast('🚫 該格已有其他設備', '請選擇其他空白格子！');
         return;
     }
-    if (meta.role === 'table' && rsHasAdjacentTableConflict(cafe.layoutItems, nx, ny, movingItem.uid)) {
-        showFarmToast('📏 桌子需要保留間隔', '相鄰八格內已有其他餐桌，請隔開至少 1 格擺放！');
+    if (rsEquipNeedsSpacing(meta) && rsHasAdjacentTableConflict(cafe.layoutItems, nx, ny, movingItem.uid, meta)) {
+        showFarmToast('📏 設備需要保留間隔', '同類桌子／爐台之間須隔開至少 1 格擺放！');
         return;
     }
 
@@ -541,7 +687,7 @@ async function confirmSaveRsMoveEquipModal() {
 
     const modalEl = document.getElementById('rsMoveEquipModal');
     if (modalEl) modalEl.classList.add('hidden');
-    _rsMoveModalState = { uid: '', targetGx: -1, targetGy: -1 };
+    _rsMoveModalState = { mode: 'move', uid: '', buyEquipId: '', targetGx: -1, targetGy: -1 };
     rsSelectedPlacedUid = '';
     rsMovingPlacedUid = '';
     if (rsActiveDrawer === 'layout') rsActiveDrawer = 'none';
@@ -563,24 +709,38 @@ function renderRsMoveEquipModal() {
 
     const ctx = rsGetActiveContext();
     if (!ctx) return;
+    const isBuyMode = _rsMoveModalState.mode === 'buy';
     const gridSize = rsGetGridSize(ctx);
     const gridRows = rsGetGridRows(gridSize);
     const items = ctx.cafe.layoutItems || [];
-    const movingItem = items.find(it => it.uid === _rsMoveModalState.uid);
-    if (!movingItem) return;
-    const meta = RS_EQUIP_MAP[movingItem.id] || { name: '設備', zone: 'dining', role: 'decor' };
+
+    let movingItem = null;
+    let meta = null;
+    if (isBuyMode) {
+        meta = RS_EQUIP_MAP[_rsMoveModalState.buyEquipId];
+        if (!meta) return;
+    } else {
+        movingItem = items.find(it => it.uid === _rsMoveModalState.uid);
+        if (!movingItem) return;
+        meta = RS_EQUIP_MAP[movingItem.id] || { name: '設備', zone: 'dining', role: 'decor' };
+    }
     const zoneLabelMap = { kitchen: '🍳 內場區（第 1 排）', pass: '🛎️ 送餐區（第 3 排）', dining: `🍽️ 外場區（第 5～${gridRows} 排）` };
 
     if (titleEl) {
-        titleEl.textContent = `📐 調整「${meta.name}」位置（目前店面 ${gridSize}×${gridSize}）`;
+        titleEl.textContent = isBuyMode
+            ? `🛒 購買並擺放「${meta.name}」（$${meta.price}）`
+            : `📐 調整「${meta.name}」位置（目前店面 ${gridSize}×${gridSize}）`;
     }
     if (subEl) {
-        subEl.textContent = `可擺放區域：${zoneLabelMap[meta.zone] || '外場區'} ・ 選好目標格後按下方「💾 保存新位置」`;
+        subEl.textContent = isBuyMode
+            ? `可擺放區域：${zoneLabelMap[meta.zone] || '外場區'} ・ 點選下方綠色空格後按「💰 確認購買並擺放」`
+            : `可擺放區域：${zoneLabelMap[meta.zone] || '外場區'} ・ 選好目標格後按下方「💾 保存新位置」`;
     }
 
     const itemByCell = new Map();
     items.forEach(it => itemByCell.set(`${Number(it.gx)}_${Number(it.gy)}`, it));
 
+    const excludeUid = movingItem ? movingItem.uid : '';
     const minCellPx = gridSize <= 8 ? 34 : (gridSize <= 12 ? 28 : 24);
     let cellsHtml = '';
     for (let gy = 0; gy < gridRows; gy++) {
@@ -591,11 +751,11 @@ function renderRsMoveEquipModal() {
 
         for (let gx = 0; gx < gridSize; gx++) {
             const occ = itemByCell.get(`${gx}_${gy}`);
-            const isOrigin = gx === Number(movingItem.gx) && gy === Number(movingItem.gy);
+            const isOrigin = Boolean(movingItem && gx === Number(movingItem.gx) && gy === Number(movingItem.gy));
             const isPicked = gx === _rsMoveModalState.targetGx && gy === _rsMoveModalState.targetGy;
-            const occOther = occ && occ.uid !== movingItem.uid;
-            const adjConflict = !occOther && meta.role === 'table' && tileZone === 'dining'
-                && rsHasAdjacentTableConflict(items, gx, gy, movingItem.uid);
+            const occOther = Boolean(occ && (!excludeUid || occ.uid !== excludeUid));
+            const adjConflict = !occOther && !isBlockedBand && meta.zone === tileZone && rsEquipNeedsSpacing(meta)
+                && rsHasAdjacentTableConflict(items, gx, gy, excludeUid, meta);
             const isZoneMatch = !isBlockedBand && meta.zone === tileZone;
             const canSelect = isZoneMatch && !occOther && !adjConflict;
 
@@ -604,7 +764,7 @@ function renderRsMoveEquipModal() {
 
             if (isPicked) {
                 btnClass = 'bg-[#D94E4F] border-[#73472E] text-white ring-2 ring-amber-400 shadow-xs cursor-pointer';
-                labelHtml = `<span class="text-xs leading-none">🎯</span><span class="text-[8.5px] font-black leading-none mt-0.5">${isOrigin ? '原位' : '新位'}</span>`;
+                labelHtml = `<span class="text-xs leading-none">🎯</span><span class="text-[8.5px] font-black leading-none mt-0.5">${isBuyMode ? '擺放' : (isOrigin ? '原位' : '新位')}</span>`;
             } else if (isOrigin) {
                 btnClass = 'bg-amber-100 border-amber-500 text-amber-900 cursor-pointer';
                 labelHtml = `<span class="text-[9px] font-black leading-none">原位</span><span class="text-[8px] leading-none mt-0.5">${gx + 1},${gy + 1}</span>`;
@@ -641,19 +801,22 @@ function renderRsMoveEquipModal() {
         }
     }
 
-    const movedChanged = (_rsMoveModalState.targetGx !== Number(movingItem.gx)) || (_rsMoveModalState.targetGy !== Number(movingItem.gy));
+    const myCoins = Math.max(0, Number(ctx.coins || 0));
+    const movedChanged = !isBuyMode && movingItem && ((_rsMoveModalState.targetGx !== Number(movingItem.gx)) || (_rsMoveModalState.targetGy !== Number(movingItem.gy)));
 
     bodyEl.innerHTML = `
         <div class="flex flex-wrap items-center justify-between gap-2 text-[11px] font-bold text-[#5a3e2b] bg-[#F8EFEA] px-3 py-2 rounded-xl border border-[#D9C3B8]">
-            <span>目前位置：<strong>第 ${Number(movingItem.gy) + 1} 排・第 ${Number(movingItem.gx) + 1} 格</strong></span>
-            <span>目標位置：<strong class="text-[#D94E4F]">第 ${_rsMoveModalState.targetGy + 1} 排・第 ${_rsMoveModalState.targetGx + 1} 格</strong></span>
+            ${isBuyMode
+                ? `<span>購買費用：<strong class="text-[#8C5A3C]">$${meta.price}</strong>（持有 $${myCoins}）</span>`
+                : `<span>目前位置：<strong>第 ${Number(movingItem.gy) + 1} 排・第 ${Number(movingItem.gx) + 1} 格</strong></span>`}
+            <span>${isBuyMode ? '擺放位置' : '目標位置'}：<strong class="text-[#D94E4F]">第 ${_rsMoveModalState.targetGy + 1} 排・第 ${_rsMoveModalState.targetGx + 1} 格</strong></span>
         </div>
 
         <div class="flex flex-wrap items-center gap-2 text-[10px] font-bold text-[#6e503b]">
             <span class="inline-flex items-center gap-1"><span class="w-3 h-3 rounded bg-emerald-100 border border-emerald-500 inline-block"></span>可放置空格</span>
-            <span class="inline-flex items-center gap-1"><span class="w-3 h-3 rounded bg-[#D94E4F] inline-block"></span>已選新位置</span>
-            <span class="inline-flex items-center gap-1"><span class="w-3 h-3 rounded bg-amber-100 border border-amber-500 inline-block"></span>原本位置</span>
-            <span class="inline-flex items-center gap-1"><span class="w-3 h-3 rounded bg-emerald-50 border border-dashed border-emerald-300 inline-block"></span>桌距間隔(不可放)</span>
+            <span class="inline-flex items-center gap-1"><span class="w-3 h-3 rounded bg-[#D94E4F] inline-block"></span>${isBuyMode ? '已選擺放格' : '已選新位置'}</span>
+            ${isBuyMode ? '' : `<span class="inline-flex items-center gap-1"><span class="w-3 h-3 rounded bg-amber-100 border border-amber-500 inline-block"></span>原本位置</span>`}
+            <span class="inline-flex items-center gap-1"><span class="w-3 h-3 rounded bg-emerald-50 border border-dashed border-emerald-300 inline-block"></span>間隔格(不可放)</span>
             <span class="inline-flex items-center gap-1"><span class="w-3 h-3 rounded bg-rose-50 border border-rose-200 inline-block"></span>🚫禁止區</span>
         </div>
 
@@ -670,7 +833,7 @@ function renderRsMoveEquipModal() {
             </button>
             <button type="button" onclick="confirmSaveRsMoveEquipModal()"
                 class="py-2.5 px-3 rounded-xl bg-gradient-to-b from-[#E85D5E] to-[#D94E4F] hover:opacity-95 border-2 border-[#73472E] text-xs font-black text-white shadow-sm transition active:scale-95">
-                💾 保存新位置${movedChanged ? '' : '（未變更）'}
+                ${isBuyMode ? `💰 確認購買並擺放（-$${meta.price}）` : `💾 保存新位置${movedChanged ? '' : '（未變更）'}`}
             </button>
         </div>
     `;
@@ -3283,13 +3446,65 @@ function rsStepRestaurantSimulation(dtSec, preCtx = null) {
     const breakdownSlow = (rsRestaurantSim.activeEvent && rsRestaurantSim.activeEvent.type === 'breakdown') ? 0.5 : 1.0;
     const staffSpeedMult = activeShift.speedMult * breakdownSlow;
 
+    // 追蹤目前正在被廚師佔用烹飪的廚師桌（每張廚師桌同一時間僅限 1 位廚師使用）
+    const occupiedStoveUids = new Set();
+    for (let k = 0; k < activeChefCount; k++) {
+        const c = rsRestaurantSim.chefs[k];
+        if (c && c.state === 'cooking' && c.activeStoveUid) {
+            occupiedStoveUids.add(c.activeStoveUid);
+        }
+    }
+
+    // 追蹤目前已有盤子（等待接待取走）或正有廚師端菜前往放置的送餐桌（每張送餐桌一次僅容納 1 盤）
+    const occupiedPassUids = new Set();
+    for (let oIdx = 0; oIdx < rsRestaurantSim.orders.length; oIdx++) {
+        const o = rsRestaurantSim.orders[oIdx];
+        if (!o) continue;
+        if (o.status === 'at_pass' || o.status === 'being_delivered' || o.status === 'carrying_to_pass') {
+            const slotId = o.passSlotUid || (passSlots[0] && passSlots[0].uid);
+            if (slotId) occupiedPassUids.add(slotId);
+        }
+    }
+
+    const pickFreePassSlot = (preferIdx) => {
+        if (passSlots.length === 0) return null;
+        const pref = passSlots[preferIdx % passSlots.length];
+        if (pref && !occupiedPassUids.has(pref.uid)) return pref;
+        return passSlots.find(p => !occupiedPassUids.has(p.uid)) || null;
+    };
+
+    const pickFreeStoveSlot = (preferIdx) => {
+        if (stoveSlots.length === 0) return null;
+        const pref = stoveSlots[preferIdx % stoveSlots.length];
+        if (pref && !occupiedStoveUids.has(pref.uid)) return pref;
+        return stoveSlots.find(s => !occupiedStoveUids.has(s.uid)) || null;
+    };
+
     for (let i = 0; i < activeChefCount; i++) {
         const chef = rsRestaurantSim.chefs[i];
         const homeStove = stoveSlots[i % stoveSlots.length];
-        const standGx = Math.max(0.45, Math.min(gridSize - 0.45, homeStove.gx + (i - (stoveSlots.length === 1 ? (activeChefCount - 1) * 0.28 : 0)) * 0.55));
+        const waitOffset = stoveSlots.length === 1 ? (i * 0.65) : ((i - (activeChefCount - 1) * 0.5) * 0.35);
+        const idleStandGx = Math.max(0.45, Math.min(gridSize - 0.45, homeStove.gx + waitOffset));
         const standGy = 0.62;
 
         if (chef.energy <= 0 || chef.exhausted) {
+            if (chef.activeStoveUid) {
+                occupiedStoveUids.delete(chef.activeStoveUid);
+                chef.activeStoveUid = '';
+            }
+            if (chef.activeOrderId) {
+                const dropOrd = rsRestaurantSim.orders.find(o => o.id === chef.activeOrderId);
+                if (dropOrd && (dropOrd.status === 'cooking' || dropOrd.status === 'carrying_to_pass' || dropOrd.status === 'waiting_for_pass')) {
+                    if (dropOrd.passSlotUid) occupiedPassUids.delete(dropOrd.passSlotUid);
+                    dropOrd.status = 'ordered';
+                    dropOrd.chefSlot = null;
+                    dropOrd.passSlotUid = '';
+                }
+                chef.activeOrderId = null;
+                chef.carryingDishIcon = '';
+                chef.carryingDishSprite = '';
+                chef.state = 'idle';
+            }
             chef.exhausted = true;
             chef.energy = Math.min(100, Number(chef.energy || 0) + simDt * 0.1);
             if (chef.energy >= 1) {
@@ -3300,54 +3515,131 @@ function rsStepRestaurantSimulation(dtSec, preCtx = null) {
                 continue;
             }
         }
-        if (chef.state !== 'idle') {
+        if (chef.state !== 'idle' && chef.state !== 'waiting_for_stove') {
             chef.energy = Math.max(0, chef.energy - simDt * 0.18);
             if (chef.energy <= 0) {
                 chef.energy = 0;
                 chef.exhausted = true;
+                if (chef.activeStoveUid) {
+                    occupiedStoveUids.delete(chef.activeStoveUid);
+                    chef.activeStoveUid = '';
+                }
+                if (chef.activeOrderId) {
+                    const dropOrd = rsRestaurantSim.orders.find(o => o.id === chef.activeOrderId);
+                    if (dropOrd && (dropOrd.status === 'cooking' || dropOrd.status === 'carrying_to_pass' || dropOrd.status === 'waiting_for_pass')) {
+                        if (dropOrd.passSlotUid) occupiedPassUids.delete(dropOrd.passSlotUid);
+                        dropOrd.status = 'ordered';
+                        dropOrd.chefSlot = null;
+                        dropOrd.passSlotUid = '';
+                    }
+                    chef.activeOrderId = null;
+                    chef.carryingDishIcon = '';
+                    chef.carryingDishSprite = '';
+                }
+                chef.state = 'idle';
                 chef.statusBubble = '💤 體力歸0停工(每10秒+1%)';
                 rsScheduleAutoSave(false);
                 continue;
             }
         }
 
-        if (chef.state === 'idle') {
+        if (chef.state === 'idle' || chef.state === 'waiting_for_stove') {
             const nextOrder = rsRestaurantSim.orders.find(o => o.status === 'ordered');
             if (nextOrder) {
-                nextOrder.status = 'cooking';
-                nextOrder.chefSlot = chef.slot;
-                chef.activeOrderId = nextOrder.id;
-                const liveCookSec = homeStove.cookSec;
-                chef.cookTotal = liveCookSec;
-                chef.cookTimer = liveCookSec;
-                chef.state = 'cooking';
-                chef.statusBubble = `🍳 烹飪${nextOrder.dishIcon}(${liveCookSec}s)`;
+                const freeStove = pickFreeStoveSlot(i);
+                if (!freeStove) {
+                    // 所有廚師桌皆有人使用中，在旁等候直到有空餘廚師桌
+                    chef.state = 'waiting_for_stove';
+                    rsMoveTowards(chef, idleStandGx, standGy, 1.75 * staffSpeedMult, simDt);
+                    chef.statusBubble = '⏳ 等候空廚師桌';
+                } else {
+                    occupiedStoveUids.add(freeStove.uid);
+                    chef.activeStoveUid = freeStove.uid;
+                    chef.targetStoveGx = freeStove.gx;
+                    nextOrder.status = 'cooking';
+                    nextOrder.chefSlot = chef.slot;
+                    chef.activeOrderId = nextOrder.id;
+                    const liveCookSec = freeStove.cookSec;
+                    chef.cookTotal = liveCookSec;
+                    chef.cookTimer = liveCookSec;
+                    chef.state = 'cooking';
+                    chef.statusBubble = `🍳 烹飪${nextOrder.dishIcon}(${liveCookSec}s)`;
+                }
             } else {
-                rsMoveTowards(chef, standGx, standGy, 1.75 * staffSpeedMult, simDt);
+                chef.state = 'idle';
+                chef.activeStoveUid = '';
+                rsMoveTowards(chef, idleStandGx, standGy, 1.75 * staffSpeedMult, simDt);
                 chef.statusBubble = chef.energy < 25 ? '😓 快沒力了' : '';
             }
         } else if (chef.state === 'cooking') {
-            const atStove = rsMoveTowards(chef, standGx, standGy, 2.1 * staffSpeedMult, simDt);
+            const targetGx = Number.isFinite(Number(chef.targetStoveGx)) ? Number(chef.targetStoveGx) : homeStove.gx;
+            const atStove = rsMoveTowards(chef, targetGx, standGy, 2.1 * staffSpeedMult, simDt);
             if (atStove) {
                 chef.cookTimer -= simDt * staffSpeedMult;
                 const ord = rsRestaurantSim.orders.find(o => o.id === chef.activeOrderId);
                 if (!ord) {
+                    if (chef.activeStoveUid) occupiedStoveUids.delete(chef.activeStoveUid);
+                    chef.activeStoveUid = '';
                     chef.state = 'idle';
                     chef.activeOrderId = null;
                 } else if (chef.cookTimer <= 0) {
-                    const passSlot = passSlots[i % passSlots.length];
-                    ord.status = 'carrying_to_pass';
-                    ord.passGx = passSlot.gx + ((ord.id % 3) - 1) * 0.25;
-                    ord.passGy = passSlot.gy;
-                    ord.passChefGx = passSlot.chefGx;
-                    ord.passChefGy = passSlot.chefGy;
-                    ord.passWaiterGx = passSlot.waiterGx;
-                    ord.passWaiterGy = passSlot.waiterGy;
+                    // 料理煮好，釋放廚師桌讓下一位廚師使用
+                    if (chef.activeStoveUid) {
+                        occupiedStoveUids.delete(chef.activeStoveUid);
+                        chef.activeStoveUid = '';
+                    }
                     chef.carryingDishIcon = ord.dishIcon;
                     chef.carryingDishSprite = ord.dishSprite;
+
+                    const freePass = pickFreePassSlot(i);
+                    if (!freePass) {
+                        // 所有送餐桌都有盤子尚未被外場取走，端著菜在送餐區前等候
+                        ord.status = 'waiting_for_pass';
+                        ord.passSlotUid = '';
+                        chef.state = 'waiting_for_pass';
+                        chef.statusBubble = `⏳ 端著${ord.dishIcon}等空送餐桌`;
+                    } else {
+                        occupiedPassUids.add(freePass.uid);
+                        ord.status = 'carrying_to_pass';
+                        ord.passSlotUid = freePass.uid;
+                        ord.passGx = freePass.gx;
+                        ord.passGy = freePass.gy;
+                        ord.passChefGx = freePass.chefGx;
+                        ord.passChefGy = freePass.chefGy;
+                        ord.passWaiterGx = freePass.waiterGx;
+                        ord.passWaiterGy = freePass.waiterGy;
+                        chef.state = 'delivering_to_pass';
+                        chef.statusBubble = `🍽️ 放送餐區${ord.dishIcon}`;
+                    }
+                    rsScheduleAutoSave(false);
+                }
+            }
+        } else if (chef.state === 'waiting_for_pass') {
+            const ord = rsRestaurantSim.orders.find(o => o.id === chef.activeOrderId);
+            if (!ord) {
+                chef.state = 'idle';
+                chef.carryingDishIcon = '';
+                chef.carryingDishSprite = '';
+                chef.activeOrderId = null;
+            } else {
+                const prefPass = passSlots[i % passSlots.length] || { chefGx: 4.5, chefGy: 1.55 };
+                const holdGx = Math.max(0.45, Math.min(gridSize - 0.45, prefPass.chefGx + (i - (activeChefCount - 1) * 0.5) * 0.45));
+                rsMoveTowards(chef, holdGx, prefPass.chefGy, 2.0 * staffSpeedMult, simDt);
+                const freePass = pickFreePassSlot(i);
+                if (freePass) {
+                    occupiedPassUids.add(freePass.uid);
+                    ord.status = 'carrying_to_pass';
+                    ord.passSlotUid = freePass.uid;
+                    ord.passGx = freePass.gx;
+                    ord.passGy = freePass.gy;
+                    ord.passChefGx = freePass.chefGx;
+                    ord.passChefGy = freePass.chefGy;
+                    ord.passWaiterGx = freePass.waiterGx;
+                    ord.passWaiterGy = freePass.waiterGy;
                     chef.state = 'delivering_to_pass';
                     chef.statusBubble = `🍽️ 放送餐區${ord.dishIcon}`;
-                    rsScheduleAutoSave(false);
+                } else {
+                    chef.statusBubble = `⏳ 端著${ord.dishIcon}等空送餐桌`;
                 }
             }
         } else if (chef.state === 'delivering_to_pass') {
@@ -3470,6 +3762,7 @@ function rsStepRestaurantSimulation(dtSec, preCtx = null) {
                 const arrivedPass = rsMoveTowards(waiter, ord.passWaiterGx, ord.passWaiterGy, 2.25 * activeShift.speedMult, simDt);
                 if (arrivedPass) {
                     ord.status = 'in_hand';
+                    ord.passSlotUid = '';
                     waiter.carryingDishIcon = ord.dishIcon;
                     waiter.carryingDishSprite = ord.dishSprite;
                     waiter.state = 'serving_guest';
@@ -4148,8 +4441,8 @@ function buildFullRestaurantStreetsMainSvg(ctx) {
             const existing = itemByCell.get(`${gx}_${gy}`);
             const isSel = existing && existing.uid === rsSelectedPlacedUid;
             const tileZone = isKitchen ? 'kitchen' : (isPassBand ? 'pass' : (isBlockedBand ? 'blocked' : 'dining'));
-            const tableAdjBlocked = activeEquipMeta && activeEquipMeta.role === 'table' && !existing && tileZone === 'dining'
-                && rsHasAdjacentTableConflict(ctx.cafe.layoutItems, gx, gy, rsSelectedPlacedUid);
+            const tableAdjBlocked = activeEquipMeta && !existing && !isBlockedBand && activeEquipMeta.zone === tileZone && rsEquipNeedsSpacing(activeEquipMeta)
+                && rsHasAdjacentTableConflict(ctx.cafe.layoutItems, gx, gy, rsSelectedPlacedUid, activeEquipMeta);
             const zoneValid = !activeEquipMeta || (!isBlockedBand && activeEquipMeta.zone === tileZone && !tableAdjBlocked);
 
             let baseFill = 'rgba(255, 253, 251, 0.08)';
@@ -4494,7 +4787,7 @@ function renderRestaurantStreetsMainStage() {
                     return `
                         <div class="pt-2.5 mt-2 border-t border-dashed border-[#D9C3B8] space-y-2">
                             <div class="flex items-center justify-between">
-                                <span class="text-[11px] font-black text-[#5a3e2b]">🛒 購買新設備（先選品項，再點地圖綠色格子擺放）</span>
+                                <span class="text-[11px] font-black text-[#5a3e2b]">🛒 購買新設備（點擊品項直接彈出網格選位購買）</span>
                                 <span class="text-[10px] font-bold text-[#7A6563]">2×2 精選</span>
                             </div>
                             <div class="grid grid-cols-2 gap-2">
@@ -5379,8 +5672,8 @@ async function rsOnGridTileClick(gx, gy) {
             const inOwnZone = Boolean(meta && !isBlockedBand && meta.zone === tileZone);
 
             if (inOwnZone) {
-                if (meta.role === 'table' && rsHasAdjacentTableConflict(cafe.layoutItems, gx, gy, movingItem.uid)) {
-                    showFarmToast('📏 桌子需要保留間隔', '相鄰八格內已有其他餐桌，請隔開至少 1 格擺放！');
+                if (rsEquipNeedsSpacing(meta) && rsHasAdjacentTableConflict(cafe.layoutItems, gx, gy, movingItem.uid, meta)) {
+                    showFarmToast('📏 設備需要保留間隔', '同類桌子／爐台之間須隔開至少 1 格擺放！');
                     return;
                 }
                 cafe.layoutItems[moveIdx] = { ...movingItem, gx, gy };
@@ -5418,8 +5711,8 @@ async function rsOnGridTileClick(gx, gy) {
             showFarmToast('🚫 外場限放下方用餐區', `「${meta.name}」請放在外場區！`);
             return;
         }
-        if (meta.role === 'table' && rsHasAdjacentTableConflict(cafe.layoutItems, gx, gy)) {
-            showFarmToast('📏 桌子需要保留間隔', '桌子之間需要保留至少 1 格間隔，不能全部擠在一起！');
+        if (rsEquipNeedsSpacing(meta) && rsHasAdjacentTableConflict(cafe.layoutItems, gx, gy, '', meta)) {
+            showFarmToast('📏 設備需要保留間隔', '同類桌子／爐台之間需要保留至少 1 格間隔，不能全部擠在一起！');
             return;
         }
         if (ctx.stageInfo.lv < meta.unlockLv) {
@@ -6108,24 +6401,7 @@ function rsToggleDrawer(drawerName) {
 }
 
 function rsSelectPlaceEquip(equipId) {
-    const meta = RS_EQUIP_MAP[equipId];
-    const ctx = rsGetActiveContext();
-    if (meta && ctx.stageInfo.lv < meta.unlockLv) {
-        showFarmToast('🔒 尚未解鎖此家具', `「${meta.name}」需茶屋達到 Lv.${meta.unlockLv} 才會解鎖喔！`);
-        return;
-    }
-    rsSelectedPlacedUid = '';
-    rsSelectedPlaceEquipId = equipId;
-    renderRestaurantStreetsMainStage();
-    if (meta && typeof showFarmToast === 'function') {
-        const zoneHint = meta.zone === 'kitchen'
-            ? '第 1 排（內場區）'
-            : (meta.zone === 'pass' ? '第 3 排（送餐區）' : '第 5 排以下（外場綠色格子，桌與桌須隔 1 格）');
-        showFarmToast(
-            `🛒 已選擇「${meta.name}」（$${meta.price}）`,
-            `請直接點擊上方地圖【${zoneHint}】的綠色空格即可購買並擺放！`
-        );
-    }
+    openRsBuyPlaceEquipModal(equipId);
 }
 
 async function rsRefreshCoopMetaState(force = false) {
@@ -6497,6 +6773,7 @@ window.rsOnGridTileClick = rsOnGridTileClick;
 window.rsOnTilePointerUp = rsOnTilePointerUp;
 window.rsStartEquipLongPress = rsStartEquipLongPress;
 window.openRsMoveEquipModal = openRsMoveEquipModal;
+window.openRsBuyPlaceEquipModal = openRsBuyPlaceEquipModal;
 window.closeRsMoveEquipModal = closeRsMoveEquipModal;
 window.selectRsMoveTargetCell = selectRsMoveTargetCell;
 window.confirmSaveRsMoveEquipModal = confirmSaveRsMoveEquipModal;
