@@ -694,8 +694,13 @@
                 </div>
             </div>
 
+            <!-- 2B. 🎣 庭園錦鯉釣魚池區（置於花盆最上方・園主買魚放池自訂獎金與石頭數・訪客投幣釣魚） -->
+            <div id="gardenFishingPondSection" class="max-w-2xl mx-auto px-3 pt-2.5 pb-1">
+                <!-- 由 farm-pond.js 動態渲染庭園釣魚池狀態 -->
+            </div>
+
             <!-- 3. 核心庭園層：最左前「💞 同心花盆」＋ 6 個個人花盆 -->
-            <div id="farmPlotsStageWrap" class="relative max-w-3xl mx-auto px-3 sm:px-6 pt-3 pb-2">
+            <div id="farmPlotsStageWrap" class="relative max-w-3xl mx-auto px-3 sm:px-6 pt-2 pb-2">
                 <div id="freeRoamingPetsLayer" class="pointer-events-none absolute inset-0 z-20 overflow-visible"></div>
                 <div id="farmPlotsGrid" class="relative z-10 grid grid-cols-3 gap-x-2 sm:gap-x-4 gap-y-4"></div>
             </div>
@@ -1047,6 +1052,17 @@
         </div>
     </div>
 
+    <!-- ==================== 彈窗 14：🎣 庭園錦鯉釣魚池（買魚設定 / 訪客釣魚） ==================== -->
+    <div id="gardenFishingPondModal" onclick="if(event.target===this) closeModalPanel('gardenFishingPondModal')" class="hidden fixed inset-0 bg-black/50 backdrop-blur-xs z-50 flex items-center justify-center p-4">
+        <div class="shrine-modal-card max-w-lg w-full overflow-hidden" onclick="event.stopPropagation()">
+            <div class="bg-gradient-to-r from-[#e0f2fe] via-[#bae6fd] to-[#f8e7c8] border-b-3 border-[#6b4430] px-5 py-3.5 flex items-center justify-between">
+                <h3 class="font-jp-serif font-black text-base text-[#1e3a8a]">🎣 庭園錦鯉釣魚池</h3>
+                <button type="button" onclick="closeModalPanel('gardenFishingPondModal')" class="text-[#5a3e2b] hover:text-black font-black text-lg">✕</button>
+            </div>
+            <div id="gardenFishingPondModalBody" class="p-4 sm:p-5 space-y-3.5 max-h-[80vh] overflow-y-auto"></div>
+        </div>
+    </div>
+
     <!-- ==================== 🌙 閒置 2 分鐘零流量省電休眠遮罩 ==================== -->
     <div id="farmIdleSleepMask" onclick="wakeFarmFromSleepMode(event)"
         class="hidden fixed inset-0 z-[90] bg-[#2a1b14]/75 backdrop-blur-xs items-center justify-center p-4 cursor-pointer select-none">
@@ -1067,10 +1083,11 @@
     <script src="../shared/auth.js?v=20261211moon2"></script>
     <!-- 御花園細粒度模組化載入（核心連線／花盆好友／守護寵物／同心花盆／小牧場／寵物賽跑／地端模擬賽） -->
     <script src="farm-core.js?v=20261211farmfix1"></script>
-    <script src="farm-garden.js?v=20261209eggpet15"></script>
+    <script src="farm-garden.js?v=20261211pond1"></script>
     <script src="farm-pets.js?v=20261211petfood58h"></script>
     <script src="farm-coop.js?v=20261210eggpet48"></script>
     <script src="farm-ranch.js?v=20261210eggpet51"></script>
+    <script src="farm-pond.js?v=20261211pond13"></script>
     <script src="farm-pet-race.js?v=20261210eggpet47"></script>
     <script src="farm-pet-race-sim.js?v=20261209eggpet15"></script>
 </body>
