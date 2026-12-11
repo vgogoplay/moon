@@ -1720,16 +1720,17 @@ window.goToPondDirectoryPage = goToPondDirectoryPage;
 // ==================== 🐋 月老魚池：巨無霸錦鯉（每週三、五、日 21:00 結算・1~5人合力拉竿） ====================
 const GIANT_KOI_GLOBAL_NODE = 'yuelao_global_torii/giantKoiPond';
 const GIANT_KOI_TICKET_FEE = 100;
-const GIANT_KOI_BASE_PRIZE = 1000;
+const GIANT_KOI_BASE_PRIZE = 1500;
+const GIANT_KOI_BASE_EXP = 100;
 const GIANT_KOI_ROLLOVER_BONUS = 500;
 const GIANT_KOI_MAX_PRIZE_POOL = 5000;
 const GIANT_KOI_INCOMPLETE_PENALTY = 0.05; // 隊伍未湊滿目標人數時，依實際人數檔位機率再扣減 5%
 const GIANT_KOI_PULL_ODDS_BY_SIZE = {
-    1: 0.08, // 1人獨拉：8%（單人全拿 $1000，期望值 $80 < $100）
-    2: 0.16, // 2人合力：16%（每人 $500，單隊期望值 $160 < $200）
-    3: 0.24, // 3人合力：24%（每人 $333，單隊期望值 $240 < $300）
-    4: 0.32, // 4人合力：32%（每人 $250，單隊期望值 $320 < $400）
-    5: 0.40  // 5人滿編：40%（每人 $200，單隊期望值 $400 < $500，杜絕5開刷錢）
+    1: 0.08, // 1人獨拉：8%（單人全拿 $1500 & 100 EXP）
+    2: 0.16, // 2人合力：16%（每人 $750 & 50 EXP）
+    3: 0.24, // 3人合力：24%（每人 $500 & 33 EXP）
+    4: 0.32, // 4人合力：32%（每人 $375 & 25 EXP）
+    5: 0.40  // 5人滿編：40%（每人 $300 & 20 EXP）
 };
 
 function computeGiantKoiTeamOdds(targetSize, actualMembersCount) {
@@ -1902,6 +1903,7 @@ async function settleGiantKoiSeasonIfNeeded(seasonId, seasonDoc, prizePoolAmount
     const teams = getNormalizedGiantKoiTeams(seasonDoc);
     const rng = createGiantKoiRng(`GIANT_KOI_${seasonId}`);
     const poolPrize = Math.max(GIANT_KOI_BASE_PRIZE, Math.floor(Number(prizePoolAmount || seasonDoc.prizePool || GIANT_KOI_BASE_PRIZE)));
+    const poolExp = Math.max(GIANT_KOI_BASE_EXP, Math.floor(Number(seasonDoc.expPool || GIANT_KOI_BASE_EXP)));
 
     const winningTeams = [];
     const evaluatedTeams = teams.map(t => {
@@ -1921,7 +1923,9 @@ async function settleGiantKoiSeasonIfNeeded(seasonId, seasonDoc, prizePoolAmount
             members: t.members,
             isWinner,
             teamPrize: 0,
-            perMemberPrize: 0
+            perMemberPrize: 0,
+            teamExp: 0,
+            perMemberExp: 0
         };
         if (isWinner) winningTeams.push(info);
         return info;
@@ -1929,9 +1933,12 @@ async function settleGiantKoiSeasonIfNeeded(seasonId, seasonDoc, prizePoolAmount
 
     if (winningTeams.length > 0) {
         const perTeamPrize = Math.floor(poolPrize / winningTeams.length);
+        const perTeamExp = Math.floor(poolExp / winningTeams.length);
         winningTeams.forEach(wt => {
             wt.teamPrize = perTeamPrize;
             wt.perMemberPrize = Math.max(1, Math.floor(perTeamPrize / wt.members.length));
+            wt.teamExp = perTeamExp;
+            wt.perMemberExp = Math.max(1, Math.floor(perTeamExp / wt.members.length));
         });
     }
 
@@ -1941,6 +1948,7 @@ async function settleGiantKoiSeasonIfNeeded(seasonId, seasonDoc, prizePoolAmount
         settled: true,
         settledAt: Date.now(),
         prizePool: poolPrize,
+        expPool: poolExp,
         totalTeams: teams.length,
         totalParticipants: teams.reduce((acc, t) => acc + t.members.length, 0),
         isRollover: winningTeams.length === 0,
@@ -1985,6 +1993,7 @@ async function distributeGiantKoiPrizesIfNeeded(settledDoc) {
         for (const wt of settledDoc.winningTeams) {
             if (!wt || !Array.isArray(wt.members)) continue;
             const shareCoins = Math.max(1, Math.floor(Number(wt.perMemberPrize || 0)));
+            const shareExp = Math.max(1, Math.floor(Number(wt.perMemberExp || Math.floor(GIANT_KOI_BASE_EXP / Math.max(1, wt.members.length)))));
             const teamLabel = wt.members.length === 1
                 ? `${wt.leaderName}（單人獨拉）`
                 : `${wt.leaderName} 等 ${wt.members.length} 人合力拉竿`;
@@ -1996,14 +2005,16 @@ async function distributeGiantKoiPrizesIfNeeded(settledDoc) {
                 await fbPut(`${GIANT_KOI_GLOBAL_NODE}/seasons/${seasonId}/claimedBy/${pid}`, nowTs).catch(() => {});
 
                 const logEntry = {
-                    text: `🐋 恭喜！你在月老魚池（${seasonId}）與「${teamLabel}」成功拉起巨無霸錦鯉，分得獎金 $${shareCoins} ＆ +5 EXP！`,
+                    id: `LOG_${nowTs}_GIANT_KOI_WIN_${pid}`,
+                    category: 'system',
+                    text: `🐋 恭喜！你在月老魚池（${seasonId}）與「${teamLabel}」成功拉起巨無霸錦鯉，分得獎金 $${shareCoins} ＆ +${shareExp} EXP！`,
                     time: timeStr,
                     ts: nowTs
                 };
 
                 if (myPid && pid === myPid && farmState.myFarm) {
                     farmState.myFarm.coins = Math.floor(Number(farmState.myFarm.coins || 0)) + shareCoins;
-                    farmState.myFarm.exp = Math.floor(Number(farmState.myFarm.exp || 0)) + 5;
+                    farmState.myFarm.exp = Math.floor(Number(farmState.myFarm.exp || 0)) + shareExp;
                     farmState.myFarm.logs = [logEntry, ...(Array.isArray(farmState.myFarm.logs) ? farmState.myFarm.logs : [])].slice(0, 30);
                     farmState.myFarm.updatedAt = nowTs;
                     await fbPatch(`${FARM_ROOT_NODE}/${pid}`, {
@@ -2018,13 +2029,13 @@ async function distributeGiantKoiPrizesIfNeeded(settledDoc) {
                     if (typeof renderAllFarmUI === 'function') renderAllFarmUI();
                     showFarmToast(
                         '🐋 巨無霸錦鯉拉起大獎！',
-                        `太神啦！你所屬的「${teamLabel}」在月老魚池成功拉起巨無霸錦鯉，獲得獎金 $${shareCoins} ＆ +5 EXP！`
+                        `太神啦！你所屬的「${teamLabel}」在月老魚池成功拉起巨無霸錦鯉，獲得獎金 $${shareCoins} ＆ +${shareExp} EXP！`
                     );
                 } else {
                     const targetRaw = await fbGet(`${FARM_ROOT_NODE}/${pid}`).catch(() => null);
                     if (targetRaw && typeof targetRaw === 'object') {
                         const nextCoins = Math.floor(Number(targetRaw.coins || 0)) + shareCoins;
-                        const nextExp = Math.floor(Number(targetRaw.exp || 0)) + 5;
+                        const nextExp = Math.floor(Number(targetRaw.exp || 0)) + shareExp;
                         const prevLogs = Array.isArray(targetRaw.logs) ? targetRaw.logs : [];
                         const nextLogs = [logEntry, ...prevLogs].slice(0, 30);
                         await fbPatch(`${FARM_ROOT_NODE}/${pid}`, {
@@ -2033,6 +2044,9 @@ async function distributeGiantKoiPrizesIfNeeded(settledDoc) {
                             logs: nextLogs,
                             updatedAt: nowTs
                         }).catch(() => {});
+                        if (typeof syncFarmLightIndex === 'function') {
+                            syncFarmLightIndex(pid, targetRaw.ownerName || m.name, nextExp, true, nowTs);
+                        }
                     }
                 }
             }
@@ -2180,6 +2194,8 @@ async function createGiantKoiTeam() {
         const nextCoins = myCoins - GIANT_KOI_TICKET_FEE;
         const timeStr = new Date(nowMs).toLocaleTimeString('zh-TW', { hour: '2-digit', minute: '2-digit' });
         const logEntry = {
+            id: `LOG_${nowMs}_GIANT_KOI_CREATE`,
+            category: 'system',
             text: `🐋 花費 $${GIANT_KOI_TICKET_FEE} 報名月老魚池（${sched.monthDayStr} ${sched.weekLabel}），發起「${targetSize} 人合力拉竿」隊伍！`,
             time: timeStr,
             ts: nowMs
@@ -2276,6 +2292,8 @@ async function joinGiantKoiTeam(teamId) {
         const nextCoins = myCoins - GIANT_KOI_TICKET_FEE;
         const timeStr = new Date(nowMs).toLocaleTimeString('zh-TW', { hour: '2-digit', minute: '2-digit' });
         const logEntry = {
+            id: `LOG_${nowMs}_GIANT_KOI_JOIN`,
+            category: 'system',
             text: `🤝 花費 $${GIANT_KOI_TICKET_FEE} 加入「${targetTeam.leaderName}」的月老巨無霸拉竿隊伍（目前 ${nextMembers.length}/${targetTeam.targetSize} 人）！`,
             time: timeStr,
             ts: nowMs
@@ -2355,6 +2373,8 @@ async function leaveOrDisbandGiantKoiTeam(teamId) {
 
         const timeStr = new Date(nowMs).toLocaleTimeString('zh-TW', { hour: '2-digit', minute: '2-digit' });
         const logEntry = {
+            id: `LOG_${nowMs}_GIANT_KOI_LEAVE`,
+            category: 'system',
             text: `↩️ 已退出月老魚池（${sched.monthDayStr} ${sched.weekLabel}）拉竿隊伍（$${GIANT_KOI_TICKET_FEE} 門票不退還）`,
             time: timeStr,
             ts: nowMs
@@ -2410,7 +2430,8 @@ function renderGiantKoiTabHtml(topTabsHtml, nowTs) {
         if (lwList.length > 0) {
             const winnerSummaries = lwList.map(wt => {
                 const memberNames = Array.isArray(wt.members) ? wt.members.map(m => escapeHtml(m.name)).join('、') : escapeHtml(wt.leaderName);
-                return `<strong>${escapeHtml(wt.leaderName)} 隊</strong>（${wt.effectiveSize}/${wt.targetSize}人・機率 ${wt.winRatePct}%｜隊員：${memberNames}｜每人得 $${wt.perMemberPrize}）`;
+                const memExp = Math.max(1, Math.floor(Number(wt.perMemberExp || Math.floor(GIANT_KOI_BASE_EXP / Math.max(1, wt.members.length)))));
+                return `<strong>${escapeHtml(wt.leaderName)} 隊</strong>（${wt.effectiveSize}/${wt.targetSize}人・機率 ${wt.winRatePct}%｜隊員：${memberNames}｜每人得 $${wt.perMemberPrize} ＆ +${memExp} EXP）`;
             }).join('；');
             latestWinnerBannerHtml = `
                 <div class="p-3 rounded-2xl bg-gradient-to-r from-rose-50 via-amber-50 to-yellow-50 border-2 border-rose-300 space-y-1">
@@ -2448,6 +2469,7 @@ function renderGiantKoiTabHtml(topTabsHtml, nowTs) {
 
     const draftRatePct = Math.round((GIANT_KOI_PULL_ODDS_BY_SIZE[_giantKoiDraftTargetSize] || 0.08) * 100);
     const draftSharePrize = Math.floor(displayPrizePool / _giantKoiDraftTargetSize);
+    const draftShareExp = Math.max(1, Math.floor(GIANT_KOI_BASE_EXP / _giantKoiDraftTargetSize));
 
     const sizeSelectorHtml = [1, 2, 3, 4, 5].map(sz => {
         const pct = Math.round((GIANT_KOI_PULL_ODDS_BY_SIZE[sz] || 0.08) * 100);
@@ -2479,7 +2501,7 @@ function renderGiantKoiTabHtml(topTabsHtml, nowTs) {
                     <div class="p-2.5 rounded-xl bg-white border border-amber-300 text-xs space-y-0.5">
                         <div class="font-black text-amber-900">🏆 ${escapeHtml(wt.leaderName)} 隊（實到 ${wt.effectiveSize}/${wt.targetSize} 人・開獎機率 ${wt.winRatePct}%${wt.isIncomplete ? ' 含未滿員 -5%' : ''}）</div>
                         <div class="text-[11px] font-bold text-emerald-700">
-                            隊員：${wt.members.map(m => escapeHtml(m.name)).join('、')}（每人分得 $${wt.perMemberPrize} ＆ +5 EXP）
+                            隊員：${wt.members.map(m => escapeHtml(m.name)).join('、')}（每人分得 $${wt.perMemberPrize} ＆ +${Math.max(1, Math.floor(Number(wt.perMemberExp || Math.floor(GIANT_KOI_BASE_EXP / Math.max(1, wt.members.length)))))} EXP）
                         </div>
                     </div>
                 `).join('') : `
@@ -2492,6 +2514,7 @@ function renderGiantKoiTabHtml(topTabsHtml, nowTs) {
     } else if (myTeam) {
         const myOdds = computeGiantKoiTeamOdds(myTeam.targetSize, myTeam.members.length);
         const estShare = Math.floor(displayPrizePool / myOdds.effectiveSize);
+        const estShareExp = Math.max(1, Math.floor(GIANT_KOI_BASE_EXP / myOdds.effectiveSize));
         const isFull = !myOdds.isIncomplete;
         const oddsDetailText = myOdds.isIncomplete
             ? `<strong>${myOdds.finalPct}%</strong>（人數未滿 ${myTeam.targetSize} 人，依 ${myOdds.effectiveSize} 人檔位 ${myOdds.basePct}% 再扣 5% 懲罰）`
@@ -2509,7 +2532,7 @@ function renderGiantKoiTabHtml(topTabsHtml, nowTs) {
                 <div class="text-[11px] font-bold text-emerald-800 leading-relaxed">
                     目前成員：${myTeam.members.map(m => escapeHtml(m.name)).join('、')}<br>
                     目前開獎機率：${oddsDetailText}<br>
-                    若成功拉起，目前<span class="text-rose-600 font-black">每人預計分得：$${estShare} 元！</span>
+                    若成功拉起，目前<span class="text-rose-600 font-black">每人預計分得：$${estShare} 元 ＆ +${estShareExp} EXP！</span>
                 </div>
                 ${sched.phase === 'open' ? `
                     <button type="button" onclick="leaveOrDisbandGiantKoiTeam('${myTeam.teamId}')"
@@ -2538,7 +2561,7 @@ function renderGiantKoiTabHtml(topTabsHtml, nowTs) {
                     ${sizeSelectorHtml}
                 </div>
                 <div class="p-2.5 rounded-xl bg-amber-50/90 border border-amber-300 text-[11px] font-bold text-amber-950 leading-relaxed">
-                    ・選擇 <strong>${_giantKoiDraftTargetSize} 人拉竿</strong>：每人支付 <strong>$${GIANT_KOI_TICKET_FEE}</strong>，滿員時拉起機率 <strong>${draftRatePct}%</strong>，成功拉起<span class="text-rose-600 font-black">每人預計分得 $${draftSharePrize} 元！</span><br>
+                    ・選擇 <strong>${_giantKoiDraftTargetSize} 人拉竿</strong>：每人支付 <strong>$${GIANT_KOI_TICKET_FEE}</strong>，滿員時拉起機率 <strong>${draftRatePct}%</strong>，成功拉起<span class="text-rose-600 font-black">每人預計分得 $${draftSharePrize} 元 ＆ +${draftShareExp} EXP！</span><br>
                     ・⚠️ 若開獎時隊伍<strong>未湊滿 ${_giantKoiDraftTargetSize} 人</strong>，將降為「實際人數檔位機率 <strong>再減 5%</strong>」（例如 5 人隊僅 3 人報名 → 24% - 5% = 19%）。
                 </div>
                 <button type="button" onclick="createGiantKoiTeam()"
@@ -2608,8 +2631,8 @@ function renderGiantKoiTabHtml(topTabsHtml, nowTs) {
             </div>
             <div class="flex items-center justify-between px-3 py-2 rounded-xl bg-white/85 border border-amber-300">
                 <span class="text-xs font-black text-[#5a3e2b]">💰 本期巨無霸總獎池</span>
-                <span class="text-base font-black text-rose-700 tabular-nums">
-                    $${displayPrizePool} ${isRolloverBoosted ? '<span class="text-[10px] px-1.5 py-0.5 rounded-full bg-rose-100 border border-rose-300 text-rose-700">🔥 流局滾存加碼</span>' : ''}
+                <span class="text-sm sm:text-base font-black text-rose-700 tabular-nums">
+                    $${displayPrizePool} ＆ ${GIANT_KOI_BASE_EXP} EXP ${isRolloverBoosted ? '<span class="text-[10px] px-1.5 py-0.5 rounded-full bg-rose-100 border border-rose-300 text-rose-700">🔥 流局滾存加碼</span>' : ''}
                 </span>
             </div>
             <div class="grid grid-cols-3 gap-1.5">
@@ -2848,7 +2871,9 @@ async function debugGiantKoiSimulateSettle(mode = 'random') {
             members: t.members,
             isWinner,
             teamPrize: 0,
-            perMemberPrize: 0
+            perMemberPrize: 0,
+            teamExp: 0,
+            perMemberExp: 0
         };
         if (isWinner) winningTeams.push(info);
         return info;
@@ -2856,9 +2881,12 @@ async function debugGiantKoiSimulateSettle(mode = 'random') {
 
     if (winningTeams.length > 0) {
         const perTeamPrize = Math.floor(poolPrize / winningTeams.length);
+        const perTeamExp = Math.floor(GIANT_KOI_BASE_EXP / winningTeams.length);
         winningTeams.forEach(wt => {
             wt.teamPrize = perTeamPrize;
             wt.perMemberPrize = Math.max(1, Math.floor(perTeamPrize / wt.members.length));
+            wt.teamExp = perTeamExp;
+            wt.perMemberExp = Math.max(1, Math.floor(perTeamExp / wt.members.length));
         });
     }
 
