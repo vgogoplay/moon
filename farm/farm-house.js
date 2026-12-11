@@ -4595,16 +4595,19 @@ async function rsPersistState(nextCafe, nextCoins = null, nextExp = null, silent
     }
     _rsLastCloudPayloadSig = payloadSig;
     _rsLastCloudPushAt = nowTs;
-    const persistTasks = [fbPatch(`${FARM_ROOT_NODE}/${farmState.playerId}`, { streetsCafe: nextCafe })];
+    const cafeWithVisit = { ...nextCafe, visited: true };
+    farmState.myFarm.streetsCafe = cafeWithVisit;
+    const persistTasks = [fbPatch(`${FARM_ROOT_NODE}/${farmState.playerId}`, { streetsCafe: cafeWithVisit })];
     if (typeof FARM_INDEX_NODE !== 'undefined' && (nowTs - _rsLastIndexSyncAt) >= 60000) {
         _rsLastIndexSyncAt = nowTs;
         persistTasks.push(fbPatch(`${FARM_INDEX_NODE}/${farmState.playerId}`, {
             id: String(farmState.playerId),
             nickname: String(farmState.nickname || farmState.myFarm.ownerName || '茶屋店長'),
-            exp: Math.max(0, Math.floor(Number(nextCafe.exp || 0))),
-            cafeExp: Math.max(0, Math.floor(Number(nextCafe.exp || 0))),
-            cafePopularity: Math.max(100, Math.floor(Number(nextCafe.popularity || 100))),
-            cafeShopName: String(nextCafe.shopName || ''),
+            exp: Math.max(0, Math.floor(Number(cafeWithVisit.exp || 0))),
+            cafeExp: Math.max(0, Math.floor(Number(cafeWithVisit.exp || 0))),
+            cafePopularity: Math.max(100, Math.floor(Number(cafeWithVisit.popularity || 100))),
+            cafeShopName: String(cafeWithVisit.shopName || ''),
+            teahouseVisited: true,
             updatedAt: nowTs
         }));
     }
@@ -6247,8 +6250,24 @@ async function bootStandaloneTeahousePage() {
             try {
                 localStorage.setItem(FARM_SESSION_KEY, JSON.stringify({ playerId: resolvedPid, nickname: farmState.nickname, ts: Date.now() }));
             } catch (e) { /* ignore */ }
+            if (normalized && normalized.streetsCafe) {
+                normalized.streetsCafe.visited = true;
+            }
             if (!rawDoc) {
                 await fbPut(`${FARM_ROOT_NODE}/${resolvedPid}`, normalized);
+            } else {
+                await fbPatch(`${FARM_ROOT_NODE}/${resolvedPid}/streetsCafe`, {
+                    visited: true,
+                    updatedAt: Date.now()
+                }).catch(() => {});
+            }
+            if (typeof FARM_INDEX_NODE !== 'undefined') {
+                await fbPatch(`${FARM_INDEX_NODE}/${resolvedPid}`, {
+                    id: String(resolvedPid),
+                    nickname: farmState.nickname,
+                    teahouseVisited: true,
+                    updatedAt: Date.now()
+                }).catch(() => {});
             }
             showTeahouseMain();
             showFarmToast('🏮 歡迎回到結緣茶屋！', `已自動載入「${farmState.nickname}」的營業進度！`);
@@ -6340,8 +6359,24 @@ async function bootStandaloneTeahousePage() {
             farmState.nickname = normalized.ownerName || resolvedNick || `茶屋店長_${pid.slice(-4)}`;
             farmState.isReadOnlyGuest = false;
             farmState.myFarm = normalized;
+            if (normalized && normalized.streetsCafe) {
+                normalized.streetsCafe.visited = true;
+            }
             if (!rawDoc) {
                 await fbPut(`${FARM_ROOT_NODE}/${pid}`, normalized);
+            } else {
+                await fbPatch(`${FARM_ROOT_NODE}/${pid}/streetsCafe`, {
+                    visited: true,
+                    updatedAt: Date.now()
+                }).catch(() => {});
+            }
+            if (typeof FARM_INDEX_NODE !== 'undefined') {
+                await fbPatch(`${FARM_INDEX_NODE}/${pid}`, {
+                    id: String(pid),
+                    nickname: farmState.nickname,
+                    teahouseVisited: true,
+                    updatedAt: Date.now()
+                }).catch(() => {});
             }
             try {
                 localStorage.setItem(FARM_SESSION_KEY, JSON.stringify({ playerId: pid, nickname: farmState.nickname, ts: Date.now() }));

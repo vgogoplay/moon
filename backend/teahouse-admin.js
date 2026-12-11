@@ -193,9 +193,22 @@ async function refreshAdminTeahouseLeaderboard(manualClick = false) {
 
         const isSandbox = typeof CloudSync !== 'undefined' && CloudSync.isLocalSandboxMode();
 
+        const hasVisitedTeahouse = (rawObj, isCoop) => {
+            if (!rawObj || typeof rawObj !== 'object') return false;
+            if (isCoop) return true;
+            if (rawObj.teahouseVisited === true) return true;
+            const cafe = (rawObj.streetsCafe && typeof rawObj.streetsCafe === 'object') ? rawObj.streetsCafe : null;
+            if (!cafe) return false;
+            if (cafe.visited === true) return true;
+            const hasCustomShop = Boolean(String(cafe.shopName || '').trim());
+            const hasProgress = Number(cafe.exp || 0) > 0 || Number(cafe.popularity || 100) !== 100 || Number(cafe.coins || 220) !== 220;
+            return hasCustomShop || hasProgress;
+        };
+
         const upsertEntry = (idKey, rawObj, isCoop = false) => {
             const idStr = String(idKey || '').trim();
             if (!idStr || idStr === '__GUEST_VIEWER__') return;
+            if (!hasVisitedTeahouse(rawObj, isCoop)) return;
             const cafe = (!isCoop && rawObj && rawObj.streetsCafe && typeof rawObj.streetsCafe === 'object')
                 ? rawObj.streetsCafe
                 : (isCoop ? rawObj : null);
@@ -663,7 +676,23 @@ async function adminLookupPlayerTeahouse(e) {
             return;
         }
 
-        const cafeObj = buildDefaultNormalizedTeahouseDoc(farmDoc.streetsCafe, farmDoc.exp || 0);
+        const rawCafeObj = (farmDoc.streetsCafe && typeof farmDoc.streetsCafe === 'object') ? farmDoc.streetsCafe : null;
+        const hasCafeRecord = Boolean(
+            rawCafeObj && (
+                rawCafeObj.visited === true ||
+                Boolean(String(rawCafeObj.shopName || '').trim()) ||
+                Number(rawCafeObj.exp || 0) > 0 ||
+                Number(rawCafeObj.popularity || 100) !== 100 ||
+                Number(rawCafeObj.coins || 220) !== 220
+            )
+        );
+        if (!hasCafeRecord) {
+            if (badge) badge.textContent = '尚未訪問茶屋';
+            if (bodyEl) bodyEl.classList.add('hidden');
+            alert(`玩家「${targetNickname}（ID: ${targetPid}）」尚未訪問過結緣茶屋，尚未建立茶屋資料。`);
+            return;
+        }
+        const cafeObj = buildDefaultNormalizedTeahouseDoc(rawCafeObj, 0);
         adminTeahouseTuneState = {
             mode: 'personal',
             targetId: targetPid,
@@ -781,11 +810,15 @@ async function adminSavePlayerTeahouseTune() {
             const mergedCafe = { ...cafeDoc, ...updatedCafeFields };
             if (!isSandbox && typeof CloudSync !== 'undefined') {
                 // 僅寫入該玩家自己的 yuelao_farm/{pid}/streetsCafe 的 coins 與 exp 欄位
-                await CloudSync.patchNode(`${ADMIN_TEAHOUSE_FARM_NODE}/${targetId}/streetsCafe`, updatedCafeFields);
+                await CloudSync.patchNode(`${ADMIN_TEAHOUSE_FARM_NODE}/${targetId}/streetsCafe`, {
+                    ...updatedCafeFields,
+                    visited: true
+                });
                 await CloudSync.patchNode(`${ADMIN_TEAHOUSE_INDEX_NODE}/${targetId}`, {
                     id: targetId,
                     nickname,
-                    cafeExp: nextExp
+                    cafeExp: nextExp,
+                    teahouseVisited: true
                 }).catch(() => {});
             } else {
                 const mergedFarm = { ...(rawParentDoc || {}), streetsCafe: mergedCafe };
@@ -823,6 +856,134 @@ async function adminSavePlayerTeahouseTune() {
     }
 }
 window.adminSavePlayerTeahouseTune = adminSavePlayerTeahouseTune;
+
+
+async function clearAllAdminTeahouseData() {
+    const firstOk = confirm(
+        '⚠️ 確定要「一鍵清除所有結緣茶屋資料」嗎？\n\n' +
+        '清除範圍：\n' +
+        '1. 所有玩家的個人茶屋存檔與排行紀錄（保留御花園農田／寵物資料）\n' +
+        '2. 所有雙人合夥茶屋與邀請紀錄\n\n' +
+        '清除後，只有之後實際訪問茶屋的玩家才會重新建立資料！'
+    );
+    if (!firstOk) return;
+
+    const secondOk = confirm('🚨 再次確認：清除後無法復原，確定要立即清空所有茶屋資料嗎？');
+    if (!secondOk) return;
+
+    const clearBtn = document.getElementById('adminTeahouseClearAllBtn');
+    if (clearBtn) {
+        clearBtn.disabled = true;
+        clearBtn.textContent = '⏳ 清除中...';
+    }
+
+    try {
+        const isSandbox = typeof CloudSync !== 'undefined' && CloudSync.isLocalSandboxMode();
+
+        if (isSandbox) {
+            try {
+                const rawTree = localStorage.getItem('yuelao_local_sandbox_farm_tree_v1');
+                if (rawTree) {
+                    const tree = JSON.parse(rawTree) || {};
+                    if (tree.yuelao_farm && typeof tree.yuelao_farm === 'object') {
+                        Object.values(tree.yuelao_farm).forEach(doc => {
+                            if (doc && typeof doc === 'object') delete doc.streetsCafe;
+                        });
+                    }
+                    if (tree.yuelao_farm_index && typeof tree.yuelao_farm_index === 'object') {
+                        Object.values(tree.yuelao_farm_index).forEach(idx => {
+                            if (idx && typeof idx === 'object') {
+                                delete idx.teahouseVisited;
+                                delete idx.cafeExp;
+                                delete idx.cafePopularity;
+                                delete idx.cafeShopName;
+                            }
+                        });
+                    }
+                    delete tree.yuelao_streets_coop_cafes;
+                    localStorage.setItem('yuelao_local_sandbox_farm_tree_v1', JSON.stringify(tree));
+                }
+            } catch (e) {}
+
+            const keysToRemove = [];
+            for (let i = 0; i < localStorage.length; i++) {
+                const k = localStorage.key(i) || '';
+                if (k.startsWith('yuelao_streets_')) {
+                    keysToRemove.push(k);
+                } else if (k.startsWith('yuelao_farm_')) {
+                    try {
+                        const doc = JSON.parse(localStorage.getItem(k) || 'null');
+                        if (doc && typeof doc === 'object' && doc.streetsCafe) {
+                            delete doc.streetsCafe;
+                            localStorage.setItem(k, JSON.stringify(doc));
+                        }
+                    } catch (e) {}
+                }
+            }
+            keysToRemove.forEach(k => localStorage.removeItem(k));
+        } else if (typeof CloudSync !== 'undefined') {
+            const [fullFarmMap, idxMap] = await Promise.all([
+                CloudSync.getNodeOnce(ADMIN_TEAHOUSE_FARM_NODE).catch(() => null),
+                CloudSync.getNodeOnce(ADMIN_TEAHOUSE_INDEX_NODE).catch(() => null)
+            ]);
+
+            const patchTasks = [];
+            if (fullFarmMap && typeof fullFarmMap === 'object') {
+                Object.keys(fullFarmMap).forEach(pid => {
+                    if (fullFarmMap[pid] && typeof fullFarmMap[pid] === 'object' && fullFarmMap[pid].streetsCafe) {
+                        patchTasks.push(CloudSync.patchNode(`${ADMIN_TEAHOUSE_FARM_NODE}/${pid}`, { streetsCafe: null }));
+                    }
+                });
+            }
+            if (idxMap && typeof idxMap === 'object') {
+                Object.keys(idxMap).forEach(pid => {
+                    if (idxMap[pid] && typeof idxMap[pid] === 'object') {
+                        patchTasks.push(CloudSync.patchNode(`${ADMIN_TEAHOUSE_INDEX_NODE}/${pid}`, {
+                            teahouseVisited: null,
+                            cafeExp: null,
+                            cafePopularity: null,
+                            cafeShopName: null
+                        }));
+                    }
+                });
+            }
+
+            patchTasks.push(
+                CloudSync.putNode(ADMIN_TEAHOUSE_COOP_NODE, null).catch(() => {}),
+                CloudSync.putNode('yuelao_streets_coop_invites', null).catch(() => {}),
+                CloudSync.putNode('yuelao_streets_coop_locks', null).catch(() => {})
+            );
+
+            await Promise.all(patchTasks);
+        }
+
+        adminTeahouseLeaderboardState.allEntries = [];
+        adminTeahouseLeaderboardState.hasLoadedPersonal = false;
+        adminTeahouseLeaderboardState.hasLoadedCoop = false;
+        adminTeahouseLeaderboardState.page = 1;
+
+        const tuneBody = document.getElementById('adminTeahouseTuneBody');
+        const tuneBadge = document.getElementById('adminTeahouseTuneStatusBadge');
+        if (tuneBody) tuneBody.classList.add('hidden');
+        if (tuneBadge) tuneBadge.textContent = '尚未查詢茶屋';
+
+        renderAdminTeahouseLeaderboard();
+
+        if (typeof appendLog === 'function') {
+            appendLog('<span class="text-rose-300">[茶屋資料清除]</span> 已執行一鍵清除所有結緣茶屋資料（含個人茶屋與雙人合夥店），後續僅訪問茶屋者才會建立資料。');
+        }
+        alert('✅ 已成功清空所有茶屋資料！\n之後只有實際訪問茶屋的玩家才會建立資料。');
+    } catch (err) {
+        console.error('一鍵清除茶屋資料失敗', err);
+        alert('❌ 清除茶屋資料失敗，請檢查網路或管理員權限後再試。');
+    } finally {
+        if (clearBtn) {
+            clearBtn.disabled = false;
+            clearBtn.textContent = '🗑️ 一鍵清除資料';
+        }
+    }
+}
+window.clearAllAdminTeahouseData = clearAllAdminTeahouseData;
 
 // 預設不自動載入資料，僅初始化空白提示畫面，待管理員選擇「類型」後再載入
 setTimeout(() => {

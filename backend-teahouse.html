@@ -20,13 +20,17 @@
                     <h2 class="text-base md:text-lg font-bold font-serif-jp text-[#8f4452]">🏆 結緣茶屋等級排行榜（個人門店 ＆ 雙人合夥店）</h2>
                     <p class="text-xs text-gray-500 mt-0.5">預設不載入資料，請先於下方「🏮 類型」選擇要檢視的門店類型後才載入排行（第一頁顯示第 1～5 名，以此類推）</p>
                 </div>
-                <div class="flex items-center gap-2 self-start sm:self-auto">
+                <div class="flex flex-wrap items-center gap-2 self-start sm:self-auto">
                     <span id="adminTeahouseRankCountBadge" class="text-xs px-2.5 py-1 rounded-full bg-gray-100 text-gray-700 font-bold">
                         尚未選擇類型（0 資料庫讀取）
                     </span>
                     <button type="button" id="adminTeahouseRefreshBtn" onclick="refreshAdminTeahouseLeaderboard(true)"
                         class="px-3 py-1.5 rounded-xl bg-white border border-amber-300 text-xs font-bold text-[#8f4452] hover:bg-amber-50 transition">
                         ↻ 刷新排行榜
+                    </button>
+                    <button type="button" id="adminTeahouseClearAllBtn" onclick="clearAllAdminTeahouseData()"
+                        class="px-3 py-1.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold shadow-2xs transition">
+                        🗑️ 一鍵清除資料
                     </button>
                 </div>
             </div>
@@ -172,7 +176,7 @@
     <script src="shared/cloud-domain-stores.js?v=20261211malequota3"></script>
     <!-- 後台共用狀態與頁面模組 -->
     <script src="backend/state.js?v=20261211unifiedstats1"></script>
-    <script src="backend/teahouse-admin.js?v=20261211teahouse2"></script>
+    <script src="backend/teahouse-admin.js?v=20261211teahouse3"></script>
     <!-- 渲染左側選單與登入驗證 -->
     <script src="backend/layout.js?v=20261211moon2"></script>
 </body>
