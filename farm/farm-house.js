@@ -2754,13 +2754,13 @@ function rsStepRestaurantSimulation(dtSec, preCtx = null) {
                 rsRestaurantSim.dailyStats.salesByDish[g.dish.id] = (rsRestaurantSim.dailyStats.salesByDish[g.dish.id] || 0) + 1;
                 rsRestaurantSim.cleanliness = Math.max(30, rsRestaurantSim.cleanliness - 1.5);
 
-                // 依客人用餐盤數自動累積料理熟練度（每滿 Lv×10 盤自動升一級，最高 Lv.10）
+                // 依客人用餐盤數自動累積料理熟練度（每滿 Lv×30 盤自動升一級，最高 Lv.10）
                 if (ctx.canEdit && ctx.cafe) {
                     const dishes = { ...(ctx.cafe.dishes || {}) };
                     const curStat = dishes[g.dish.id] || { level: 1, exp: 0 };
                     let nextLv = Math.max(1, Math.min(10, Math.floor(Number(curStat.level || 1))));
                     let nextPlates = Math.max(0, Math.floor(Number(curStat.exp || 0))) + 1;
-                    const reqPlates = nextLv * 10;
+                    const reqPlates = nextLv * 30;
                     if (nextLv < 10 && nextPlates >= reqPlates) {
                         nextLv += 1;
                         nextPlates -= reqPlates;
@@ -4040,7 +4040,7 @@ function renderRestaurantStreetsMainStage() {
                         const netProfit = draftSellPrice - unitCost;
                         const pImpact = rsGetPricingImpactSummary(ctx, r, draftMult);
                         const curStock = Math.max(0, Number(rsRestaurantSim.stock[r.id] ?? 0));
-                        const reqPlates = Number(stat.level || 1) * 10;
+                        const reqPlates = Number(stat.level || 1) * 30;
                         const curPlates = Math.max(0, Math.floor(Number(stat.exp || 0)));
                         return `
                             <div class="shrine-recipe-plaque p-2 space-y-1 ${locked ? 'opacity-70 bg-[#F5EFEA]' : ''}">
