@@ -147,6 +147,16 @@ function formatPondRemainTime(ms) {
     return `${s}秒`;
 }
 
+function formatPondUnlockDateTime(unlockTs) {
+    const ts = Number(unlockTs || 0) || (Date.now() + POND_EARLY_CLOSE_WAIT_MS);
+    const d = new Date(ts);
+    const month = d.getMonth() + 1;
+    const day = d.getDate();
+    const hh = String(d.getHours()).padStart(2, '0');
+    const mm = String(d.getMinutes()).padStart(2, '0');
+    return `${month}/${day} ${hh}:${mm}`;
+}
+
 function getPondSvgIllustration(hasFish, remainFish = 1, remainStones = 0) {
     const fishCountToDraw = hasFish ? Math.max(1, Math.min(5, remainFish)) : 0;
     const stoneCountToDraw = hasFish ? Math.max(0, Math.min(12, remainStones)) : 0;
@@ -813,7 +823,7 @@ function renderGardenFishingPondModal() {
                     ` : `
                         <button type="button" disabled
                             class="w-full py-2.5 px-3 rounded-xl bg-slate-200 border border-slate-300 text-xs font-black text-slate-500 cursor-not-allowed">
-                            ⏳ 開放滿 24 小時後才可提早結束（還需 ${formatPondRemainTime(pond.remainEarlyCloseMs)}）
+                            ⏳ 待${formatPondUnlockDateTime(pond.earlyCloseUnlockAt)}後才可提早結束
                         </button>
                     `}
                 </div>
