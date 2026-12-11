@@ -1426,13 +1426,15 @@ function rsNormalizeCafeDoc(rawS, allowLocalSnap = false, scopeId = '') {
     const baseObj = (rawS && typeof rawS === 'object') ? rawS : {};
     const localTs = Number((localSnap && (localSnap.updatedAt || localSnap.savedAt || (localSnap.simState && localSnap.simState.savedAtMs))) || 0);
     const cloudTs = Number(baseObj.updatedAt || (baseObj.simState && baseObj.simState.savedAtMs) || 0);
+    const adminOverrideTs = Number(baseObj.adminOverrideAt || 0);
+    const isAdminForcedLower = adminOverrideTs > 0 && adminOverrideTs >= localTs;
     const localHasSim = Boolean(localSnap && (localSnap.simState || localSnap.simSnapshot));
     const cloudHasSim = Boolean(baseObj && (baseObj.simState || baseObj.simSnapshot));
     const localExp = Number((localSnap && localSnap.exp) || 0);
     const cloudExp = Number(baseObj.exp || 0);
     const localTips = Number((localSnap && localSnap.simState && localSnap.simState.pendingTipsCoins) || 0);
     const cloudTips = Number((baseObj.simState && baseObj.simState.pendingTipsCoins) || 0);
-    const useLocal = Boolean(
+    const useLocal = !isAdminForcedLower && Boolean(
         localSnap && localHasSim && (
             localTs > cloudTs ||
             !cloudHasSim ||
@@ -1442,16 +1444,22 @@ function rsNormalizeCafeDoc(rawS, allowLocalSnap = false, scopeId = '') {
     const mergedRaw = useLocal
         ? { ...baseObj, ...localSnap }
         : baseObj;
-    // 等級經驗與店面擴建規模只升不降（防止跨裝置/雙分頁/快取時差導致 Lv.2 退回 Lv.1）
-    const s = {
-        ...mergedRaw,
-        exp: Math.max(localExp, cloudExp, Number(mergedRaw.exp || 0)),
-        gridSize: Math.max(
-            Number((localSnap && localSnap.gridSize) || RS_BASE_GRID_SIZE),
-            Number(baseObj.gridSize || RS_BASE_GRID_SIZE),
-            Number(mergedRaw.gridSize || RS_BASE_GRID_SIZE)
-        )
-    };
+    // 若後台管理員有手動下修數值（adminOverrideAt >= localTs），直接採用後台設定值；否則等級經驗與店面擴建規模只升不降
+    const s = isAdminForcedLower
+        ? {
+            ...mergedRaw,
+            coins: Math.max(0, Math.floor(Number(baseObj.coins ?? mergedRaw.coins ?? 0))),
+            exp: Math.max(0, Math.floor(Number(baseObj.exp ?? mergedRaw.exp ?? 0)))
+        }
+        : {
+            ...mergedRaw,
+            exp: Math.max(localExp, cloudExp, Number(mergedRaw.exp || 0)),
+            gridSize: Math.max(
+                Number((localSnap && localSnap.gridSize) || RS_BASE_GRID_SIZE),
+                Number(baseObj.gridSize || RS_BASE_GRID_SIZE),
+                Number(mergedRaw.gridSize || RS_BASE_GRID_SIZE)
+            )
+        };
 
     const rawLayoutArr = Array.isArray(s.layoutItems) ? s.layoutItems : null;
     const rawNotesLen = Array.isArray(s.guestbookNotes) ? s.guestbookNotes.length : (s.guestbookNotes && typeof s.guestbookNotes === 'object' ? Object.keys(s.guestbookNotes).length : 0);
@@ -5056,10 +5064,10 @@ async function rsPersistState(nextCafe, nextCoins = null, nextExp = null, silent
     if (typeof nextCoins === 'number') {
         nextCafe.coins = Math.max(0, Math.floor(nextCoins));
     }
-    const existingHighExp = Math.max(
-        0,
-        Number((farmState.myFarm && farmState.myFarm.streetsCafe && farmState.myFarm.streetsCafe.exp) || 0)
-    );
+    const curFarmCafe = (farmState.myFarm && farmState.myFarm.streetsCafe) || {};
+    const existingHighExp = Number(curFarmCafe.adminOverrideAt || 0) > Number(nextCafe.adminOverrideAt || 0)
+        ? 0
+        : Math.max(0, Number(curFarmCafe.exp || 0));
     if (typeof nextExp === 'number') {
         nextCafe.exp = Math.max(existingHighExp, Math.floor(nextExp));
     } else {

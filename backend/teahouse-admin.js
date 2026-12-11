@@ -236,18 +236,15 @@ async function refreshAdminTeahouseLeaderboard(manualClick = false) {
                 (cafe && cafe.shopName) || (rawObj && (rawObj.cafeShopName || rawObj.shopName)) || prev.shopName || (isCoop ? nick : `${nick}的茶屋`)
             ).trim();
 
-            const expVal = Math.max(
-                prev.exp,
-                Math.floor(Number((cafe && cafe.exp) ?? (rawObj && (rawObj.cafeExp ?? rawObj.exp)) ?? 0))
-            );
+            const rawExpNum = Math.floor(Number((cafe && cafe.exp) ?? (rawObj && (rawObj.cafeExp ?? rawObj.exp)) ?? 0));
+            const rawCoinsNum = Math.floor(Number((cafe && cafe.coins) ?? (rawObj && (rawObj.cafeCoins ?? rawObj.coins)) ?? 220));
+            const hasAdminOverride = Number((cafe && cafe.adminOverrideAt) || (rawObj && rawObj.adminOverrideAt) || 0) > 0;
+            const expVal = hasAdminOverride ? Math.max(0, rawExpNum) : Math.max(prev.exp, rawExpNum);
             const popVal = Math.max(
                 prev.popularity,
                 Math.floor(Number((cafe && cafe.popularity) ?? (rawObj && (rawObj.cafePopularity ?? rawObj.popularity)) ?? 100))
             );
-            const coinsVal = Math.max(
-                prev.coins,
-                Math.floor(Number((cafe && cafe.coins) ?? (rawObj && (rawObj.cafeCoins ?? rawObj.coins)) ?? 220))
-            );
+            const coinsVal = hasAdminOverride ? Math.max(0, rawCoinsNum) : Math.max(prev.coins, rawCoinsNum);
             const gridVal = Math.max(
                 prev.gridSize,
                 Math.min(20, Math.floor(Number((cafe && cafe.gridSize) ?? (rawObj && rawObj.gridSize) ?? 8)))
@@ -782,9 +779,12 @@ async function adminSavePlayerTeahouseTune() {
     const nextCoins = getNum('adminTeahouseEditCoins', 0, 999999999, 0);
     const nextExp = getNum('adminTeahouseEditExp', 0, 999999999, 0);
 
+    const overrideTs = Date.now();
     const updatedCafeFields = {
         coins: nextCoins,
-        exp: nextExp
+        exp: nextExp,
+        adminOverrideAt: overrideTs,
+        updatedAt: overrideTs
     };
 
     if (saveBtn) {
@@ -818,6 +818,9 @@ async function adminSavePlayerTeahouseTune() {
                     id: targetId,
                     nickname,
                     cafeExp: nextExp,
+                    cafeCoins: nextCoins,
+                    adminOverrideAt: overrideTs,
+                    updatedAt: overrideTs,
                     teahouseVisited: true
                 }).catch(() => {});
             } else {
