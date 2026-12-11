@@ -1592,6 +1592,7 @@ function renderAllFarmUI() {
     if (typeof renderCoopHeartPotStage === 'function') renderCoopHeartPotStage();
     renderFarmPlots();
     if (typeof renderChickenRanchSection === 'function') renderChickenRanchSection();
+    if (typeof renderGardenFishingPondSection === 'function') renderGardenFishingPondSection();
     if (typeof renderDailyEggQuestSection === 'function') renderDailyEggQuestSection();
     if (typeof updateGardenBagBadge === 'function') updateGardenBagBadge();
     if (typeof renderPatrolPetStage === 'function') renderPatrolPetStage();
@@ -1607,6 +1608,7 @@ function startFarmGrowthTicker() {
             updateToriiPlaqueVisual();
             renderFarmPlots();
             if (typeof renderChickenRanchSection === 'function') renderChickenRanchSection();
+    if (typeof renderGardenFishingPondSection === 'function') renderGardenFishingPondSection();
     if (typeof renderDailyEggQuestSection === 'function') renderDailyEggQuestSection();
             updateRandomVisitBtnUi();
             if (typeof tickPatrolPetStatus === 'function') tickPatrolPetStatus();
