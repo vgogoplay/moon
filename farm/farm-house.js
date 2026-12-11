@@ -804,22 +804,41 @@ function rsLoadLocalSnapshot() {
         }
         const pid = String((typeof farmState !== 'undefined' && farmState.playerId) || '').trim();
         const candidateKeys = [saveKey];
-        if (pid && rsActiveMode !== 'coop') {
+        if (pid && pid !== 'guest' && rsActiveMode !== 'coop') {
             RS_LEGACY_AUTOSAVE_PREFIXES.forEach(pref => {
                 candidateKeys.push(`${pref}${pid}_personal`);
                 candidateKeys.push(`${pref}${pid}`);
             });
+            // 救援登入完成前短暫寫入 guest 鍵的進度（15 分鐘內）
+            candidateKeys.push(`${RS_LOCAL_AUTOSAVE_PREFIX}guest_personal`);
         }
         let best = null;
+        let maxSnapExp = 0;
+        let maxSnapCoins = 0;
+        let maxSnapGrid = 8;
         for (const k of candidateKeys) {
             const raw = localStorage.getItem(k);
             if (!raw) continue;
             const parsed = JSON.parse(raw);
             if (parsed && typeof parsed === 'object') {
+                const isGuestKey = k.endsWith('guest_personal');
+                const snapAge = nowTs - Number(parsed.savedAt || parsed.updatedAt || 0);
+                if (isGuestKey && snapAge > 15 * 60 * 1000) continue;
+                maxSnapExp = Math.max(maxSnapExp, Number(parsed.exp || 0));
+                maxSnapCoins = Math.max(maxSnapCoins, Number(parsed.coins || 0));
+                maxSnapGrid = Math.max(maxSnapGrid, Number(parsed.gridSize || 8));
                 if (!best || Number(parsed.updatedAt || parsed.savedAt || 0) > Number(best.updatedAt || best.savedAt || 0)) {
                     best = parsed;
                 }
             }
+        }
+        if (best) {
+            best = {
+                ...best,
+                exp: Math.max(Number(best.exp || 0), maxSnapExp),
+                coins: Math.max(Number(best.coins || 0), maxSnapCoins),
+                gridSize: Math.max(Number(best.gridSize || 8), maxSnapGrid)
+            };
         }
         _rsSnapMemCacheKey = saveKey;
         _rsSnapMemCacheObj = best;
@@ -1420,9 +1439,19 @@ function rsNormalizeCafeDoc(rawS, allowLocalSnap = false, scopeId = '') {
             (localTs >= cloudTs - 10000 && (localExp > cloudExp || localTips > cloudTips))
         )
     );
-    const s = useLocal
+    const mergedRaw = useLocal
         ? { ...baseObj, ...localSnap }
         : baseObj;
+    // 等級經驗與店面擴建規模只升不降（防止跨裝置/雙分頁/快取時差導致 Lv.2 退回 Lv.1）
+    const s = {
+        ...mergedRaw,
+        exp: Math.max(localExp, cloudExp, Number(mergedRaw.exp || 0)),
+        gridSize: Math.max(
+            Number((localSnap && localSnap.gridSize) || RS_BASE_GRID_SIZE),
+            Number(baseObj.gridSize || RS_BASE_GRID_SIZE),
+            Number(mergedRaw.gridSize || RS_BASE_GRID_SIZE)
+        )
+    };
 
     const rawLayoutArr = Array.isArray(s.layoutItems) ? s.layoutItems : null;
     const rawNotesLen = Array.isArray(s.guestbookNotes) ? s.guestbookNotes.length : (s.guestbookNotes && typeof s.guestbookNotes === 'object' ? Object.keys(s.guestbookNotes).length : 0);
@@ -5027,8 +5056,14 @@ async function rsPersistState(nextCafe, nextCoins = null, nextExp = null, silent
     if (typeof nextCoins === 'number') {
         nextCafe.coins = Math.max(0, Math.floor(nextCoins));
     }
+    const existingHighExp = Math.max(
+        0,
+        Number((farmState.myFarm && farmState.myFarm.streetsCafe && farmState.myFarm.streetsCafe.exp) || 0)
+    );
     if (typeof nextExp === 'number') {
-        nextCafe.exp = Math.max(0, Math.floor(nextExp));
+        nextCafe.exp = Math.max(existingHighExp, Math.floor(nextExp));
+    } else {
+        nextCafe.exp = Math.max(existingHighExp, Math.floor(Number(nextCafe.exp || 0)));
     }
 
     rsSaveLocalSnapshot(nextCafe);
@@ -7066,15 +7101,29 @@ function rsFlushLocalProgressNow(alsoPushCloud = false, forceCloud = false) {
     try {
         const ctx = rsGetActiveContext();
         if (ctx && ctx.canEdit) {
+            let nextCoins = Number(ctx.coins || 0);
+            let nextExp = Number(ctx.exp || 0);
+            let nextPop = Number(ctx.cafe.popularity || 100);
+            // 離開或重新整理頁面強制上雲時，自動結算尚未點擊「老闆結帳+$」的收銀台累積營業額與經驗，避免掛機進度遺失
+            if (alsoPushCloud && forceCloud && Math.floor(rsRestaurantSim.pendingTipsCoins || 0) > 0) {
+                const pendingGain = Math.floor(rsRestaurantSim.pendingTipsCoins || 0);
+                rsRestaurantSim.pendingTipsCoins = 0;
+                nextCoins += pendingGain;
+                nextExp += Math.max(2, Math.floor(pendingGain * 0.22));
+                nextPop += Math.max(1, Math.floor(pendingGain / 35));
+            }
             const snapCafe = {
                 ...ctx.cafe,
+                coins: Math.max(0, Math.floor(nextCoins)),
+                exp: Math.max(0, Math.floor(nextExp)),
+                popularity: Math.max(100, Math.floor(nextPop)),
                 chefEnergy: Math.round(rsRestaurantSim.chef.energy),
                 waiterEnergy: Math.round(rsRestaurantSim.waiter.energy),
                 simState: rsBuildCurrentSimStateObj()
             };
             rsSaveLocalSnapshot(snapCafe);
             if (alsoPushCloud) {
-                rsPersistState(snapCafe, null, null, true, forceCloud);
+                rsPersistState(snapCafe, snapCafe.coins, snapCafe.exp, true, forceCloud);
             }
         }
     } catch (e) { /* ignore */ }
