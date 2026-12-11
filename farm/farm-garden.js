@@ -1209,11 +1209,43 @@ function showAllFarmVisitorLogs() {
 window.showAllFarmVisitorLogs = showAllFarmVisitorLogs;
 
 const FRIENDS_MODAL_LB_8H_NODE = 'yuelao_farm_friends_leaderboard_8h';
-const FRIENDS_MODAL_LB_8H_LOCAL_KEY = 'yuelao_farm_friends_lb_8h_v3';
-const FRIENDS_MODAL_LB_TTL_MS = 8 * 60 * 60 * 1000; // 與前台一致：每 8 小時更新一次共用榜單快照
-let _friendsModalLbCache = { updatedAt: 0, levelTop10: [], coopTop10: [] };
+const FRIENDS_MODAL_LB_8H_LOCAL_KEY = 'yuelao_farm_friends_lb_8h_v4';
+let _friendsModalLbCache = { slotKey: '', updatedAt: 0, levelTop10: [], coopTop10: [] };
 let _friendsModalLevelPage = 1; // 1 = 第1~5名（可拜訪）, 2 = 第6~10名（僅展示不可拜訪）
 let _friendsModalCoopPage = 1;  // 1 = 第1~5名, 2 = 第6~10名
+
+function getFriendsModalTaipei1221SlotInfo(nowTs = Date.now()) {
+    const taipeiMs = nowTs + 8 * 3600 * 1000;
+    const d = new Date(taipeiMs);
+    const y = d.getUTCFullYear();
+    const m = String(d.getUTCMonth() + 1).padStart(2, '0');
+    const day = String(d.getUTCDate()).padStart(2, '0');
+    const hour = d.getUTCHours();
+
+    if (hour < 12) {
+        const yest = new Date(taipeiMs - 24 * 3600 * 1000);
+        const yy = yest.getUTCFullYear();
+        const ym = String(yest.getUTCMonth() + 1).padStart(2, '0');
+        const yd = String(yest.getUTCDate()).padStart(2, '0');
+        return {
+            slotKey: `${yy}-${ym}-${yd}_2100`,
+            slotStartTs: Date.UTC(yy, Number(ym) - 1, Number(yd), 21 - 8, 0, 0, 0),
+            nextUpdateLabel: '12:00'
+        };
+    }
+    if (hour < 21) {
+        return {
+            slotKey: `${y}-${m}-${day}_1200`,
+            slotStartTs: Date.UTC(y, Number(m) - 1, Number(day), 12 - 8, 0, 0, 0),
+            nextUpdateLabel: '21:00'
+        };
+    }
+    return {
+        slotKey: `${y}-${m}-${day}_2100`,
+        slotStartTs: Date.UTC(y, Number(m) - 1, Number(day), 21 - 8, 0, 0, 0),
+        nextUpdateLabel: '12:00'
+    };
+}
 
 function switchFriendsModalLevelLbPage(page) {
     _friendsModalLevelPage = Number(page) === 2 ? 2 : 1;
@@ -1228,8 +1260,13 @@ window.switchFriendsModalCoopLbPage = switchFriendsModalCoopLbPage;
 
 function normalizeFriendsModalLbSnapshot(raw, nowTs = Date.now()) {
     if (!raw || typeof raw !== 'object') return null;
+    const slotInfo = getFriendsModalTaipei1221SlotInfo(nowTs);
     const updatedAt = Number(raw.updatedAt || 0);
-    if (updatedAt <= 0 || (nowTs - updatedAt) >= FRIENDS_MODAL_LB_TTL_MS) return null;
+    const matchesSlot = raw.slotKey
+        ? (String(raw.slotKey) === slotInfo.slotKey)
+        : (updatedAt > 0 && updatedAt >= slotInfo.slotStartTs);
+    if (!matchesSlot) return null;
+    if (!Array.isArray(raw.levelTop10) || !Array.isArray(raw.coopTop10)) return null;
     if (!Array.isArray(raw.levelTop10) || !Array.isArray(raw.coopTop10)) return null;
     const rawLevel = raw.levelTop10;
     const rawCoop = raw.coopTop10;
@@ -1239,7 +1276,7 @@ function normalizeFriendsModalLbSnapshot(raw, nowTs = Date.now()) {
     const hasValidCoopPairs = coopTop10.every(item => item && (item.nameA || item.pairKey));
     if (!hasValidCoopPairs) return null;
     if (levelTop10.length === 0 && coopTop10.length === 0) return null;
-    return { updatedAt, levelTop10, coopTop10 };
+    return { slotKey: String(raw.slotKey || getFriendsModalTaipei1221SlotInfo(nowTs).slotKey), updatedAt, levelTop10, coopTop10 };
 }
 
 async function fetchFriendsModalLeaderboards(forceRefresh = false) {
@@ -1380,7 +1417,9 @@ async function fetchFriendsModalLeaderboards(forceRefresh = false) {
         .sort((a, b) => (b.coopCount - a.coopCount) || (b.updatedAt - a.updatedAt))
         .slice(0, 10);
 
+    const curSlot = getFriendsModalTaipei1221SlotInfo(nowTs);
     const nextSnapshot = {
+        slotKey: curSlot.slotKey,
         updatedAt: nowTs,
         levelTop5: levelTop10.slice(0, 5),
         levelTop10,
@@ -1500,14 +1539,14 @@ async function renderFriendsModalLeaderboard() {
             <div class="p-3 rounded-2xl bg-[#fff8eb] border-2 border-[#6b4430] space-y-1.5">
                 <div class="text-xs font-black text-[#5a3e2b] flex items-center justify-between">
                     <span>🏆 等級排行榜前 10 名</span>
-                    <span class="text-[10px] font-bold text-[#8c6d53]">每 8 小時更新</span>
+                    <span class="text-[10px] font-bold text-[#8c6d53]">每日 12:00 / 21:00 更新</span>
                 </div>
                 <div class="space-y-1.5">${renderLevelRows(levelTop10, _friendsModalLevelPage)}</div>
             </div>
             <div class="p-3 rounded-2xl bg-[#fff0f3] border-2 border-[#6b4430] space-y-1.5">
                 <div class="text-xs font-black text-[#8f4452] flex items-center justify-between">
                     <span>💞 雙人同心排行榜前 10 名</span>
-                    <span class="text-[10px] font-bold text-[#8c6d53]">每 8 小時更新</span>
+                    <span class="text-[10px] font-bold text-[#8c6d53]">每日 12:00 / 21:00 更新</span>
                 </div>
                 <div class="space-y-1.5">${renderCoopRows(coopTop10, _friendsModalCoopPage)}</div>
             </div>

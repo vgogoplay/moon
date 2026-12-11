@@ -258,6 +258,7 @@
                 inset 0 0 0 1.5px rgba(218, 178, 108, 0.4);
         }
 
+
         @keyframes floatGentle {
             0%, 100% { transform: translateY(0px); }
             50% { transform: translateY(-4px); }
@@ -329,7 +330,7 @@
 
                 <!-- 右上：商店 / 賽跑 / 好友 -->
                 <div class="flex items-center gap-1.5 shrink-0">
-                    <button type="button" id="openCozyHouseHudBtn" style="display:none !important;" class="hidden" onclick="(function(){ const pid = String((window.farmState && window.farmState.playerId) || '').trim(); try { if (pid && pid !== '__GUEST_VIEWER__') window.name = JSON.stringify({ yuelao_farm_handoff_pid: pid, ts: Date.now() }); } catch(e){} window.location.href = (pid && pid !== '__GUEST_VIEWER__') ? ('restaurant.html?pid=' + encodeURIComponent(pid)) : 'restaurant.html'; })()" class="washi-square-btn" title="前往獨立頁面：參道結緣茶屋">
+                    <button type="button" id="openCozyHouseHudBtn" onclick="(function(){ const pid = String((window.farmState && window.farmState.playerId) || '').trim(); try { if (pid && pid !== '__GUEST_VIEWER__') window.name = JSON.stringify({ yuelao_farm_handoff_pid: pid, ts: Date.now() }); } catch(e){} window.location.href = (pid && pid !== '__GUEST_VIEWER__') ? ('restaurant.html?pid=' + encodeURIComponent(pid)) : 'restaurant.html'; })()" class="hidden washi-square-btn" title="前往獨立頁面：參道結緣茶屋">
                         <svg width="23" height="23" viewBox="0 0 32 32">
                             <path d="M3 12 L7 6 H25 L29 12 Z" fill="#e63946" stroke="#593a28" stroke-width="2.1" stroke-linejoin="round"/>
                             <path d="M3 12 Q7.3 16.5 11.6 12 Q16 16.5 20.3 12 Q24.6 16.5 29 12" fill="#fffdf8" stroke="#593a28" stroke-width="2"/>
@@ -731,26 +732,83 @@
                 <span class="text-xs font-black mt-0.5">寵物</span>
             </button>
 
-            <!-- 4. 回主頁 -->
-            <a href="../index.html" onclick="(function(e){ const pid = String((window.farmState && window.farmState.playerId) || '').trim(); if (pid && pid !== '__GUEST_VIEWER__') { e.preventDefault(); try { window.name = JSON.stringify({ yuelao_farm_handoff_pid: pid, ts: Date.now() }); } catch(err){} window.location.href = '../index.html?pid=' + encodeURIComponent(pid); } })(event)" class="washi-square-btn dock-3-btn" title="返回月老牽線主頁">
+            <!-- 4. 前往（點擊展開：茶屋 / 主頁） -->
+            <button type="button" onclick="openFarmGoNavModal()" class="washi-square-btn dock-3-btn" title="選擇前往茶屋或返回主頁">
                 <svg width="25" height="24" viewBox="0 0 32 32">
                     <path d="M4 11 H28 M7 15 H25 M10 15 V27 M22 15 V27 M16 11 V15" stroke="#d94854" stroke-width="3.2" stroke-linecap="round"/>
                     <path d="M3 10 Q16 13 29 10" fill="none" stroke="#593a28" stroke-width="2" stroke-linecap="round"/>
                 </svg>
-                <span class="text-xs font-black mt-0.5">回主頁</span>
-            </a>
+                <span class="text-xs font-black mt-0.5">前往</span>
+            </button>
         </div>
 
-        <!-- ==================== 純訪客模式底部導覽列（僅供觀賞，僅保留回主頁） ==================== -->
+        <!-- ==================== 純訪客模式底部導覽列（僅供觀賞，保留前往） ==================== -->
         <div id="farmGuestReadOnlyDock" class="hidden shrine-bottom-dock" style="grid-template-columns: 1fr; width: min(86vw, 220px);">
-            <a href="../index.html" onclick="(function(e){ const pid = String((window.farmState && window.farmState.playerId) || '').trim(); if (pid && pid !== '__GUEST_VIEWER__') { e.preventDefault(); try { window.name = JSON.stringify({ yuelao_farm_handoff_pid: pid, ts: Date.now() }); } catch(err){} window.location.href = '../index.html?pid=' + encodeURIComponent(pid); } })(event)" class="washi-square-btn dock-3-btn" title="返回月老牽線主頁">
+            <button type="button" onclick="openFarmGoNavModal()" class="washi-square-btn dock-3-btn" title="選擇前往茶屋或返回主頁">
                 <svg width="23" height="23" viewBox="0 0 32 32">
                     <path d="M4 11 H28 M7 15 H25 M10 15 V27 M22 15 V27 M16 11 V15" stroke="#d94854" stroke-width="3.2" stroke-linecap="round"/>
                     <path d="M3 10 Q16 13 29 10" fill="none" stroke="#593a28" stroke-width="2" stroke-linecap="round"/>
                 </svg>
-                <span class="text-xs font-black mt-0.5">回主頁</span>
-            </a>
+                <span class="text-xs font-black mt-0.5">前往</span>
+            </button>
         </div>
+
+        <!-- ==================== 前往選擇彈窗（茶屋 / 主頁） ==================== -->
+        <div id="farmGoNavModal" onclick="if(event.target===this) closeFarmGoNavModal()" class="hidden fixed inset-0 bg-black/50 backdrop-blur-xs z-50 flex items-center justify-center p-4">
+            <div class="shrine-modal-card max-w-xs w-full overflow-hidden" onclick="event.stopPropagation()">
+                <div class="bg-gradient-to-r from-[#ffe6ec] to-[#f8e7c8] border-b-3 border-[#6b4430] px-5 py-3 flex items-center justify-between">
+                    <h3 class="font-jp-serif font-black text-base text-[#5a3e2b]">🧭 選擇前往目的地</h3>
+                    <button type="button" onclick="closeFarmGoNavModal()" class="text-[#5a3e2b] hover:text-black font-black text-lg">✕</button>
+                </div>
+                <div class="p-4 grid grid-cols-2 gap-3">
+                    <button type="button" onclick="navigateFromGardenTo('teahouse')"
+                        class="p-3.5 rounded-2xl bg-gradient-to-b from-[#fffdf8] to-[#f8e7c8] hover:from-[#fff5e4] hover:to-[#f2d6a6] border-2.5 border-[#6b4430] flex flex-col items-center justify-center gap-1.5 shadow-sm transition active:scale-95">
+                        <span class="text-2xl leading-none">🍵</span>
+                        <span class="font-jp-serif text-sm font-black text-[#5a3e2b]">茶屋</span>
+                        <span class="text-[10px] font-bold text-[#8c5a3c]">經營結緣茶屋</span>
+                    </button>
+                    <button type="button" onclick="navigateFromGardenTo('home')"
+                        class="p-3.5 rounded-2xl bg-gradient-to-b from-[#fff5f7] to-[#ffdbe4] hover:from-[#ffe8ed] hover:to-[#ffc6d4] border-2.5 border-[#6b4430] flex flex-col items-center justify-center gap-1.5 shadow-sm transition active:scale-95">
+                        <span class="text-2xl leading-none">⛩️</span>
+                        <span class="font-jp-serif text-sm font-black text-[#8f4452]">主頁</span>
+                        <span class="text-[10px] font-bold text-[#a84a5c]">返回月老神社</span>
+                    </button>
+                </div>
+            </div>
+        </div>
+        <script>
+            function openFarmGoNavModal() {
+                const m = document.getElementById('farmGoNavModal');
+                if (m) m.classList.remove('hidden');
+            }
+            function closeFarmGoNavModal() {
+                const m = document.getElementById('farmGoNavModal');
+                if (m) m.classList.add('hidden');
+            }
+            function navigateFromGardenTo(dest) {
+                closeFarmGoNavModal();
+                const pid = String((window.farmState && window.farmState.playerId) || '').trim();
+                const nick = String((window.farmState && window.farmState.nickname) || '').trim();
+                const hasValidPid = Boolean(pid && pid !== '__GUEST_VIEWER__');
+                if (hasValidPid) {
+                    try {
+                        window.name = JSON.stringify({
+                            yuelao_farm_handoff_pid: pid,
+                            yuelao_farm_handoff_nick: nick,
+                            ts: Date.now()
+                        });
+                    } catch (err) {}
+                }
+                if (dest === 'teahouse') {
+                    window.location.href = hasValidPid ? ('restaurant.html?pid=' + encodeURIComponent(pid)) : 'restaurant.html';
+                } else {
+                    window.location.href = hasValidPid ? ('../index.html?pid=' + encodeURIComponent(pid)) : '../index.html';
+                }
+            }
+            window.openFarmGoNavModal = openFarmGoNavModal;
+            window.closeFarmGoNavModal = closeFarmGoNavModal;
+            window.navigateFromGardenTo = navigateFromGardenTo;
+        </script>
     </div>
 
     <!-- ==================== 彈窗 1：選擇花種播種視窗（點擊空花盆自動跳出） ==================== -->

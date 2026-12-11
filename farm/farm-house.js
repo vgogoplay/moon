@@ -20,6 +20,7 @@ const RS_GRID_EXPANSIONS = [
 const RS_COOP_NODE = 'yuelao_streets_coop_cafes';
 const RS_COOP_INVITES_NODE = 'yuelao_streets_coop_invites';
 const RS_COOP_LOCKS_NODE = 'yuelao_streets_coop_locks';
+const RS_COOP_UNLOCK_LV = 4;
 
 const RS_ASSET_BASE = 'assets/shrine-teahouse';
 const RS_ASSET_VER = '?v=20261209v5';
@@ -2080,7 +2081,12 @@ function rsPickWeightedCustomerProfile(curStage) {
 
 function rsSpawnNewCustomer(ctx) {
     const gridSize = rsGetGridSize(ctx);
-    const stageCap = ctx.stageInfo.current.maxGuests + Math.max(0, gridSize - RS_BASE_GRID_SIZE);
+    const baseMaxGuests = ctx.stageInfo.current.maxGuests + Math.max(0, gridSize - RS_BASE_GRID_SIZE);
+    // 動態客人上限波動：依據基礎上限給予 +0 ~ +2 人的動態客流彈性（例如階段一 2~4 人、階段二 4~6 人、階段三 6~8 人、階段四 8~10 人）
+    const nowSlot10m = Math.floor(Date.now() / 600000);
+    const waveSeed = Math.abs(Math.sin(nowSlot10m * 12.9898 + ctx.stageInfo.current.stage * 78.233));
+    const dynamicBonus = waveSeed < 0.34 ? 0 : (waveSeed < 0.72 ? 1 : 2);
+    const stageCap = baseMaxGuests + dynamicBonus;
     const activeCount = rsRestaurantSim.guests.filter(g => g.state !== 'leaving').length;
     if (activeCount >= stageCap) return;
 
@@ -4142,8 +4148,12 @@ function renderRestaurantStreetsMainStage() {
                 </div>
 
                 <div class="pt-2 mt-2 border-t border-dashed border-[#D9C3B8] space-y-2 text-xs">
+                    ${(() => {
+                        const myPersonalLv = rsGetStageInfoByExp((ctx.personalCafe && ctx.personalCafe.exp) || 0).lv;
+                        const isCoopUnlocked = myPersonalLv >= RS_COOP_UNLOCK_LV;
+                        return `
                     <div class="flex flex-wrap items-center justify-between gap-2">
-                        <span class="font-jp-serif text-[11px] font-black text-[#D94E4F]">💞 雙人合夥店（獨立店面・共用等級與金幣・獨立進榜）</span>
+                        <span class="font-jp-serif text-[11px] font-black text-[#D94E4F]">💞 雙人合夥店（茶屋 Lv.${RS_COOP_UNLOCK_LV} 解鎖・共用等級與金幣・獨立進榜）</span>
                         <div class="flex items-center gap-1.5">
                             <button type="button" onclick="rsSwitchMode('personal')" class="shrine-wood-tab-btn px-3 py-1 text-xs font-bold ${rsActiveMode === 'personal' ? 'is-active' : ''}">個人門店</button>
                             ${rsMyCoopLock && rsMyCoopLock.roomId ? `
@@ -4151,20 +4161,26 @@ function renderRestaurantStreetsMainStage() {
                                     💞 進入雙人店（搭檔：${escapeHtml(rsMyCoopLock.partnerName)}）
                                 </button>
                             ` : `
-                                <span class="px-2.5 py-1 rounded-xl bg-[#F8EFEA] border border-[#C9AD9E] text-[11px] font-bold text-[#7A6563]">尚未配對開店</span>
+                                <span class="px-2.5 py-1 rounded-xl bg-[#F8EFEA] border border-[#C9AD9E] text-[11px] font-bold text-[#7A6563]">
+                                    ${isCoopUnlocked ? '尚未配對開店' : `🔒 需個人茶屋 Lv.${RS_COOP_UNLOCK_LV} 解鎖（目前 Lv.${myPersonalLv}）`}
+                                </span>
                             `}
                         </div>
                     </div>
 
                     ${rsIncomingCoopInvites.length > 0 ? `
                         <div class="p-2 rounded-xl bg-[#FFF5F5] border border-[#D94E4F]/50 space-y-1.5">
-                            <div class="font-black text-[#D94E4F]">💌 收到的雙人開店邀請（接受後立即以 Lv.1・$100 開店）：</div>
+                            <div class="font-black text-[#D94E4F]">💌 收到的雙人開店邀請（需個人茶屋達 Lv.${RS_COOP_UNLOCK_LV} 方可接受）：</div>
                             ${rsIncomingCoopInvites.map(inv => `
                                 <div class="flex items-center justify-between gap-2 bg-white px-2.5 py-1.5 rounded-lg border border-[#E5D3CE]">
                                     <span class="font-bold text-[#382826]">好友 <strong>${escapeHtml(inv.fromName)}</strong> 邀請你一起開設雙人店</span>
                                     <div class="flex items-center gap-1.5 shrink-0">
-                                        <button type="button" onclick="rsRespondCoopInvite('${escapeHtml(inv.fromId)}', true)"
-                                            class="px-2.5 py-1 rounded-lg bg-[#D94E4F] text-white font-black text-[11px]">✓ 接受開店</button>
+                                        ${isCoopUnlocked ? `
+                                            <button type="button" onclick="rsRespondCoopInvite('${escapeHtml(inv.fromId)}', true)"
+                                                class="px-2.5 py-1 rounded-lg bg-[#D94E4F] text-white font-black text-[11px]">✓ 接受開店</button>
+                                        ` : `
+                                            <span class="px-2 py-0.5 rounded-lg bg-amber-100 text-amber-900 font-black text-[10px]">🔒 需 Lv.${RS_COOP_UNLOCK_LV}</span>
+                                        `}
                                         <button type="button" onclick="rsRespondCoopInvite('${escapeHtml(inv.fromId)}', false)"
                                             class="px-2 py-1 rounded-lg bg-[#F8EFEA] border border-[#8C5A3C] text-[#382826] font-bold text-[11px]">婉拒</button>
                                     </div>
@@ -4177,9 +4193,13 @@ function renderRestaurantStreetsMainStage() {
                         <div class="p-2 rounded-xl bg-[#ECFDF5] border border-[#16A34A]/40 text-[11px] font-bold text-[#166534]">
                             ✅ 已與 <strong>${escapeHtml(rsMyCoopLock.partnerName)}</strong> 綁定雙人合夥店（每人同時僅限 1 間雙人店，無法再與其他好友互邀；雙方即時共用等級與金幣）。
                         </div>
+                    ` : (!isCoopUnlocked ? `
+                        <div class="p-2.5 rounded-xl bg-amber-50/90 border border-amber-300 text-[11px] font-bold text-amber-900">
+                            🔒 <strong>雙人合作夥伴尚未解鎖：</strong>個人茶屋等級需達到 <strong>Lv.${RS_COOP_UNLOCK_LV}</strong>（目前 <strong>Lv.${myPersonalLv}</strong>）才能解鎖雙人店功能並向好友申請合夥開店喔！
+                        </div>
                     ` : `
                         <div class="p-2 rounded-xl bg-[#FFFDFB] border border-[#E5D3CE] flex flex-wrap items-center justify-between gap-2">
-                            <span class="text-[11px] font-bold text-[#7A6563]">邀請好友一起開店（僅限尚未開雙人店的好友）：</span>
+                            <span class="text-[11px] font-bold text-[#7A6563]">邀請好友一起開店（雙方皆需達 Lv.${RS_COOP_UNLOCK_LV} 且尚未開雙人店）：</span>
                             ${friends.length > 0 ? `
                                 <div class="flex items-center gap-1.5">
                                     <select id="rsCoopInviteFriendSelect" class="px-2.5 py-1 rounded-xl bg-white border border-[#8C5A3C] text-xs font-bold text-[#382826]">
@@ -4187,12 +4207,13 @@ function renderRestaurantStreetsMainStage() {
                                     </select>
                                     <button type="button" onclick="(function(){ const el = document.getElementById('rsCoopInviteFriendSelect'); if (el && el.value) rsSendCoopInvite(el.value); })()"
                                         class="shrine-omamori-btn px-3 py-1 rounded-xl bg-gradient-to-b from-[#E85D5E] to-[#D94E4F] border border-[#73472E] text-white font-black text-xs">
-                                        💌 發送開店邀請
+                                        💌 申請雙人合夥
                                     </button>
                                 </div>
                             ` : `<span class="text-[11px] font-bold text-[#B45309]">尚無可邀請的好友（可先在主頁結緣或用測試面板新增好友）</span>`}
                         </div>
-                    `}
+                    `)}`;
+                    })()}
                 </div>
             `;
         }
@@ -4212,8 +4233,12 @@ function renderRestaurantStreetsMainStage() {
                     <span class="font-bold text-[#382826]">好友 <strong>${escapeHtml(rsIncomingCoopInvites[0].fromName)}</strong> 邀請你一起開設雙人店（初始 Lv.1・金幣 $100）！</span>
                 </div>
                 <div class="flex items-center gap-1.5">
-                    <button type="button" onclick="rsRespondCoopInvite('${escapeHtml(rsIncomingCoopInvites[0].fromId)}', true)"
-                        class="px-2.5 py-1 rounded-full bg-[#D94E4F] text-white text-[11px] font-black">✓ 接受開店</button>
+                    ${rsGetStageInfoByExp((ctx.personalCafe && ctx.personalCafe.exp) || 0).lv >= RS_COOP_UNLOCK_LV ? `
+                        <button type="button" onclick="rsRespondCoopInvite('${escapeHtml(rsIncomingCoopInvites[0].fromId)}', true)"
+                            class="px-2.5 py-1 rounded-full bg-[#D94E4F] text-white text-[11px] font-black">✓ 接受開店</button>
+                    ` : `
+                        <span class="px-2.5 py-1 rounded-full bg-amber-100 border border-amber-300 text-amber-900 text-[10px] font-black">🔒 需個人茶屋 Lv.${RS_COOP_UNLOCK_LV} 才可接受</span>
+                    `}
                     <button type="button" onclick="rsRespondCoopInvite('${escapeHtml(rsIncomingCoopInvites[0].fromId)}', false)"
                         class="px-2 py-1 rounded-full bg-white border border-[#8C5A3C] text-[#382826] text-[11px] font-bold">婉拒</button>
                 </div>
@@ -5500,12 +5525,36 @@ async function rsSendCoopInvite(targetFriendId) {
     const targetId = String(targetFriendId || '').trim();
     if (!myId || !targetId || myId === targetId) return;
 
+    const myPersonalCafe = rsGetPersonalCafeDoc();
+    const myLv = rsGetStageInfoByExp((myPersonalCafe && myPersonalCafe.exp) || 0).lv;
+    if (myLv < RS_COOP_UNLOCK_LV) {
+        showFarmToast(
+            `🔒 需茶屋 Lv.${RS_COOP_UNLOCK_LV} 才可申請`,
+            `你的個人茶屋目前為 Lv.${myLv}，需先升級至 Lv.${RS_COOP_UNLOCK_LV} 才能解鎖雙人合作夥伴並向好友發送申請喔！`
+        );
+        return;
+    }
+
     const friends = rsGetFriendsList();
     const targetFriend = friends.find(f => String(f.id) === targetId);
     if (!targetFriend) {
         showFarmToast('⚠️ 僅限邀請好友', '只能邀請你的七日紅線好友一起開設雙人合夥店！');
         return;
     }
+
+    // 檢查對方好友的個人茶屋是否也已達 Lv.4
+    try {
+        const targetFarm = await fbGet(`${FARM_ROOT_NODE}/${targetId}`);
+        const targetCafeExp = Number((targetFarm && targetFarm.streetsCafe && targetFarm.streetsCafe.exp) || 0);
+        const targetLv = rsGetStageInfoByExp(targetCafeExp).lv;
+        if (targetLv < RS_COOP_UNLOCK_LV) {
+            showFarmToast(
+                `🔒 對方尚未達 Lv.${RS_COOP_UNLOCK_LV}`,
+                `好友「${targetFriend.nickname}」的個人茶屋目前為 Lv.${targetLv}，需雙方皆達 Lv.${RS_COOP_UNLOCK_LV} 才能申請雙人合夥開店喔！`
+            );
+            return;
+        }
+    } catch (e) { /* ignore */ }
 
     await rsRefreshCoopMetaState(true);
 
@@ -5568,6 +5617,17 @@ async function rsRespondCoopInvite(fromId, accept) {
         rsIncomingCoopInvites = rsIncomingCoopInvites.filter(x => x.fromId !== inviterId);
         renderRestaurantStreetsMainStage();
         showFarmToast('已婉拒邀請', `已婉拒「${inviterName}」的雙人開店邀請。`);
+        return;
+    }
+
+    // 接受前檢查自身個人茶屋是否已達 Lv.4 解鎖門檻
+    const myPersonalCafeForAccept = rsGetPersonalCafeDoc();
+    const myLvForAccept = rsGetStageInfoByExp((myPersonalCafeForAccept && myPersonalCafeForAccept.exp) || 0).lv;
+    if (myLvForAccept < RS_COOP_UNLOCK_LV) {
+        showFarmToast(
+            `🔒 需茶屋 Lv.${RS_COOP_UNLOCK_LV} 才可開啟雙人店`,
+            `你的個人茶屋目前為 Lv.${myLvForAccept}，需先升級至 Lv.${RS_COOP_UNLOCK_LV} 才能接受雙人合作夥伴邀請喔！`
+        );
         return;
     }
 

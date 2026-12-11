@@ -42,7 +42,7 @@
             <div class="flex flex-wrap items-center justify-between gap-2 border-b border-amber-100 pb-3">
                 <div>
                     <span class="text-[11px] tracking-[0.18em] text-[#c96a7b] font-serif-jp block">PROJECT ARCHITECTURE</span>
-                    <h2 class="text-base md:text-lg font-bold font-serif-jp text-[#8f4452]">🗂️ 全專案模組化檔案架構紀錄（共 51 檔）</h2>
+                    <h2 class="text-base md:text-lg font-bold font-serif-jp text-[#8f4452]">🗂️ 全專案模組化檔案架構紀錄（共 53 檔）</h2>
                 </div>
                 <span class="text-[11px] px-2.5 py-1 rounded-full bg-amber-50 border border-amber-200 text-amber-900 font-bold">
                     純靜態依序載入架構・已完成 4 階段拆分優化
@@ -80,22 +80,24 @@
 │   ├── state.js                         # 前台狀態管理與本機儲存協調
 │   └── wishes.js                        # 紅線祈願牆與即時緣分動態牆
 │
-├── backend-*.html                       # 🛠️ 後台各分頁入口（共 7 支）
+├── backend-*.html                       # 🛠️ 後台各分頁入口（共 8 支）
 │   ├── backend.html                     # 會員列表與系統設定（載入 matching + matching-manual + roster）
 │   ├── backend-home.html                # 後台純文字首頁（0 資料庫下載流量 ＋ 本架構紀錄）
 │   ├── backend-activities.html          # 活動管理與人數統計
 │   ├── backend-chats.html               # 玩家聊天紀錄查詢
 │   ├── backend-forum.html               # 討論區管理與公告 ＋ 御花園賽跑／庭園微調／低等級發錢
+│   ├── backend-teahouse.html            # 🍵 茶屋管理（等級排行榜 ＋ 玩家茶屋數值查詢與微調）
 │   ├── backend-ops.html                 # 信件・動態牆・禁止字眼與維護測試工具
 │   └── backend-logs.html                # 操作與防護日誌
 │
-├── backend/                             # ⚙️ 後台邏輯模組（共 13 支）
+├── backend/                             # ⚙️ 後台邏輯模組（共 14 支）
 │   ├── activity-stats.js                # 活動報名與配對成功／失敗統計
 │   ├── admin-shrine.js                  # 月老籤詩與神明管理
 │   ├── chats.js                         # 聊天紀錄檢索與清理
 │   ├── custom-activities.js             # 第 2 種自定義專屬活動管理
 │   ├── forum.js                         # 討論區官方公告、文章索引分頁與留言管理
 │   ├── forum-farm-admin.js              # 御花園寵物賽跑手動結算、浮動權重表、玩家庭園微調與低等級發錢
+│   ├── teahouse-admin.js                # 🍵 茶屋等級排行榜檢視與玩家茶屋數值查詢／微調引擎
 │   ├── layout.js                        # 後台共用左側選單與管理員登入驗證
 │   ├── logs.js                          # 解除配對、祈願牆與系統防護日誌
 │   ├── matching.js                      # 核心配對演算引擎、多維權重計分與階梯條件回退

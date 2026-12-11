@@ -39,6 +39,7 @@ function getCurrentAdminPageKey() {
     if (path.includes('backend-activities')) return 'activities';
     if (path.includes('backend-chats')) return 'chats';
     if (path.includes('backend-forum')) return 'forum';
+    if (path.includes('backend-teahouse')) return 'teahouse';
     if (path.includes('backend-ops')) return 'ops';
     if (path.includes('backend-logs')) return 'logs';
     return 'member';
@@ -79,6 +80,13 @@ function renderAdminSharedShell() {
             icon: '💬',
             label: '玩家聊天紀錄查詢',
             sub: '配對房間・對話內容查核'
+        },
+        {
+            key: 'teahouse',
+            href: 'backend-teahouse.html',
+            icon: '🍵',
+            label: '茶屋管理與排行',
+            sub: '等級排行榜・數值查詢微調'
         },
         {
             key: 'forum',

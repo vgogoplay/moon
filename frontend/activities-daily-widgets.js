@@ -196,6 +196,37 @@ function openShrineGardenPortal(targetVisitOwnerId = '', targetVisitOwnerName = 
 }
 window.openShrineGardenPortal = openShrineGardenPortal;
 
+// 跳轉至結緣茶屋：帶入目前玩家身分並進入 farm/restaurant.html
+function openTeahousePortal() {
+    const myPid = (typeof appState !== 'undefined' && appState && appState.playerId) ? String(appState.playerId).trim() : '';
+    const myNick = (typeof appState !== 'undefined' && appState && appState.profile && appState.profile.nickname)
+        ? String(appState.profile.nickname).trim()
+        : '';
+
+    const handoffPayload = {
+        yuelao_farm_handoff_pid: myPid,
+        yuelao_farm_handoff_nick: myNick,
+        yuelao_farm_guest: myPid ? '' : '1',
+        ts: Date.now()
+    };
+
+    try {
+        if (myPid) {
+            sessionStorage.setItem('yuelao_tab_player_id', myPid);
+        } else {
+            sessionStorage.removeItem('yuelao_tab_player_id');
+        }
+        sessionStorage.setItem('yuelao_farm_handoff_payload', JSON.stringify(handoffPayload));
+    } catch (e) {}
+
+    try {
+        window.name = JSON.stringify(handoffPayload);
+    } catch (e) {}
+
+    window.location.href = myPid ? ('farm/restaurant.html?pid=' + encodeURIComponent(myPid)) : 'farm/restaurant.html';
+}
+window.openTeahousePortal = openTeahousePortal;
+
 const SHRINE_LEADERBOARD_8H_CACHE_KEY = 'yuelao_shrine_leaderboard_8h_v2';
 const SHRINE_LEADERBOARD_CLOUD_NODE = 'yuelao_farm_leaderboard_8h';
 let currentShrineLeaderboardMode = 'level'; // 'level' (等級榜) | 'coop' (雙人榜)
@@ -212,8 +243,8 @@ function syncShrineRankTabButtonsUI(mode) {
     if (coopBtn) coopBtn.className = (mode === 'coop') ? activeCls : inactiveCls;
     if (updateLabelEl) {
         updateLabelEl.innerHTML = (mode === 'coop')
-            ? '<span class="text-[#8f4452] font-bold mr-1">💞同心花盆</span>🕒 每 8 小時更新'
-            : '🕒 每 8 小時更新';
+            ? '<span class="text-[#8f4452] font-bold mr-1">💞同心花盆</span>🕒 每日 12:00 / 21:00 更新'
+            : '🕒 每日 12:00 / 21:00 更新';
     }
 }
 
@@ -241,7 +272,7 @@ function switchShrineGardenLeaderboardPage(page) {
 }
 window.switchShrineGardenLeaderboardPage = switchShrineGardenLeaderboardPage;
 
-// 取得台灣時間（UTC+8）每 8 小時時段識別碼（00:00 / 08:00 / 16:00 更新）
+// 取得台灣時間（UTC+8）每日 12:00 / 21:00 自動更新時段識別碼
 function getTaipei8HourSlotInfo() {
     const taipeiMs = Date.now() + 8 * 3600 * 1000;
     const d = new Date(taipeiMs);
@@ -249,13 +280,29 @@ function getTaipei8HourSlotInfo() {
     const m = String(d.getUTCMonth() + 1).padStart(2, '0');
     const day = String(d.getUTCDate()).padStart(2, '0');
     const hour = d.getUTCHours();
-    const slotIndex = Math.floor(hour / 8); // 0: 00~07, 1: 08~15, 2: 16~23
-    const slotStartHour = String(slotIndex * 8).padStart(2, '0');
-    const nextHour = slotIndex === 2 ? '00' : String((slotIndex + 1) * 8).padStart(2, '0');
+
+    if (hour < 12) {
+        const yest = new Date(taipeiMs - 24 * 3600 * 1000);
+        const yy = yest.getUTCFullYear();
+        const ym = String(yest.getUTCMonth() + 1).padStart(2, '0');
+        const yd = String(yest.getUTCDate()).padStart(2, '0');
+        return {
+            slotKey: `${yy}-${ym}-${yd}_2100`,
+            slotStartLabel: '21:00',
+            nextUpdateLabel: '12:00'
+        };
+    }
+    if (hour < 21) {
+        return {
+            slotKey: `${y}-${m}-${day}_1200`,
+            slotStartLabel: '12:00',
+            nextUpdateLabel: '21:00'
+        };
+    }
     return {
-        slotKey: `${y}-${m}-${day}_S${slotIndex}`,
-        slotStartLabel: `${slotStartHour}:00`,
-        nextUpdateLabel: `${nextHour}:00`
+        slotKey: `${y}-${m}-${day}_2100`,
+        slotStartLabel: '21:00',
+        nextUpdateLabel: '12:00'
     };
 }
 

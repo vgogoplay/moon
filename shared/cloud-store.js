@@ -2022,6 +2022,7 @@ const CloudSync = {
             if (p.includes('backend-activities')) return 'activities';
             if (p.includes('backend-chats')) return 'chats';
             if (p.includes('backend-forum')) return 'forum';
+            if (p.includes('backend-teahouse')) return 'teahouse';
             if (p.includes('backend-ops')) return 'ops';
             if (p.includes('backend-logs')) return 'logs';
         }
@@ -2035,6 +2036,9 @@ const CloudSync = {
         }
         if (key === 'forum') {
             return []; // 討論區管理頁：不下載全站會員資料，改由討論區模組按需讀取輕量索引
+        }
+        if (key === 'teahouse') {
+            return []; // 茶屋管理頁：改由茶屋管理模組按需讀取輕量索引與雙人店節點
         }
         if (key === 'member') {
             return [USERS_KEY, SYSTEM_STATE_KEY, FORCE_KEY, UNMATCHED_PAIRS_CLOUD_NODE, ID_COUNTER_KEY, CUSTOM_ACTIVITIES_KEY];

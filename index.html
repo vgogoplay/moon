@@ -24,7 +24,8 @@
 </head>
 <body class="pb-28 md:pb-28">
     <!-- 已停止櫻花飄落動畫 -->
-    <style>#sakuraContainer, .sakura-petal, .sakura-bg { display: none !important; animation: none !important; }</style>
+    <style>#sakuraContainer, .sakura-petal, .sakura-bg { display: none !important; animation: none !important; }
+</style>
 
     <!-- 頂部品牌與狀態列（含首頁第 1～3 層固定快速導覽列，往下滑動永遠固定在頂部） -->
     <header class="sticky top-0 z-30 glass-header px-3 py-2">
@@ -61,9 +62,9 @@
                         <span id="topLuckyNumDot" class="hidden w-1.5 h-1.5 sm:w-2 sm:h-2 rounded-full bg-rose-500 shrink-0"></span>
                         <span class="truncate">🔢 幸運數字</span>
                     </button>
-                    <button type="button" onclick="closeBottomMoreMenu(); openShrineGardenPortal();" data-top-tab="shrine-garden"
+                    <button type="button" onclick="openPlaygroundZoneMenu(event)" data-top-tab="shrine-garden"
                         class="px-1.5 sm:px-2 py-1.5 rounded-full bg-gradient-to-r from-emerald-50 via-pink-50 to-amber-50 hover:from-emerald-100 hover:to-pink-100 border-2 border-[#c96a7b]/70 text-[#7a2e3d] text-[10px] sm:text-[13px] font-extrabold tracking-tight sm:tracking-wide shadow-sm transition truncate active:scale-95">
-                        🌱 御花園
+                        🎮 遊樂區
                     </button>
                     <button type="button" onclick="closeBottomMoreMenu(); switchTab('forum');" data-top-tab="forum"
                         class="px-1.5 sm:px-2 py-1.5 rounded-full bg-gradient-to-r from-rose-50 via-pink-50 to-amber-50 hover:from-pink-100 hover:to-rose-100 border-2 border-[#c96a7b]/70 text-[#7a2e3d] text-[10px] sm:text-[13px] font-extrabold tracking-tight sm:tracking-wide shadow-sm transition truncate active:scale-95">
@@ -339,7 +340,7 @@
                     </div>
                 </div>
 
-                <!-- 切換分頁：🌱 御花園排行榜（等級榜 ＆ 雙人榜 ＆ 本週活動） -->
+                <!-- 切換分頁：🌱 御花園排行榜（等級榜 ＆ 雙人榜） -->
                 <div id="dailyShrineGardenPanel" class="hidden flex-1 flex flex-col justify-between space-y-2.5 pt-1">
                     <div class="flex flex-wrap items-center justify-between gap-1.5">
                         <div class="inline-flex items-center gap-1 bg-pink-50/90 p-1 rounded-full border border-pink-200" role="group" aria-label="切換御花園榜單">
@@ -351,21 +352,12 @@
                                 class="text-[11px] px-2.5 sm:px-3 py-0.5 rounded-full bg-transparent text-[#8f4452] font-bold hover:bg-white/80 transition cursor-pointer">
                                 💞 雙人榜
                             </button>
-                            <button type="button" id="shrineRankTabBtn_weekly" onclick="switchShrineGardenLeaderboardMode('weekly')"
-                                class="text-[11px] px-2.5 sm:px-3 py-0.5 rounded-full bg-transparent text-[#8f4452] font-bold hover:bg-white/80 transition cursor-pointer">
-                                🏆 本週活動
-                            </button>
                         </div>
-                        <span id="shrineRankUpdateLabel" class="text-[10px] text-gray-400">🕒 每 8 小時更新</span>
+                        <span id="shrineRankUpdateLabel" class="text-[10px] text-gray-400">🕒 每日 12:00 / 21:00 更新</span>
                     </div>
                     <div id="dailyShrineGardenRankBody" class="space-y-2">
                         <div class="p-3 rounded-2xl bg-pink-50/70 border border-pink-100 text-center text-xs text-gray-500">
                             ⏳ 讀取御花園排行榜中...
-                        </div>
-                    </div>
-                    <div id="dailyWeeklyEventRankBody" class="hidden space-y-2">
-                        <div class="p-3 rounded-2xl bg-amber-50/70 border border-amber-200 text-center text-xs text-gray-500">
-                            ⏳ 讀取本週寵物大賽排名中...
                         </div>
                     </div>
                     <button type="button" id="enterMyShrineGardenBtn" onclick="openShrineGardenPortal()"
@@ -711,10 +703,10 @@
             </span>
             <span class="text-[11px] text-[#c96a7b] font-semibold">選號碼即配對</span>
         </button>
-        <button type="button" onclick="closeBottomMoreMenu(); openShrineGardenPortal();"
+        <button type="button" onclick="openPlaygroundZoneMenu(event);"
             class="w-full flex items-center justify-between gap-2 px-3.5 py-2.5 rounded-xl hover:bg-pink-50 text-[#6e3a43] text-xs sm:text-sm font-bold transition text-left">
-            <span class="flex items-center gap-2.5"><span class="text-base">🌱</span><span>御花園</span></span>
-            <span class="text-[11px] text-[#c96a7b] font-semibold">澆水拜訪拿菜</span>
+            <span class="flex items-center gap-2.5"><span class="text-base">🎮</span><span>遊樂區</span></span>
+            <span class="text-[11px] text-[#c96a7b] font-semibold">御花園・結緣茶屋</span>
         </button>
         <button type="button" onclick="closeBottomMoreMenu(); switchTab('wishes');" data-more-tab="wishes"
             class="w-full flex items-center justify-between gap-2 px-3.5 py-2.5 rounded-xl hover:bg-pink-50 text-[#6e3a43] text-xs sm:text-sm font-bold transition text-left">
@@ -725,6 +717,31 @@
             </span>
             <span class="text-[11px] text-[#c96a7b] font-semibold">寫題目挑對象</span>
         </button>
+    </div>
+
+    <!-- 🎮 遊樂區選擇彈窗（御花園 / 茶屋） -->
+    <div id="playgroundZoneBackdrop" onclick="closePlaygroundZoneMenu()" class="hidden fixed inset-0 z-[75] bg-black/35 backdrop-blur-xs"></div>
+    <div id="playgroundZoneModal" onclick="if(event.target===this) closePlaygroundZoneMenu()" class="hidden fixed inset-0 z-[80] flex items-center justify-center p-4">
+        <div class="glass-card max-w-xs w-full rounded-3xl border-2 border-pink-200 bg-white/95 p-5 shadow-2xl space-y-4" onclick="event.stopPropagation()">
+            <div class="flex items-center justify-between border-b border-pink-100 pb-2.5">
+                <h3 class="text-base font-bold font-serif-jp text-[#8f4452]">🎮 選擇遊樂區</h3>
+                <button type="button" onclick="closePlaygroundZoneMenu()" class="text-gray-400 hover:text-gray-700 text-lg leading-none">✕</button>
+            </div>
+            <div class="grid grid-cols-2 gap-3">
+                <button type="button" onclick="closePlaygroundZoneMenu(); openShrineGardenPortal();"
+                    class="p-3.5 rounded-2xl bg-gradient-to-b from-emerald-50 to-pink-50 hover:from-emerald-100 hover:to-pink-100 border-2 border-pink-200 flex flex-col items-center justify-center gap-1.5 shadow-xs transition active:scale-95">
+                    <span class="text-2xl leading-none">🌱</span>
+                    <span class="text-sm font-extrabold font-serif-jp text-[#5a3e2b]">御花園</span>
+                    <span class="text-[10px] font-semibold text-[#c96a7b]">種花拜訪養寵</span>
+                </button>
+                <button type="button" onclick="closePlaygroundZoneMenu(); if(typeof openTeahousePortal==='function') openTeahousePortal();"
+                    class="p-3.5 rounded-2xl bg-gradient-to-b from-amber-50 to-rose-50 hover:from-amber-100 hover:to-rose-100 border-2 border-pink-200 flex flex-col items-center justify-center gap-1.5 shadow-xs transition active:scale-95">
+                    <span class="text-2xl leading-none">🍵</span>
+                    <span class="text-sm font-extrabold font-serif-jp text-[#8f4452]">茶屋</span>
+                    <span class="text-[10px] font-semibold text-[#b45309]">經營結緣茶屋</span>
+                </button>
+            </div>
+        </div>
     </div>
 
     <!-- 底部導航列（4 欄：首頁 / 討論區 / 好友清單 / 功能列表） -->
@@ -1492,241 +1509,29 @@
         })();
     </script>
     <script>
-        (function initWeeklyEventLeaderboardExtension() {
-            const PET_RACE_DB_URL = 'https://moon-8b627-default-rtdb.asia-southeast1.firebasedatabase.app/yuelao_pet_race.json';
-            let weeklyRaceCache = { data: null, loadedAt: 0, loading: false };
-            let isWeeklyTabActive = false;
-
-            function escapeWeeklyHtml(str) {
-                return String(str ?? '')
-                    .replace(/&/g, '&amp;')
-                    .replace(/</g, '&lt;')
-                    .replace(/>/g, '&gt;')
-                    .replace(/"/g, '&quot;')
-                    .replace(/'/g, '&#39;');
+        function openPlaygroundZoneMenu(e) {
+            if (e && typeof e.stopPropagation === 'function') e.stopPropagation();
+            if (typeof closeBottomMoreMenu === 'function') closeBottomMoreMenu();
+            const bd = document.getElementById('playgroundZoneBackdrop');
+            const md = document.getElementById('playgroundZoneModal');
+            if (bd) bd.classList.remove('hidden');
+            if (md) md.classList.remove('hidden');
+        }
+        function closePlaygroundZoneMenu() {
+            const bd = document.getElementById('playgroundZoneBackdrop');
+            const md = document.getElementById('playgroundZoneModal');
+            if (bd) bd.classList.add('hidden');
+            if (md) md.classList.add('hidden');
+        }
+        window.openPlaygroundZoneMenu = openPlaygroundZoneMenu;
+        window.closePlaygroundZoneMenu = closePlaygroundZoneMenu;
+        document.addEventListener('click', function(e) {
+            const wrap = document.getElementById('homePlaygroundDropdownWrap');
+            const menu = document.getElementById('homePlaygroundMenu');
+            if (menu && !menu.classList.contains('hidden') && wrap && !wrap.contains(e.target)) {
+                menu.classList.add('hidden');
             }
-
-            function getSpeciesIcon(petType) {
-                if (petType === 'dog') return '🐶';
-                if (petType === 'cat') return '🐱';
-                if (petType === 'rabbit') return '🐰';
-                if (petType === 'relay_3') return '🤝';
-                return '🐾';
-            }
-
-            function getCurrentWeekPetRaceSchedule(nowMs = Date.now()) {
-                const taipeiMs = nowMs + 8 * 60 * 60 * 1000;
-                let addDays = 0;
-                while (addDays <= 7) {
-                    const probe = new Date(taipeiMs + addDays * 24 * 60 * 60 * 1000);
-                    const dow = probe.getUTCDay();
-                    if (dow === 3 || dow === 6) {
-                        const y = probe.getUTCFullYear();
-                        const m = String(probe.getUTCMonth() + 1).padStart(2, '0');
-                        const d = String(probe.getUTCDate()).padStart(2, '0');
-                        const dStr = `${y}-${m}-${d}`;
-                        const settleMs = Date.UTC(y, Number(m) - 1, Number(d), 21 - 8, 5, 0, 0);
-                        if (addDays === 0 && nowMs >= settleMs) {
-                            addDays += 1;
-                            continue;
-                        }
-                        const weekLabel = dow === 3 ? '週三' : '週六';
-                        return {
-                            seasonId: `${dStr}_${dow === 3 ? 'WED' : 'SAT'}`,
-                            title: `${m}/${d}（${weekLabel}）月老盃寵物大賽`
-                        };
-                    }
-                    addDays += 1;
-                }
-                return { seasonId: '', title: '本週寵物大賽' };
-            }
-
-            async function fetchWeeklyPetRaceData(force = false) {
-                if (weeklyRaceCache.loading) return weeklyRaceCache.data;
-                if (!force && weeklyRaceCache.data && (Date.now() - weeklyRaceCache.loadedAt) < 15000) {
-                    return weeklyRaceCache.data;
-                }
-                weeklyRaceCache.loading = true;
-                try {
-                    const res = await fetch(PET_RACE_DB_URL, { method: 'GET', cache: 'no-store' });
-                    if (res.ok) {
-                        const json = await res.json();
-                        weeklyRaceCache.data = (json && typeof json === 'object') ? json : {};
-                        weeklyRaceCache.loadedAt = Date.now();
-                    }
-                } catch (e) {
-                } finally {
-                    weeklyRaceCache.loading = false;
-                }
-                return weeklyRaceCache.data;
-            }
-
-            async function renderWeeklyEventLeaderboard(force = false) {
-                const weeklyBody = document.getElementById('dailyWeeklyEventRankBody');
-                const updateLabel = document.getElementById('shrineRankUpdateLabel');
-                if (!weeklyBody) return;
-
-                if (updateLabel && isWeeklyTabActive) {
-                    updateLabel.textContent = '🏁 週三／六 21:05 結算';
-                }
-
-                const root = await fetchWeeklyPetRaceData(force);
-                if (!isWeeklyTabActive) return;
-
-                if (!root || typeof root !== 'object' || !root.seasons || typeof root.seasons !== 'object') {
-                    weeklyBody.innerHTML = `
-                        <div class="p-3.5 rounded-2xl bg-gradient-to-br from-amber-50/90 to-rose-50/70 border border-amber-200 text-center space-y-1">
-                            <div class="text-xs font-bold text-[#8f4452]">🏆 本週活動：月老盃寵物賽跑大賽</div>
-                            <div class="text-[11px] text-gray-600">每週三、週六 21:00 截止報名，21:05 自動結算公佈前 5 名！</div>
-                        </div>
-                    `;
-                    return;
-                }
-
-                const seasonsMap = root.seasons;
-                const settledIds = Object.keys(seasonsMap)
-                    .filter(sid => seasonsMap[sid] && seasonsMap[sid].settled && Array.isArray(seasonsMap[sid].top5))
-                    .sort((a, b) => b.localeCompare(a));
-
-                const latestId = (root.latestSettledSeasonId && seasonsMap[root.latestSettledSeasonId] && seasonsMap[root.latestSettledSeasonId].settled)
-                    ? root.latestSettledSeasonId
-                    : (settledIds[0] || '');
-
-                const curSched = getCurrentWeekPetRaceSchedule(Date.now());
-                const curSeason = curSched.seasonId ? seasonsMap[curSched.seasonId] : null;
-                const curEntriesCount = (curSeason && curSeason.entries && typeof curSeason.entries === 'object')
-                    ? Object.keys(curSeason.entries).length
-                    : 0;
-
-                const myPid = (typeof appState !== 'undefined' && appState && appState.playerId)
-                    ? String(appState.playerId).trim()
-                    : '';
-
-                if (!latestId) {
-                    const entriesArr = (curSeason && curSeason.entries && typeof curSeason.entries === 'object')
-                        ? Object.values(curSeason.entries).filter(e => e && e.playerName)
-                        : [];
-                    entriesArr.sort((a, b) => (Number(b.speed || 0) + Number(b.agility || 0) + Number(b.stamina || 0)) - (Number(a.speed || 0) + Number(a.agility || 0) + Number(a.stamina || 0)));
-                    const previewList = entriesArr.slice(0, 5);
-
-                    const previewHtml = previewList.length > 0
-                        ? previewList.map((e, idx) => {
-                            const icon = getSpeciesIcon(e.petType);
-                            const isMe = myPid && String(e.playerId) === myPid;
-                            return `
-                                <div class="px-3 py-2 rounded-xl border ${isMe ? 'bg-rose-50/90 border-rose-300' : 'bg-white/90 border-pink-100'} flex items-center justify-between gap-2 text-xs">
-                                    <div class="min-w-0 truncate">
-                                        <span class="font-bold text-[#8f4452] mr-1">#${idx + 1}</span>
-                                        <span class="font-bold text-[#5e464a]">${escapeWeeklyHtml(e.playerName)}</span>
-                                        <span class="text-[11px] text-gray-500">（${icon} ${escapeWeeklyHtml(e.petName)}）</span>
-                                    </div>
-                                    <span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-50 border border-amber-200 text-amber-800 shrink-0">
-                                        ⚡${Number(e.speed || 0)} 🏃${Number(e.agility || 0)} ❤️${Number(e.stamina || 0)}
-                                    </span>
-                                </div>
-                            `;
-                        }).join('')
-                        : `<div class="p-3 rounded-xl bg-white/80 border border-pink-100 text-center text-xs text-gray-500">目前尚無玩家報名，快進御花園派寵物搶先報名吧！</div>`;
-
-                    weeklyBody.innerHTML = `
-                        <div class="px-3 py-2 rounded-xl bg-gradient-to-r from-amber-50 to-rose-50 border border-amber-200 flex items-center justify-between gap-2 text-[11px]">
-                            <span class="font-bold text-[#8f4452] truncate">🔥 ${escapeWeeklyHtml(curSched.title)}（報名中）</span>
-                            <span class="font-bold text-amber-800 shrink-0">已報名 ${curEntriesCount} 人</span>
-                        </div>
-                        <div class="space-y-1.5">${previewHtml}</div>
-                    `;
-                    return;
-                }
-
-                const settledDoc = seasonsMap[latestId];
-                const top5 = settledDoc.top5.slice(0, 5);
-                const rowsHtml = top5.map((r, i) => {
-                    const medal = i === 0 ? '🥇' : (i === 1 ? '🥈' : (i === 2 ? '🥉' : `${i + 1}️⃣`));
-                    const icon = getSpeciesIcon(r.petType);
-                    const isNpc = Boolean(r.isNpc);
-                    const isMe = !isNpc && myPid && String(r.playerId) === myPid;
-                    const rowStyle = i === 0
-                        ? 'bg-gradient-to-r from-amber-50/95 via-yellow-50/90 to-rose-50/70 border-amber-300'
-                        : (isMe ? 'bg-rose-50/90 border-rose-300' : 'bg-white/95 border-pink-100');
-                    const titleBadge = i === 0
-                        ? `<span class="ml-1 px-1.5 py-0.2 rounded-full bg-amber-200/90 text-amber-900 text-[10px] font-extrabold">👑 賽跑花魁</span>`
-                        : (isNpc ? `<span class="ml-1 px-1.5 py-0.2 rounded-full bg-gray-100 text-gray-500 text-[10px] font-bold">園區示範</span>` : '');
-
-                    return `
-                        <div class="px-3 py-2 rounded-xl border ${rowStyle} flex items-center justify-between gap-2 text-xs">
-                            <div class="min-w-0 flex items-center gap-1.5 truncate">
-                                <span class="text-sm shrink-0">${medal}</span>
-                                <span class="font-bold text-[#5e464a] truncate">${escapeWeeklyHtml(r.playerName)}</span>
-                                <span class="text-[11px] text-[#8f4452] font-semibold truncate">(${icon}${escapeWeeklyHtml(r.petName)})</span>
-                                ${titleBadge}
-                            </div>
-                            <div class="text-[10px] font-bold text-[#6e503b] shrink-0">
-                                綜合 ${Number(r.score || 0).toFixed(1)} 分
-                            </div>
-                        </div>
-                    `;
-                }).join('');
-
-                weeklyBody.innerHTML = `
-                    <div class="px-3 py-1.5 rounded-xl bg-gradient-to-r from-amber-50 to-rose-50 border border-amber-200 flex flex-wrap items-center justify-between gap-1 text-[11px]">
-                        <span class="font-bold text-[#8f4452] truncate">🏆 ${escapeWeeklyHtml(settledDoc.title || latestId)}</span>
-                        <span class="text-[10px] font-bold text-amber-800 shrink-0">🎲 ${escapeWeeklyHtml(settledDoc.trackName || '寵物大賽')}</span>
-                    </div>
-                    <div class="space-y-1.5">${rowsHtml}</div>
-                    <div class="px-2.5 py-1 rounded-lg bg-pink-50/80 border border-pink-100 flex items-center justify-between text-[10px] text-[#8f4452] font-bold">
-                        <span>📅 下期：${escapeWeeklyHtml(curSched.title)}（已報名 ${curEntriesCount} 人）</span>
-                        <span>週三／六 21:05 結算</span>
-                    </div>
-                `;
-            }
-
-            function setWeeklyTabVisualState(active) {
-                isWeeklyTabActive = active;
-                const levelBtn = document.getElementById('shrineRankTabBtn_level');
-                const coopBtn = document.getElementById('shrineRankTabBtn_coop');
-                const weeklyBtn = document.getElementById('shrineRankTabBtn_weekly');
-                const mainRankBody = document.getElementById('dailyShrineGardenRankBody');
-                const weeklyBody = document.getElementById('dailyWeeklyEventRankBody');
-
-                const activeCls = 'text-[11px] px-2.5 sm:px-3 py-0.5 rounded-full bg-[#c96a7b] text-white font-bold shadow-2xs transition cursor-pointer';
-                const inactiveCls = 'text-[11px] px-2.5 sm:px-3 py-0.5 rounded-full bg-transparent text-[#8f4452] font-bold hover:bg-white/80 transition cursor-pointer';
-
-                if (active) {
-                    if (levelBtn) levelBtn.className = inactiveCls;
-                    if (coopBtn) coopBtn.className = inactiveCls;
-                    if (weeklyBtn) weeklyBtn.className = activeCls;
-                    if (mainRankBody) mainRankBody.classList.add('hidden');
-                    if (weeklyBody) weeklyBody.classList.remove('hidden');
-                    renderWeeklyEventLeaderboard(false);
-                } else {
-                    if (weeklyBtn) weeklyBtn.className = inactiveCls;
-                    if (weeklyBody) weeklyBody.classList.add('hidden');
-                    if (mainRankBody) mainRankBody.classList.remove('hidden');
-                }
-            }
-
-            const origSwitchRank = window.switchShrineGardenLeaderboardMode;
-            window.switchShrineGardenLeaderboardMode = function(mode) {
-                if (mode === 'weekly') {
-                    setWeeklyTabVisualState(true);
-                    return;
-                }
-                setWeeklyTabVisualState(false);
-                if (typeof origSwitchRank === 'function') {
-                    origSwitchRank.apply(this, arguments);
-                }
-            };
-
-            const origSwitchDaily = window.switchHomeDailyInteractiveMode;
-            if (typeof origSwitchDaily === 'function') {
-                window.switchHomeDailyInteractiveMode = function(mode) {
-                    origSwitchDaily.apply(this, arguments);
-                    if (mode === 'garden' && isWeeklyTabActive) {
-                        setWeeklyTabVisualState(true);
-                    }
-                };
-            }
-        })();
+        });
     </script>
 </body>
 </html>

@@ -457,26 +457,13 @@
                     </div>
                 </div>
 
-                <!-- 右上：單一「前往」下拉選單（點擊後展開僅 2 選項：🌸御花園 / ⛩️主頁） -->
-                <div class="relative shrink-0" id="rsGoNavDropdownWrap">
+                <!-- 右上：「前往」按鈕（點擊彈出居中選擇視窗：🌱御花園 / ⛩️主頁） -->
+                <div class="shrink-0">
                     <button type="button" id="rsGoNavToggleBtn"
-                        onclick="(function(e){ e.stopPropagation(); const m = document.getElementById('rsGoNavMenu'); if (m) m.classList.toggle('hidden'); })(event)"
-                        class="shrine-wood-tab-btn px-2.5 py-1 flex items-center gap-1 text-[11px] font-black text-[#452b20]">
-                        <span>🧭 前往</span><span class="text-[9px] text-[#8C5A3C]">▾</span>
+                        onclick="openRsGoNavModal()"
+                        class="px-3 py-1.5 rounded-full bg-gradient-to-b from-[#fffdf8] to-[#f4ebd9] hover:from-[#fff5f7] hover:to-[#ffe6ec] border-2 border-[#6b4430] shadow-[0_2.5px_0_#4a2b1c] text-xs font-black text-[#452b20] flex items-center gap-1 transition active:scale-95">
+                        <span>🧭 前往</span>
                     </button>
-                    <div id="rsGoNavMenu"
-                        class="hidden absolute right-0 mt-1.5 w-32 rounded-2xl bg-[#FFFDFB] border-2 border-[#8C5A3C] shadow-[0_6px_18px_rgba(56,40,38,0.2)] p-1 space-y-1 z-50">
-                        <button type="button" id="openCozyHouseHudBtn"
-                            onclick="document.getElementById('rsGoNavMenu')?.classList.add('hidden'); rsNavigateWithPlayerSession('index.html')"
-                            class="w-full px-2.5 py-1.5 rounded-xl hover:bg-[#FBE4E6] flex items-center gap-1.5 text-xs font-black text-[#382826] text-left transition">
-                            <span>🌸</span><span id="rsSwitchViewLabel">御花園</span>
-                        </button>
-                        <a href="../index.html"
-                            onclick="(function(e){ document.getElementById('rsGoNavMenu')?.classList.add('hidden'); const pid = String((window.farmState && window.farmState.playerId) || '').trim(); if (pid && pid !== '__GUEST_VIEWER__') { e.preventDefault(); try { window.name = JSON.stringify({ yuelao_farm_handoff_pid: pid, ts: Date.now() }); } catch(err){} window.location.href = '../index.html?pid=' + encodeURIComponent(pid); } })(event)"
-                            class="w-full px-2.5 py-1.5 rounded-xl hover:bg-[#FBE4E6] flex items-center gap-1.5 text-xs font-black text-[#382826] text-left transition">
-                            <span>⛩️</span><span>主頁</span>
-                        </a>
-                    </div>
                 </div>
             </div>
 
@@ -611,14 +598,42 @@
             </div>
         </div>
     </div>
+    <!-- ==================== 🧭 前往選擇彈窗（御花園 / 主頁，與首頁／御花園統一樣式） ==================== -->
+    <div id="rsGoNavModal" onclick="if(event.target===this) closeRsGoNavModal()" class="hidden fixed inset-0 bg-black/50 backdrop-blur-xs z-[80] flex items-center justify-center p-4">
+        <div class="shrine-modal-card max-w-xs w-full overflow-hidden" onclick="event.stopPropagation()">
+            <div class="bg-gradient-to-r from-[#ffe6ec] to-[#f8e7c8] border-b-3 border-[#6b4430] px-5 py-3 flex items-center justify-between">
+                <h3 class="font-jp-serif font-black text-base text-[#5a3e2b]">🧭 選擇前往目的地</h3>
+                <button type="button" onclick="closeRsGoNavModal()" class="text-[#5a3e2b] hover:text-black font-black text-lg">✕</button>
+            </div>
+            <div class="p-4 grid grid-cols-2 gap-3">
+                <button type="button" id="openCozyHouseHudBtn"
+                    onclick="closeRsGoNavModal(); rsNavigateWithPlayerSession('index.html')"
+                    class="p-3.5 rounded-2xl bg-gradient-to-b from-emerald-50 to-pink-50 hover:from-emerald-100 hover:to-pink-100 border-2.5 border-[#6b4430] flex flex-col items-center justify-center gap-1.5 shadow-sm transition active:scale-95">
+                    <span class="text-2xl leading-none">🌱</span>
+                    <span id="rsSwitchViewLabel" class="font-jp-serif text-sm font-black text-[#5a3e2b]">御花園</span>
+                    <span class="text-[10px] font-bold text-[#c96a7b]">種花拜訪養寵</span>
+                </button>
+                <a href="../index.html"
+                    onclick="(function(e){ closeRsGoNavModal(); const pid = String((window.farmState && window.farmState.playerId) || '').trim(); if (pid && pid !== '__GUEST_VIEWER__') { e.preventDefault(); try { window.name = JSON.stringify({ yuelao_farm_handoff_pid: pid, ts: Date.now() }); } catch(err){} window.location.href = '../index.html?pid=' + encodeURIComponent(pid); } })(event)"
+                    class="p-3.5 rounded-2xl bg-gradient-to-b from-[#fff5f7] to-[#ffdbe4] hover:from-[#ffe8ed] hover:to-[#ffc6d4] border-2.5 border-[#6b4430] flex flex-col items-center justify-center gap-1.5 shadow-sm transition active:scale-95 no-underline">
+                    <span class="text-2xl leading-none">⛩️</span>
+                    <span class="font-jp-serif text-sm font-black text-[#8f4452]">主頁</span>
+                    <span class="text-[10px] font-bold text-[#a84a5c]">返回月老神社</span>
+                </a>
+            </div>
+        </div>
+    </div>
     <script>
-        document.addEventListener('click', function(e) {
-            const wrap = document.getElementById('rsGoNavDropdownWrap');
-            const menu = document.getElementById('rsGoNavMenu');
-            if (wrap && menu && !wrap.contains(e.target)) {
-                menu.classList.add('hidden');
-            }
-        });
+        function openRsGoNavModal() {
+            const m = document.getElementById('rsGoNavModal');
+            if (m) m.classList.remove('hidden');
+        }
+        function closeRsGoNavModal() {
+            const m = document.getElementById('rsGoNavModal');
+            if (m) m.classList.add('hidden');
+        }
+        window.openRsGoNavModal = openRsGoNavModal;
+        window.closeRsGoNavModal = closeRsGoNavModal;
     </script>
 </body>
 </html>

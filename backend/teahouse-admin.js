@@ -1,0 +1,830 @@
+/* backend/teahouse-admin.js - 後台結緣茶屋等級排行榜與玩家茶屋金幣／經驗微調模組 */
+
+const ADMIN_TEAHOUSE_LEVEL_EXP_REQ = [0, 1600, 2000, 2400, 2800, 3500, 4500, 5800, 7400, 9200, 11500];
+const ADMIN_TEAHOUSE_STAGES = [
+    { stage: 1, minLv: 1, title: '階段一：參道小茶攤' },
+    { stage: 2, minLv: 3, title: '階段二：街角結緣屋' },
+    { stage: 3, minLv: 5, title: '階段三：雅緻神社茶樓' },
+    { stage: 4, minLv: 8, title: '階段四：名滿參道大茶莊' }
+];
+const ADMIN_TEAHOUSE_COOP_NODE = 'yuelao_streets_coop_cafes';
+const ADMIN_TEAHOUSE_FARM_NODE = 'yuelao_farm';
+const ADMIN_TEAHOUSE_INDEX_NODE = 'yuelao_farm_index';
+
+let adminTeahouseLeaderboardState = {
+    allEntries: [],
+    hasLoadedPersonal: false,
+    hasLoadedCoop: false,
+    typeFilter: '',   // 預設不選擇（''），不載入任何資料；可選 'ALL' | 'PERSONAL' | 'COOP'
+    sortBy: 'level',
+    keyword: '',
+    page: 1,
+    pageSize: '5',    // 預設每頁 5 筆（第一頁顯示 1~5 名，第二頁 6~10 名，以此類推）
+    loading: false
+};
+
+let adminTeahouseTuneState = {
+    mode: 'personal', // 'personal' | 'coop'
+    targetId: '',     // playerId 或 coop roomId
+    nickname: '',
+    rawParentDoc: null,
+    cafeDoc: null
+};
+
+function escapeTeahouseAdminHtml(str) {
+    return String(str ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+}
+
+function formatTeahouseAdminTime(tsVal) {
+    const ts = Number(tsVal || 0);
+    if (!ts || !Number.isFinite(ts)) return '--/-- --:--';
+    const d = new Date(ts);
+    const mm = String(d.getMonth() + 1).padStart(2, '0');
+    const dd = String(d.getDate()).padStart(2, '0');
+    const hh = String(d.getHours()).padStart(2, '0');
+    const mi = String(d.getMinutes()).padStart(2, '0');
+    return `${mm}/${dd} ${hh}:${mi}`;
+}
+
+function calcAdminTeahouseStageInfo(expVal) {
+    let rem = Math.max(0, Math.floor(Number(expVal || 0)));
+    let lv = 1;
+    let nextReq = ADMIN_TEAHOUSE_LEVEL_EXP_REQ[1] || 1600;
+    while (lv < 20) {
+        const req = ADMIN_TEAHOUSE_LEVEL_EXP_REQ[lv] || (450 + (lv - 1) * 950);
+        if (rem >= req) {
+            rem -= req;
+            lv += 1;
+            nextReq = ADMIN_TEAHOUSE_LEVEL_EXP_REQ[lv] || (450 + (lv - 1) * 950);
+        } else {
+            nextReq = req;
+            break;
+        }
+    }
+    let stageObj = ADMIN_TEAHOUSE_STAGES[0];
+    for (let i = 0; i < ADMIN_TEAHOUSE_STAGES.length; i++) {
+        if (lv >= ADMIN_TEAHOUSE_STAGES[i].minLv) {
+            stageObj = ADMIN_TEAHOUSE_STAGES[i];
+        }
+    }
+    return {
+        lv,
+        xp: Math.max(0, Math.floor(Number(expVal || 0))),
+        curLevelXp: rem,
+        nextLevelReq: nextReq,
+        stageTitle: stageObj.title
+    };
+}
+
+function readLocalSandboxTeahouseData() {
+    const farmMap = {};
+    const indexMap = {};
+    const coopMap = {};
+
+    try {
+        const rawTree = localStorage.getItem('yuelao_local_sandbox_farm_tree_v1');
+        if (rawTree) {
+            const parsed = JSON.parse(rawTree) || {};
+            if (parsed.yuelao_farm && typeof parsed.yuelao_farm === 'object') {
+                Object.assign(farmMap, parsed.yuelao_farm);
+            }
+            if (parsed.yuelao_farm_index && typeof parsed.yuelao_farm_index === 'object') {
+                Object.assign(indexMap, parsed.yuelao_farm_index);
+            }
+            if (parsed.yuelao_streets_coop_cafes && typeof parsed.yuelao_streets_coop_cafes === 'object') {
+                Object.assign(coopMap, parsed.yuelao_streets_coop_cafes);
+            }
+        }
+    } catch (e) {}
+
+    const ignoredKeyKeywords = ['leaderboard', 'index', 'session', 'random_visit', 'friends_lb', '_lb_', 'cache', 'snapshot', 'sandbox'];
+    for (let i = 0; i < localStorage.length; i++) {
+        const k = localStorage.key(i) || '';
+        if (k.startsWith('yuelao_farm_')) {
+            const pid = k.slice('yuelao_farm_'.length).trim();
+            const pidLower = pid.toLowerCase();
+            if (!pid || pid === '__GUEST_VIEWER__' || ignoredKeyKeywords.some(kw => pidLower.includes(kw)) || /_v\d+$/i.test(pid)) {
+                continue;
+            }
+            if (!farmMap[pid]) {
+                try {
+                    const doc = JSON.parse(localStorage.getItem(k) || 'null');
+                    if (doc && typeof doc === 'object') farmMap[pid] = doc;
+                } catch (e) {}
+            }
+        } else if (k.startsWith('yuelao_streets_autosave_v2_') && k.endsWith('_personal')) {
+            const pid = k.slice('yuelao_streets_autosave_v2_'.length, -'_personal'.length).trim();
+            if (pid && pid !== 'guest' && pid !== '__GUEST_VIEWER__') {
+                try {
+                    const cafeSnap = JSON.parse(localStorage.getItem(k) || 'null');
+                    if (cafeSnap && typeof cafeSnap === 'object') {
+                        if (!farmMap[pid]) farmMap[pid] = { ownerId: pid, ownerName: `茶屋店長_${pid.slice(-4)}`, streetsCafe: cafeSnap };
+                        else if (!farmMap[pid].streetsCafe || Number(cafeSnap.updatedAt || 0) > Number(farmMap[pid].streetsCafe.updatedAt || 0)) {
+                            farmMap[pid].streetsCafe = cafeSnap;
+                        }
+                    }
+                } catch (e) {}
+            }
+        }
+    }
+
+    return { farmMap, indexMap, coopMap };
+}
+
+async function onAdminTeahouseTypeChange(nextType) {
+    const val = ['ALL', 'PERSONAL', 'COOP'].includes(String(nextType)) ? String(nextType) : '';
+    adminTeahouseLeaderboardState.typeFilter = val;
+    adminTeahouseLeaderboardState.page = 1;
+
+    if (!val) {
+        renderAdminTeahouseLeaderboard();
+        return;
+    }
+
+    const needPersonal = (val === 'ALL' || val === 'PERSONAL') && !adminTeahouseLeaderboardState.hasLoadedPersonal;
+    const needCoop = (val === 'ALL' || val === 'COOP') && !adminTeahouseLeaderboardState.hasLoadedCoop;
+    if (needPersonal || needCoop) {
+        await refreshAdminTeahouseLeaderboard(false);
+    } else {
+        renderAdminTeahouseLeaderboard();
+    }
+}
+window.onAdminTeahouseTypeChange = onAdminTeahouseTypeChange;
+
+async function refreshAdminTeahouseLeaderboard(manualClick = false) {
+    const selectedType = adminTeahouseLeaderboardState.typeFilter;
+    if (!selectedType) {
+        if (manualClick) {
+            alert('請先在「🏮 類型」下拉選單選擇要檢視的門店類型！');
+        }
+        renderAdminTeahouseLeaderboard();
+        return;
+    }
+    if (adminTeahouseLeaderboardState.loading) return;
+    adminTeahouseLeaderboardState.loading = true;
+
+    const btn = document.getElementById('adminTeahouseRefreshBtn');
+    const badge = document.getElementById('adminTeahouseRankCountBadge');
+    if (btn) {
+        btn.disabled = true;
+        btn.textContent = '⏳ 讀取中...';
+    }
+    if (badge) {
+        badge.className = 'text-xs px-2.5 py-1 rounded-full bg-amber-100 text-amber-900 font-bold';
+        badge.textContent = '⏳ 載入排行榜資料中...';
+    }
+
+    try {
+        const loadPersonal = selectedType === 'ALL' || selectedType === 'PERSONAL';
+        const loadCoop = selectedType === 'ALL' || selectedType === 'COOP';
+
+        const playerMap = new Map();
+        // 保留先前已載入的另一類型資料，避免切換類型時重複下載
+        adminTeahouseLeaderboardState.allEntries.forEach(item => {
+            if (!item || !item.id) return;
+            if (item.isCoop && !loadCoop) playerMap.set(item.id, item);
+            if (!item.isCoop && !loadPersonal) playerMap.set(item.id, item);
+        });
+
+        const isSandbox = typeof CloudSync !== 'undefined' && CloudSync.isLocalSandboxMode();
+
+        const upsertEntry = (idKey, rawObj, isCoop = false) => {
+            const idStr = String(idKey || '').trim();
+            if (!idStr || idStr === '__GUEST_VIEWER__') return;
+            const cafe = (!isCoop && rawObj && rawObj.streetsCafe && typeof rawObj.streetsCafe === 'object')
+                ? rawObj.streetsCafe
+                : (isCoop ? rawObj : null);
+
+            const prev = playerMap.get(idStr) || {
+                id: idStr,
+                lookupQuery: idStr,
+                isCoop,
+                nickname: '',
+                shopName: '',
+                exp: 0,
+                lv: 1,
+                stageTitle: '階段一：參道小茶攤',
+                popularity: 100,
+                coins: 220,
+                gridSize: 8,
+                updatedAt: 0
+            };
+
+            const nick = isCoop
+                ? String((rawObj && (rawObj.shopName || `${rawObj.member1Name || ''}×${rawObj.member2Name || ''} 雙人茶屋`)) || prev.nickname || '雙人結緣茶屋').trim()
+                : String((rawObj && (rawObj.ownerName || rawObj.nickname || rawObj.name)) || prev.nickname || `茶屋店長_${idStr.slice(-4)}`).trim();
+
+            const shopName = String(
+                (cafe && cafe.shopName) || (rawObj && (rawObj.cafeShopName || rawObj.shopName)) || prev.shopName || (isCoop ? nick : `${nick}的茶屋`)
+            ).trim();
+
+            const expVal = Math.max(
+                prev.exp,
+                Math.floor(Number((cafe && cafe.exp) ?? (rawObj && (rawObj.cafeExp ?? rawObj.exp)) ?? 0))
+            );
+            const popVal = Math.max(
+                prev.popularity,
+                Math.floor(Number((cafe && cafe.popularity) ?? (rawObj && (rawObj.cafePopularity ?? rawObj.popularity)) ?? 100))
+            );
+            const coinsVal = Math.max(
+                prev.coins,
+                Math.floor(Number((cafe && cafe.coins) ?? (rawObj && (rawObj.cafeCoins ?? rawObj.coins)) ?? 220))
+            );
+            const gridVal = Math.max(
+                prev.gridSize,
+                Math.min(20, Math.floor(Number((cafe && cafe.gridSize) ?? (rawObj && rawObj.gridSize) ?? 8)))
+            );
+            const updatedAt = Math.max(
+                prev.updatedAt,
+                Number((cafe && cafe.updatedAt) ?? (rawObj && rawObj.updatedAt) ?? 0)
+            );
+            const stg = calcAdminTeahouseStageInfo(expVal);
+
+            playerMap.set(idStr, {
+                id: idStr,
+                lookupQuery: idStr,
+                isCoop,
+                nickname: nick,
+                shopName,
+                exp: expVal,
+                lv: stg.lv,
+                stageTitle: stg.stageTitle,
+                popularity: popVal,
+                coins: coinsVal,
+                gridSize: gridVal,
+                updatedAt
+            });
+        };
+
+        if (isSandbox) {
+            const { farmMap, indexMap, coopMap } = readLocalSandboxTeahouseData();
+            if (loadPersonal) {
+                Object.entries(indexMap).forEach(([k, v]) => {
+                    if (v && typeof v === 'object') upsertEntry(v.id || k, v, false);
+                });
+                Object.entries(farmMap).forEach(([k, v]) => {
+                    if (v && typeof v === 'object') upsertEntry(v.ownerId || k, v, false);
+                });
+                adminTeahouseLeaderboardState.hasLoadedPersonal = true;
+            }
+            if (loadCoop) {
+                Object.entries(coopMap).forEach(([k, v]) => {
+                    if (v && typeof v === 'object') {
+                        const rid = String(v.roomId || k).trim();
+                        if (rid) upsertEntry(`coop__${rid}`, v, true);
+                    }
+                });
+                adminTeahouseLeaderboardState.hasLoadedCoop = true;
+            }
+        } else if (typeof CloudSync !== 'undefined') {
+            const tasks = [];
+            if (loadPersonal) {
+                tasks.push((async () => {
+                    const idxMap = await CloudSync.getNodeOnce(ADMIN_TEAHOUSE_INDEX_NODE).catch(() => null);
+                    if (idxMap && typeof idxMap === 'object' && Object.keys(idxMap).length > 0) {
+                        Object.entries(idxMap).forEach(([k, v]) => {
+                            if (v && typeof v === 'object') upsertEntry(v.id || k, v, false);
+                        });
+                    } else {
+                        const fullFarmMap = await CloudSync.getNodeOnce(ADMIN_TEAHOUSE_FARM_NODE).catch(() => null);
+                        if (fullFarmMap && typeof fullFarmMap === 'object') {
+                            Object.entries(fullFarmMap).forEach(([k, v]) => {
+                                if (v && typeof v === 'object') upsertEntry(v.ownerId || k, v, false);
+                            });
+                        }
+                    }
+                    adminTeahouseLeaderboardState.hasLoadedPersonal = true;
+                })());
+            }
+            if (loadCoop) {
+                tasks.push((async () => {
+                    const coopMap = await CloudSync.getNodeOnce(ADMIN_TEAHOUSE_COOP_NODE).catch(() => null);
+                    if (coopMap && typeof coopMap === 'object') {
+                        Object.entries(coopMap).forEach(([k, v]) => {
+                            if (v && typeof v === 'object') {
+                                const rid = String(v.roomId || k).trim();
+                                if (rid) upsertEntry(`coop__${rid}`, v, true);
+                            }
+                        });
+                    }
+                    adminTeahouseLeaderboardState.hasLoadedCoop = true;
+                })());
+            }
+            await Promise.all(tasks);
+        }
+
+        adminTeahouseLeaderboardState.allEntries = Array.from(playerMap.values());
+        renderAdminTeahouseLeaderboard();
+    } catch (err) {
+        console.error('載入茶屋等級排行榜失敗', err);
+        const tbody = document.getElementById('adminTeahouseRankTableBody');
+        if (tbody) {
+            tbody.innerHTML = `<tr><td colspan="10" class="py-6 text-center text-rose-600 font-bold">❌ 讀取茶屋排行榜失敗，請確認權限或稍後重試。</td></tr>`;
+        }
+    } finally {
+        adminTeahouseLeaderboardState.loading = false;
+        if (btn) {
+            btn.disabled = false;
+            btn.textContent = '↻ 刷新排行榜';
+        }
+    }
+}
+window.refreshAdminTeahouseLeaderboard = refreshAdminTeahouseLeaderboard;
+
+function onAdminTeahouseFilterChange() {
+    const sortSel = document.getElementById('adminTeahouseSortBy');
+    adminTeahouseLeaderboardState.sortBy = sortSel ? sortSel.value : 'level';
+    adminTeahouseLeaderboardState.page = 1;
+    renderAdminTeahouseLeaderboard();
+}
+window.onAdminTeahouseFilterChange = onAdminTeahouseFilterChange;
+
+function onAdminTeahousePageSizeChange(val) {
+    adminTeahouseLeaderboardState.pageSize = ['5', '10', '20', '50', 'all'].includes(String(val)) ? String(val) : '5';
+    adminTeahouseLeaderboardState.page = 1;
+    renderAdminTeahouseLeaderboard();
+}
+window.onAdminTeahousePageSizeChange = onAdminTeahousePageSizeChange;
+
+function onAdminTeahouseRankSearch(val) {
+    adminTeahouseLeaderboardState.keyword = String(val || '').trim();
+    adminTeahouseLeaderboardState.page = 1;
+    const clearBtn = document.getElementById('clearAdminTeahouseRankSearchBtn');
+    if (clearBtn) clearBtn.classList.toggle('hidden', adminTeahouseLeaderboardState.keyword === '');
+    renderAdminTeahouseLeaderboard();
+}
+window.onAdminTeahouseRankSearch = onAdminTeahouseRankSearch;
+
+function clearAdminTeahouseRankSearch() {
+    adminTeahouseLeaderboardState.keyword = '';
+    adminTeahouseLeaderboardState.page = 1;
+    const inp = document.getElementById('adminTeahouseRankSearchInput');
+    if (inp) inp.value = '';
+    const clearBtn = document.getElementById('clearAdminTeahouseRankSearchBtn');
+    if (clearBtn) clearBtn.classList.add('hidden');
+    renderAdminTeahouseLeaderboard();
+}
+window.clearAdminTeahouseRankSearch = clearAdminTeahouseRankSearch;
+
+function goToAdminTeahouseRankPage(pageNum) {
+    const target = parseInt(pageNum, 10);
+    if (isNaN(target) || target < 1) return;
+    adminTeahouseLeaderboardState.page = target;
+    renderAdminTeahouseLeaderboard();
+}
+window.goToAdminTeahouseRankPage = goToAdminTeahouseRankPage;
+
+function renderAdminTeahouseLeaderboard() {
+    const tbody = document.getElementById('adminTeahouseRankTableBody');
+    const badge = document.getElementById('adminTeahouseRankCountBadge');
+    const pageBar = document.getElementById('adminTeahouseRankPagination');
+    if (!tbody) return;
+
+    const { allEntries, typeFilter, sortBy, keyword, pageSize } = adminTeahouseLeaderboardState;
+
+    // 類型默認不選擇時，也不顯示任何資料
+    if (!typeFilter) {
+        if (badge) {
+            badge.className = 'text-xs px-2.5 py-1 rounded-full bg-gray-100 text-gray-700 font-bold';
+            badge.textContent = '尚未選擇類型（0 資料庫讀取）';
+        }
+        tbody.innerHTML = `<tr><td colspan="10" class="py-8 text-center text-gray-400">👆 請先於上方「🏮 類型」選擇門店類型，系統才會載入排行榜資料</td></tr>`;
+        if (pageBar) pageBar.innerHTML = '';
+        return;
+    }
+
+    let list = allEntries.slice();
+
+    if (typeFilter === 'PERSONAL') {
+        list = list.filter(item => !item.isCoop);
+    } else if (typeFilter === 'COOP') {
+        list = list.filter(item => item.isCoop);
+    }
+
+    if (keyword) {
+        const kw = keyword.toLowerCase();
+        list = list.filter(item =>
+            item.id.toLowerCase().includes(kw) ||
+            item.nickname.toLowerCase().includes(kw) ||
+            item.shopName.toLowerCase().includes(kw)
+        );
+    }
+
+    list.sort((a, b) => {
+        if (sortBy === 'popularity') {
+            if (b.popularity !== a.popularity) return b.popularity - a.popularity;
+            if (b.lv !== a.lv) return b.lv - a.lv;
+            return b.exp - a.exp;
+        }
+        if (sortBy === 'coins') {
+            if (b.coins !== a.coins) return b.coins - a.coins;
+            if (b.lv !== a.lv) return b.lv - a.lv;
+            return b.exp - a.exp;
+        }
+        // 預設：等級優先（Lv → EXP → 人氣值）
+        if (b.lv !== a.lv) return b.lv - a.lv;
+        if (b.exp !== a.exp) return b.exp - a.exp;
+        if (b.popularity !== a.popularity) return b.popularity - a.popularity;
+        return a.id.localeCompare(b.id);
+    });
+
+    if (badge) {
+        badge.className = 'text-xs px-2.5 py-1 rounded-full bg-amber-100 text-amber-900 font-bold';
+        badge.textContent = `共 ${list.length} 間茶屋`;
+    }
+
+    if (list.length === 0) {
+        tbody.innerHTML = `<tr><td colspan="10" class="py-8 text-center text-gray-400">目前沒有符合篩選條件的茶屋紀錄</td></tr>`;
+        if (pageBar) pageBar.innerHTML = '';
+        return;
+    }
+
+    const totalCount = list.length;
+    const perPage = pageSize === 'all' ? totalCount : Math.max(1, parseInt(pageSize, 10) || 5);
+    const totalPages = Math.max(1, Math.ceil(totalCount / perPage));
+    if (adminTeahouseLeaderboardState.page > totalPages) {
+        adminTeahouseLeaderboardState.page = totalPages;
+    }
+    const curPage = adminTeahouseLeaderboardState.page;
+    const startIdx = (curPage - 1) * perPage;
+    const slice = list.slice(startIdx, startIdx + perPage);
+
+    tbody.innerHTML = slice.map((item, idx) => {
+        const rank = startIdx + idx + 1;
+        const medal = rank === 1 ? '🥇 第 1 名' : (rank === 2 ? '🥈 第 2 名' : (rank === 3 ? '🥉 第 3 名' : `第 ${rank} 名`));
+        const rankBadgeCls = rank === 1
+            ? 'bg-amber-500 text-white'
+            : (rank === 2 ? 'bg-slate-500 text-white' : (rank === 3 ? 'bg-amber-700 text-white' : 'bg-pink-100 text-[#8f4452]'));
+        const typeTag = item.isCoop
+            ? `<span class="px-2 py-0.5 rounded-full bg-rose-100 text-rose-800 text-[11px] font-bold whitespace-nowrap">💞 雙人合夥</span>`
+            : `<span class="px-2 py-0.5 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-800 text-[11px] font-bold whitespace-nowrap">👤 個人茶屋</span>`;
+
+        return `
+            <tr>
+                <td class="py-2.5 px-3 text-center">
+                    <span class="inline-block px-2.5 py-0.5 rounded-full text-[11px] font-bold tabular-nums whitespace-nowrap ${rankBadgeCls}">${medal}</span>
+                </td>
+                <td class="py-2.5 px-3">${typeTag}</td>
+                <td class="py-2.5 px-3">
+                    <div class="font-bold text-[#4a3228]">${escapeTeahouseAdminHtml(item.nickname)}</div>
+                    <div class="text-[10px] font-mono text-gray-400">ID: ${escapeTeahouseAdminHtml(item.id)}</div>
+                </td>
+                <td class="py-2.5 px-3 font-semibold text-[#8f4452]">${escapeTeahouseAdminHtml(item.shopName)}</td>
+                <td class="py-2.5 px-3 text-center">
+                    <span class="px-2 py-0.5 rounded-full bg-rose-500 text-white text-[11px] font-bold tabular-nums">Lv.${item.lv}</span>
+                    <div class="text-[10px] text-gray-500 mt-0.5">${escapeTeahouseAdminHtml(item.stageTitle.replace(/^階段[一二三四]：/, ''))}</div>
+                </td>
+                <td class="py-2.5 px-3 text-right font-bold text-[#4a3228] tabular-nums">${item.exp.toLocaleString()}</td>
+                <td class="py-2.5 px-3 text-right font-bold text-rose-600 tabular-nums">♥ ${item.popularity.toLocaleString()}</td>
+                <td class="py-2.5 px-3 text-right font-bold text-amber-700 tabular-nums">$${item.coins.toLocaleString()}</td>
+                <td class="py-2.5 px-3 text-center font-mono text-[11px] text-gray-600">${item.gridSize}×${item.gridSize}</td>
+                <td class="py-2.5 px-3 text-center">
+                    <button type="button" onclick="quickSelectTeahouseForTune('${escapeTeahouseAdminHtml(item.lookupQuery)}')"
+                        class="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-bold shadow-2xs transition whitespace-nowrap">
+                        ✏️ 查詢微調
+                    </button>
+                </td>
+            </tr>
+        `;
+    }).join('');
+
+    if (pageBar) {
+        if (totalPages <= 1) {
+            pageBar.innerHTML = `<span>顯示第 1 ～ ${totalCount} 名（共 ${totalCount} 名）</span>`;
+        } else {
+            pageBar.innerHTML = `
+                <span>顯示第 ${startIdx + 1} ～ ${Math.min(totalCount, startIdx + perPage)} 名（共 ${totalCount} 名，第 ${curPage} / ${totalPages} 頁）</span>
+                <div class="flex items-center gap-1.5">
+                    <button type="button" onclick="goToAdminTeahouseRankPage(${curPage - 1})" ${curPage <= 1 ? 'disabled' : ''}
+                        class="px-2.5 py-1 rounded-lg bg-white border border-pink-200 font-bold text-[#8f4452] disabled:opacity-40">◀ 上一頁</button>
+                    <button type="button" onclick="goToAdminTeahouseRankPage(${curPage + 1})" ${curPage >= totalPages ? 'disabled' : ''}
+                        class="px-2.5 py-1 rounded-lg bg-white border border-pink-200 font-bold text-[#8f4452] disabled:opacity-40">下一頁 ▶</button>
+                </div>
+            `;
+        }
+    }
+}
+
+function quickSelectTeahouseForTune(queryId) {
+    const inp = document.getElementById('adminTeahouseLookupInput');
+    if (inp) inp.value = String(queryId || '').trim();
+    const anchor = document.getElementById('adminTeahouseTuneAnchor');
+    if (anchor && typeof anchor.scrollIntoView === 'function') {
+        anchor.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+    adminLookupPlayerTeahouse();
+}
+window.quickSelectTeahouseForTune = quickSelectTeahouseForTune;
+
+function buildDefaultNormalizedTeahouseDoc(rawCafe, fallbackExp = 0) {
+    const c = (rawCafe && typeof rawCafe === 'object') ? rawCafe : {};
+    return {
+        ...c,
+        coins: Math.max(0, Math.floor(Number(c.coins ?? 220))),
+        exp: Math.max(0, Math.floor(Number(c.exp ?? fallbackExp ?? 0))),
+        updatedAt: Number(c.updatedAt || 0)
+    };
+}
+
+async function adminLookupPlayerTeahouse(e) {
+    if (e && typeof e.preventDefault === 'function') e.preventDefault();
+    const inp = document.getElementById('adminTeahouseLookupInput');
+    const btn = document.getElementById('adminTeahouseLookupBtn');
+    const badge = document.getElementById('adminTeahouseTuneStatusBadge');
+    const bodyEl = document.getElementById('adminTeahouseTuneBody');
+    const rawQuery = inp ? inp.value.trim() : '';
+
+    if (!rawQuery) {
+        alert('請先輸入玩家 ID、5 碼通行碼、暱稱關鍵字或 coop__房間ID！');
+        return;
+    }
+
+    if (btn) {
+        btn.disabled = true;
+        btn.textContent = '⏳ 查詢中...';
+    }
+
+    try {
+        const isSandbox = typeof CloudSync !== 'undefined' && CloudSync.isLocalSandboxMode();
+
+        // 支援直接查詢雙人合夥店（coop__房間ID）
+        if (rawQuery.startsWith('coop__')) {
+            const roomId = rawQuery.slice('coop__'.length).trim();
+            let coopDoc = null;
+            if (isSandbox) {
+                const { coopMap } = readLocalSandboxTeahouseData();
+                coopDoc = coopMap[roomId] || null;
+            } else if (typeof CloudSync !== 'undefined') {
+                coopDoc = await CloudSync.getNodeOnce(`${ADMIN_TEAHOUSE_COOP_NODE}/${roomId}`);
+            }
+
+            if (!coopDoc || typeof coopDoc !== 'object') {
+                if (badge) badge.textContent = '查無雙人合夥店';
+                if (bodyEl) bodyEl.classList.add('hidden');
+                alert(`查無房間 ID 為「${roomId}」的雙人合夥店資料。`);
+                return;
+            }
+
+            const title = String(coopDoc.shopName || `${coopDoc.member1Name || ''}×${coopDoc.member2Name || ''} 雙人茶屋`).trim();
+            adminTeahouseTuneState = {
+                mode: 'coop',
+                targetId: roomId,
+                nickname: title,
+                rawParentDoc: coopDoc,
+                cafeDoc: buildDefaultNormalizedTeahouseDoc(coopDoc, 0)
+            };
+            renderAdminTeahouseTuneForm();
+            return;
+        }
+
+        // 查詢個人玩家茶屋
+        let targetPid = '';
+        let targetNickname = '';
+        let farmDoc = null;
+
+        if (isSandbox) {
+            const { farmMap } = readLocalSandboxTeahouseData();
+            if (farmMap[rawQuery]) {
+                targetPid = rawQuery;
+                farmDoc = farmMap[rawQuery];
+                targetNickname = String(farmDoc.ownerName || farmDoc.nickname || `茶屋店長_${rawQuery}`);
+            } else {
+                const kwLower = rawQuery.toLowerCase();
+                for (const [pid, fdoc] of Object.entries(farmMap)) {
+                    if (!fdoc || typeof fdoc !== 'object') continue;
+                    const nick = String(fdoc.ownerName || fdoc.nickname || '').toLowerCase();
+                    const shop = String((fdoc.streetsCafe && fdoc.streetsCafe.shopName) || '').toLowerCase();
+                    if (pid.toLowerCase() === kwLower || nick.includes(kwLower) || shop.includes(kwLower)) {
+                        targetPid = pid;
+                        farmDoc = fdoc;
+                        targetNickname = String(fdoc.ownerName || fdoc.nickname || `茶屋店長_${pid}`);
+                        break;
+                    }
+                }
+            }
+        } else if (typeof CloudSync !== 'undefined') {
+            // 1. 先嘗試直接以玩家 ID 查詢 yuelao_farm/{rawQuery}
+            const directFarm = await CloudSync.getNodeOnce(`${ADMIN_TEAHOUSE_FARM_NODE}/${rawQuery}`);
+            if (directFarm && typeof directFarm === 'object') {
+                targetPid = rawQuery;
+                farmDoc = directFarm;
+                targetNickname = String(directFarm.ownerName || directFarm.nickname || `茶屋店長_${rawQuery}`);
+            } else {
+                // 2. 從主站成員索引（yuelao_users_index / yuelao_users）與茶屋索引比對 ID、5 碼通行碼或暱稱
+                const [usersIdx, farmIdx] = await Promise.all([
+                    CloudSync.getNodeOnce('yuelao_users_index').catch(() => null),
+                    CloudSync.getNodeOnce(ADMIN_TEAHOUSE_INDEX_NODE).catch(() => null)
+                ]);
+                const kwLower = rawQuery.toLowerCase();
+                const searchSources = [usersIdx, farmIdx].filter(x => x && typeof x === 'object');
+                for (const srcMap of searchSources) {
+                    if (targetPid) break;
+                    for (const [uid, udoc] of Object.entries(srcMap)) {
+                        if (!udoc || typeof udoc !== 'object') continue;
+                        const idStr = String(udoc.id || uid).trim();
+                        const nickStr = String(udoc.nickname || udoc.ownerName || '').trim();
+                        const codeStr = String(udoc.passcode || udoc.backupCode || udoc.code || '').trim();
+                        const shopStr = String(udoc.cafeShopName || '').trim();
+                        if (
+                            idStr === rawQuery ||
+                            (codeStr && codeStr.toLowerCase() === kwLower) ||
+                            nickStr.toLowerCase() === kwLower ||
+                            (kwLower.length >= 2 && (nickStr.toLowerCase().includes(kwLower) || shopStr.toLowerCase().includes(kwLower)))
+                        ) {
+                            targetPid = idStr;
+                            targetNickname = nickStr || `茶屋店長_${idStr}`;
+                            break;
+                        }
+                    }
+                }
+            }
+        }
+
+        if (!targetPid) {
+            if (badge) badge.textContent = '查無此玩家';
+            if (bodyEl) bodyEl.classList.add('hidden');
+            alert(`查無符合「${rawQuery}」的玩家資料，請確認玩家 ID、5 碼通行碼或暱稱是否正確。`);
+            return;
+        }
+
+        if (!farmDoc && !isSandbox && typeof CloudSync !== 'undefined') {
+            farmDoc = await CloudSync.getNodeOnce(`${ADMIN_TEAHOUSE_FARM_NODE}/${targetPid}`);
+        }
+
+        if (!farmDoc || typeof farmDoc !== 'object') {
+            if (badge) badge.textContent = '尚未開啟茶屋／庭園';
+            if (bodyEl) bodyEl.classList.add('hidden');
+            alert(`玩家「${targetNickname}（ID: ${targetPid}）」尚未建立茶屋／御花園存檔。`);
+            return;
+        }
+
+        const cafeObj = buildDefaultNormalizedTeahouseDoc(farmDoc.streetsCafe, farmDoc.exp || 0);
+        adminTeahouseTuneState = {
+            mode: 'personal',
+            targetId: targetPid,
+            nickname: String(farmDoc.ownerName || farmDoc.nickname || targetNickname || `茶屋店長_${targetPid}`),
+            rawParentDoc: farmDoc,
+            cafeDoc: cafeObj
+        };
+
+        renderAdminTeahouseTuneForm();
+    } catch (err) {
+        console.error('查詢玩家茶屋失敗', err);
+        alert('❌ 查詢玩家茶屋失敗，請稍後再試。');
+    } finally {
+        if (btn) {
+            btn.disabled = false;
+            btn.textContent = '🔍 查詢玩家茶屋';
+        }
+    }
+}
+window.adminLookupPlayerTeahouse = adminLookupPlayerTeahouse;
+
+function onAdminTeahouseExpInputChange(val) {
+    const expNum = Math.max(0, Math.floor(Number(val || 0)));
+    const stg = calcAdminTeahouseStageInfo(expNum);
+    const previewEl = document.getElementById('adminTeahouseLiveLevelPreview');
+    if (previewEl) {
+        previewEl.textContent = `預覽等級：Lv.${stg.lv}（${stg.stageTitle}｜本級進度 ${stg.curLevelXp}/${stg.nextLevelReq}）`;
+    }
+}
+window.onAdminTeahouseExpInputChange = onAdminTeahouseExpInputChange;
+
+function adminPresetTeahouseExp(targetExp) {
+    const expInp = document.getElementById('adminTeahouseEditExp');
+    if (expInp) {
+        expInp.value = String(Math.max(0, Math.floor(Number(targetExp || 0))));
+        onAdminTeahouseExpInputChange(expInp.value);
+    }
+}
+window.adminPresetTeahouseExp = adminPresetTeahouseExp;
+
+function renderAdminTeahouseTuneForm() {
+    const { mode, targetId, nickname, cafeDoc } = adminTeahouseTuneState;
+    const badge = document.getElementById('adminTeahouseTuneStatusBadge');
+    const bodyEl = document.getElementById('adminTeahouseTuneBody');
+    const headerEl = document.getElementById('adminTeahousePlayerHeader');
+    const subEl = document.getElementById('adminTeahousePlayerSub');
+    if (!cafeDoc || !bodyEl) return;
+
+    const isCoop = mode === 'coop';
+    if (badge) badge.textContent = `已載入：${nickname}`;
+    bodyEl.classList.remove('hidden');
+
+    const stg = calcAdminTeahouseStageInfo(cafeDoc.exp);
+    if (headerEl) {
+        headerEl.textContent = isCoop
+            ? `💞 雙人合夥店：${nickname}（房間 ID：${targetId}）`
+            : `🍵 ${nickname}（玩家 ID：${targetId}）`;
+    }
+    if (subEl) {
+        const updatedText = cafeDoc.updatedAt ? formatTeahouseAdminTime(cafeDoc.updatedAt) : '--/-- --:--';
+        subEl.textContent = `最後存檔時間：${updatedText} ｜ 茶屋 Lv.${stg.lv}（EXP ${cafeDoc.exp.toLocaleString()}）・資金 $${cafeDoc.coins.toLocaleString()}`;
+    }
+
+    onAdminTeahouseExpInputChange(cafeDoc.exp);
+
+    const coinsInp = document.getElementById('adminTeahouseEditCoins');
+    const expInp = document.getElementById('adminTeahouseEditExp');
+    if (coinsInp) coinsInp.value = String(cafeDoc.coins);
+    if (expInp) expInp.value = String(cafeDoc.exp);
+}
+
+async function adminSavePlayerTeahouseTune() {
+    const { mode, targetId, nickname, rawParentDoc, cafeDoc } = adminTeahouseTuneState;
+    if (!targetId || !cafeDoc) {
+        alert('請先查詢並載入茶屋資料！');
+        return;
+    }
+
+    const saveBtn = document.getElementById('adminTeahouseSaveBtn');
+    const getNum = (id, minVal, maxVal = Infinity, fallback = 0) => {
+        const el = document.getElementById(id);
+        const n = el ? Number(el.value) : fallback;
+        if (!Number.isFinite(n)) return fallback;
+        return Math.max(minVal, Math.min(maxVal, Math.floor(n)));
+    };
+
+    const nextCoins = getNum('adminTeahouseEditCoins', 0, 999999999, 0);
+    const nextExp = getNum('adminTeahouseEditExp', 0, 999999999, 0);
+
+    const updatedCafeFields = {
+        coins: nextCoins,
+        exp: nextExp
+    };
+
+    if (saveBtn) {
+        saveBtn.disabled = true;
+        saveBtn.textContent = '⏳ 儲存中...';
+    }
+
+    try {
+        const isSandbox = typeof CloudSync !== 'undefined' && CloudSync.isLocalSandboxMode();
+        const isCoop = mode === 'coop';
+
+        if (isCoop) {
+            if (!isSandbox && typeof CloudSync !== 'undefined') {
+                await CloudSync.patchNode(`${ADMIN_TEAHOUSE_COOP_NODE}/${targetId}`, updatedCafeFields);
+            } else {
+                const rawTree = localStorage.getItem('yuelao_local_sandbox_farm_tree_v1');
+                const tree = rawTree ? (JSON.parse(rawTree) || {}) : {};
+                if (!tree.yuelao_streets_coop_cafes) tree.yuelao_streets_coop_cafes = {};
+                tree.yuelao_streets_coop_cafes[targetId] = { ...(rawParentDoc || {}), ...updatedCafeFields };
+                localStorage.setItem('yuelao_local_sandbox_farm_tree_v1', JSON.stringify(tree));
+            }
+        } else {
+            const mergedCafe = { ...cafeDoc, ...updatedCafeFields };
+            if (!isSandbox && typeof CloudSync !== 'undefined') {
+                // 僅寫入該玩家自己的 yuelao_farm/{pid}/streetsCafe 的 coins 與 exp 欄位
+                await CloudSync.patchNode(`${ADMIN_TEAHOUSE_FARM_NODE}/${targetId}/streetsCafe`, updatedCafeFields);
+                await CloudSync.patchNode(`${ADMIN_TEAHOUSE_INDEX_NODE}/${targetId}`, {
+                    id: targetId,
+                    nickname,
+                    cafeExp: nextExp
+                }).catch(() => {});
+            } else {
+                const mergedFarm = { ...(rawParentDoc || {}), streetsCafe: mergedCafe };
+                try {
+                    const rawTree = localStorage.getItem('yuelao_local_sandbox_farm_tree_v1');
+                    const tree = rawTree ? (JSON.parse(rawTree) || {}) : {};
+                    if (!tree.yuelao_farm) tree.yuelao_farm = {};
+                    tree.yuelao_farm[targetId] = mergedFarm;
+                    localStorage.setItem('yuelao_local_sandbox_farm_tree_v1', JSON.stringify(tree));
+                } catch (e) {}
+                localStorage.setItem(`yuelao_farm_${targetId}`, JSON.stringify(mergedFarm));
+                localStorage.setItem(`yuelao_streets_autosave_v2_${targetId}_personal`, JSON.stringify(mergedCafe));
+            }
+        }
+
+        adminTeahouseTuneState.cafeDoc = { ...cafeDoc, ...updatedCafeFields };
+        renderAdminTeahouseTuneForm();
+        if (adminTeahouseLeaderboardState.typeFilter) {
+            await refreshAdminTeahouseLeaderboard(false);
+        }
+
+        const nextStg = calcAdminTeahouseStageInfo(nextExp);
+        if (typeof appendLog === 'function') {
+            appendLog(`<span class="text-emerald-300">[茶屋數值微調]</span> 已微調「<strong>${escapeTeahouseAdminHtml(nickname)}</strong>（${isCoop ? '雙人店' : 'ID'}: ${escapeTeahouseAdminHtml(targetId)}）」茶屋金幣與經驗（Lv.${nextStg.lv} / EXP ${nextExp} / 資金 $${nextCoins}）。`);
+        }
+        alert(`✅ 已成功儲存「${nickname}」的茶屋金幣與經驗微調！\n目前等級：Lv.${nextStg.lv}（EXP ${nextExp.toLocaleString()}）｜資金 $${nextCoins.toLocaleString()}`);
+    } catch (err) {
+        console.error('儲存玩家茶屋數值微調失敗', err);
+        alert('❌ 儲存失敗，請檢查網路或管理員權限後再試。');
+    } finally {
+        if (saveBtn) {
+            saveBtn.disabled = false;
+            saveBtn.textContent = '💾 儲存金幣與經驗微調';
+        }
+    }
+}
+window.adminSavePlayerTeahouseTune = adminSavePlayerTeahouseTune;
+
+// 預設不自動載入資料，僅初始化空白提示畫面，待管理員選擇「類型」後再載入
+setTimeout(() => {
+    renderAdminTeahouseLeaderboard();
+}, 100);
