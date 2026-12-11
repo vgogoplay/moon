@@ -15,7 +15,7 @@ const POND_LOCAL_BACKUP_PREFIX = 'yuelao_garden_pond_backup_v1_';
 const POND_DIRECTORY_LOCAL_KEY = 'yuelao_farm_ponds_dir_v1';
 
 const POND_DIRECTORY_PAGE_SIZE = 5;
-let _pondModalActiveTab = 'current'; // 'current' | 'all'
+let _pondModalActiveTab = 'current'; // 'current' | 'all' | 'giant'
 let _pondDirectoryList = [];
 let _pondDirectoryPage = 1;
 let _pondDirectoryLoadedMaxPage = 0;
@@ -227,11 +227,14 @@ function goToPondDirectoryPage(pageNum) {
 }
 
 function switchGardenFishingPondTab(tabName) {
-    _pondModalActiveTab = (tabName === 'all') ? 'all' : 'current';
+    _pondModalActiveTab = (tabName === 'all' || tabName === 'giant') ? tabName : 'current';
     if (_pondModalActiveTab === 'all') {
         _pondDirectoryPage = 1;
         renderGardenFishingPondModal();
         loadAllActivePondsDirectory(false, 1);
+    } else if (_pondModalActiveTab === 'giant') {
+        renderGardenFishingPondModal();
+        refreshGiantKoiPondState(false);
     } else {
         renderGardenFishingPondModal();
     }
@@ -596,7 +599,7 @@ function renderGardenFishingPondSection() {
 }
 
 function openGardenFishingPondModal(defaultTab = 'current') {
-    _pondModalActiveTab = (defaultTab === 'all') ? 'all' : 'current';
+    _pondModalActiveTab = (defaultTab === 'all' || defaultTab === 'giant') ? defaultTab : 'current';
     if (!_pondDraftInitialized && farmState.myFarm) {
         const curPond = getNormalizedGardenPondState(farmState.myFarm, Date.now());
         _pondDraftFishCount = curPond.totalFish || 1;
@@ -1131,21 +1134,32 @@ function renderGardenFishingPondModal() {
     const myPid = String(farmState.playerId || '').trim();
 
     const topTabsHtml = `
-        <div class="grid grid-cols-2 gap-1.5 p-1 rounded-2xl bg-sky-100/90 border-2 border-sky-300 mb-3">
+        <div class="grid grid-cols-3 gap-1.5 p-1 rounded-2xl bg-sky-100/90 border-2 border-sky-300 mb-3">
             <button type="button" onclick="switchGardenFishingPondTab('current')"
-                class="py-2 px-2.5 rounded-xl text-xs font-black transition ${_pondModalActiveTab === 'current'
+                class="py-2 px-2 rounded-xl text-xs font-black transition ${_pondModalActiveTab === 'current'
                     ? 'bg-[#1e3a8a] text-white shadow-xs'
                     : 'bg-white/75 text-[#1e3a8a] hover:bg-white'}">
                 當前
             </button>
             <button type="button" onclick="switchGardenFishingPondTab('all')"
-                class="py-2 px-2.5 rounded-xl text-xs font-black transition ${_pondModalActiveTab === 'all'
+                class="py-2 px-2 rounded-xl text-xs font-black transition ${_pondModalActiveTab === 'all'
                     ? 'bg-[#1e3a8a] text-white shadow-xs'
                     : 'bg-white/75 text-[#1e3a8a] hover:bg-white'}">
                 全部
             </button>
+            <button type="button" onclick="switchGardenFishingPondTab('giant')"
+                class="py-2 px-2 rounded-xl text-xs font-black transition ${_pondModalActiveTab === 'giant'
+                    ? 'bg-amber-600 text-white shadow-xs'
+                    : 'bg-amber-50/90 text-amber-900 hover:bg-white'}">
+                🐋 月老巨無霸
+            </button>
         </div>
     `;
+
+    if (_pondModalActiveTab === 'giant') {
+        bodyEl.innerHTML = renderGiantKoiTabHtml(topTabsHtml, nowTs);
+        return;
+    }
 
     if (_pondModalActiveTab === 'all') {
         const totalCount = _pondDirectoryList.length;
@@ -1696,3 +1710,1184 @@ window.switchGardenFishingPondTab = switchGardenFishingPondTab;
 window.viewPondDetailFromDirectory = viewPondDetailFromDirectory;
 window.loadAllActivePondsDirectory = loadAllActivePondsDirectory;
 window.goToPondDirectoryPage = goToPondDirectoryPage;
+
+
+// ==================== 🐋 月老魚池：巨無霸錦鯉（每週三、五、日 21:00 結算・1~5人合力拉竿） ====================
+const GIANT_KOI_GLOBAL_NODE = 'yuelao_global_torii/giantKoiPond';
+const GIANT_KOI_TICKET_FEE = 100;
+const GIANT_KOI_BASE_PRIZE = 1000;
+const GIANT_KOI_ROLLOVER_BONUS = 500;
+const GIANT_KOI_MAX_PRIZE_POOL = 5000;
+const GIANT_KOI_INCOMPLETE_PENALTY = 0.05; // 隊伍未湊滿目標人數時，依實際人數檔位機率再扣減 5%
+const GIANT_KOI_PULL_ODDS_BY_SIZE = {
+    1: 0.08, // 1人獨拉：8%（單人全拿 $1000，期望值 $80 < $100）
+    2: 0.16, // 2人合力：16%（每人 $500，單隊期望值 $160 < $200）
+    3: 0.24, // 3人合力：24%（每人 $333，單隊期望值 $240 < $300）
+    4: 0.32, // 4人合力：32%（每人 $250，單隊期望值 $320 < $400）
+    5: 0.40  // 5人滿編：40%（每人 $200，單隊期望值 $400 < $500，杜絕5開刷錢）
+};
+
+function computeGiantKoiTeamOdds(targetSize, actualMembersCount) {
+    const tSize = Math.max(1, Math.min(5, Math.floor(Number(targetSize) || 1)));
+    const aSize = Math.max(1, Math.min(5, Math.floor(Number(actualMembersCount) || 1)));
+    const baseRate = GIANT_KOI_PULL_ODDS_BY_SIZE[aSize] || 0.08;
+    const isIncomplete = aSize < tSize;
+    const penalty = isIncomplete ? GIANT_KOI_INCOMPLETE_PENALTY : 0;
+    const finalRate = Math.max(0.01, Number((baseRate - penalty).toFixed(4)));
+    return {
+        targetSize: tSize,
+        effectiveSize: aSize,
+        basePct: Math.round(baseRate * 100),
+        penaltyPct: isIncomplete ? 5 : 0,
+        finalRate,
+        finalPct: Math.round(finalRate * 100),
+        isIncomplete
+    };
+}
+
+let _giantKoiCache = {
+    isLoading: false,
+    loadedAt: 0,
+    data: null
+};
+let _giantKoiSelectedSeasonId = '';
+let _giantKoiDraftTargetSize = 3;
+let _isGiantKoiActionBusy = false;
+let _isDistributingGiantKoiPrizes = false;
+
+function getGiantKoiTaipeiClock(nowMs = Date.now()) {
+    const taipeiMs = nowMs + 8 * 60 * 60 * 1000;
+    const d = new Date(taipeiMs);
+    const y = d.getUTCFullYear();
+    const m = String(d.getUTCMonth() + 1).padStart(2, '0');
+    const day = String(d.getUTCDate()).padStart(2, '0');
+    return {
+        taipeiMs,
+        dateStr: `${y}-${m}-${day}`,
+        dayOfWeek: d.getUTCDay(), // 0=日, 1=一, 2=二, 3=三, 4=四, 5=五, 6=六
+        hour: d.getUTCHours(),
+        minute: d.getUTCMinutes(),
+        second: d.getUTCSeconds()
+    };
+}
+
+function makeGiantKoiTaipeiEpochMs(dateStr, hour, minute, second = 0) {
+    const [y, m, d] = String(dateStr).split('-').map(Number);
+    return Date.UTC(y, m - 1, d, hour - 8, minute, second, 0);
+}
+
+function giantKoiHashSeed(str) {
+    let h = 2166136261 >>> 0;
+    const s = String(str || '');
+    for (let i = 0; i < s.length; i++) {
+        h ^= s.charCodeAt(i);
+        h = Math.imul(h, 16777619) >>> 0;
+    }
+    return h >>> 0;
+}
+
+function createGiantKoiRng(seedStr) {
+    let state = giantKoiHashSeed(seedStr) || 987654321;
+    return () => {
+        state = (Math.imul(state, 1664525) + 1013904223) >>> 0;
+        return state / 4294967296;
+    };
+}
+
+function buildGiantKoiScheduleForDate(dateObjUtcTaipei, nowMs = Date.now()) {
+    const y = dateObjUtcTaipei.getUTCFullYear();
+    const m = dateObjUtcTaipei.getUTCMonth() + 1;
+    const d = dateObjUtcTaipei.getUTCDate();
+    const dow = dateObjUtcTaipei.getUTCDay(); // 3=週三, 5=週五, 0=週日
+    const dStr = `${y}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+    const dayTagMap = { 3: 'WED', 5: 'FRI', 0: 'SUN' };
+    const weekLabelMap = { 3: '週三', 5: '週五', 0: '週日' };
+    const dayTag = dayTagMap[dow] || 'WED';
+    const weekLabel = weekLabelMap[dow] || '週三';
+    const seasonId = `${dStr}_${dayTag}`;
+    const regCloseMs = makeGiantKoiTaipeiEpochMs(dStr, 21, 55, 0);
+    const settleMs = makeGiantKoiTaipeiEpochMs(dStr, 22, 0, 0);
+    let phase = 'open';
+    if (nowMs >= settleMs) {
+        phase = 'settled';
+    } else if (nowMs >= regCloseMs) {
+        phase = 'closed_waiting';
+    }
+    return {
+        seasonId,
+        dateStr: dStr,
+        monthDayStr: `${m}/${d}`,
+        dow,
+        weekLabel,
+        title: `${m}/${d}（${weekLabel}）22:00 巨無霸錦鯉`,
+        regCloseMs,
+        settleMs,
+        phase
+    };
+}
+
+// 取得當週（週一～週日）全部 3 場月老巨無霸魚池排程（週三、週五、週日 22:00）
+function getWeeklyGiantKoiScheduleList(nowMs = Date.now()) {
+    const tp = getGiantKoiTaipeiClock(nowMs);
+    const daysSinceMonday = (tp.dayOfWeek + 6) % 7;
+    const mondayMs = tp.taipeiMs - daysSinceMonday * 24 * 60 * 60 * 1000;
+    const targetOffsets = [2, 4, 6]; // +2=週三(3), +4=週五(5), +6=週日(0)
+    return targetOffsets.map(offset => {
+        const dObj = new Date(mondayMs + offset * 24 * 60 * 60 * 1000);
+        return buildGiantKoiScheduleForDate(dObj, nowMs);
+    });
+}
+
+function getCurrentGiantKoiSchedule(nowMs = Date.now()) {
+    const weekly = getWeeklyGiantKoiScheduleList(nowMs);
+    if (_giantKoiSelectedSeasonId) {
+        const picked = weekly.find(w => w.seasonId === _giantKoiSelectedSeasonId);
+        if (picked) return picked;
+    }
+    const nextOpen = weekly.find(w => nowMs < w.settleMs);
+    return nextOpen || weekly[weekly.length - 1];
+}
+
+function selectGiantKoiSeason(seasonId) {
+    _giantKoiSelectedSeasonId = String(seasonId || '').trim();
+    renderGardenFishingPondModal();
+}
+
+function selectGiantKoiDraftSize(sizeVal) {
+    const s = Math.max(1, Math.min(5, Math.floor(Number(sizeVal) || 1)));
+    _giantKoiDraftTargetSize = s;
+    renderGardenFishingPondModal();
+}
+
+function getNormalizedGiantKoiTeams(seasonDoc) {
+    const rawTeams = (seasonDoc && seasonDoc.teams && typeof seasonDoc.teams === 'object') ? seasonDoc.teams : {};
+    return Object.entries(rawTeams)
+        .filter(([, t]) => t && typeof t === 'object' && Array.isArray(t.members) && t.members.length > 0)
+        .map(([teamId, t]) => {
+            const members = t.members
+                .filter(m => m && m.pid)
+                .map(m => ({
+                    pid: String(m.pid).trim(),
+                    name: String(m.name || `玩家_${m.pid}`),
+                    joinedAt: Number(m.joinedAt || 0)
+                }));
+            const targetSize = Math.max(1, Math.min(5, Math.floor(Number(t.targetSize || members.length || 1))));
+            return {
+                teamId: String(t.teamId || teamId),
+                leaderId: String(t.leaderId || (members[0] && members[0].pid) || ''),
+                leaderName: String(t.leaderName || (members[0] && members[0].name) || '隊長'),
+                targetSize,
+                members,
+                createdAt: Number(t.createdAt || 0)
+            };
+        })
+        .filter(t => t.members.length > 0)
+        .sort((a, b) => a.createdAt - b.createdAt);
+}
+
+function findPlayerGiantKoiTeam(teamsList, playerId) {
+    const pid = String(playerId || '').trim();
+    if (!pid) return null;
+    return teamsList.find(t => t.members.some(m => m.pid === pid)) || null;
+}
+
+// 22:00 自動結算指定場次的巨無霸錦鯉（每支隊伍依人數獨立判定拉起機率；若無人拉到則流局並累積滾存獎金至下一期）
+async function settleGiantKoiSeasonIfNeeded(seasonId, seasonDoc, prizePoolAmount) {
+    if (!seasonDoc || seasonDoc.settled) return seasonDoc;
+    const teams = getNormalizedGiantKoiTeams(seasonDoc);
+    const rng = createGiantKoiRng(`GIANT_KOI_${seasonId}`);
+    const poolPrize = Math.max(GIANT_KOI_BASE_PRIZE, Math.floor(Number(prizePoolAmount || seasonDoc.prizePool || GIANT_KOI_BASE_PRIZE)));
+
+    const winningTeams = [];
+    const evaluatedTeams = teams.map(t => {
+        const oddsInfo = computeGiantKoiTeamOdds(t.targetSize, t.members.length);
+        const roll = rng();
+        const isWinner = roll < oddsInfo.finalRate;
+        const info = {
+            teamId: t.teamId,
+            leaderId: t.leaderId,
+            leaderName: t.leaderName,
+            targetSize: oddsInfo.targetSize,
+            effectiveSize: oddsInfo.effectiveSize,
+            isIncomplete: oddsInfo.isIncomplete,
+            basePct: oddsInfo.basePct,
+            penaltyPct: oddsInfo.penaltyPct,
+            winRatePct: oddsInfo.finalPct,
+            members: t.members,
+            isWinner,
+            teamPrize: 0,
+            perMemberPrize: 0
+        };
+        if (isWinner) winningTeams.push(info);
+        return info;
+    });
+
+    if (winningTeams.length > 0) {
+        const perTeamPrize = Math.floor(poolPrize / winningTeams.length);
+        winningTeams.forEach(wt => {
+            wt.teamPrize = perTeamPrize;
+            wt.perMemberPrize = Math.max(1, Math.floor(perTeamPrize / wt.members.length));
+        });
+    }
+
+    const settledDoc = {
+        ...seasonDoc,
+        seasonId,
+        settled: true,
+        settledAt: Date.now(),
+        prizePool: poolPrize,
+        totalTeams: teams.length,
+        totalParticipants: teams.reduce((acc, t) => acc + t.members.length, 0),
+        isRollover: winningTeams.length === 0,
+        winningTeams,
+        evaluatedTeams,
+        claimedBy: (seasonDoc.claimedBy && typeof seasonDoc.claimedBy === 'object') ? seasonDoc.claimedBy : {}
+    };
+
+    if (typeof fbPut === 'function') {
+        await fbPut(`${GIANT_KOI_GLOBAL_NODE}/seasons/${seasonId}`, settledDoc).catch(() => {});
+        await fbPut(`${GIANT_KOI_GLOBAL_NODE}/latestSettledSeasonId`, seasonId).catch(() => {});
+        // 更新滾存獎池：若本期流局（無人拉起）則獎金 +$500 滾存至下一期（最高 $5000）；若有人拉起則重置為基本 $1000
+        const nextPool = winningTeams.length === 0
+            ? Math.min(GIANT_KOI_MAX_PRIZE_POOL, poolPrize + GIANT_KOI_ROLLOVER_BONUS)
+            : GIANT_KOI_BASE_PRIZE;
+        await fbPut(`${GIANT_KOI_GLOBAL_NODE}/currentRolloverPool`, nextPool).catch(() => {});
+    }
+
+    return settledDoc;
+}
+
+// 派發巨無霸錦鯉得獎獎金（具備 claimedBy 原子檢查，確保每位得獎者只會領一次）
+async function distributeGiantKoiPrizesIfNeeded(settledDoc) {
+    if (_isDistributingGiantKoiPrizes) return;
+    if (!settledDoc || !settledDoc.settled || !Array.isArray(settledDoc.winningTeams) || settledDoc.winningTeams.length === 0) {
+        return;
+    }
+    const seasonId = String(settledDoc.seasonId || '').trim();
+    if (!seasonId || typeof fbGet !== 'function' || typeof fbPut !== 'function') return;
+
+    _isDistributingGiantKoiPrizes = true;
+    try {
+        const remoteClaimed = await fbGet(`${GIANT_KOI_GLOBAL_NODE}/seasons/${seasonId}/claimedBy`).catch(() => null);
+        const claimedMap = (remoteClaimed && typeof remoteClaimed === 'object')
+            ? { ...remoteClaimed }
+            : ((settledDoc.claimedBy && typeof settledDoc.claimedBy === 'object') ? { ...settledDoc.claimedBy } : {});
+
+        const nowTs = Date.now();
+        const timeStr = new Date(nowTs).toLocaleTimeString('zh-TW', { hour: '2-digit', minute: '2-digit' });
+        const myPid = String(farmState.playerId || '').trim();
+
+        for (const wt of settledDoc.winningTeams) {
+            if (!wt || !Array.isArray(wt.members)) continue;
+            const shareCoins = Math.max(1, Math.floor(Number(wt.perMemberPrize || 0)));
+            const teamLabel = wt.members.length === 1
+                ? `${wt.leaderName}（單人獨拉）`
+                : `${wt.leaderName} 等 ${wt.members.length} 人合力拉竿`;
+
+            for (const m of wt.members) {
+                const pid = String(m.pid || '').trim();
+                if (!pid || claimedMap[pid]) continue;
+                claimedMap[pid] = nowTs;
+                await fbPut(`${GIANT_KOI_GLOBAL_NODE}/seasons/${seasonId}/claimedBy/${pid}`, nowTs).catch(() => {});
+
+                const logEntry = {
+                    text: `🐋 恭喜！你在月老魚池（${seasonId}）與「${teamLabel}」成功拉起巨無霸錦鯉，分得獎金 $${shareCoins} ＆ +5 EXP！`,
+                    time: timeStr,
+                    ts: nowTs
+                };
+
+                if (myPid && pid === myPid && farmState.myFarm) {
+                    farmState.myFarm.coins = Math.floor(Number(farmState.myFarm.coins || 0)) + shareCoins;
+                    farmState.myFarm.exp = Math.floor(Number(farmState.myFarm.exp || 0)) + 5;
+                    farmState.myFarm.logs = [logEntry, ...(Array.isArray(farmState.myFarm.logs) ? farmState.myFarm.logs : [])].slice(0, 30);
+                    farmState.myFarm.updatedAt = nowTs;
+                    await fbPatch(`${FARM_ROOT_NODE}/${pid}`, {
+                        coins: farmState.myFarm.coins,
+                        exp: farmState.myFarm.exp,
+                        logs: farmState.myFarm.logs,
+                        updatedAt: nowTs
+                    }).catch(() => {});
+                    if (typeof syncFarmLightIndex === 'function') {
+                        syncFarmLightIndex(pid, farmState.nickname, farmState.myFarm.exp, true, nowTs);
+                    }
+                    if (typeof renderAllFarmUI === 'function') renderAllFarmUI();
+                    showFarmToast(
+                        '🐋 巨無霸錦鯉拉起大獎！',
+                        `太神啦！你所屬的「${teamLabel}」在月老魚池成功拉起巨無霸錦鯉，獲得獎金 $${shareCoins} ＆ +5 EXP！`
+                    );
+                } else {
+                    const targetRaw = await fbGet(`${FARM_ROOT_NODE}/${pid}`).catch(() => null);
+                    if (targetRaw && typeof targetRaw === 'object') {
+                        const nextCoins = Math.floor(Number(targetRaw.coins || 0)) + shareCoins;
+                        const nextExp = Math.floor(Number(targetRaw.exp || 0)) + 5;
+                        const prevLogs = Array.isArray(targetRaw.logs) ? targetRaw.logs : [];
+                        const nextLogs = [logEntry, ...prevLogs].slice(0, 30);
+                        await fbPatch(`${FARM_ROOT_NODE}/${pid}`, {
+                            coins: nextCoins,
+                            exp: nextExp,
+                            logs: nextLogs,
+                            updatedAt: nowTs
+                        }).catch(() => {});
+                    }
+                }
+            }
+        }
+        settledDoc.claimedBy = claimedMap;
+    } finally {
+        _isDistributingGiantKoiPrizes = false;
+    }
+}
+
+// 僅在玩家點開「🐋 月老巨無霸」分頁時才讀取該節點（1 次輕量 GET，完全不影響進場速度）
+async function refreshGiantKoiPondState(forceRefresh = false) {
+    if (_giantKoiCache.isLoading) return;
+    if (!forceRefresh && _giantKoiCache.data && (Date.now() - _giantKoiCache.loadedAt) < 10000) {
+        return;
+    }
+    _giantKoiCache.isLoading = true;
+    if (_pondModalActiveTab === 'giant') {
+        renderGardenFishingPondModal();
+    }
+
+    try {
+        const nowMs = Date.now();
+        const weeklyList = getWeeklyGiantKoiScheduleList(nowMs);
+        const rawRoot = (typeof fbGet === 'function')
+            ? await fbGet(GIANT_KOI_GLOBAL_NODE).catch(() => null)
+            : null;
+
+        const rootObj = (rawRoot && typeof rawRoot === 'object') ? rawRoot : {};
+        const seasonsMap = (rootObj.seasons && typeof rootObj.seasons === 'object') ? { ...rootObj.seasons } : {};
+        let currentRolloverPool = Math.max(
+            GIANT_KOI_BASE_PRIZE,
+            Math.min(GIANT_KOI_MAX_PRIZE_POOL, Math.floor(Number(rootObj.currentRolloverPool || GIANT_KOI_BASE_PRIZE)))
+        );
+        const latestSettledId = String(rootObj.latestSettledSeasonId || '').trim();
+        let latestSettledDoc = (latestSettledId && seasonsMap[latestSettledId] && seasonsMap[latestSettledId].settled)
+            ? seasonsMap[latestSettledId]
+            : null;
+
+        // 自動結算當週已過 22:00 的場次（週三、五、日 22:00）
+        for (const wItem of weeklyList) {
+            const existing = seasonsMap[wItem.seasonId];
+            if (nowMs >= wItem.settleMs) {
+                if (existing && !existing.settled) {
+                    const done = await settleGiantKoiSeasonIfNeeded(wItem.seasonId, existing, existing.prizePool || currentRolloverPool);
+                    seasonsMap[wItem.seasonId] = done;
+                    currentRolloverPool = done.isRollover
+                        ? Math.min(GIANT_KOI_MAX_PRIZE_POOL, (done.prizePool || currentRolloverPool) + GIANT_KOI_ROLLOVER_BONUS)
+                        : GIANT_KOI_BASE_PRIZE;
+                    if (!latestSettledDoc || wItem.seasonId >= String(latestSettledDoc.seasonId || '')) {
+                        latestSettledDoc = done;
+                    }
+                } else if (existing && existing.settled) {
+                    if (!latestSettledDoc || wItem.seasonId > String(latestSettledDoc.seasonId || '')) {
+                        latestSettledDoc = existing;
+                    }
+                }
+            }
+        }
+
+        if (latestSettledDoc && latestSettledDoc.settled) {
+            await distributeGiantKoiPrizesIfNeeded(latestSettledDoc);
+        }
+
+        _giantKoiCache.data = {
+            weeklyList,
+            seasonsMap,
+            currentRolloverPool,
+            latestSettled: latestSettledDoc
+        };
+        _giantKoiCache.loadedAt = Date.now();
+    } finally {
+        _giantKoiCache.isLoading = false;
+        if (_pondModalActiveTab === 'giant') {
+            renderGardenFishingPondModal();
+        }
+    }
+}
+
+// 發起新的拉竿隊伍（選擇 1~5 人拉竿，先付 $100 門票建立隊伍）
+async function createGiantKoiTeam() {
+    if (_isGiantKoiActionBusy) return;
+    if (farmState.isReadOnlyGuest || !farmState.myFarm || !farmState.playerId) {
+        showFarmToast('👀 純訪客模式', '請先登入自己的御花園帳號再報名月老魚池喔！');
+        return;
+    }
+
+    const nowMs = Date.now();
+    const sched = getCurrentGiantKoiSchedule(nowMs);
+    if (sched.phase !== 'open') {
+        showFarmToast('⏰ 本期已截止報名', '每週三、五、日 21:55 截止報名並於 22:00 開獎，請切換到下一期場次報名！');
+        return;
+    }
+
+    const myCoins = Math.floor(Number(farmState.myFarm.coins || 0));
+    if (myCoins < GIANT_KOI_TICKET_FEE) {
+        showFarmToast('💸 金幣不足', `參加月老巨無霸魚池需要 $${GIANT_KOI_TICKET_FEE} 門票（目前持有 $${myCoins}）！`);
+        return;
+    }
+
+    const targetSize = Math.max(1, Math.min(5, Math.floor(Number(_giantKoiDraftTargetSize) || 1)));
+    const myPid = String(farmState.playerId).trim();
+    const myName = String(farmState.nickname || `玩家_${myPid}`);
+
+    _isGiantKoiActionBusy = true;
+    try {
+        const remoteSeason = (typeof fbGet === 'function')
+            ? await fbGet(`${GIANT_KOI_GLOBAL_NODE}/seasons/${sched.seasonId}`).catch(() => null)
+            : null;
+        const seasonDoc = (remoteSeason && typeof remoteSeason === 'object')
+            ? remoteSeason
+            : {
+                seasonId: sched.seasonId,
+                title: sched.title,
+                prizePool: (_giantKoiCache.data && _giantKoiCache.data.currentRolloverPool) || GIANT_KOI_BASE_PRIZE,
+                settled: false,
+                teams: {}
+            };
+
+        if (seasonDoc.settled) {
+            await refreshGiantKoiPondState(true);
+            return;
+        }
+
+        const teamsList = getNormalizedGiantKoiTeams(seasonDoc);
+        const existingTeam = findPlayerGiantKoiTeam(teamsList, myPid);
+        if (existingTeam) {
+            showFarmToast('🔒 本期已報名', `你已經在「${existingTeam.leaderName}」的 ${existingTeam.targetSize} 人拉竿隊伍中囉！`);
+            await refreshGiantKoiPondState(true);
+            return;
+        }
+
+        const teamId = `T_${myPid}_${nowMs}`;
+        const teamPayload = {
+            teamId,
+            leaderId: myPid,
+            leaderName: myName,
+            targetSize,
+            createdAt: nowMs,
+            members: [
+                { pid: myPid, name: myName, joinedAt: nowMs }
+            ]
+        };
+
+        const nextCoins = myCoins - GIANT_KOI_TICKET_FEE;
+        const timeStr = new Date(nowMs).toLocaleTimeString('zh-TW', { hour: '2-digit', minute: '2-digit' });
+        const logEntry = {
+            text: `🐋 花費 $${GIANT_KOI_TICKET_FEE} 報名月老魚池（${sched.monthDayStr} ${sched.weekLabel}），發起「${targetSize} 人合力拉竿」隊伍！`,
+            time: timeStr,
+            ts: nowMs
+        };
+
+        farmState.myFarm.coins = nextCoins;
+        farmState.myFarm.logs = [logEntry, ...(Array.isArray(farmState.myFarm.logs) ? farmState.myFarm.logs : [])].slice(0, 30);
+        farmState.myFarm.updatedAt = nowMs;
+
+        if (!seasonDoc.prizePool) {
+            await fbPut(`${GIANT_KOI_GLOBAL_NODE}/seasons/${sched.seasonId}/prizePool`, (_giantKoiCache.data && _giantKoiCache.data.currentRolloverPool) || GIANT_KOI_BASE_PRIZE).catch(() => {});
+            await fbPut(`${GIANT_KOI_GLOBAL_NODE}/seasons/${sched.seasonId}/title`, sched.title).catch(() => {});
+        }
+        await fbPut(`${GIANT_KOI_GLOBAL_NODE}/seasons/${sched.seasonId}/teams/${teamId}`, teamPayload);
+        await fbPatch(`${FARM_ROOT_NODE}/${myPid}`, {
+            coins: nextCoins,
+            logs: farmState.myFarm.logs,
+            updatedAt: nowMs
+        }).catch(() => {});
+
+        if (typeof renderAllFarmUI === 'function') renderAllFarmUI();
+        await refreshGiantKoiPondState(true);
+        showFarmToast(
+            targetSize === 1 ? '🎣 已報名 1 人獨拉！' : `🤝 已發起 ${targetSize} 人拉竿隊伍！`,
+            targetSize === 1
+                ? `已扣除 $${GIANT_KOI_TICKET_FEE} 門票，靜待 ${sched.monthDayStr}（${sched.weekLabel}）22:00 開獎！`
+                : `已扣除 $${GIANT_KOI_TICKET_FEE} 門票，快招呼好友一起點進「🐋 月老巨無霸」加入你的隊伍合力拉竿！`
+        );
+    } finally {
+        _isGiantKoiActionBusy = false;
+    }
+}
+
+// 加入其他玩家的招募中隊伍（同樣支付 $100 門票加入合力拉竿）
+async function joinGiantKoiTeam(teamId) {
+    if (_isGiantKoiActionBusy) return;
+    const tid = String(teamId || '').trim();
+    if (!tid) return;
+    if (farmState.isReadOnlyGuest || !farmState.myFarm || !farmState.playerId) {
+        showFarmToast('👀 純訪客模式', '請先登入自己的御花園帳號再加入拉竿隊伍喔！');
+        return;
+    }
+
+    const nowMs = Date.now();
+    const sched = getCurrentGiantKoiSchedule(nowMs);
+    if (sched.phase !== 'open') {
+        showFarmToast('⏰ 本期已截止報名', '每週三、五、日 21:55 截止報名並於 22:00 開獎喔！');
+        return;
+    }
+
+    const myCoins = Math.floor(Number(farmState.myFarm.coins || 0));
+    if (myCoins < GIANT_KOI_TICKET_FEE) {
+        showFarmToast('💸 金幣不足', `加入拉竿隊伍需要支付 $${GIANT_KOI_TICKET_FEE} 門票（目前持有 $${myCoins}）！`);
+        return;
+    }
+
+    const myPid = String(farmState.playerId).trim();
+    const myName = String(farmState.nickname || `玩家_${myPid}`);
+
+    _isGiantKoiActionBusy = true;
+    try {
+        const remoteSeason = (typeof fbGet === 'function')
+            ? await fbGet(`${GIANT_KOI_GLOBAL_NODE}/seasons/${sched.seasonId}`).catch(() => null)
+            : null;
+        if (!remoteSeason || remoteSeason.settled) {
+            await refreshGiantKoiPondState(true);
+            return;
+        }
+
+        const teamsList = getNormalizedGiantKoiTeams(remoteSeason);
+        const alreadyIn = findPlayerGiantKoiTeam(teamsList, myPid);
+        if (alreadyIn) {
+            showFarmToast('🔒 本期已報名', `你已經在「${alreadyIn.leaderName}」的拉竿隊伍中囉！`);
+            await refreshGiantKoiPondState(true);
+            return;
+        }
+
+        const targetTeam = teamsList.find(t => t.teamId === tid);
+        if (!targetTeam) {
+            showFarmToast('⚠️ 隊伍不存在', '該隊伍可能已解散，請重新整理看看！');
+            await refreshGiantKoiPondState(true);
+            return;
+        }
+        if (targetTeam.members.length >= targetTeam.targetSize) {
+            showFarmToast('🚫 隊伍已滿員', '這支拉竿隊伍剛剛已經滿員囉，你可以加入其他隊伍或自己發起一隊！');
+            await refreshGiantKoiPondState(true);
+            return;
+        }
+
+        const nextMembers = [
+            ...targetTeam.members,
+            { pid: myPid, name: myName, joinedAt: nowMs }
+        ];
+        const nextCoins = myCoins - GIANT_KOI_TICKET_FEE;
+        const timeStr = new Date(nowMs).toLocaleTimeString('zh-TW', { hour: '2-digit', minute: '2-digit' });
+        const logEntry = {
+            text: `🤝 花費 $${GIANT_KOI_TICKET_FEE} 加入「${targetTeam.leaderName}」的月老巨無霸拉竿隊伍（目前 ${nextMembers.length}/${targetTeam.targetSize} 人）！`,
+            time: timeStr,
+            ts: nowMs
+        };
+
+        farmState.myFarm.coins = nextCoins;
+        farmState.myFarm.logs = [logEntry, ...(Array.isArray(farmState.myFarm.logs) ? farmState.myFarm.logs : [])].slice(0, 30);
+        farmState.myFarm.updatedAt = nowMs;
+
+        await fbPut(`${GIANT_KOI_GLOBAL_NODE}/seasons/${sched.seasonId}/teams/${tid}/members`, nextMembers);
+        await fbPatch(`${FARM_ROOT_NODE}/${myPid}`, {
+            coins: nextCoins,
+            logs: farmState.myFarm.logs,
+            updatedAt: nowMs
+        }).catch(() => {});
+
+        if (typeof renderAllFarmUI === 'function') renderAllFarmUI();
+        await refreshGiantKoiPondState(true);
+        const joinedOdds = computeGiantKoiTeamOdds(targetTeam.targetSize, nextMembers.length);
+        showFarmToast(
+            '🤝 成功加入拉竿隊伍！',
+            `已付 $${GIANT_KOI_TICKET_FEE} 加入「${targetTeam.leaderName}」的隊伍（${nextMembers.length}/${targetTeam.targetSize} 人），當前開獎機率為 ${joinedOdds.finalPct}%${joinedOdds.isIncomplete ? `（${joinedOdds.basePct}% - 5% 未滿員扣減）` : '（已滿員無扣減）'}！`
+        );
+    } finally {
+        _isGiantKoiActionBusy = false;
+    }
+}
+
+// 截止前（21:55 前）退出或解散隊伍（不退還 $100 門票，需二次確認防誤觸）
+async function leaveOrDisbandGiantKoiTeam(teamId) {
+    if (_isGiantKoiActionBusy) return;
+    const tid = String(teamId || '').trim();
+    if (!tid || farmState.isReadOnlyGuest || !farmState.myFarm || !farmState.playerId) return;
+
+    const nowMs = Date.now();
+    const sched = getCurrentGiantKoiSchedule(nowMs);
+    if (sched.phase !== 'open') {
+        showFarmToast('🔒 已進入開獎鎖定', '21:55 後已鎖定名單等待 22:00 開獎，無法退出囉！');
+        return;
+    }
+
+    if (typeof window !== 'undefined' && typeof window.confirm === 'function') {
+        const ok = window.confirm(`確定要退出本期拉竿隊伍嗎？\n⚠️ 注意：退出隊伍「不會退還」已繳交的 $${GIANT_KOI_TICKET_FEE} 門票錢喔！`);
+        if (!ok) return;
+    }
+
+    const myPid = String(farmState.playerId).trim();
+    _isGiantKoiActionBusy = true;
+    try {
+        const remoteSeason = (typeof fbGet === 'function')
+            ? await fbGet(`${GIANT_KOI_GLOBAL_NODE}/seasons/${sched.seasonId}`).catch(() => null)
+            : null;
+        if (!remoteSeason || remoteSeason.settled) {
+            await refreshGiantKoiPondState(true);
+            return;
+        }
+
+        const teamsList = getNormalizedGiantKoiTeams(remoteSeason);
+        const targetTeam = teamsList.find(t => t.teamId === tid);
+        if (!targetTeam || !targetTeam.members.some(m => m.pid === myPid)) {
+            await refreshGiantKoiPondState(true);
+            return;
+        }
+
+        // 若是隊長且隊裡還有其他隊員，轉讓隊長給下一位隊員；若只剩自己一人則移除整支隊伍
+        const remaining = targetTeam.members.filter(m => m.pid !== myPid);
+        if (remaining.length === 0) {
+            await fbPut(`${GIANT_KOI_GLOBAL_NODE}/seasons/${sched.seasonId}/teams/${tid}`, null);
+        } else {
+            const nextLeader = remaining[0];
+            await fbPatch(`${GIANT_KOI_GLOBAL_NODE}/seasons/${sched.seasonId}/teams/${tid}`, {
+                leaderId: nextLeader.pid,
+                leaderName: nextLeader.name,
+                members: remaining
+            });
+        }
+
+        const timeStr = new Date(nowMs).toLocaleTimeString('zh-TW', { hour: '2-digit', minute: '2-digit' });
+        const logEntry = {
+            text: `↩️ 已退出月老魚池（${sched.monthDayStr} ${sched.weekLabel}）拉竿隊伍（$${GIANT_KOI_TICKET_FEE} 門票不退還）`,
+            time: timeStr,
+            ts: nowMs
+        };
+        farmState.myFarm.logs = [logEntry, ...(Array.isArray(farmState.myFarm.logs) ? farmState.myFarm.logs : [])].slice(0, 30);
+        farmState.myFarm.updatedAt = nowMs;
+
+        await fbPatch(`${FARM_ROOT_NODE}/${myPid}`, {
+            logs: farmState.myFarm.logs,
+            updatedAt: nowMs
+        }).catch(() => {});
+
+        if (typeof renderAllFarmUI === 'function') renderAllFarmUI();
+        await refreshGiantKoiPondState(true);
+        showFarmToast('↩️ 已退出隊伍', `已退出拉竿隊伍（已繳交的 $${GIANT_KOI_TICKET_FEE} 門票不予退還）。`);
+    } finally {
+        _isGiantKoiActionBusy = false;
+    }
+}
+
+function renderGiantKoiTabHtml(topTabsHtml, nowTs) {
+    if (!_giantKoiCache.data && !_giantKoiCache.isLoading) {
+        refreshGiantKoiPondState(false);
+    }
+
+    const sched = getCurrentGiantKoiSchedule(nowTs);
+    const cacheData = _giantKoiCache.data;
+    const weeklyList = (cacheData && Array.isArray(cacheData.weeklyList))
+        ? cacheData.weeklyList
+        : getWeeklyGiantKoiScheduleList(nowTs);
+    const seasonsMap = (cacheData && cacheData.seasonsMap) ? cacheData.seasonsMap : {};
+    const latestSettled = (cacheData && cacheData.latestSettled) ? cacheData.latestSettled : null;
+    const curSeasonDoc = seasonsMap[sched.seasonId] || {
+        seasonId: sched.seasonId,
+        title: sched.title,
+        prizePool: (cacheData && cacheData.currentRolloverPool) || GIANT_KOI_BASE_PRIZE,
+        settled: false,
+        teams: {}
+    };
+    const displayPrizePool = Math.max(
+        GIANT_KOI_BASE_PRIZE,
+        Math.floor(Number(curSeasonDoc.prizePool || (cacheData && cacheData.currentRolloverPool) || GIANT_KOI_BASE_PRIZE))
+    );
+    const isRolloverBoosted = displayPrizePool > GIANT_KOI_BASE_PRIZE;
+    const teamsList = getNormalizedGiantKoiTeams(curSeasonDoc);
+    const myPid = String(farmState.playerId || '').trim();
+    const myTeam = findPlayerGiantKoiTeam(teamsList, myPid);
+
+    let latestWinnerBannerHtml = '';
+    if (latestSettled && latestSettled.settled) {
+        const lwList = Array.isArray(latestSettled.winningTeams) ? latestSettled.winningTeams : [];
+        const lTitle = String(latestSettled.title || latestSettled.seasonId || '上一期');
+        if (lwList.length > 0) {
+            const winnerSummaries = lwList.map(wt => {
+                const memberNames = Array.isArray(wt.members) ? wt.members.map(m => escapeHtml(m.name)).join('、') : escapeHtml(wt.leaderName);
+                return `<strong>${escapeHtml(wt.leaderName)} 隊</strong>（${wt.effectiveSize}/${wt.targetSize}人・機率 ${wt.winRatePct}%｜隊員：${memberNames}｜每人得 $${wt.perMemberPrize}）`;
+            }).join('；');
+            latestWinnerBannerHtml = `
+                <div class="p-3 rounded-2xl bg-gradient-to-r from-rose-50 via-amber-50 to-yellow-50 border-2 border-rose-300 space-y-1">
+                    <div class="flex items-center justify-between gap-2">
+                        <span class="text-xs font-black text-rose-800">🏆 最新一期開獎獲勝隊伍（${escapeHtml(lTitle)}）</span>
+                        <span class="px-2 py-0.5 rounded-full bg-rose-600 text-white text-[10px] font-black">獎池 $${Number(latestSettled.prizePool || GIANT_KOI_BASE_PRIZE)}</span>
+                    </div>
+                    <div class="text-[11px] font-bold text-[#5a3e2b] leading-relaxed">${winnerSummaries}</div>
+                </div>
+            `;
+        } else {
+            latestWinnerBannerHtml = `
+                <div class="p-3 rounded-2xl bg-slate-100 border-2 border-slate-300 space-y-0.5">
+                    <div class="text-xs font-black text-slate-700">🌊 最新一期開獎結果（${escapeHtml(lTitle)}）：無人拉起（流局滾存 +$${GIANT_KOI_ROLLOVER_BONUS}）</div>
+                    <div class="text-[11px] font-bold text-slate-600">本期共 ${Number(latestSettled.totalTeams || 0)} 隊挑戰失敗，獎金已累積至下一期獎池！</div>
+                </div>
+            `;
+        }
+    }
+
+    const weekBtnsHtml = weeklyList.map(w => {
+        const isSel = w.seasonId === sched.seasonId;
+        const sDoc = seasonsMap[w.seasonId];
+        const statusTag = (sDoc && sDoc.settled) || w.phase === 'settled' ? '已開獎' : '報名中';
+        return `
+            <button type="button" onclick="selectGiantKoiSeason('${w.seasonId}')"
+                class="py-1.5 px-2 rounded-xl border-2 text-[11px] font-black transition ${isSel
+                    ? 'bg-amber-500 text-white border-amber-700 shadow-xs'
+                    : 'bg-white text-[#5a3e2b] border-[#d4b895] hover:bg-amber-50'}">
+                <div>${w.monthDayStr}（${w.weekLabel}）</div>
+                <div class="text-[10px] ${isSel ? 'text-amber-100' : 'text-slate-500'}">${statusTag}</div>
+            </button>
+        `;
+    }).join('');
+
+    const draftRatePct = Math.round((GIANT_KOI_PULL_ODDS_BY_SIZE[_giantKoiDraftTargetSize] || 0.08) * 100);
+    const draftSharePrize = Math.floor(displayPrizePool / _giantKoiDraftTargetSize);
+
+    const sizeSelectorHtml = [1, 2, 3, 4, 5].map(sz => {
+        const pct = Math.round((GIANT_KOI_PULL_ODDS_BY_SIZE[sz] || 0.08) * 100);
+        const active = _giantKoiDraftTargetSize === sz;
+        return `
+            <button type="button" onclick="selectGiantKoiDraftSize(${sz})"
+                class="py-2 px-1 rounded-xl border-2 text-center transition ${active
+                    ? 'bg-gradient-to-b from-amber-400 to-amber-500 text-white border-amber-800 shadow-xs scale-[1.02]'
+                    : 'bg-white text-[#5a3e2b] border-[#d4b895] hover:bg-amber-50'}">
+                <div class="text-xs font-black">${sz} 人拉竿</div>
+                <div class="text-[10px] font-bold ${active ? 'text-amber-50' : 'text-emerald-700'}">機率 ${pct}%</div>
+            </button>
+        `;
+    }).join('');
+
+    let actionAreaHtml = '';
+    if (curSeasonDoc.settled || sched.phase === 'settled') {
+        const winners = Array.isArray(curSeasonDoc.winningTeams) ? curSeasonDoc.winningTeams : [];
+        const evalTeams = Array.isArray(curSeasonDoc.evaluatedTeams) ? curSeasonDoc.evaluatedTeams : [];
+        actionAreaHtml = `
+            <div class="p-3.5 rounded-2xl border-2 ${winners.length > 0 ? 'bg-amber-50 border-amber-400' : 'bg-slate-100 border-slate-300'} space-y-2">
+                <div class="flex items-center justify-between">
+                    <span class="text-xs font-black ${winners.length > 0 ? 'text-amber-900' : 'text-slate-700'}">
+                        ${winners.length > 0 ? `🎉 本期共有 ${winners.length} 支隊伍成功拉起巨無霸！` : '🌊 本期巨無霸掙脫魚線（流局滾存！）'}
+                    </span>
+                    <span class="text-[11px] font-black text-slate-500">共 ${evalTeams.length} 隊參加</span>
+                </div>
+                ${winners.length > 0 ? winners.map(wt => `
+                    <div class="p-2.5 rounded-xl bg-white border border-amber-300 text-xs space-y-0.5">
+                        <div class="font-black text-amber-900">🏆 ${escapeHtml(wt.leaderName)} 隊（實到 ${wt.effectiveSize}/${wt.targetSize} 人・開獎機率 ${wt.winRatePct}%${wt.isIncomplete ? ' 含未滿員 -5%' : ''}）</div>
+                        <div class="text-[11px] font-bold text-emerald-700">
+                            隊員：${wt.members.map(m => escapeHtml(m.name)).join('、')}（每人分得 $${wt.perMemberPrize} ＆ +5 EXP）
+                        </div>
+                    </div>
+                `).join('') : `
+                    <div class="text-[11px] font-bold text-slate-600 leading-relaxed">
+                        本期所有隊伍（各自獨立判定機率）都差一點點沒拉起來！本期獎金已自動加碼 <strong>+$${GIANT_KOI_ROLLOVER_BONUS}</strong> 滾存至下一期月老魚池！
+                    </div>
+                `}
+            </div>
+        `;
+    } else if (myTeam) {
+        const myOdds = computeGiantKoiTeamOdds(myTeam.targetSize, myTeam.members.length);
+        const estShare = Math.floor(displayPrizePool / myOdds.effectiveSize);
+        const isFull = !myOdds.isIncomplete;
+        const oddsDetailText = myOdds.isIncomplete
+            ? `<strong>${myOdds.finalPct}%</strong>（人數未滿 ${myTeam.targetSize} 人，依 ${myOdds.effectiveSize} 人檔位 ${myOdds.basePct}% 再扣 5% 懲罰）`
+            : `<strong>${myOdds.finalPct}%</strong>（已滿員無扣減）`;
+        actionAreaHtml = `
+            <div class="p-3.5 rounded-2xl bg-emerald-50 border-2 border-emerald-400 space-y-2.5">
+                <div class="flex items-center justify-between gap-2">
+                    <span class="text-xs font-black text-emerald-900">
+                        ✅ 你已加入「${escapeHtml(myTeam.leaderName)}」的 ${myTeam.targetSize} 人拉竿隊伍
+                    </span>
+                    <span class="px-2 py-0.5 rounded-full bg-emerald-600 text-white text-[11px] font-black">
+                        ${isFull ? '已滿員' : `招募中 ${myOdds.effectiveSize}/${myTeam.targetSize} 人`}
+                    </span>
+                </div>
+                <div class="text-[11px] font-bold text-emerald-800 leading-relaxed">
+                    目前成員：${myTeam.members.map(m => escapeHtml(m.name)).join('、')}<br>
+                    目前開獎機率：${oddsDetailText}<br>
+                    若成功拉起，目前每人預計分得：<strong>$${estShare}</strong>
+                </div>
+                ${sched.phase === 'open' ? `
+                    <button type="button" onclick="leaveOrDisbandGiantKoiTeam('${myTeam.teamId}')"
+                        class="w-full py-2 px-3 rounded-xl bg-white hover:bg-rose-50 border border-rose-300 text-[11px] font-black text-rose-700 transition">
+                        ↩️ 退出隊伍（不退還 $${GIANT_KOI_TICKET_FEE} 門票・21:55 前可退隊）
+                    </button>
+                ` : `
+                    <div class="text-[11px] font-black text-amber-800 text-center">🔒 已過 21:55 鎖定名單，靜待 22:00 準時開獎！</div>
+                `}
+            </div>
+        `;
+    } else if (sched.phase === 'closed_waiting') {
+        actionAreaHtml = `
+            <div class="p-3.5 rounded-2xl bg-amber-50 border-2 border-amber-300 text-center text-xs font-black text-amber-900">
+                ⏳ 本期已於 21:55 截止報名，將於 22:00 準時開獎結算！
+            </div>
+        `;
+    } else {
+        actionAreaHtml = `
+            <div class="p-3.5 rounded-2xl bg-[#fffdf8] border-2 border-[#d4b895] space-y-2.5">
+                <div class="flex items-center justify-between">
+                    <span class="text-xs font-black text-[#5a3e2b]">🎣 發起拉竿隊伍（選擇幾人合力拉竿）</span>
+                    <span class="text-[11px] font-black text-rose-700">門票 $${GIANT_KOI_TICKET_FEE} / 人</span>
+                </div>
+                <div class="grid grid-cols-5 gap-1.5">
+                    ${sizeSelectorHtml}
+                </div>
+                <div class="p-2.5 rounded-xl bg-amber-50/90 border border-amber-300 text-[11px] font-bold text-amber-950 leading-relaxed">
+                    ・選擇 <strong>${_giantKoiDraftTargetSize} 人拉竿</strong>：每人支付 <strong>$${GIANT_KOI_TICKET_FEE}</strong>，滿員時拉起機率 <strong>${draftRatePct}%</strong>，成功拉起每人預計分得 <strong>$${draftSharePrize}</strong>！<br>
+                    ・⚠️ 若開獎時隊伍<strong>未湊滿 ${_giantKoiDraftTargetSize} 人</strong>，將降為「實際人數檔位機率 <strong>再減 5%</strong>」（例如 5 人隊僅 3 人報名 → 24% - 5% = 19%）。
+                </div>
+                <button type="button" onclick="createGiantKoiTeam()"
+                    class="w-full py-2.5 px-4 rounded-2xl bg-gradient-to-b from-[#fbbf24] to-[#d97706] hover:opacity-95 border-3 border-[#78350f] text-sm font-black text-white shadow-[0_3px_0_#78350f] transition active:translate-y-0.5">
+                    🐋 付 $${GIANT_KOI_TICKET_FEE} 發起「${_giantKoiDraftTargetSize} 人拉竿」隊伍
+                </button>
+            </div>
+        `;
+    }
+
+    const teamsBoardHtml = teamsList.length === 0
+        ? `<div class="p-4 rounded-2xl bg-slate-50 border border-slate-200 text-center text-xs font-bold text-slate-500">目前尚無隊伍報名，快來搶頭香發起第一支拉竿隊伍吧！</div>`
+        : teamsList.map((t, idx) => {
+            const tOdds = computeGiantKoiTeamOdds(t.targetSize, t.members.length);
+            const isFull = !tOdds.isIncomplete;
+            const targetPct = Math.round((GIANT_KOI_PULL_ODDS_BY_SIZE[t.targetSize] || 0.08) * 100);
+            const canJoin = Boolean(!curSeasonDoc.settled && sched.phase === 'open' && !myTeam && !isFull);
+            const oddsBadge = isFull
+                ? `開獎機率 ${tOdds.finalPct}%`
+                : `目前機率 ${tOdds.finalPct}%（${tOdds.basePct}%-5%｜滿員 ${targetPct}%）`;
+            return `
+                <div class="p-3 rounded-2xl bg-gradient-to-r from-amber-50/80 to-orange-50/60 border-2 ${isFull ? 'border-emerald-300' : 'border-amber-300'} flex items-center justify-between gap-2.5">
+                    <div class="min-w-0 space-y-1">
+                        <div class="flex items-center gap-1.5 flex-wrap">
+                            <span class="px-1.5 py-0.5 rounded-md bg-amber-800 text-white text-[10px] font-black">#${idx + 1}</span>
+                            <span class="text-xs font-black text-[#5a3e2b] truncate">${escapeHtml(t.leaderName)} 的 ${t.targetSize} 人隊</span>
+                            <span class="px-2 py-0.5 rounded-full text-[10px] font-black ${isFull ? 'bg-emerald-100 text-emerald-800 border border-emerald-300' : 'bg-rose-100 text-rose-800 border border-rose-300'}">
+                                ${isFull ? `已滿員 (${tOdds.effectiveSize}/${t.targetSize})` : `缺 ${t.targetSize - tOdds.effectiveSize} 人 (${tOdds.effectiveSize}/${t.targetSize})`}
+                            </span>
+                        </div>
+                        <div class="text-[11px] font-bold text-slate-600 leading-snug">
+                            隊員：${t.members.map(m => escapeHtml(m.name)).join('、')}<br>
+                            機率：${oddsBadge}
+                        </div>
+                    </div>
+                    ${canJoin ? `
+                        <button type="button" onclick="joinGiantKoiTeam('${t.teamId}')"
+                            class="px-3 py-2 rounded-xl bg-gradient-to-b from-[#34d399] to-[#059669] hover:opacity-95 border-2 border-[#064e3b] text-xs font-black text-white shadow-xs shrink-0 transition active:scale-95">
+                            🤝 付 $100 加入
+                        </button>
+                    ` : ''}
+                </div>
+            `;
+        }).join('');
+
+    return `
+        ${topTabsHtml}
+        ${latestWinnerBannerHtml}
+        <div class="p-3.5 rounded-2xl bg-gradient-to-r from-amber-100 via-yellow-50 to-orange-100 border-2 border-amber-400 space-y-2">
+            <div class="flex items-center justify-between gap-2">
+                <div class="flex items-center gap-2">
+                    <span class="text-2xl">🐋</span>
+                    <div>
+                        <div class="font-jp-serif text-sm font-black text-amber-950">月老魚池・巨無霸錦鯉</div>
+                        <div class="text-[11px] font-bold text-amber-800">每週三、五、日 22:00 準時開獎結算（21:55 截止）</div>
+                    </div>
+                </div>
+                <button type="button" onclick="refreshGiantKoiPondState(true)"
+                    class="px-2.5 py-1 rounded-xl bg-white/90 hover:bg-white border border-amber-400 text-[11px] font-black text-amber-900 shrink-0">
+                    ↻ 刷新
+                </button>
+            </div>
+            <div class="flex items-center justify-between px-3 py-2 rounded-xl bg-white/85 border border-amber-300">
+                <span class="text-xs font-black text-[#5a3e2b]">💰 本期巨無霸總獎池</span>
+                <span class="text-base font-black text-rose-700 tabular-nums">
+                    $${displayPrizePool} ${isRolloverBoosted ? '<span class="text-[10px] px-1.5 py-0.5 rounded-full bg-rose-100 border border-rose-300 text-rose-700">🔥 流局滾存加碼</span>' : ''}
+                </span>
+            </div>
+            <div class="grid grid-cols-3 gap-1.5">
+                ${weekBtnsHtml}
+            </div>
+        </div>
+
+        ${_giantKoiCache.isLoading ? `<div class="p-4 text-center text-xs font-bold text-amber-900">⏳ 正在同步月老魚池最新拉竿隊伍...</div>` : actionAreaHtml}
+
+        <div class="space-y-1.5">
+            <div class="flex items-center justify-between">
+                <span class="text-xs font-black text-[#5a3e2b]">🚣 本期已報名拉竿隊伍（共 ${teamsList.length} 隊）</span>
+                <span class="text-[10px] font-bold text-slate-500">每隊獨立判定機率・無人拉起則獎金滾存</span>
+            </div>
+            <div class="space-y-2 max-h-56 overflow-y-auto pr-0.5">
+                ${teamsBoardHtml}
+            </div>
+        </div>
+        ${isPondLocalTestEnv() ? `
+            <div class="p-3 rounded-2xl bg-amber-50 border-2 border-dashed border-amber-400 space-y-2">
+                <div class="text-[11px] font-black text-amber-900">🧪 地端專用：月老巨無霸錦鯉模擬工具（僅本機顯示）</div>
+                <div class="grid grid-cols-2 gap-1.5">
+                    <button type="button" onclick="debugGiantKoiAddBotMember()"
+                        class="py-2 px-2.5 rounded-xl bg-amber-400 hover:bg-amber-500 border border-amber-700 text-[11px] font-black text-amber-950">
+                        ➕ 幫我加 1 名隊友（測人數/機率變化）
+                    </button>
+                    <button type="button" onclick="debugGiantKoiAddSampleTeams()"
+                        class="py-2 px-2.5 rounded-xl bg-sky-100 hover:bg-sky-200 border border-sky-400 text-[11px] font-black text-sky-900">
+                        👥 新增 5 支示範隊伍（滿員/未滿員）
+                    </button>
+                    <button type="button" onclick="debugGiantKoiSimulateSettle('force_my_win')"
+                        class="py-2 px-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-600 border border-emerald-800 text-[11px] font-black text-white">
+                        🏆 模擬 22:00 開獎（我方隊伍拉起）
+                    </button>
+                    <button type="button" onclick="debugGiantKoiSimulateSettle('force_rollover')"
+                        class="py-2 px-2.5 rounded-xl bg-rose-100 hover:bg-rose-200 border border-rose-400 text-[11px] font-black text-rose-900">
+                        🌊 模擬 22:00 開獎（全滅流局 +$500）
+                    </button>
+                    <button type="button" onclick="debugGiantKoiSimulateSettle('random')"
+                        class="py-2 px-2.5 rounded-xl bg-white hover:bg-amber-100 border border-amber-400 text-[11px] font-black text-amber-900">
+                        🎲 模擬 22:00 開獎（依各隊真實機率隨機）
+                    </button>
+                    <button type="button" onclick="debugGiantKoiResetSeason()"
+                        class="py-2 px-2.5 rounded-xl bg-slate-200 hover:bg-slate-300 border border-slate-400 text-[11px] font-black text-slate-800">
+                        🔄 重置本場測試資料
+                    </button>
+                </div>
+            </div>
+        ` : ''}
+    `;
+}
+
+
+window.selectGiantKoiSeason = selectGiantKoiSeason;
+window.selectGiantKoiDraftSize = selectGiantKoiDraftSize;
+window.refreshGiantKoiPondState = refreshGiantKoiPondState;
+window.createGiantKoiTeam = createGiantKoiTeam;
+window.joinGiantKoiTeam = joinGiantKoiTeam;
+window.leaveOrDisbandGiantKoiTeam = leaveOrDisbandGiantKoiTeam;
+
+
+// ==================== 🧪 地端專用：月老巨無霸錦鯉測試工具（僅本機測試環境顯示） ====================
+async function debugGiantKoiAddBotMember() {
+    if (!isPondLocalTestEnv()) return;
+    const nowMs = Date.now();
+    const sched = getCurrentGiantKoiSchedule(nowMs);
+    const myPid = String(farmState.playerId || '').trim();
+    const myName = String(farmState.nickname || `玩家_${myPid}`);
+    if (!myPid) return;
+
+    const remoteSeason = (typeof fbGet === 'function')
+        ? await fbGet(`${GIANT_KOI_GLOBAL_NODE}/seasons/${sched.seasonId}`).catch(() => null)
+        : null;
+    const seasonDoc = (remoteSeason && typeof remoteSeason === 'object')
+        ? remoteSeason
+        : {
+            seasonId: sched.seasonId,
+            title: sched.title,
+            prizePool: (_giantKoiCache.data && _giantKoiCache.data.currentRolloverPool) || GIANT_KOI_BASE_PRIZE,
+            settled: false,
+            teams: {}
+        };
+
+    if (seasonDoc.settled) {
+        showFarmToast('⚠️ 本期已開獎', '請先點「🔄 重置本場測試資料」或切換到尚未開獎的場次再加入測試隊員喔！');
+        return;
+    }
+
+    const teamsList = getNormalizedGiantKoiTeams(seasonDoc);
+    let myTeam = findPlayerGiantKoiTeam(teamsList, myPid);
+    const botNames = ['小葵', '阿甘', '海藻', '烏醋', '橘子貓', '閃電兔', '祈願守衛', '桃花園丁'];
+
+    if (!myTeam) {
+        const targetSize = Math.max(2, Math.min(5, Math.floor(Number(_giantKoiDraftTargetSize) || 5)));
+        const teamId = `T_${myPid}_${nowMs}`;
+        const botName = botNames[Math.floor(Math.random() * botNames.length)];
+        const members = [
+            { pid: myPid, name: myName, joinedAt: nowMs },
+            { pid: `BOT_${nowMs}_1`, name: `測試隊友・${botName}`, joinedAt: nowMs + 1 }
+        ];
+        await fbPut(`${GIANT_KOI_GLOBAL_NODE}/seasons/${sched.seasonId}/prizePool`, seasonDoc.prizePool || GIANT_KOI_BASE_PRIZE).catch(() => {});
+        await fbPut(`${GIANT_KOI_GLOBAL_NODE}/seasons/${sched.seasonId}/title`, sched.title).catch(() => {});
+        await fbPut(`${GIANT_KOI_GLOBAL_NODE}/seasons/${sched.seasonId}/teams/${teamId}`, {
+            teamId,
+            leaderId: myPid,
+            leaderName: myName,
+            targetSize,
+            createdAt: nowMs,
+            members
+        });
+        await refreshGiantKoiPondState(true);
+        const odds = computeGiantKoiTeamOdds(targetSize, members.length);
+        showFarmToast(
+            '🧪 已建立測試隊伍並加入 1 名隊友',
+            `目前 ${members.length}/${targetSize} 人，開獎機率為 ${odds.finalPct}%${odds.isIncomplete ? `（${odds.basePct}% - 5% 未滿員扣減）` : '（已滿員無扣減）'}！`
+        );
+        return;
+    }
+
+    if (myTeam.members.length >= myTeam.targetSize) {
+        showFarmToast('✅ 你的隊伍已滿員', `目前已達 ${myTeam.targetSize}/${myTeam.targetSize} 人，開獎機率已達滿編 ${computeGiantKoiTeamOdds(myTeam.targetSize, myTeam.members.length).finalPct}%！`);
+        return;
+    }
+
+    const nextIdx = myTeam.members.length + 1;
+    const botName = botNames[(nextIdx + Math.floor(Math.random() * 4)) % botNames.length];
+    const nextMembers = [
+        ...myTeam.members,
+        { pid: `BOT_${nowMs}_${nextIdx}`, name: `測試隊友・${botName}`, joinedAt: nowMs }
+    ];
+    await fbPut(`${GIANT_KOI_GLOBAL_NODE}/seasons/${sched.seasonId}/teams/${myTeam.teamId}/members`, nextMembers);
+    await refreshGiantKoiPondState(true);
+    const odds = computeGiantKoiTeamOdds(myTeam.targetSize, nextMembers.length);
+    showFarmToast(
+        `🧪 已加入第 ${nextMembers.length} 位隊友！`,
+        `目前隊伍 ${nextMembers.length}/${myTeam.targetSize} 人，開獎機率更新為 ${odds.finalPct}%${odds.isIncomplete ? `（${odds.basePct}% - 5% 未滿員扣減）` : '（🎉 已滿員無扣減！）'}！`
+    );
+}
+
+async function debugGiantKoiAddSampleTeams() {
+    if (!isPondLocalTestEnv()) return;
+    const nowMs = Date.now();
+    const sched = getCurrentGiantKoiSchedule(nowMs);
+    const remoteSeason = (typeof fbGet === 'function')
+        ? await fbGet(`${GIANT_KOI_GLOBAL_NODE}/seasons/${sched.seasonId}`).catch(() => null)
+        : null;
+    if (remoteSeason && remoteSeason.settled) {
+        showFarmToast('⚠️ 本期已開獎', '請先點「🔄 重置本場測試資料」再新增示範隊伍喔！');
+        return;
+    }
+
+    const presets = [
+        { leader: '月老書童', target: 5, count: 5, names: ['月老書童', '小花喵', '雪球兔', '黑糖柴', '竹林隱士'] },
+        { leader: '櫻花掌櫃', target: 5, count: 3, names: ['櫻花掌櫃', '星夜占卜師', '晴空牧場主'] },
+        { leader: '紅線匠人', target: 4, count: 4, names: ['紅線匠人', '桃花園丁', '祈願守衛', '茶屋娘'] },
+        { leader: '海藻釣客', target: 2, count: 1, names: ['海藻釣客'] },
+        { leader: '孤狼釣神', target: 1, count: 1, names: ['孤狼釣神'] }
+    ];
+
+    if (!remoteSeason || !remoteSeason.prizePool) {
+        await fbPut(`${GIANT_KOI_GLOBAL_NODE}/seasons/${sched.seasonId}/prizePool`, (_giantKoiCache.data && _giantKoiCache.data.currentRolloverPool) || GIANT_KOI_BASE_PRIZE).catch(() => {});
+        await fbPut(`${GIANT_KOI_GLOBAL_NODE}/seasons/${sched.seasonId}/title`, sched.title).catch(() => {});
+    }
+
+    for (let i = 0; i < presets.length; i++) {
+        const p = presets[i];
+        const tid = `T_BOT_${nowMs}_${i}`;
+        const members = p.names.map((nm, mIdx) => ({
+            pid: `NPC_KOI_${i}_${mIdx}`,
+            name: nm,
+            joinedAt: nowMs + i * 10 + mIdx
+        }));
+        await fbPut(`${GIANT_KOI_GLOBAL_NODE}/seasons/${sched.seasonId}/teams/${tid}`, {
+            teamId: tid,
+            leaderId: members[0].pid,
+            leaderName: p.leader,
+            targetSize: p.target,
+            createdAt: nowMs + i * 10,
+            members
+        });
+    }
+
+    await refreshGiantKoiPondState(true);
+    showFarmToast('🧪 已新增 5 支示範隊伍', '包含滿員 5 人隊（40%）、未滿員 5 人隊實到 3 人（19%）、4 人滿員隊（32%）等，可直接測試開獎或加入！');
+}
+
+async function debugGiantKoiSimulateSettle(mode = 'random') {
+    if (!isPondLocalTestEnv()) return;
+    const nowMs = Date.now();
+    const sched = getCurrentGiantKoiSchedule(nowMs);
+    const remoteSeason = (typeof fbGet === 'function')
+        ? await fbGet(`${GIANT_KOI_GLOBAL_NODE}/seasons/${sched.seasonId}`).catch(() => null)
+        : null;
+    const seasonDoc = (remoteSeason && typeof remoteSeason === 'object')
+        ? { ...remoteSeason, settled: false, claimedBy: {} }
+        : {
+            seasonId: sched.seasonId,
+            title: sched.title,
+            prizePool: (_giantKoiCache.data && _giantKoiCache.data.currentRolloverPool) || GIANT_KOI_BASE_PRIZE,
+            settled: false,
+            teams: {}
+        };
+
+    const teams = getNormalizedGiantKoiTeams(seasonDoc);
+    if (teams.length === 0) {
+        showFarmToast('⚠️ 尚無隊伍報名', '請先自己報名隊伍或點「新增 5 支示範隊伍」再模擬 22:00 開獎喔！');
+        return;
+    }
+
+    const poolPrize = Math.max(GIANT_KOI_BASE_PRIZE, Math.floor(Number(seasonDoc.prizePool || (_giantKoiCache.data && _giantKoiCache.data.currentRolloverPool) || GIANT_KOI_BASE_PRIZE)));
+    const myPid = String(farmState.playerId || '').trim();
+    const rng = createGiantKoiRng(`DEBUG_KOI_${sched.seasonId}_${nowMs}`);
+
+    const winningTeams = [];
+    const evaluatedTeams = teams.map(t => {
+        const oddsInfo = computeGiantKoiTeamOdds(t.targetSize, t.members.length);
+        const hasMe = myPid && t.members.some(m => m.pid === myPid);
+        let isWinner = false;
+        if (mode === 'force_my_win') {
+            isWinner = Boolean(hasMe);
+        } else if (mode === 'force_rollover') {
+            isWinner = false;
+        } else {
+            isWinner = rng() < oddsInfo.finalRate;
+        }
+        const info = {
+            teamId: t.teamId,
+            leaderId: t.leaderId,
+            leaderName: t.leaderName,
+            targetSize: oddsInfo.targetSize,
+            effectiveSize: oddsInfo.effectiveSize,
+            isIncomplete: oddsInfo.isIncomplete,
+            basePct: oddsInfo.basePct,
+            penaltyPct: oddsInfo.penaltyPct,
+            winRatePct: oddsInfo.finalPct,
+            members: t.members,
+            isWinner,
+            teamPrize: 0,
+            perMemberPrize: 0
+        };
+        if (isWinner) winningTeams.push(info);
+        return info;
+    });
+
+    if (winningTeams.length > 0) {
+        const perTeamPrize = Math.floor(poolPrize / winningTeams.length);
+        winningTeams.forEach(wt => {
+            wt.teamPrize = perTeamPrize;
+            wt.perMemberPrize = Math.max(1, Math.floor(perTeamPrize / wt.members.length));
+        });
+    }
+
+    const settledDoc = {
+        ...seasonDoc,
+        seasonId: sched.seasonId,
+        title: sched.title,
+        settled: true,
+        settledAt: nowMs,
+        prizePool: poolPrize,
+        totalTeams: teams.length,
+        totalParticipants: teams.reduce((acc, t) => acc + t.members.length, 0),
+        isRollover: winningTeams.length === 0,
+        winningTeams,
+        evaluatedTeams,
+        claimedBy: {}
+    };
+
+    await fbPut(`${GIANT_KOI_GLOBAL_NODE}/seasons/${sched.seasonId}`, settledDoc);
+    await fbPut(`${GIANT_KOI_GLOBAL_NODE}/latestSettledSeasonId`, sched.seasonId);
+    const nextPool = winningTeams.length === 0
+        ? Math.min(GIANT_KOI_MAX_PRIZE_POOL, poolPrize + GIANT_KOI_ROLLOVER_BONUS)
+        : GIANT_KOI_BASE_PRIZE;
+    await fbPut(`${GIANT_KOI_GLOBAL_NODE}/currentRolloverPool`, nextPool);
+
+    await distributeGiantKoiPrizesIfNeeded(settledDoc);
+    await refreshGiantKoiPondState(true);
+}
+
+async function debugGiantKoiResetSeason() {
+    if (!isPondLocalTestEnv()) return;
+    const sched = getCurrentGiantKoiSchedule(Date.now());
+    await fbPut(`${GIANT_KOI_GLOBAL_NODE}/seasons/${sched.seasonId}`, null).catch(() => {});
+    await refreshGiantKoiPondState(true);
+    showFarmToast('🔄 已重置本場測試資料', `${sched.title} 已恢復為尚未報名狀態，可重新測試不同人數與開獎結果！`);
+}
+
+
+window.debugGiantKoiAddBotMember = debugGiantKoiAddBotMember;
+window.debugGiantKoiAddSampleTeams = debugGiantKoiAddSampleTeams;
+window.debugGiantKoiSimulateSettle = debugGiantKoiSimulateSettle;
+window.debugGiantKoiResetSeason = debugGiantKoiResetSeason;
