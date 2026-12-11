@@ -4344,11 +4344,16 @@ function renderRestaurantStreetsMainStage() {
             const selBonus = (selObj && selMeta) ? rsGetEquipLevelBonus(selMeta, selObj.level) : null;
             innerDrawer = `
                 <div class="flex flex-wrap items-center justify-between gap-1.5 pb-2 border-b border-[#D9C3B8]">
-                    <span class="font-jp-serif text-xs font-black text-[#382826]">
-                        ${selObj && selMeta
-                            ? `🛒 已選「${escapeHtml(selMeta.name)}」Lv.${selBonus.lv}（點選同區空格可移動，點區外取消）`
-                            : '🛒 商店設備與空間擴建'}
-                    </span>
+                    <div class="flex flex-wrap items-center gap-1.5">
+                        <span class="font-jp-serif text-xs font-black text-[#382826]">
+                            ${selObj && selMeta
+                                ? `🛒 已選「${escapeHtml(selMeta.name)}」Lv.${selBonus.lv}（點選同區空格可移動，點區外取消）`
+                                : '🛒 商店設備與空間擴建'}
+                        </span>
+                        <span class="text-[11px] font-bold text-[#92400E] bg-[#FEF3C7] border border-[#F59E0B] px-2 py-0.5 rounded-full">
+                            💡 長壓桌子可以調整位置
+                        </span>
+                    </div>
                     <div class="flex items-center gap-1.5 flex-wrap">
                         ${selObj && selBonus ? `
                             ${selBonus.lv < 5
