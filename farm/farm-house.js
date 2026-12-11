@@ -422,6 +422,52 @@ let rsShopExpansionExpanded = false;
 let rsSelectedPlaceEquipId = 'bistro_round_table';
 let rsSelectedPlacedUid = '';
 let rsMovingPlacedUid = '';
+let _rsLongPressTimer = null;
+let _rsLongPressTargetUid = '';
+let _rsSuppressClickUntil = 0;
+
+function rsCancelEquipLongPress() {
+    if (_rsLongPressTimer) {
+        clearTimeout(_rsLongPressTimer);
+        _rsLongPressTimer = null;
+    }
+    _rsLongPressTargetUid = '';
+}
+
+function rsStartEquipLongPress(e, uid, gx, gy) {
+    rsCancelEquipLongPress();
+    const ctx = rsGetActiveContext();
+    if (!ctx || !ctx.canEdit) return;
+    const targetUid = String(uid || '').trim();
+    if (!targetUid) return;
+    _rsLongPressTargetUid = targetUid;
+    _rsLongPressTimer = setTimeout(() => {
+        _rsLongPressTimer = null;
+        if (rsCameraState && rsCameraState.dragMoved) return;
+        if (_rsLongPressTargetUid !== targetUid) return;
+        _rsLongPressTargetUid = '';
+        _rsSuppressClickUntil = Date.now() + 550;
+        if (rsCameraState) rsCameraState.isDragging = false;
+
+        const latestCtx = rsGetActiveContext();
+        const found = (latestCtx && latestCtx.cafe && Array.isArray(latestCtx.cafe.layoutItems))
+            ? latestCtx.cafe.layoutItems.find(it => it.uid === targetUid)
+            : null;
+        if (!found) return;
+
+        rsSelectedPlacedUid = targetUid;
+        rsMovingPlacedUid = targetUid;
+        rsActiveDrawer = 'layout';
+        renderRestaurantStreetsMainStage();
+        const meta = RS_EQUIP_MAP[found.id];
+        if (typeof showFarmToast === 'function') {
+            showFarmToast(
+                `✨ 已選取「${meta ? meta.name : '設備'}」`,
+                '請點擊目標空格移動位置（移動後自動取消選取，點空白處也可取消）！'
+            );
+        }
+    }, 1000);
+}
 let rsSelectedDishId = 'roll_cake';
 let rsFriendPageOffset = 0;
 let rsFriendSearchQuery = '';
@@ -3653,7 +3699,10 @@ function rsBindViewportCameraEvents() {
             if (!rsCameraState.isDragging) return;
             const dx = e.clientX - rsCameraState.startClientX;
             const dy = e.clientY - rsCameraState.startClientY;
-            if (Math.abs(dx) > 4 || Math.abs(dy) > 4) rsCameraState.dragMoved = true;
+            if (Math.abs(dx) > 4 || Math.abs(dy) > 4) {
+                rsCameraState.dragMoved = true;
+                rsCancelEquipLongPress();
+            }
             if (!rsCameraState.dragMoved) return;
 
             const maxPanX = Math.max(80, (rsCameraState.zoom - 0.7) * 340);
@@ -3665,6 +3714,11 @@ function rsBindViewportCameraEvents() {
 
         window.addEventListener('pointerup', () => {
             rsCameraState.isDragging = false;
+            rsCancelEquipLongPress();
+        });
+        window.addEventListener('pointercancel', () => {
+            rsCameraState.isDragging = false;
+            rsCancelEquipLongPress();
         });
     }
 
@@ -3744,7 +3798,7 @@ function buildFullRestaurantStreetsMainSvg(ctx) {
                     ? (isBlockedBand ? 'rgba(220, 38, 38, 0.55)' : (isPassBand ? 'rgba(37, 99, 235, 0.48)' : (zoneValid ? 'rgba(95, 133, 104, 0.48)' : 'rgba(220, 38, 38, 0.35)')))
                     : 'rgba(140, 90, 60, 0.16)');
 
-            const clickAttr = ctx.canEdit ? `onclick="rsOnGridTileClick(${gx}, ${gy})"` : '';
+            const clickAttr = ctx.canEdit ? `onclick="event.stopPropagation(); rsOnGridTileClick(${gx}, ${gy})"` : '';
             floorTilesSvg += `
                 <polygon points="${c0.x.toFixed(1)},${c0.y.toFixed(1)} ${c1.x.toFixed(1)},${c1.y.toFixed(1)} ${c2.x.toFixed(1)},${c2.y.toFixed(1)} ${c3.x.toFixed(1)},${c3.y.toFixed(1)}"
                     fill="${baseFill}"
@@ -3808,7 +3862,9 @@ function buildFullRestaurantStreetsMainSvg(ctx) {
     sortedEquip.forEach(it => {
         const pt = rsIsoPoint(it.gx + 0.5, it.gy + 0.5, ox, oy, tw, th);
         const isSel = it.uid === rsSelectedPlacedUid;
-        const clickAttr = ctx.canEdit ? `onclick="rsOnGridTileClick(${it.gx}, ${it.gy})"` : '';
+        const clickAttr = ctx.canEdit
+            ? `onpointerdown="rsStartEquipLongPress(event, '${it.uid}', ${it.gx}, ${it.gy})" onpointerup="rsCancelEquipLongPress()" onpointerleave="rsCancelEquipLongPress()" oncontextmenu="event.preventDefault()" onclick="event.stopPropagation(); rsOnGridTileClick(${it.gx}, ${it.gy})"`
+            : '';
         equipSvg += `<g class="${ctx.canEdit ? 'cursor-pointer' : ''}" ${clickAttr}>${rsRenderEquipIsoSvg(it, pt.x, pt.y, isSel)}</g>`;
     });
 
@@ -3829,7 +3885,7 @@ function buildFullRestaurantStreetsMainSvg(ctx) {
             ` : ''}
 
             <div id="rsViewportContainer" class="relative overflow-hidden cursor-grab active:cursor-grabbing touch-none bg-gradient-to-b from-[#FFF7EC] via-[#F8E7DF] to-[#EEDAD0]">
-                <svg id="rsMainViewportSvg" viewBox="0 0 ${svgW} ${svgH}" class="w-full min-h-[430px] sm:min-h-[550px] h-auto block select-none">
+                <svg id="rsMainViewportSvg" onclick="rsClearSelectedEquip()" viewBox="0 0 ${svgW} ${svgH}" class="w-full min-h-[430px] sm:min-h-[550px] h-auto block select-none">
                     <defs>
                         <radialGradient id="shrineTwilightGlow" cx="50%" cy="42%" r="68%">
                             <stop offset="0%" stop-color="#FFF7EC" stop-opacity="1"/>
@@ -3843,7 +3899,7 @@ function buildFullRestaurantStreetsMainSvg(ctx) {
                         ${floorTilesSvg}
                         ${zoneOverlaySvg}
                         ${equipSvg}
-                        <g id="rsDynamicActorsLayer">${initialActorsSvg}</g>
+                        <g id="rsDynamicActorsLayer" pointer-events="none">${initialActorsSvg}</g>
                     </g>
                 </svg>
 
@@ -4779,6 +4835,7 @@ async function rsUpgradeSelectedEquip() {
 }
 
 async function rsOnGridTileClick(gx, gy) {
+    if (Date.now() < _rsSuppressClickUntil) return;
     if (rsCameraState && rsCameraState.dragMoved) return;
     if (rsRestaurantSim.activeEvent) {
         const ev = rsRestaurantSim.activeEvent;
@@ -4794,22 +4851,23 @@ async function rsOnGridTileClick(gx, gy) {
     const hitIdx = cafe.layoutItems.findIndex(it => Number(it.gx) === gx && Number(it.gy) === gy);
     if (hitIdx !== -1) {
         const hit = cafe.layoutItems[hitIdx];
-        if (rsSelectedPlacedUid === hit.uid) {
+        const hitMeta = RS_EQUIP_MAP[hit.id];
+        if (rsSelectedPlacedUid) {
             rsSelectedPlacedUid = '';
             rsMovingPlacedUid = '';
             if (rsActiveDrawer === 'layout') rsActiveDrawer = 'none';
-        } else {
-            rsSelectedPlacedUid = hit.uid;
-            rsMovingPlacedUid = '';
-            rsActiveDrawer = 'layout';
+            renderRestaurantStreetsMainStage();
+            return;
         }
-        renderRestaurantStreetsMainStage();
+        if (typeof showFarmToast === 'function') {
+            showFarmToast(
+                `👆 長壓 1 秒可移動「${hitMeta ? hitMeta.name : '設備'}」`,
+                '按住桌子或設備 1 秒完成選取後，再點擊目標空格即可移動並自動保存！'
+            );
+        }
         return;
     }
 
-    // 若已選取場上設備／桌子：
-    // 1. 點選「自己所屬區域內的空白格」-> 直接移動到該格
-    // 2. 點選「所屬區域外的格子」或「場地格子外空白處」-> 取消選取該桌子／設備
     if (rsSelectedPlacedUid) {
         const moveIdx = cafe.layoutItems.findIndex(it => it.uid === rsSelectedPlacedUid);
         if (moveIdx !== -1) {
@@ -4830,12 +4888,11 @@ async function rsOnGridTileClick(gx, gy) {
                 rsSelectedPlacedUid = '';
                 rsMovingPlacedUid = '';
                 if (rsActiveDrawer === 'layout') rsActiveDrawer = 'none';
-                await rsPersistState(cafe);
-                showFarmToast('✨ 已移動擺設', `已調整「${meta.name}」位置`);
+                await rsPersistState(cafe, null, null, false, true);
+                showFarmToast('✨ 已移動擺設並保存', `已將「${meta.name}」移至新位置（已取消選取，刷新仍維持）`);
                 return;
             }
         }
-        // 點選自己區域以外的格子 -> 取消選取
         rsSelectedPlacedUid = '';
         rsMovingPlacedUid = '';
         if (rsActiveDrawer === 'layout') rsActiveDrawer = 'none';
@@ -4896,6 +4953,7 @@ async function rsOnGridTileClick(gx, gy) {
 }
 
 function rsClearSelectedEquip() {
+    if (Date.now() < _rsSuppressClickUntil) return;
     if (rsCameraState && rsCameraState.dragMoved) return;
     if (!rsSelectedPlacedUid && !rsMovingPlacedUid) return;
     rsSelectedPlacedUid = '';
@@ -5890,6 +5948,9 @@ window.toggleRestaurantStreetsMainView = toggleRestaurantStreetsMainView;
 window.openCozyHouseModal = openCozyHouseModal;
 window.renderRestaurantStreetsMainStage = renderRestaurantStreetsMainStage;
 window.rsOnGridTileClick = rsOnGridTileClick;
+window.rsStartEquipLongPress = rsStartEquipLongPress;
+window.rsCancelEquipLongPress = rsCancelEquipLongPress;
+window.rsClearSelectedEquip = rsClearSelectedEquip;
 window.rsRemoveSelectedEquip = rsRemoveSelectedEquip;
 window.rsUpgradeSelectedEquip = rsUpgradeSelectedEquip;
 window.rsExpandGridSize = rsExpandGridSize;
