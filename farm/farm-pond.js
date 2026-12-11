@@ -10,6 +10,12 @@ const POND_MAX_TICKET_FEE = 500;
 const POND_HANDLING_FEE_RATE = 0.10; // 放魚扣 10% 手續費（例如 100 元扣 110 元）
 const POND_EARLY_CLOSE_WAIT_MS = 24 * 60 * 60 * 1000; // 開放釣魚滿 24 小時後，園主才可自行提早結束並重新設置
 const POND_LOW_ODDS_EARLY_CLOSE_MAX_PCT = 16; // 剩餘 1 條魚且當前中獎率 <= 16% 時，園主免等 24 小時即可直接提早撤下
+const POND_MAX_AD_SLOGAN_LEN = 10;
+function sanitizePondAdSlogan(rawVal) {
+    const cleaned = String(rawVal || '').replace(/[\r\n\t]+/g, ' ').trim();
+    return Array.from(cleaned).slice(0, POND_MAX_AD_SLOGAN_LEN).join('');
+}
+
 
 const POND_LOCAL_BACKUP_PREFIX = 'yuelao_garden_pond_backup_v1_';
 const POND_DIRECTORY_LOCAL_KEY = 'yuelao_farm_ponds_dir_v1';
@@ -60,6 +66,7 @@ async function syncPondDirectoryEntry(ownerId, ownerName, pondStateObj, nowTs = 
             totalStones: Math.max(POND_MIN_STONES, Math.floor(Number(pondStateObj.totalStones || POND_MIN_STONES))),
             remainStones: Math.max(0, Math.floor(Number(pondStateObj.remainStones ?? pondStateObj.totalStones ?? POND_MIN_STONES))),
             ticketFee: Math.max(1, Math.floor(Number(pondStateObj.ticketFee || 15))),
+            adSlogan: sanitizePondAdSlogan(pondStateObj.adSlogan || ''),
             stockedAt: Math.max(0, Math.floor(Number(pondStateObj.stockedAt || nowTs))),
             updatedAt: nowTs
         };
@@ -68,6 +75,12 @@ async function syncPondDirectoryEntry(ownerId, ownerName, pondStateObj, nowTs = 
         const idx = _pondDirectoryList.findIndex(x => x.ownerId === oid);
         if (idx !== -1) _pondDirectoryList[idx] = entry;
         else _pondDirectoryList.unshift(entry);
+        _pondDirectoryList.sort((a, b) => {
+            const aHasAd = a && a.adSlogan ? 1 : 0;
+            const bHasAd = b && b.adSlogan ? 1 : 0;
+            if (bHasAd !== aHasAd) return bHasAd - aHasAd;
+            return (Number(b.fishPrize || 0) - Number(a.fishPrize || 0)) || (Number(b.stockedAt || 0) - Number(a.stockedAt || 0));
+        });
         if (typeof fbPatch === 'function' && typeof FARM_INDEX_NODE !== 'undefined') {
             await fbPatch(`${FARM_INDEX_NODE}/${oid}`, {
                 id: oid,
@@ -161,6 +174,7 @@ async function loadAllActivePondsDirectory(forceRefresh = false, targetPage = 1)
                     totalStones: norm.totalStones,
                     remainStones: norm.remainStones,
                     ticketFee: norm.ticketFee,
+                    adSlogan: sanitizePondAdSlogan(norm.adSlogan || ''),
                     stockedAt: norm.stockedAt || nowTs,
                     updatedAt: nowTs
                 };
@@ -196,11 +210,17 @@ async function loadAllActivePondsDirectory(forceRefresh = false, targetPage = 1)
                     ticketFee,
                     totalPoolSlots: totalSlots,
                     catchProbPct,
+                    adSlogan: sanitizePondAdSlogan(item.adSlogan || ''),
                     stockedAt: Number(item.stockedAt || 0),
                     updatedAt: Number(item.updatedAt || 0)
                 };
             })
-            .sort((a, b) => (b.fishPrize - a.fishPrize) || (b.stockedAt - a.stockedAt));
+            .sort((a, b) => {
+                const aHasAd = a.adSlogan ? 1 : 0;
+                const bHasAd = b.adSlogan ? 1 : 0;
+                if (bHasAd !== aHasAd) return bHasAd - aHasAd;
+                return (b.fishPrize - a.fishPrize) || (b.stockedAt - a.stockedAt);
+            });
 
         const cleanLocalMap = {};
         activeList.forEach(it => { cleanLocalMap[it.ownerId] = it; });
@@ -322,6 +342,7 @@ let _pondDraftFishCount = 1;
 let _pondDraftFishPrize = 100;
 let _pondDraftStones = 5;
 let _pondDraftTicketFee = 15;
+let _pondDraftAdSlogan = '';
 let _pondDraftInitialized = false;
 
 // 防轉錢邏輯：最低單次收費依照「(總魚獎金 ÷ 總格數) × 0.9（下修 10%）」無條件進位計算（例如 5 魚 $500 + 5 石頭最低 225 元）
@@ -415,6 +436,7 @@ function getNormalizedGardenPondState(farmDoc, nowTs = Date.now()) {
         totalStones,
         remainStones,
         ticketFee,
+        adSlogan: hasFish ? sanitizePondAdSlogan(raw.adSlogan || '') : '',
         lastStockCost: Math.max(0, Math.floor(Number(raw.lastStockCost || 0))),
         collectedFees: Math.max(0, Math.floor(Number(raw.collectedFees || 0))),
         castCount: Math.max(0, Math.floor(Number(raw.castCount || 0))),
@@ -626,6 +648,13 @@ function updatePondDraftConfig(field, value) {
         _pondDraftTicketFee = Math.max(minAllowed, Math.min(POND_MAX_TICKET_FEE, Math.floor(Number(value) || minAllowed)));
         renderGardenFishingPondModal();
         return;
+    } else if (field === 'adSlogan') {
+        _pondDraftAdSlogan = sanitizePondAdSlogan(value);
+        const countEl = document.getElementById('pondDraftAdSloganCount');
+        if (countEl) {
+            countEl.textContent = `${Array.from(_pondDraftAdSlogan).length} / ${POND_MAX_AD_SLOGAN_LEN} 字`;
+        }
+        return;
     }
 
     const minAllowed = computePondMinTicketFee(_pondDraftFishCount, _pondDraftFishPrize, _pondDraftStones);
@@ -653,6 +682,7 @@ async function stockGardenFishingPond() {
     const stones = Math.max(POND_MIN_STONES, Math.min(POND_MAX_STONES, Math.floor(Number(_pondDraftStones) || POND_MIN_STONES)));
     const minAllowedFee = computePondMinTicketFee(fishCount, fishPrize, stones);
     const ticketFee = Math.max(minAllowedFee, Math.min(POND_MAX_TICKET_FEE, Math.floor(Number(_pondDraftTicketFee) || minAllowedFee)));
+    const adSlogan = sanitizePondAdSlogan(_pondDraftAdSlogan);
 
     const costInfo = computePondStockTotalCost(fishCount, fishPrize);
     const myCoins = Math.floor(Number(farmState.myFarm.coins || 0));
@@ -677,6 +707,7 @@ async function stockGardenFishingPond() {
             totalStones: stones,
             remainStones: stones,
             ticketFee,
+            adSlogan,
             collectedFees: 0,
             castCount: 0,
             stockedAt: nowTs,
@@ -694,6 +725,7 @@ async function stockGardenFishingPond() {
         };
 
         farmState.myFarm.coins = nextCoins;
+        _pondDraftAdSlogan = '';
         farmState.myFarm.fishingPond = nextPond;
         farmState.myFarm.updatedAt = nowTs;
         savePondLocalBackup(farmState.playerId, nextPond);
@@ -778,6 +810,7 @@ async function closeGardenFishingPondEarly() {
         };
 
         farmState.myFarm.coins = nextCoins;
+        _pondDraftAdSlogan = '';
         farmState.myFarm.fishingPond = nextPond;
         farmState.myFarm.updatedAt = nowTs;
         savePondLocalBackup(farmState.playerId, nextPond);
@@ -1181,14 +1214,13 @@ function renderGardenFishingPondModal() {
                 `
                 : pageSlice.map((item, idx) => {
                     const rankNo = startIdx + idx + 1;
-                    const isMine = myPid && item.ownerId === myPid;
                     return `
                         <div class="px-3.5 py-2.5 rounded-2xl bg-gradient-to-r from-sky-50 to-blue-50/70 border-2 border-sky-300 flex items-center justify-between gap-2.5">
                             <div class="min-w-0 flex-1 space-y-1.5">
-                                <div class="flex items-center gap-1.5 min-w-0">
+                                <div class="flex items-center gap-1.5 min-w-0 flex-wrap">
                                     <span class="px-1.5 py-0.5 rounded-lg bg-[#1e3a8a] text-white text-[11px] font-black tabular-nums shrink-0">#${rankNo}</span>
                                     <span class="font-jp-serif text-sm font-black text-[#1e3a8a] truncate">${escapeHtml(item.ownerName)} 的魚池</span>
-                                    ${isMine ? '<span class="px-1.5 py-0.5 rounded-full bg-sky-100 border border-sky-300 text-[10px] font-black text-sky-900 shrink-0">自己</span>' : ''}
+                                    ${item.adSlogan ? `<span class="px-2 py-0.5 rounded-full bg-sky-100 border border-sky-300 text-xs font-normal text-black shrink-0">${escapeHtml(item.adSlogan)}</span>` : ''}
                                 </div>
                                 <div class="flex items-center gap-1.5 flex-wrap">
                                     <span class="px-2 py-0.5 rounded-full bg-amber-100 border border-amber-300 text-xs font-black text-amber-900 shrink-0">剩 ${item.remainFish} 條魚</span>
@@ -1196,8 +1228,8 @@ function renderGardenFishingPondModal() {
                                 </div>
                             </div>
                             <button type="button" onclick="viewPondDetailFromDirectory('${escapeHtml(item.ownerId)}')"
-                                class="px-3.5 py-2 rounded-xl bg-gradient-to-b from-[#ffe27a] to-[#f4c44e] hover:opacity-95 border-2 border-[#593a28] text-xs font-black text-[#4a3228] shadow-2xs shrink-0 active:scale-95">
-                                前往查看
+                                class="px-2.5 py-1.5 rounded-lg bg-gradient-to-b from-[#ffe27a] to-[#f4c44e] hover:opacity-95 border-2 border-[#593a28] text-[11px] font-black text-[#4a3228] shadow-2xs shrink-0 active:scale-95">
+                                查看
                             </button>
                         </div>
                     `;
@@ -1261,6 +1293,12 @@ function renderGardenFishingPondModal() {
                 <div class="p-4 rounded-2xl bg-gradient-to-b from-sky-50 to-blue-50 border-2 border-sky-300 text-center space-y-2.5">
                     <div class="flex justify-center">${getPondSvgIllustration(true, pond.remainFish, pond.remainStones)}</div>
                     <h4 class="font-jp-serif text-base font-black text-[#1e3a8a]">${escapeHtml(hostName)} 的錦鯉釣魚池</h4>
+                    ${pond.adSlogan ? `
+                        <div class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-gradient-to-r from-rose-100 via-amber-100 to-rose-100 border border-rose-300 text-xs font-black text-rose-900 shadow-2xs">
+                            <span>📣</span>
+                            <span>${escapeHtml(pond.adSlogan)}</span>
+                        </div>
+                    ` : ''}
                     <div class="grid grid-cols-3 gap-2 text-center pt-1">
                         <div class="p-2 rounded-xl bg-white border border-amber-300">
                             <div class="text-[10px] font-bold text-amber-700">🐟 單條魚獎金</div>
@@ -1317,10 +1355,16 @@ function renderGardenFishingPondModal() {
         const paidWithFee = computePondStockTotalCost(pond.totalFish, pond.fishPrize).totalCost;
         bodyEl.innerHTML = `${topTabsHtml}
             <div class="p-4 rounded-2xl bg-gradient-to-b from-sky-50 to-blue-50 border-2 border-sky-300 space-y-2.5">
-                <div class="flex items-center justify-between">
+                <div class="flex items-center justify-between gap-2 flex-wrap">
                     <span class="px-2.5 py-0.5 rounded-full bg-emerald-600 text-white text-[11px] font-black">🐟 營業開放訪客釣魚中</span>
                     <span class="text-xs font-black text-[#1e3a8a]">已吸引投竿：${pond.castCount} 次</span>
                 </div>
+                ${pond.adSlogan ? `
+                    <div class="px-3 py-1.5 rounded-xl bg-rose-50 border border-rose-300 text-xs font-black text-rose-900 flex items-center gap-1.5">
+                        <span>📣 宣傳廣告：</span>
+                        <span>${escapeHtml(pond.adSlogan)}</span>
+                    </div>
+                ` : ''}
                 <div class="grid grid-cols-3 gap-2 text-center">
                     <div class="p-2 rounded-xl bg-white border border-amber-300">
                         <div class="text-[10px] font-bold text-amber-700">放入成本（含10%費）</div>
@@ -1435,11 +1479,22 @@ function renderGardenFishingPondModal() {
                 <div>花費金幣買魚＆設定石頭數量，放入魚池，設置訪客釣魚收費！</div>
                 <div class="text-[11px] text-black">⏳ 放魚開放釣魚後，可持續放著讓訪客釣完為止；若想提早結束並重新設置，需<strong>開放滿 24 小時後</strong>（或<strong>僅剩 1 條魚且中獎率 ≤ 16%</strong>）即可提早撤下並退回未釣出魚獎金本金。</div>
             </div>
-            <!-- 4 項核心參數調整 -->
+            <!-- 5 項核心參數調整（宣傳廣告置頂第 1 項） -->
             <div class="p-3.5 rounded-2xl bg-[#fffdf8] border-2 border-[#d4b895] space-y-3">
+                <div class="pb-2.5 border-b border-dashed border-[#e5d3b3]">
+                    <div class="flex items-center justify-between text-xs font-black text-[#5a3e2b] mb-1">
+                        <span>📣 1. 魚池宣傳廣告（選填・限 10 字以內）</span>
+                        <span id="pondDraftAdSloganCount" class="text-[11px] font-black text-rose-700 tabular-nums">${Array.from(_pondDraftAdSlogan || '').length} / ${POND_MAX_AD_SLOGAN_LEN} 字</span>
+                    </div>
+                    <input type="text" maxlength="${POND_MAX_AD_SLOGAN_LEN}" value="${escapeHtml(_pondDraftAdSlogan || '')}"
+                        placeholder="例：大獎好釣快來搶！"
+                        oninput="if (Array.from(this.value).length > ${POND_MAX_AD_SLOGAN_LEN}) { this.value = Array.from(this.value).slice(0, ${POND_MAX_AD_SLOGAN_LEN}).join(''); } updatePondDraftConfig('adSlogan', this.value)"
+                        class="w-full px-3 py-2 rounded-xl bg-white border-2 border-[#d4b895] focus:border-rose-400 focus:outline-none text-xs font-black text-[#382826] placeholder:text-slate-400"/>
+                </div>
+
                 <div>
                     <div class="flex items-center justify-between text-xs font-black text-[#5a3e2b] mb-1">
-                        <span>🐟 1. 設定魚的數量（最少 1 條、最多 10 條）</span>
+                        <span>🐟 2. 設定魚的數量（最少 1 條、最多 10 條）</span>
                         <span class="text-rose-700 text-sm">${_pondDraftFishCount} 條</span>
                     </div>
                     <input type="range" min="${POND_MIN_FISH_COUNT}" max="${POND_MAX_FISH_COUNT}" step="1" value="${_pondDraftFishCount}"
@@ -1453,7 +1508,7 @@ function renderGardenFishingPondModal() {
 
                 <div>
                     <div class="flex items-center justify-between text-xs font-black text-[#5a3e2b] mb-1">
-                        <span>💰 2. 設定單條魚獎金（最高 $500）</span>
+                        <span>💰 3. 設定單條魚獎金（最高 $500）</span>
                         <span class="text-amber-700 text-sm">$${_pondDraftFishPrize} / 條</span>
                     </div>
                     <input type="range" min="${POND_MIN_FISH_PRIZE}" max="${POND_MAX_FISH_PRIZE}" step="10" value="${_pondDraftFishPrize}"
@@ -1468,7 +1523,7 @@ function renderGardenFishingPondModal() {
 
                 <div>
                     <div class="flex items-center justify-between text-xs font-black text-[#5a3e2b] mb-1">
-                        <span>🪨 3. 設定池內石頭數量</span>
+                        <span>🪨 4. 設定池內石頭數量</span>
                         <span class="text-slate-700 text-sm">${_pondDraftStones} 顆（中獎率 ${probText}）</span>
                     </div>
                     <input type="range" min="${POND_MIN_STONES}" max="${POND_MAX_STONES}" step="1" value="${_pondDraftStones}"
@@ -1482,7 +1537,7 @@ function renderGardenFishingPondModal() {
 
                 <div>
                     <div class="flex items-center justify-between text-xs font-black text-[#5a3e2b] mb-1">
-                        <span>🎫 4. 設定訪客每次釣魚收費（依照設置變化）</span>
+                        <span>🎫 5. 設定訪客每次釣魚收費（依照設置變化）</span>
                         <span class="text-emerald-700 text-sm">$${effectiveFee} / 次</span>
                     </div>
                     <input type="range" min="${minAllowedFee}" max="${POND_MAX_TICKET_FEE}" step="1" value="${effectiveFee}"
