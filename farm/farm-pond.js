@@ -888,7 +888,7 @@ function renderGardenFishingPondModal() {
 
                 <div>
                     <div class="flex items-center justify-between text-xs font-black text-[#5a3e2b] mb-1">
-                        <span>💰 2. 設定單條魚獎金（最高 $500・放魚加收 10% 手續費）</span>
+                        <span>💰 2. 設定單條魚獎金（最高 $500）</span>
                         <span class="text-amber-700 text-sm">$${_pondDraftFishPrize} / 條</span>
                     </div>
                     <input type="range" min="${POND_MIN_FISH_PRIZE}" max="${POND_MAX_FISH_PRIZE}" step="10" value="${_pondDraftFishPrize}"
@@ -903,7 +903,7 @@ function renderGardenFishingPondModal() {
 
                 <div>
                     <div class="flex items-center justify-between text-xs font-black text-[#5a3e2b] mb-1">
-                        <span>🪨 3. 設定池內石頭數量（最少 5 顆）</span>
+                        <span>🪨 3. 設定池內石頭數量</span>
                         <span class="text-slate-700 text-sm">${_pondDraftStones} 顆（中獎率 ${probText}）</span>
                     </div>
                     <input type="range" min="${POND_MIN_STONES}" max="${POND_MAX_STONES}" step="1" value="${_pondDraftStones}"
