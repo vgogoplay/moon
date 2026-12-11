@@ -750,7 +750,7 @@ function renderGardenFishingPondModal() {
                         </div>
                     </div>
                     <p class="text-xs text-[#334155] font-bold leading-relaxed">
-                        池中共有 <strong>${pond.remainFish} 條錦鯉</strong> 與 <strong>${pond.remainStones} 顆石頭</strong>，每次投竿花費 <strong>$${pond.ticketFee}</strong>（你目前持有 <strong>$${myCoins}</strong>）。<br>
+                        池中共有 <strong>${pond.remainFish} 條錦鯉</strong> 與 <strong>${pond.remainStones} 顆石頭</strong>，每次投竿花費 <strong>$${pond.ticketFee}</strong>。<br>
                         成功釣到魚立即派發 <strong>$${pond.fishPrize} 金幣</strong> 並顯示於好友系統！
                     </p>
                     <button type="button" onclick="castVisitorFishingRod()"
