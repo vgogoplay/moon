@@ -424,6 +424,21 @@ let rsSelectedPlacedUid = '';
 let rsMovingPlacedUid = '';
 let rsSelectedDishId = 'roll_cake';
 let rsFriendPageOffset = 0;
+let rsFriendSearchQuery = '';
+function rsSetFriendSearchQuery(val) {
+    rsFriendSearchQuery = String(val || '').trim();
+    rsFriendPageOffset = 0;
+    renderRestaurantStreetsMainStage();
+    setTimeout(() => {
+        const inp = document.getElementById('rsFriendSearchInput');
+        if (inp) {
+            inp.focus();
+            const len = inp.value.length;
+            try { inp.setSelectionRange(len, len); } catch (e) {}
+        }
+    }, 0);
+}
+window.rsSetFriendSearchQuery = rsSetFriendSearchQuery;
 let rsDraftPriceMultiplier = {};
 
 const RS_LOCAL_AUTOSAVE_PREFIX = 'yuelao_streets_autosave_v2_';
@@ -547,6 +562,7 @@ function rsLoadLocalSnapshot() {
 let rsAutoSaveTimer = null;
 let _rsLastCloudPayloadSig = '';
 let _rsLastCloudPushAt = 0;
+let _rsLoadedCloudUpdatedAt = 0;
 
 function rsScheduleAutoSave(immediate = false) {
     // 平時在線營業僅寫入本機 localStorage（零雲端寫入）；僅當 immediate=true（如離線結算/切換頁面/休眠）才立即同步雲端
@@ -739,17 +755,8 @@ async function rsRefreshGlobalLeaderboard(force = false) {
                 }
             } catch (e) { /* fallback below */ }
         }
-        // 僅在索引為空時才回退讀取完整根節點；平時僅補拉索引中缺少的好友資料
-        if (idxLoadedCount === 0 && typeof fbGet === 'function' && typeof FARM_ROOT_NODE !== 'undefined') {
-            try {
-                const rootVal = await fbGet(FARM_ROOT_NODE);
-                if (rootVal && typeof rootVal === 'object') {
-                    Object.entries(rootVal).forEach(([k, v]) => {
-                        if (v && typeof v === 'object') upsertPlayer(v.ownerId || k, v);
-                    });
-                }
-            } catch (e) { /* ignore */ }
-        } else if (typeof fbGet === 'function' && typeof FARM_ROOT_NODE !== 'undefined') {
+        // 嚴格僅讀取輕量索引節點與缺少的好友（絕不整棵讀取 FARM_ROOT_NODE，大幅節省 100+ 人下載頻寬）
+        if (typeof fbGet === 'function' && typeof FARM_ROOT_NODE !== 'undefined') {
             const missingFriendIds = rsGetFriendsList()
                 .map(f => String(f.id || '').trim())
                 .filter(fid => fid && fid !== selfId && !playerMap.has(fid))
@@ -954,7 +961,10 @@ async function rsVisitAnyPlayerRestaurant(targetId, targetNick = '', isFriendFla
             rsHydratedOwnerKey = '';
             rsActiveDrawer = 'none';
             renderRestaurantStreetsMainStage();
-            if (typeof rsSyncTopHudMetrics === 'function') rsSyncTopHudMetrics();
+            if (ctx.mode === 'personal' && Number(ctx.cafe.updatedAt || 0) > _rsLoadedCloudUpdatedAt) {
+        _rsLoadedCloudUpdatedAt = Number(ctx.cafe.updatedAt || 0);
+    }
+    if (typeof rsSyncTopHudMetrics === 'function') rsSyncTopHudMetrics();
             return;
         }
         const rawTarget = await fbGet(`${FARM_ROOT_NODE}/${pid}`);
@@ -1032,7 +1042,27 @@ async function rsVisitRandomStrangerCafe() {
             }
         } catch (e1) {}
 
-        // 3. 若候選名單仍為空，主動從活躍玩家索引撈取「實際有訪問過茶屋」的非好友玩家
+        // 3. 若候選名單仍為空，優先讀取輕量玩家索引節點撈取「實際有訪問過茶屋」的非好友玩家
+        if (candidateMap.size === 0 && typeof fbGet === 'function' && typeof FARM_INDEX_NODE !== 'undefined') {
+            try {
+                const idxMap = await fbGet(FARM_INDEX_NODE);
+                if (idxMap && typeof idxMap === 'object') {
+                    Object.entries(idxMap).forEach(([k, item]) => {
+                        if (!item || typeof item !== 'object') return;
+                        const hasCafe = item.teahouseVisited === true || Boolean(String(item.cafeShopName || '').trim()) || Number(item.cafeExp || 0) > 0;
+                        if (!hasCafe) return;
+                        const pid = String(item.id || k).trim();
+                        if (pid && !friendIdSet.has(pid) && !candidateMap.has(pid)) {
+                            candidateMap.set(pid, {
+                                id: pid,
+                                nickname: String(item.nickname || item.ownerName || `神祕店長_${pid.slice(-4)}`),
+                                exp: Number(item.cafeExp ?? item.exp ?? 0)
+                            });
+                        }
+                    });
+                }
+            } catch (e0) {}
+        }
         if (candidateMap.size === 0 && typeof fbGetRecentActiveFarmIndexTop50 === 'function') {
             try {
                 const idxMap = await fbGetRecentActiveFarmIndexTop50();
@@ -4324,7 +4354,11 @@ function renderRestaurantStreetsMainStage() {
     ` : '';
 
     const lbWin = rsGetLeaderboardWindowInfo();
-    const { allRanked, friendEntries, combinedRoster } = rsBuildFriendRosterWithGlobalRanks(ctx);
+    const { allRanked, friendEntries, combinedRoster: rawCombinedRoster } = rsBuildFriendRosterWithGlobalRanks(ctx);
+    const qLower = rsFriendSearchQuery.toLowerCase();
+    const combinedRoster = qLower
+        ? rawCombinedRoster.filter(item => item.isSelf || String(item.nickname || '').toLowerCase().includes(qLower) || String(item.shopName || '').toLowerCase().includes(qLower))
+        : rawCombinedRoster;
     const maxRosterOffset = Math.max(0, Math.floor((Math.max(1, combinedRoster.length) - 1) / 3) * 3);
     if (rsFriendPageOffset > maxRosterOffset) {
         rsFriendPageOffset = maxRosterOffset;
@@ -4344,6 +4378,11 @@ function renderRestaurantStreetsMainStage() {
                     </span>
                 </div>
                 <div class="flex items-center gap-1.5">
+                    <input type="text" id="rsFriendSearchInput" value="${escapeHtml(rsFriendSearchQuery)}"
+                        oninput="rsSetFriendSearchQuery(this.value)"
+                        placeholder="🔍 搜店長/店名"
+                        class="w-24 sm:w-32 px-2 py-0.5 rounded-full bg-white border border-[#C9AD9E] text-[10.5px] font-bold text-[#382826] outline-none focus:border-[#D94E4F]"/>
+                    ${rsFriendSearchQuery ? `<button type="button" onclick="rsSetFriendSearchQuery('')" class="px-1.5 py-0.5 rounded-full bg-[#FEE2E2] text-[#DC2626] text-[10px] font-black">✕</button>` : ''}
                     <button type="button" onclick="rsVisitRandomStrangerCafe()"
                         class="shrine-omamori-btn px-2.5 py-0.5 rounded-full bg-gradient-to-b from-[#FFE699] to-[#E6B450] border border-[#8C5A3C] text-[10.5px] font-black text-[#382826]">
                         🎲 隨機訪問
@@ -4609,6 +4648,21 @@ async function rsPersistState(nextCafe, nextCoins = null, nextExp = null, silent
     }
     _rsLastCloudPayloadSig = payloadSig;
     _rsLastCloudPushAt = nowTs;
+    // 雙裝置防覆蓋保護：若非靜默強制存檔，先檢查雲端是否有其他裝置剛寫入的較新進度（時間差 > 8 秒）
+    if (!silent && _rsLoadedCloudUpdatedAt > 0 && typeof fbGet === 'function') {
+        try {
+            const remoteUpdated = Number(await fbGet(`${FARM_ROOT_NODE}/${farmState.playerId}/streetsCafe/updatedAt`) || 0);
+            if (remoteUpdated > _rsLoadedCloudUpdatedAt + 8000) {
+                const remoteCafe = await fbGet(`${FARM_ROOT_NODE}/${farmState.playerId}/streetsCafe`);
+                if (remoteCafe && typeof remoteCafe === 'object') {
+                    _rsLoadedCloudUpdatedAt = remoteUpdated;
+                    nextCafe.coins = Math.max(Number(nextCafe.coins || 0), Number(remoteCafe.coins || 0));
+                    nextCafe.exp = Math.max(Number(nextCafe.exp || 0), Number(remoteCafe.exp || 0));
+                }
+            }
+        } catch (eMerge) { /* ignore network hiccup and proceed */ }
+    }
+    _rsLoadedCloudUpdatedAt = nowTs;
     const cafeWithVisit = { ...nextCafe, visited: true };
     farmState.myFarm.streetsCafe = cafeWithVisit;
     const persistTasks = [fbPatch(`${FARM_ROOT_NODE}/${farmState.playerId}`, { streetsCafe: cafeWithVisit })];
@@ -6551,12 +6605,20 @@ setInterval(() => {
     }
 }, 60000);
 
+let _rsLastCoopPollAt = 0;
 setInterval(() => {
-    if (document.hidden) return;
+    if (document.hidden || window._farmIsSleeping) return;
     const sleepMask = document.getElementById('farmIdleSleepMask');
     if (sleepMask && !sleepMask.classList.contains('hidden')) return;
     const rsStage = document.getElementById('restaurantStreetsMainStage');
     if (!rsStage || rsStage.classList.contains('hidden')) return;
+
+    // 僅在「雙人店模式」或「打開員工抽屜」時維持 8 秒輪詢；平時降頻為每 45 秒檢查一次，節省 85% 讀取流量
+    const isHighFreqNeeded = (rsActiveMode === 'coop' || rsActiveDrawer === 'staff');
+    const minIntervalMs = isHighFreqNeeded ? 8000 : 45000;
+    if (Date.now() - _rsLastCoopPollAt < minIntervalMs) return;
+    _rsLastCoopPollAt = Date.now();
+
     const prevInvCount = rsIncomingCoopInvites.length;
     const prevLockId = rsMyCoopLock ? rsMyCoopLock.roomId : '';
     rsRefreshCoopMetaState(false).then(() => {
