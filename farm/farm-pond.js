@@ -867,7 +867,7 @@ function renderGardenFishingPondModal() {
     bodyEl.innerHTML = `
         <div class="space-y-3">
             <div class="px-3.5 py-2.5 rounded-2xl bg-sky-50 border border-sky-300 text-xs font-bold text-black leading-relaxed space-y-1">
-                <div>花費金幣買魚放入魚池（<strong>1～5 條魚</strong>、每條最高 $500、扣 10% 手續費），自行設定 <strong>石頭數量（最少 5 顆）</strong> 與 <strong>訪客釣魚收費</strong>！</div>
+                <div>花費金幣買魚＆設定石頭數量，放入魚池，設置訪客釣魚收費！</div>
                 <div class="text-[11px] text-black">⏳ 放魚開放釣魚後，可持續放著讓訪客釣完為止；若想提早結束並重新設置，需<strong>開放滿 24 小時後</strong>才可自行結束（退回未釣出魚獎金本金）。</div>
             </div>
             <!-- 4 項核心參數調整 -->
@@ -928,7 +928,7 @@ function renderGardenFishingPondModal() {
 
             <button type="button" onclick="stockGardenFishingPond()"
                 class="w-full py-3 rounded-2xl bg-gradient-to-b from-[#7dd3fc] to-[#38bdf8] hover:opacity-95 border-2.5 border-[#0c4a6e] text-sm font-black text-[#082f49] shadow-md transition active:scale-95">
-                🐟 花費 $${costInfo.totalCost} 買 ${_pondDraftFishCount} 條魚放池（含 10% 手續費・目前金幣 $${myCoins}）
+                🐟 花費 $${costInfo.totalCost} 買 ${_pondDraftFishCount} 條魚放池（含 10% 手續費）
             </button>
             ${isPondLocalTestEnv() ? `
                 <div class="p-3 rounded-2xl bg-amber-50 border-2 border-dashed border-amber-400 space-y-2">
