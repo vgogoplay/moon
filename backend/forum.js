@@ -6,7 +6,7 @@ const ADMIN_FORUM_RETENTION_DAYS = 60;
 const ADMIN_FORUM_RETENTION_MS = ADMIN_FORUM_RETENTION_DAYS * 24 * 60 * 60 * 1000;
 
 let adminForumIndexList = [];
-let adminForumTagFilter = 'ALL';
+let adminForumTagFilter = 'NONE';
 let adminForumSearchKeyword = '';
 let adminForumCurrentPage = 1;
 let adminForumPerPage = '5';
@@ -14,6 +14,9 @@ let adminForumPerPage = '5';
 let selectedAdminForumPostId = '';
 let selectedAdminForumPostDetail = null;
 let adminForumInitialLoaded = false;
+let adminForumIndexLoaded = false;
+let adminForumIndexSig = '';
+let adminForumDetailCache = {};
 
 const ADMIN_FORUM_TAG_META = {
     '公告': { icon: '📌', badgeClass: 'bg-rose-100 text-rose-700 border-rose-300' },
@@ -257,7 +260,7 @@ async function refreshAdminForumIndex(showFeedback = false) {
     const btn = document.getElementById('adminForumRefreshBtn');
     if (btn) {
         btn.disabled = true;
-        btn.textContent = '讀取中...';
+        btn.textContent = '檢查中...';
     }
     try {
         const res = await fetchForumNodeAdmin(ADMIN_FORUM_INDEX_KEY);
@@ -265,6 +268,22 @@ async function refreshAdminForumIndex(showFeedback = false) {
             if (showFeedback) alert('⚠️ 讀取討論區索引失敗，請檢查網路或管理員登入狀態。');
             return;
         }
+        if (adminForumTagFilter === 'NONE') {
+            adminForumTagFilter = 'ALL';
+            const sel = document.getElementById('adminForumTagFilter');
+            if (sel) sel.value = 'ALL';
+        }
+        const nextSig = JSON.stringify(res || {});
+        if (adminForumIndexLoaded && nextSig === adminForumIndexSig) {
+            renderAdminForumList();
+            if (showFeedback && typeof appendLog === 'function') {
+                appendLog('<span class="text-pink-300">[討論區管理]</span> 討論區文章索引無變動，沿用快取（省流量）。');
+            }
+            return;
+        }
+        adminForumIndexSig = nextSig;
+        adminForumIndexLoaded = true;
+
         const rawList = (typeof CloudSync !== 'undefined' && typeof CloudSync.mapToArray === 'function')
             ? CloudSync.mapToArray(res)
             : (res && typeof res === 'object' ? Object.values(res).filter(Boolean) : []);
@@ -284,24 +303,39 @@ async function refreshAdminForumIndex(showFeedback = false) {
     } finally {
         if (btn) {
             btn.disabled = false;
-            btn.textContent = '↻ 刷新列表';
+            btn.textContent = '📥 載入／檢查更新';
         }
     }
 }
 
-function onAdminForumFilterChange() {
+async function onAdminForumFilterChange() {
     const sel = document.getElementById('adminForumTagFilter');
-    adminForumTagFilter = sel ? sel.value : 'ALL';
+    adminForumTagFilter = sel ? sel.value : 'NONE';
     adminForumCurrentPage = 1;
+    if (adminForumTagFilter === 'NONE') {
+        renderAdminForumList();
+        return;
+    }
+    if (!adminForumIndexLoaded) {
+        await refreshAdminForumIndex(false);
+        return;
+    }
     renderAdminForumList();
 }
 
-function onAdminForumSearchInput(val) {
+async function onAdminForumSearchInput(val) {
     adminForumSearchKeyword = String(val || '').trim();
     adminForumCurrentPage = 1;
     const clearBtn = document.getElementById('clearAdminForumSearchBtn');
     if (clearBtn) {
         clearBtn.classList.toggle('hidden', adminForumSearchKeyword === '');
+    }
+    if (adminForumSearchKeyword && !adminForumIndexLoaded) {
+        adminForumTagFilter = 'ALL';
+        const sel = document.getElementById('adminForumTagFilter');
+        if (sel) sel.value = 'ALL';
+        await refreshAdminForumIndex(false);
+        return;
     }
     renderAdminForumList();
 }
@@ -487,6 +521,15 @@ async function selectAdminForumPost(postId) {
     selectedAdminForumPostDetail = null;
     renderAdminForumList();
 
+    const idxMeta = adminForumIndexList.find(p => String(p.id) === pid) || {};
+    const metaVerSig = `${idxMeta.updatedAt || idxMeta.createdAt || 0}_${idxMeta.replyCount || 0}_${idxMeta.likes || 0}`;
+    const cachedEntry = adminForumDetailCache[pid];
+    if (cachedEntry && cachedEntry.verSig === metaVerSig && cachedEntry.detail) {
+        selectedAdminForumPostDetail = cachedEntry.detail;
+        renderAdminForumDetail(false, false);
+        return;
+    }
+
     const detailBody = document.getElementById('adminForumDetailBody');
     if (detailBody) {
         detailBody.innerHTML = `<div class="h-72 flex items-center justify-center text-xs text-gray-400">正在下載文章內文與留言明細...</div>`;
@@ -511,7 +554,11 @@ async function selectAdminForumPost(postId) {
         return;
     }
 
-    selectedAdminForumPostDetail = { ...fullPost, id: pid };
+    const detailObj = { ...fullPost, id: pid };
+    const latestIdxMeta = adminForumIndexList.find(p => String(p.id) === pid) || {};
+    const latestVerSig = `${latestIdxMeta.updatedAt || latestIdxMeta.createdAt || 0}_${latestIdxMeta.replyCount || 0}_${latestIdxMeta.likes || 0}`;
+    adminForumDetailCache[pid] = { verSig: latestVerSig, detail: detailObj };
+    selectedAdminForumPostDetail = detailObj;
     renderAdminForumDetail(false, false);
 }
 
@@ -1155,14 +1202,12 @@ async function deleteAdminForumReply(postId, replyId) {
 }
 
 document.addEventListener('DOMContentLoaded', () => {
-    const waitAndLoadForum = setInterval(() => {
+    // 進入頁面時不主動拉取討論區索引（省流量：僅在使用者選擇分類、搜尋或點擊載入按鈕時才讀取）
+    const waitInitShell = setInterval(() => {
         if (typeof isAdminAuthenticated === 'function' && !isAdminAuthenticated()) return;
         if (typeof CloudSync !== 'undefined' && CloudSync.initialized) {
-            clearInterval(waitAndLoadForum);
-            if (!adminForumInitialLoaded) {
-                adminForumInitialLoaded = true;
-                refreshAdminForumIndex(false);
-            }
+            clearInterval(waitInitShell);
+            adminForumInitialLoaded = true;
         }
     }, 200);
 });

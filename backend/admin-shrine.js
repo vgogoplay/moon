@@ -415,71 +415,31 @@ async function loadAdminShrineGardenData(showAlert = false) {
     const rankListEl = document.getElementById('adminShrineTopRankList');
 
     if (rankListEl) {
-        rankListEl.innerHTML = '<div class="p-3 rounded-xl bg-white border border-pink-100 text-center text-gray-400">⏳ 讀取御花園資料中...</div>';
+        rankListEl.innerHTML = '<div class="p-3 rounded-xl bg-white border border-pink-100 text-center text-gray-400">⏳ 正在完整讀取所有御花園玩家資料...</div>';
     }
 
     try {
-        // 優先讀取輕量索引 yuelao_farm_index，僅針對前 5 名單點讀取完整庭園明細（大幅減少下載流量）
-        let idxMap = null;
-        try {
-            idxMap = await adminShrineRequest('yuelao_farm_index', 'GET');
-        } catch (e0) {}
+        // 手動點擊「🔄 讀取御花園資料」時，直接完整讀取主表 yuelao_farm（確保包含超過 3 天未上線的所有高等帳號，不因活躍索引清理而遺漏）
+        const farmMap = await fetchAdminShrineFarmMap();
+        adminShrineFarmMapCache = (farmMap && typeof farmMap === 'object') ? farmMap : {};
 
         const players = [];
-        if (idxMap && typeof idxMap === 'object' && Object.keys(idxMap).length > 0) {
-            Object.keys(idxMap).forEach(key => {
-                const item = idxMap[key];
-                if (!item || typeof item !== 'object') return;
-                const oid = String(item.id || key).trim();
-                if (!oid || oid === '__GUEST_VIEWER__') return;
-                const ownerName = String(item.name || `玩家_${oid}`);
-                const exp = Math.max(0, Number(item.exp || 0));
-                const level = computeAdminShrineLevelFromExp(exp);
-                const cachedDoc = adminShrineFarmMapCache[oid];
-                const coins = cachedDoc ? Math.max(0, Number(cachedDoc.coins || 0)) : null;
-                const plotsObj = (cachedDoc && cachedDoc.plots && typeof cachedDoc.plots === 'object') ? cachedDoc.plots : null;
-                const unlockedPots = plotsObj ? (Object.values(plotsObj).filter(p => p && p.unlocked).length || 3) : null;
-                const sceneryObj = (cachedDoc && cachedDoc.unlockedScenery && typeof cachedDoc.unlockedScenery === 'object') ? cachedDoc.unlockedScenery : null;
-                const unlockedSceneryCount = sceneryObj ? Object.keys(sceneryObj).filter(k => sceneryObj[k]).length : null;
-                players.push({ id: oid, name: ownerName, coins, exp, level, unlockedPots, unlockedSceneryCount });
-            });
-            players.sort((a, b) => (b.level - a.level) || (b.exp - a.exp));
-
-            // 僅對前 5 名單點補齊金幣、花盆與景觀數
-            const top5Players = players.slice(0, 5);
-            await Promise.all(top5Players.map(async (p) => {
-                try {
-                    const detailDoc = await adminShrineRequest(`yuelao_farm/${p.id}`, 'GET');
-                    if (detailDoc && typeof detailDoc === 'object') {
-                        adminShrineFarmMapCache[p.id] = detailDoc;
-                        p.coins = Math.max(0, Number(detailDoc.coins || 0));
-                        const plotsObj = (detailDoc.plots && typeof detailDoc.plots === 'object') ? detailDoc.plots : {};
-                        p.unlockedPots = Object.values(plotsObj).filter(x => x && x.unlocked).length || 3;
-                        const sceneryObj = (detailDoc.unlockedScenery && typeof detailDoc.unlockedScenery === 'object') ? detailDoc.unlockedScenery : { torii: true };
-                        p.unlockedSceneryCount = Object.keys(sceneryObj).filter(k => sceneryObj[k]).length;
-                    }
-                } catch (eSub) {}
-            }));
-        } else {
-            const farmMap = await fetchAdminShrineFarmMap();
-            adminShrineFarmMapCache = (farmMap && typeof farmMap === 'object') ? farmMap : {};
-            Object.keys(adminShrineFarmMapCache).forEach(key => {
-                const doc = adminShrineFarmMapCache[key];
-                if (!doc || typeof doc !== 'object') return;
-                const oid = String(doc.ownerId || key).trim();
-                if (!oid || oid === '__GUEST_VIEWER__') return;
-                const ownerName = String(doc.ownerName || `玩家_${oid}`);
-                const coins = Math.max(0, Number(doc.coins || 0));
-                const exp = Math.max(0, Number(doc.exp || 0));
-                const level = computeAdminShrineLevelFromExp(exp);
-                const plotsObj = (doc.plots && typeof doc.plots === 'object') ? doc.plots : {};
-                const unlockedPots = Object.values(plotsObj).filter(p => p && p.unlocked).length || 3;
-                const sceneryObj = (doc.unlockedScenery && typeof doc.unlockedScenery === 'object') ? doc.unlockedScenery : { torii: true };
-                const unlockedSceneryCount = Object.keys(sceneryObj).filter(k => sceneryObj[k]).length;
-                players.push({ id: oid, name: ownerName, coins, exp, level, unlockedPots, unlockedSceneryCount });
-            });
-            players.sort((a, b) => (b.level - a.level) || (b.exp - a.exp) || ((b.coins || 0) - (a.coins || 0)));
-        }
+        Object.keys(adminShrineFarmMapCache).forEach(key => {
+            const doc = adminShrineFarmMapCache[key];
+            if (!doc || typeof doc !== 'object') return;
+            const oid = String(doc.ownerId || key).trim();
+            if (!oid || oid === '__GUEST_VIEWER__') return;
+            const ownerName = String(doc.ownerName || `玩家_${oid}`);
+            const coins = Math.max(0, Number(doc.coins || 0));
+            const exp = Math.max(0, Number(doc.exp || 0));
+            const level = computeAdminShrineLevelFromExp(exp);
+            const plotsObj = (doc.plots && typeof doc.plots === 'object') ? doc.plots : {};
+            const unlockedPots = Object.values(plotsObj).filter(p => p && p.unlocked).length || 3;
+            const sceneryObj = (doc.unlockedScenery && typeof doc.unlockedScenery === 'object') ? doc.unlockedScenery : { torii: true };
+            const unlockedSceneryCount = Object.keys(sceneryObj).filter(k => sceneryObj[k]).length;
+            players.push({ id: oid, name: ownerName, coins, exp, level, unlockedPots, unlockedSceneryCount });
+        });
+        players.sort((a, b) => (b.level - a.level) || (b.exp - a.exp) || ((b.coins || 0) - (a.coins || 0)));
 
         if (badgeEl) badgeEl.textContent = `開通 ${players.length} 人`;
 
@@ -601,6 +561,25 @@ async function searchAdminShrinePlayer() {
             }
         }
     } catch (e2) {}
+
+    // 若輕量活躍索引找不到（例如超過 3 天未登入的高等帳號），自動從已快取或完整主表 yuelao_farm 搜尋
+    try {
+        if (!adminShrineFarmMapCache || Object.keys(adminShrineFarmMapCache).length === 0) {
+            const fullMap = await fetchAdminShrineFarmMap();
+            adminShrineFarmMapCache = (fullMap && typeof fullMap === 'object') ? fullMap : {};
+        }
+        const matchedFullId = Object.keys(adminShrineFarmMapCache).find(k => {
+            const doc = adminShrineFarmMapCache[k];
+            if (!doc || typeof doc !== 'object') return false;
+            const oid = String(doc.ownerId || k).trim().toLowerCase();
+            const name = String(doc.ownerName || '').trim().toLowerCase();
+            return oid === q || name.includes(q);
+        });
+        if (matchedFullId) {
+            await selectAdminShrinePlayer(matchedFullId);
+            return;
+        }
+    } catch (e3) {}
 
     alert('找不到符合此 ID 或暱稱的御花園資料！');
 }

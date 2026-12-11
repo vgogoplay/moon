@@ -29,9 +29,12 @@ const ADMIN_PET_RACE_PRIZE_MAP = {
 
 let adminPetRaceState = {
     seasonsMap: {},
+    seasonSignatures: {},
     latestSettledSeasonId: '',
     selectedHistorySeasonId: '',
-    selectedDayMode: 'AUTO', // 'AUTO' | 'WED' | 'SAT'
+    selectedDayMode: 'NONE', // 'NONE' | 'AUTO' | 'WED' | 'SAT'（預設不主動拉取）
+    historyLoaded: false,
+    historyRootSig: '',
     entriesPage: 1,
     entriesPageSize: '5',    // '5' | '10' | '50' | 'all'
     top10Page: 1,
@@ -360,9 +363,19 @@ function computeAdminPetRaceSettlementDoc(seasonId, seasonDoc) {
 }
 
 function onAdminPetRaceDayModeChange(mode) {
-    adminPetRaceState.selectedDayMode = ['WED', 'SAT'].includes(mode) ? mode : 'AUTO';
+    const nextMode = ['AUTO', 'WED', 'SAT'].includes(mode) ? mode : 'NONE';
+    adminPetRaceState.selectedDayMode = nextMode;
     adminPetRaceState.entriesPage = 1;
-    renderAdminPetRacePanel();
+    if (nextMode === 'NONE') {
+        renderAdminPetRacePanel();
+        return;
+    }
+    const sched = getAdminCurrentPetRaceSchedule(Date.now(), nextMode);
+    // 若該場次已載入過快取，先直接渲染快取，再背景檢查雲端是否有變動（有變動才更新）
+    if (adminPetRaceState.seasonSignatures[sched.seasonId]) {
+        renderAdminPetRacePanel();
+    }
+    refreshAdminPetRacePanel(false);
 }
 window.onAdminPetRaceDayModeChange = onAdminPetRaceDayModeChange;
 
@@ -398,11 +411,74 @@ function onAdminPetRaceTop10PageSizeChange(val) {
 }
 window.onAdminPetRaceTop10PageSizeChange = onAdminPetRaceTop10PageSizeChange;
 
+// 按需載入單一場次報名資料（僅讀取選中的單一 seasonId 節點，且若資料指紋未變動則不重複更新）
 async function refreshAdminPetRacePanel(showFeedback = false) {
+    if (adminPetRaceState.selectedDayMode === 'NONE') {
+        adminPetRaceState.selectedDayMode = 'AUTO';
+        const selEl = document.getElementById('adminPetRaceDayModeSelect');
+        if (selEl) selEl.value = 'AUTO';
+    }
+    const sched = getAdminCurrentPetRaceSchedule(Date.now(), adminPetRaceState.selectedDayMode);
     const btn = document.getElementById('adminPetRaceRefreshBtn');
     if (btn) {
         btn.disabled = true;
-        btn.textContent = '讀取中...';
+        btn.textContent = '檢查中...';
+    }
+    try {
+        let singleSeasonRaw = null;
+        if (typeof CloudSync !== 'undefined' && CloudSync.isLocalSandboxMode()) {
+            const root = getSandboxForumStore(ADMIN_PET_RACE_NODE);
+            singleSeasonRaw = (root && root.seasons && root.seasons[sched.seasonId]) || null;
+        } else if (typeof CloudSync !== 'undefined' && typeof CloudSync.getNodeOnce === 'function') {
+            singleSeasonRaw = await CloudSync.getNodeOnce(`${ADMIN_PET_RACE_NODE}/seasons/${sched.seasonId}`);
+        }
+        if (singleSeasonRaw === undefined) {
+            if (showFeedback) alert('⚠️ 讀取賽況失敗，請檢查網路或管理員權限。');
+            return;
+        }
+
+        const nextDoc = (singleSeasonRaw && typeof singleSeasonRaw === 'object') ? singleSeasonRaw : null;
+        const nextSig = JSON.stringify(nextDoc || { empty: true, seasonId: sched.seasonId });
+        const prevSig = adminPetRaceState.seasonSignatures[sched.seasonId] || '';
+
+        if (nextSig === prevSig) {
+            // 資料沒有變動，沿用快取不重複重繪
+            const badgeEl = document.getElementById('adminPetRaceStatusBadge');
+            if (badgeEl && badgeEl.textContent.includes('尚未載入')) {
+                renderAdminPetRacePanel();
+            }
+            if (showFeedback && typeof appendLog === 'function') {
+                appendLog(`<span class="text-amber-300">[寵物賽跑]</span> 【${escapeForumAdminHtml(sched.title)}】資料無變動，沿用快取（省流量）。`);
+            }
+            return;
+        }
+
+        adminPetRaceState.seasonSignatures[sched.seasonId] = nextSig;
+        if (nextDoc) {
+            adminPetRaceState.seasonsMap[sched.seasonId] = nextDoc;
+        } else {
+            delete adminPetRaceState.seasonsMap[sched.seasonId];
+        }
+
+        renderAdminPetRacePanel();
+        if (showFeedback && typeof appendLog === 'function') {
+            appendLog(`<span class="text-amber-300">[寵物賽跑]</span> 已載入【${escapeForumAdminHtml(sched.title)}】最新報名賽況。`);
+        }
+    } finally {
+        if (btn) {
+            btn.disabled = false;
+            btn.textContent = '📥 載入／檢查賽況';
+        }
+    }
+}
+
+// 按需載入歷屆已結算場次（僅在使用者展開下拉選單或點擊「載入結算名單」時才讀取，且資料未變動不重抓）
+async function ensureAdminPetRaceHistoryLoaded(forceCheck = false) {
+    if (adminPetRaceState.historyLoaded && !forceCheck) return;
+    const btn = document.getElementById('adminPetRaceHistoryLoadBtn');
+    if (btn) {
+        btn.disabled = true;
+        btn.textContent = '檢查中...';
     }
     try {
         let rootRaw = null;
@@ -411,9 +487,30 @@ async function refreshAdminPetRacePanel(showFeedback = false) {
         } else if (typeof CloudSync !== 'undefined' && typeof CloudSync.getNodeOnce === 'function') {
             rootRaw = await CloudSync.getNodeOnce(ADMIN_PET_RACE_NODE);
         }
+        if (rootRaw === undefined) return;
         const root = (rootRaw && typeof rootRaw === 'object') ? rootRaw : {};
         const seasonsMap = (root.seasons && typeof root.seasons === 'object') ? root.seasons : {};
-        adminPetRaceState.seasonsMap = seasonsMap;
+        const settledSig = JSON.stringify({
+            latest: root.latestSettledSeasonId || '',
+            settled: Object.keys(seasonsMap).sort().reduce((acc, k) => {
+                if (seasonsMap[k] && seasonsMap[k].settled) acc[k] = seasonsMap[k];
+                return acc;
+            }, {})
+        });
+
+        adminPetRaceState.historyLoaded = true;
+        if (settledSig === adminPetRaceState.historyRootSig) {
+            if (forceCheck && typeof appendLog === 'function') {
+                appendLog('<span class="text-amber-300">[寵物賽跑]</span> 歷屆結算名單資料無變動，沿用快取。');
+            }
+            return;
+        }
+
+        adminPetRaceState.historyRootSig = settledSig;
+        Object.keys(seasonsMap).forEach(sid => {
+            adminPetRaceState.seasonsMap[sid] = seasonsMap[sid];
+            adminPetRaceState.seasonSignatures[sid] = JSON.stringify(seasonsMap[sid]);
+        });
         adminPetRaceState.latestSettledSeasonId = String(root.latestSettledSeasonId || '');
 
         const settledIds = Object.keys(seasonsMap)
@@ -425,22 +522,49 @@ async function refreshAdminPetRacePanel(showFeedback = false) {
                 ? adminPetRaceState.latestSettledSeasonId
                 : (settledIds[0] || '');
         }
-
         renderAdminPetRacePanel();
-        if (showFeedback && typeof appendLog === 'function') {
-            appendLog('<span class="text-amber-300">[寵物賽跑]</span> 已刷新最新單人／雙人賽季報名與前 10 名結算名單。');
-        }
     } finally {
         if (btn) {
             btn.disabled = false;
-            btn.textContent = '↻ 刷新賽況';
+            btn.textContent = '📥 載入結算名單';
         }
     }
 }
+window.ensureAdminPetRaceHistoryLoaded = ensureAdminPetRaceHistoryLoaded;
 
 function renderAdminPetRacePanel() {
-    const sched = getAdminCurrentPetRaceSchedule(Date.now(), adminPetRaceState.selectedDayMode);
     const seasonsMap = adminPetRaceState.seasonsMap || {};
+    const dayModeSelEl = document.getElementById('adminPetRaceDayModeSelect');
+    if (dayModeSelEl) {
+        dayModeSelEl.value = adminPetRaceState.selectedDayMode || 'NONE';
+    }
+
+    if (adminPetRaceState.selectedDayMode === 'NONE') {
+        const badgeEl = document.getElementById('adminPetRaceStatusBadge');
+        const titleEl = document.getElementById('adminPetRaceCurrentTitle');
+        const subEl = document.getElementById('adminPetRaceCurrentSub');
+        const entriesListEl = document.getElementById('adminPetRaceEntriesList');
+        const entriesPagEl = document.getElementById('adminPetRaceEntriesPagination');
+        const countBadge = document.getElementById('adminPetRaceEntryCountBadge');
+        const trackSelEl = document.getElementById('adminPetRaceTrackOverrideSelect');
+        if (badgeEl) {
+            badgeEl.textContent = '⏸️ 尚未載入（省流量待命中）';
+            badgeEl.className = 'text-xs px-2.5 py-1 rounded-full bg-gray-100 text-gray-600 font-bold';
+        }
+        if (titleEl) titleEl.textContent = '尚未載入本期賽事（請先選擇場次）';
+        if (subEl) subEl.textContent = '選擇右側下拉場次後才會下載該場報名資料；資料未變動不重複讀取';
+        if (countBadge) countBadge.textContent = '未載入';
+        if (trackSelEl) {
+            trackSelEl.innerHTML = `<option value="">-- 請先選擇場次 --</option>`;
+        }
+        if (entriesListEl) {
+            entriesListEl.innerHTML = `<div class="p-4 text-center text-xs text-gray-400">尚未載入報名名單，請先在上方選擇「單人賽／雙人組隊賽／最近場次」才載入資料。</div>`;
+        }
+        if (entriesPagEl) entriesPagEl.innerHTML = '';
+        if (!adminPetRaceState.historyLoaded) return;
+    }
+
+    const sched = getAdminCurrentPetRaceSchedule(Date.now(), adminPetRaceState.selectedDayMode === 'NONE' ? 'AUTO' : adminPetRaceState.selectedDayMode);
     const curDoc = seasonsMap[sched.seasonId] || {
         seasonId: sched.seasonId,
         title: sched.title,
@@ -470,10 +594,7 @@ function renderAdminPetRacePanel() {
     const entriesListEl = document.getElementById('adminPetRaceEntriesList');
     const entriesPagEl = document.getElementById('adminPetRaceEntriesPagination');
 
-    const dayModeSelEl = document.getElementById('adminPetRaceDayModeSelect');
-    if (dayModeSelEl) {
-        dayModeSelEl.value = adminPetRaceState.selectedDayMode || 'AUTO';
-    }
+
 
     if (badgeEl) {
         badgeEl.textContent = curDoc.settled
@@ -682,9 +803,25 @@ function renderAdminPetRacePanel() {
     }
 }
 
-function onAdminPetRaceSeasonSelect(seasonId) {
-    adminPetRaceState.selectedHistorySeasonId = String(seasonId || '');
+async function onAdminPetRaceSeasonSelect(seasonId) {
+    const sid = String(seasonId || '').trim();
+    adminPetRaceState.selectedHistorySeasonId = sid;
     adminPetRaceState.top10Page = 1;
+    if (!sid) {
+        renderAdminPetRacePanel();
+        return;
+    }
+    if (adminPetRaceState.seasonsMap[sid]) {
+        renderAdminPetRacePanel();
+        return;
+    }
+    if (typeof CloudSync !== 'undefined' && typeof CloudSync.getNodeOnce === 'function') {
+        const doc = await CloudSync.getNodeOnce(`${ADMIN_PET_RACE_NODE}/seasons/${sid}`);
+        if (doc && typeof doc === 'object') {
+            adminPetRaceState.seasonsMap[sid] = doc;
+            adminPetRaceState.seasonSignatures[sid] = JSON.stringify(doc);
+        }
+    }
     renderAdminPetRacePanel();
 }
 
@@ -931,10 +1068,10 @@ async function adminChangeCurrentSeasonTrack(newTrackId) {
 window.adminChangeCurrentSeasonTrack = adminChangeCurrentSeasonTrack;
 
 
-// 頁面初始化時自動載入寵物賽跑現況與歷屆前 10 名名單
+// 頁面初始化時不主動拉取賽跑資料（省流量：僅在使用者選擇場次或點擊載入時才讀取，且資料未變動不重複抓）
 setTimeout(() => {
-    refreshAdminPetRacePanel(false);
-}, 350);
+    renderAdminPetRacePanel();
+}, 100);
 
 
 

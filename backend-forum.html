@@ -21,12 +21,12 @@
                     <p class="text-xs text-gray-500 mt-0.5">每週三（單人賽）、週六（雙人組隊賽）<strong>20:00 截止、20:01 自動結算</strong>（賽前 30 分鐘 19:31 起鎖定陣容）；後台可切換單人／雙人場次並<strong>手動提前完成比賽</strong></p>
                 </div>
                 <div class="flex items-center gap-2 self-start sm:self-auto">
-                    <span id="adminPetRaceStatusBadge" class="text-xs px-2.5 py-1 rounded-full bg-amber-100 text-amber-900 font-bold">
-                        讀取賽季中...
+                    <span id="adminPetRaceStatusBadge" class="text-xs px-2.5 py-1 rounded-full bg-gray-100 text-gray-600 font-bold">
+                        ⏸️ 尚未載入（省流量待命中）
                     </span>
                     <button type="button" id="adminPetRaceRefreshBtn" onclick="refreshAdminPetRacePanel(true)"
                         class="px-3 py-1.5 rounded-xl bg-white border border-amber-300 text-xs font-bold text-[#8f4452] hover:bg-amber-50 transition">
-                        ↻ 刷新賽況
+                        📥 載入／檢查賽況
                     </button>
                 </div>
             </div>
@@ -36,12 +36,13 @@
                 <div class="lg:col-span-6 rounded-2xl border-2 border-amber-200 bg-white p-4 space-y-3">
                     <div class="flex flex-wrap items-center justify-between gap-2 border-b border-amber-100 pb-2.5">
                         <div>
-                            <div id="adminPetRaceCurrentTitle" class="text-sm font-bold text-[#8f4452]">載入本期賽事中...</div>
-                            <div id="adminPetRaceCurrentSub" class="text-[11px] text-gray-500 mt-0.5">--</div>
+                            <div id="adminPetRaceCurrentTitle" class="text-sm font-bold text-[#8f4452]">尚未載入本期賽事（請選擇場次）</div>
+                            <div id="adminPetRaceCurrentSub" class="text-[11px] text-gray-500 mt-0.5">選擇右側下拉場次後才會下載該場報名資料；資料未變動不重複讀取</div>
                         </div>
                         <div class="flex flex-wrap items-center gap-1.5">
                             <select id="adminPetRaceDayModeSelect" onchange="onAdminPetRaceDayModeChange(this.value)"
-                                class="h-8 px-2 admin-input-box text-xs font-bold text-[#8f4452]" title="切換週三單人賽／週六雙人組隊賽">
+                                class="h-8 px-2 admin-input-box text-xs font-bold text-[#8f4452]" title="選擇要查詢的場次（有選才載入）">
+                                <option value="NONE" selected>-- 請選擇要載入的場次 --</option>
                                 <option value="AUTO">📅 自動最近場次</option>
                                 <option value="WED">🐾 週三單人賽</option>
                                 <option value="SAT">👥 週六雙人組隊賽</option>
@@ -61,7 +62,7 @@
                         <span id="adminPetRaceEntryCountBadge" class="px-2 py-0.5 rounded-full bg-pink-50 border border-pink-200 text-[#8f4452]">0 筆報名</span>
                     </div>
                     <div id="adminPetRaceEntriesList" class="space-y-1.5 pr-1">
-                        <div class="p-4 text-center text-xs text-gray-400">載入報名名單中...</div>
+                        <div class="p-4 text-center text-xs text-gray-400">尚未載入報名名單，請先在上方選擇「單人賽／雙人組隊賽／最近場次」才載入資料。</div>
                     </div>
                     <div id="adminPetRaceEntriesPagination" class="pt-1"></div>
                 </div>
@@ -73,14 +74,20 @@
                             <div class="text-sm font-bold text-[#8f4452]">🏆 賽後結算名單（前 10 名＆雙人組隊紀錄）</div>
                             <div id="adminPetRaceSettledMeta" class="text-[11px] text-gray-500 mt-0.5">--</div>
                         </div>
-                        <select id="adminPetRaceHistorySelect" onchange="onAdminPetRaceSeasonSelect(this.value)"
-                            class="h-8 px-2.5 admin-input-box text-xs font-bold text-[#8f4452] max-w-[220px]">
-                            <option value="">載入已結算場次...</option>
-                        </select>
+                        <div class="flex items-center gap-1.5">
+                            <select id="adminPetRaceHistorySelect" onfocus="ensureAdminPetRaceHistoryLoaded(false)" onchange="onAdminPetRaceSeasonSelect(this.value)"
+                                class="h-8 px-2.5 admin-input-box text-xs font-bold text-[#8f4452] max-w-[210px]">
+                                <option value="">-- 選擇已結算場次 --</option>
+                            </select>
+                            <button type="button" id="adminPetRaceHistoryLoadBtn" onclick="ensureAdminPetRaceHistoryLoaded(true)"
+                                class="h-8 px-2.5 rounded-xl bg-pink-50 border border-pink-200 text-[11px] font-bold text-[#8f4452] hover:bg-pink-100 transition whitespace-nowrap">
+                                📥 載入結算名單
+                            </button>
+                        </div>
                     </div>
 
                     <div id="adminPetRaceTop5List" class="space-y-2 pr-1">
-                        <div class="p-6 text-center text-xs text-gray-400">尚無已結算賽事紀錄</div>
+                        <div class="p-6 text-center text-xs text-gray-400">尚未載入賽後結算名單（點擊右上「📥 載入結算名單」或選擇場次後再下載）</div>
                     </div>
                     <div id="adminPetRaceTop10Pagination" class="pt-1"></div>
                 </div>
@@ -344,7 +351,8 @@
                     <div class="admin-field-box !py-1.5 !px-3 flex items-center gap-1.5">
                         <span class="text-[#8f4452] font-bold shrink-0">🏷️ 分類：</span>
                         <select id="adminForumTagFilter" onchange="onAdminForumFilterChange()" class="h-7 px-2 admin-input-box font-bold text-[#8f4452]">
-                            <option value="ALL" selected>全部分類</option>
+                            <option value="NONE" selected>-- 請選擇分類載入 --</option>
+                            <option value="ALL">📚 全部分類</option>
                             <option value="公告">📌 公告</option>
                             <option value="感情">🌸 感情</option>
                             <option value="心情">💭 心情</option>
@@ -364,7 +372,7 @@
                     </div>
 
                     <button type="button" id="adminForumRefreshBtn" onclick="refreshAdminForumIndex(true)" class="px-3.5 py-2.5 rounded-xl bg-white border border-pink-300 text-[#8f4452] font-semibold hover:bg-pink-50 transition">
-                        ↻ 刷新列表
+                        📥 載入／檢查更新
                     </button>
                 </div>
             </div>
@@ -378,7 +386,7 @@
                     </span>
                 </div>
                 <div id="adminForumAnnouncementsList" class="space-y-1.5">
-                    <p class="text-xs text-gray-400">載入公告列表中...</p>
+                    <p class="text-xs text-gray-400">尚未載入公告列表（請選擇分類或點擊「📥 載入／檢查更新」後再下載，資料未變動不會重複抓取）</p>
                 </div>
             </div>
 
@@ -390,7 +398,7 @@
                         <span id="adminForumFilteredCountText" class="text-[11px] text-gray-500">共 0 篇</span>
                     </div>
                     <div id="adminForumPostList" class="divide-y divide-pink-100 bg-white min-h-[320px]">
-                        <div class="p-8 text-center text-xs text-gray-400">載入討論區索引中...</div>
+                        <div class="p-8 text-center text-xs text-gray-400">尚未載入討論區文章（請先選擇上方「🏷️ 分類」、輸入搜尋關鍵字或點擊「📥 載入／檢查更新」才下載資料）</div>
                     </div>
                     <div id="adminForumPaginationBar" class="px-3.5 py-2.5 bg-pink-50/50 border-t border-pink-200 flex flex-wrap items-center justify-between gap-2 text-[11px]"></div>
                 </div>
@@ -514,8 +522,8 @@
     <script src="shared/media-utils.js?v=20261208split2"></script>
     <!-- 後台共用狀態與頁面模組 -->
     <script src="backend/state.js?v=20261211unifiedstats1"></script>
-    <script src="backend/forum.js?v=20261208split1"></script>
-    <script src="backend/forum-farm-admin.js?v=20261208split1"></script>
+    <script src="backend/forum.js?v=20261211ondemand1"></script>
+    <script src="backend/forum-farm-admin.js?v=20261211ondemand1"></script>
     <!-- 渲染左側選單與登入驗證 -->
     <script src="backend/layout.js?v=20261211moon2"></script>
 </body>
