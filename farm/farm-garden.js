@@ -63,16 +63,12 @@ async function enterFarmAsPlayer(playerId) {
     document.getElementById('farmMainSection').classList.remove('hidden');
     document.getElementById('farmBottomDock').classList.remove('hidden');
 
-    await Promise.all([
-        fetchGlobalToriiState(true),
-        preloadActiveCoopPotsForFarm(normalizedFarm, false)
-    ]);
+    await fetchGlobalToriiState(true);
     renderAllFarmUI();
     startFarmGrowthTicker();
     checkAndPromptStrangerFriendOffers(true);
     if (typeof checkAndPromptPetExpiration === 'function') checkAndPromptPetExpiration();
     if (typeof checkAndPromptChickenExpiration === 'function') checkAndPromptChickenExpiration();
-    if (typeof refreshPetRaceCloudState === 'function') refreshPetRaceCloudState(true);
 }
 
 async function loginFarmByCodeOrId() {
@@ -2349,10 +2345,7 @@ async function visitFriendFarm(friendId, friendName, isFriend = true) {
     farmState.viewingOwnerId = fid;
     farmState.viewingIsFriend = Boolean(isFriend);
     farmState.viewingFarm = normFriendFarm;
-    await Promise.all([
-        fetchGlobalToriiState(false),
-        preloadActiveCoopPotsForFarm(normFriendFarm, false)
-    ]);
+    await fetchGlobalToriiState(false);
     selectFarmTool('harvest');
     renderAllFarmUI();
 }
@@ -2364,7 +2357,6 @@ async function switchToMyFarm() {
     const freshMy = normalizeFarmDoc(await fbGet(`${FARM_ROOT_NODE}/${farmState.playerId}`), farmState.playerId, farmState.nickname);
     farmState.myFarm = freshMy;
     farmState.viewingFarm = freshMy;
-    await preloadActiveCoopPotsForFarm(freshMy, false);
     renderAllFarmUI();
     checkAndPromptStrangerFriendOffers(true);
 }

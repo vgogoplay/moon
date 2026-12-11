@@ -525,14 +525,18 @@ function buildSingleSlotCoopHeartPotTileHtml(slotIdx, isVisiting, targetFarm, no
         if (isMeCoopPartner) {
             selectedCoopPartnerIds[s] = ownerId;
             const pk = getCoopPairKey(farmState.playerId, ownerId);
-            if (!_loadedCoopPairKeys.has(pk) || !coopPotCache[pk]) {
-                _loadedCoopPairKeys.add(pk);
-                fetchCoopPotForPartner(ownerId, ownerName, true, s).then(() => {
-                    renderSceneryVisualsAndModal();
-                    renderFarmPlots();
-                }).catch(() => {});
+            if (!coopPotCache[pk]) {
+                return `
+                    <div onclick="openCoopHeartPotModal(${s})" class="garden-plot-card">
+                        <span class="glass-time-tag">💞 同心 #${s + 1}</span>
+                        ${getCoopHeartPotSvg('', 0, false, false)}
+                        <span class="-mt-1 px-1.5 sm:px-2.5 py-0.5 rounded-full bg-[#ffe6ec] border-2 border-[#5e4332] text-[#8f4452] text-[9px] sm:text-[10px] font-black shadow-[0_2px_0_#5e4332] max-w-full truncate">
+                            💞 點擊查看共養
+                        </span>
+                    </div>
+                `;
             }
-            const doc = coopPotCache[pk] || normalizeCoopPotDoc(null, pk, farmState.playerId, farmState.nickname, ownerId, ownerName);
+            const doc = coopPotCache[pk];
             const rt = evaluateCoopPotRuntime(doc, farmState.playerId, ownerId, nowTs);
             return renderSingleCoopPotCardHtml(s, ownerName, rt);
         }
@@ -551,19 +555,19 @@ function buildSingleSlotCoopHeartPotTileHtml(slotIdx, isVisiting, targetFarm, no
         }
 
         const pk = getCoopPairKey(ownerId, ownerPartnerId);
-        if (!_loadedCoopPairKeys.has(pk) || !coopPotCache[pk]) {
-            _loadedCoopPairKeys.add(pk);
-            fetchCoopPotByPairIds(ownerId, ownerName, ownerPartnerId, '', true).then(() => {
-                renderSceneryVisualsAndModal();
-                renderFarmPlots();
-                const modalEl = document.getElementById('coopHeartPotModal');
-                if (modalEl && !modalEl.classList.contains('hidden') && _coopModalReadOnlyContext) {
-                    renderCoopHeartPotReadOnlyModal();
-                }
-            }).catch(() => {});
+        if (!coopPotCache[pk]) {
+            return `
+                <div onclick="openCoopHeartPotReadOnlyModal('${escapeHtml(ownerId)}', '${escapeHtml(ownerName)}', '${escapeHtml(ownerPartnerId)}', ${s})" class="garden-plot-card">
+                    <span class="glass-time-tag">💞 同心 #${s + 1}</span>
+                    ${getCoopHeartPotSvg('', 0, false, false)}
+                    <span class="-mt-1 px-1.5 sm:px-2.5 py-0.5 rounded-full bg-[#ffe6ec] border-2 border-[#5e4332] text-[#8f4452] text-[9px] sm:text-[10px] font-black shadow-[0_2px_0_#5e4332] max-w-full truncate">
+                        💞 點擊查看共養
+                    </span>
+                </div>
+            `;
         }
 
-        const doc = coopPotCache[pk] || normalizeCoopPotDoc(null, pk, ownerId, ownerName, ownerPartnerId, '');
+        const doc = coopPotCache[pk];
         const partnerDisplayName = (doc.users && doc.users[ownerPartnerId] && doc.users[ownerPartnerId].name) || '有緣搭檔';
         const rt = evaluateCoopPotRuntime(doc, ownerId, ownerPartnerId, nowTs);
         return renderVisitorReadOnlyCoopCardHtml(s, ownerId, ownerName, ownerPartnerId, partnerDisplayName, rt);
@@ -586,19 +590,19 @@ function buildSingleSlotCoopHeartPotTileHtml(slotIdx, isVisiting, targetFarm, no
     }
 
     const pk = getCoopPairKey(farmState.playerId, partner.id);
-    if (!_loadedCoopPairKeys.has(pk) || !coopPotCache[pk]) {
-        _loadedCoopPairKeys.add(pk);
-        fetchCoopPotForPartner(partner.id, partner.nickname, true, s).then(() => {
-            renderSceneryVisualsAndModal();
-            renderFarmPlots();
-            const modalEl = document.getElementById('coopHeartPotModal');
-            if (modalEl && !modalEl.classList.contains('hidden') && !_coopModalReadOnlyContext) {
-                renderCoopHeartPotModal();
-            }
-        }).catch(() => {});
+    if (!coopPotCache[pk]) {
+        return `
+            <div onclick="openCoopHeartPotModal(${s})" class="garden-plot-card">
+                <span class="glass-time-tag">💞 同心 #${s + 1}</span>
+                ${getCoopHeartPotSvg('', 0, false, false)}
+                <span class="-mt-1 px-1.5 sm:px-2.5 py-0.5 rounded-full bg-[#ffe6ec] border-2 border-[#5e4332] text-[#8f4452] text-[9px] sm:text-[10px] font-black shadow-[0_2px_0_#5e4332] max-w-full truncate">
+                    💞 ${escapeHtml(partner.nickname)}
+                </span>
+            </div>
+        `;
     }
 
-    const doc = coopPotCache[pk] || normalizeCoopPotDoc(null, pk, farmState.playerId, farmState.nickname, partner.id, partner.nickname);
+    const doc = coopPotCache[pk];
     const rt = evaluateCoopPotRuntime(doc, farmState.playerId, partner.id, nowTs);
     return renderSingleCoopPotCardHtml(s, partner.nickname, rt);
 }
