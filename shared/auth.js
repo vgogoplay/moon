@@ -4,7 +4,7 @@
  *   登入後檢查 yuelao_admin_uids/{uid} 白名單，通過才視為管理員。
  * 後台頁面（body[data-admin-page]）若有有效的管理員會話，資料庫請求改用管理員權杖。
  * 金鑰本身不是秘密；真正的存取控制由 Security Rules 負責。 */
-const FIREBASE_WEB_API_KEY = 'AIzaSyDaxEsjb85uhiP2y2xsi4nn_Er9ziwQIiI';
+const FIREBASE_WEB_API_KEY = 'AIzaSyBjWLXrDjfcaqytDCbPLnJpmFJpLEbZKJQ';
 const FIREBASE_AUTH_TOKEN_REFRESH_MS = 45 * 60 * 1000;
 
 const yuelaoAuth = {

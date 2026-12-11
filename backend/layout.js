@@ -289,7 +289,7 @@ function renderAdminSharedShell() {
 }
 
 const ADMIN_GIT_REPO_URL = 'https://github.com/vgogoplay/moon';
-const ADMIN_FIREBASE_USAGE_URL = 'https://console.firebase.google.com/project/moon1-cb403/database/usage/current-billing/connections';
+const ADMIN_FIREBASE_USAGE_URL = 'https://console.firebase.google.com/project/moon-8b627/database/usage/current-billing/connections';
 const ADMIN_GIT_REPO_PASS = 'aaa';
 let pendingAdminExternalTargetUrl = ADMIN_GIT_REPO_URL;
 

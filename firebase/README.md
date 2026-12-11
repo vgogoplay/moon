@@ -28,7 +28,7 @@ const FIREBASE_WEB_API_KEY = '你的金鑰';
 重新部署網站。此時資料庫規則**不變**，網站應與之前完全相同。
 
 ### 步驟 4：驗證權杖有附加
-1. 開啟前台，按 F12 → Network，篩選 `moon1-cb403`。
+1. 開啟前台，按 F12 → Network，篩選 `moon-8b627`。
 2. 網址應包含 `?auth=`，回應為 200。
 3. Console 不應出現 `[auth]` 的警告。
 4. 確認 `yuelao_auth_session_v1` 出現在 localStorage。
@@ -45,7 +45,7 @@ Realtime Database → 規則 → 「規則模擬器（Rules Playground）」：
 2. 點「發佈」。
 3. 立即用無權杖的請求測試（會得到 `Permission denied`，代表規則生效）：
    ```
-   https://moon1-cb403-default-rtdb.asia-southeast1.firebasedatabase.app/yuelao_wish_wall.json
+   https://moon-8b627-default-rtdb.asia-southeast1.firebasedatabase.app/yuelao_wish_wall.json
    ```
 4. 重新整理前台，確認網站仍正常。
 

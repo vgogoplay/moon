@@ -10,8 +10,8 @@
  *   DRY_RUN                 - （選填）設為 "1" 時僅試算不寫入雲端
  */
 
-const FIREBASE_DB_URL = 'https://moon1-cb403-default-rtdb.asia-southeast1.firebasedatabase.app';
-const FIREBASE_WEB_API_KEY = 'AIzaSyDaxEsjb85uhiP2y2xsi4nn_Er9ziwQIiI';
+const FIREBASE_DB_URL = 'https://moon-8b627-default-rtdb.asia-southeast1.firebasedatabase.app';
+const FIREBASE_WEB_API_KEY = 'AIzaSyBjWLXrDjfcaqytDCbPLnJpmFJpLEbZKJQ';
 
 const USERS_KEY = 'yuelao_users';
 const USER_INDEX_KEY = 'yuelao_user_index';

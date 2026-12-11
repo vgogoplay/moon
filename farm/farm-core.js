@@ -259,7 +259,7 @@ function getPlotIllustrationSvg(seedId, stage, pct, isWet) {
     `;
 }
 
-const FARM_FIREBASE_DB_URL = 'https://moon1-cb403-default-rtdb.asia-southeast1.firebasedatabase.app';
+const FARM_FIREBASE_DB_URL = 'https://moon-8b627-default-rtdb.asia-southeast1.firebasedatabase.app';
 const FARM_ROOT_NODE = 'yuelao_farm';
 const FARM_INDEX_NODE = 'yuelao_farm_index';
 const FARM_ACTIVE_INDEX_TTL_MS = 3 * 24 * 60 * 60 * 1000; // 超過 3 天無金幣或經驗變動自動移出活躍索引（保留 yuelao_farm 原始存檔）

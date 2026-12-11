@@ -1,6 +1,6 @@
 /* backend/admin-shrine.js - 後台御花園（yuelao_farm）數據檢視、玩家數值調整與留言板審核刪除 */
 
-const ADMIN_SHRINE_DB_URL = 'https://moon1-cb403-default-rtdb.asia-southeast1.firebasedatabase.app';
+const ADMIN_SHRINE_DB_URL = 'https://moon-8b627-default-rtdb.asia-southeast1.firebasedatabase.app';
 
 function getAdminShrineLevelStepExp(level) {
     const lv = Math.max(1, Math.floor(Number(level) || 1));

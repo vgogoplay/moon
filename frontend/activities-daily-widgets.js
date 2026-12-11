@@ -471,7 +471,7 @@ async function fetchShrineLeaderboardNodeWithAuth(nodePath, method = 'GET', body
         }
         return null;
     }
-    const dbBase = 'https://moon1-cb403-default-rtdb.asia-southeast1.firebasedatabase.app';
+    const dbBase = 'https://moon-8b627-default-rtdb.asia-southeast1.firebasedatabase.app';
     let token = await ensureShrineLeaderboardAuthToken(false);
     if (!token) return null;
 

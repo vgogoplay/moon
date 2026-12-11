@@ -7,7 +7,7 @@
     <meta http-equiv="Pragma" content="no-cache">
     <meta http-equiv="Expires" content="0">
     <title>月老牽線計畫 🌸 戀愛手札與七日紅線</title>
-    <link rel="preconnect" href="https://moon1-cb403-default-rtdb.asia-southeast1.firebasedatabase.app" crossorigin>
+    <link rel="preconnect" href="https://moon-8b627-default-rtdb.asia-southeast1.firebasedatabase.app" crossorigin>
     <link rel="preconnect" href="https://identitytoolkit.googleapis.com" crossorigin>
     <script src="https://cdn.tailwindcss.com"></script>
     <link rel="stylesheet" href="style.css?v=20261123fontopt">
@@ -1294,8 +1294,8 @@
     <!-- 前後台共用核心層（首屏核心僅載入必要模組，其餘分頁模組於切換或閒置時按需動態載入） -->
     <script defer src="shared/schedule.js?v=20261203opt2"></script>
     <script defer src="shared/schema.js?v=20261130reqtag"></script>
-    <script defer src="shared/auth.js?v=20261129agerange"></script>
-    <script defer src="shared/cloud-store.js?v=20261211maint1"></script>
+    <script defer src="shared/auth.js?v=20261211moon2"></script>
+    <script defer src="shared/cloud-store.js?v=20261211moon2"></script>
     <script defer src="shared/cloud-domain-stores.js?v=20261211maint1"></script>
     <script defer src="shared/media-utils.js?v=20261208split2"></script>
     <script>
@@ -1454,7 +1454,7 @@
     <!-- 前台首屏核心模組 -->
     <script defer src="frontend/state.js?v=20261208lazy3"></script>
     <script defer src="frontend/activities.js?v=20261209regbtn1"></script>
-    <script defer src="frontend/activities-daily-widgets.js?v=20261208split2"></script>
+    <script defer src="frontend/activities-daily-widgets.js?v=20261211moon2"></script>
     <script>
         function scrollToHomeSection(targetId) {
             const el = document.getElementById(targetId);
@@ -1500,7 +1500,7 @@
     </script>
     <script>
         (function initWeeklyEventLeaderboardExtension() {
-            const PET_RACE_DB_URL = 'https://moon1-cb403-default-rtdb.asia-southeast1.firebasedatabase.app/yuelao_pet_race.json';
+            const PET_RACE_DB_URL = 'https://moon-8b627-default-rtdb.asia-southeast1.firebasedatabase.app/yuelao_pet_race.json';
             let weeklyRaceCache = { data: null, loadedAt: 0, loading: false };
             let isWeeklyTabActive = false;
 

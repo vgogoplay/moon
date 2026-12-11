@@ -46,7 +46,7 @@ const FATE_WALL_KEY = 'yuelao_fate_wall';
 const WISH_WALL_KEY = 'yuelao_wish_wall';
 const DAILY_NUMBER_MATCH_KEY = 'yuelao_daily_number_match';
 
-const FIREBASE_DB_URL = 'https://moon1-cb403-default-rtdb.asia-southeast1.firebasedatabase.app';
+const FIREBASE_DB_URL = 'https://moon-8b627-default-rtdb.asia-southeast1.firebasedatabase.app';
 
 // ==================== ⚡ 本地 JSON 解析記憶體快取（避免重複 JSON.parse 造成 CPU 與 GC 負擔） ====================
 const LocalJsonCache = {
