@@ -2132,8 +2132,12 @@ const CloudSync = {
                 queryParams = '';
                 etagCacheKey = path;
             }
-        } else if ((path === WISH_WALL_KEY || path === 'yuelao_forum_index') && !this.isBackendContext() && !options._noQuery && !options.fullList) {
+        } else if (path === WISH_WALL_KEY && !this.isBackendContext() && !options._noQuery && !options.fullList) {
             const listLimit = Number(options.limit) || 35;
+            queryParams = `orderBy="$key"&limitToLast=${listLimit}`;
+            etagCacheKey = `${path}::keyLast${listLimit}`;
+        } else if (path === 'yuelao_forum_index' && !this.isBackendContext() && !options._noQuery && !options.fullList) {
+            const listLimit = Number(options.limit) || 200;
             queryParams = `orderBy="$key"&limitToLast=${listLimit}`;
             etagCacheKey = `${path}::keyLast${listLimit}`;
         }

@@ -10,8 +10,8 @@ const PET_LIFESPAN_MS = 7 * 24 * 60 * 60 * 1000;   // 7 天壽命
 const PET_FED_DURATION_MS = 8 * 60 * 60 * 1000;    // 每 8 小時需餵食一次
 const PET_FEEDER_MAX_FOOD = 10;
 const PET_FEEDER_UPGRADE_COST_COINS = 5000;
-// 10 份食物可讓 5 隻寵物吃滿 8 小時 => 總能量 = 5 隻 × 8 小時 = 40 寵·小時 => 每 1 份食物 = 4.0 寵·小時 (14,400,000 寵·毫秒)
-const PET_FOOD_PET_HOURS = 4.0;
+// 10 份食物總能量 = 58 寵·小時 => 每 1 份食物 = 5.8 寵·小時 (20,880,000 寵·毫秒)，6 隻寵物可活約 9 小時 40 分鐘
+const PET_FOOD_PET_HOURS = 5.8;
 const PET_FOOD_PET_MS = PET_FOOD_PET_HOURS * 60 * 60 * 1000; // 14,400,000 ms
 
 function getPetFeederMaxFood(farmDoc) {
