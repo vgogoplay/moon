@@ -681,9 +681,21 @@ async function rsRefreshGlobalLeaderboard(force = false) {
         const friendIdSet = new Set(rsGetFriendsList().map(f => String(f.id)));
         const playerMap = new Map();
 
-        const upsertPlayer = (pidRaw, dataObj = {}) => {
+        const hasVisitedTeahouseFront = (dataObj = {}) => {
+            if (!dataObj || typeof dataObj !== 'object') return false;
+            if (dataObj.teahouseVisited === true) return true;
+            const cafe = (dataObj.streetsCafe && typeof dataObj.streetsCafe === 'object') ? dataObj.streetsCafe : null;
+            if (!cafe) return false;
+            if (cafe.visited === true) return true;
+            const hasCustomShop = Boolean(String(cafe.shopName || '').trim());
+            const hasProgress = Number(cafe.exp || 0) > 0 || Number(cafe.popularity || 100) !== 100 || Number(cafe.coins || 220) !== 220;
+            return hasCustomShop || hasProgress;
+        };
+
+        const upsertPlayer = (pidRaw, dataObj = {}, allowUnvisited = false) => {
             const pid = String(pidRaw || '').trim();
             if (!pid || pid === '__GUEST_VIEWER__') return;
+            if (!allowUnvisited && !hasVisitedTeahouseFront(dataObj)) return;
             const prev = playerMap.get(pid) || {
                 id: pid,
                 nickname: '',
@@ -770,15 +782,15 @@ async function rsRefreshGlobalLeaderboard(force = false) {
             }
         }
 
-        // 2. 補齊好友清單、地端測試陌生人與本人資料
-        rsGetFriendsList().forEach(f => upsertPlayer(f.id, { nickname: f.nickname }));
-        rsGetLocalTestStrangersList().forEach(st => upsertPlayer(st.id, st));
+        // 2. 僅補齊有實際訪問茶屋的本地測試門店與本人資料（不將未訪問茶屋的農場好友強制塞入）
+        rsGetLocalTestStrangersList().forEach(st => upsertPlayer(st.id, { ...st, teahouseVisited: true }, true));
         if (selfId && selfId !== '__GUEST_VIEWER__' && typeof farmState !== 'undefined' && farmState.myFarm) {
             const myCafe = rsNormalizeCafeDoc(farmState.myFarm.streetsCafe, true);
             upsertPlayer(selfId, {
                 ownerName: farmState.nickname || farmState.myFarm.ownerName,
+                teahouseVisited: true,
                 streetsCafe: myCafe
-            });
+            }, true);
         }
 
         // 2.5 納入所有獨立「雙人合夥店」（與單人店並列排行榜）
@@ -1036,19 +1048,21 @@ async function rsVisitRandomStrangerCafe() {
             }
         } catch (e1) {}
 
-        // 3. 若候選名單仍為空，主動從活躍玩家索引或雲端節點撈取非好友玩家
+        // 3. 若候選名單仍為空，主動從活躍玩家索引撈取「實際有訪問過茶屋」的非好友玩家
         if (candidateMap.size === 0 && typeof fbGetRecentActiveFarmIndexTop50 === 'function') {
             try {
                 const idxMap = await fbGetRecentActiveFarmIndexTop50();
                 if (idxMap && typeof idxMap === 'object') {
                     Object.entries(idxMap).forEach(([k, item]) => {
                         if (!item || typeof item !== 'object') return;
+                        const hasCafe = item.teahouseVisited === true || Boolean(String(item.cafeShopName || '').trim()) || Number(item.cafeExp || 0) > 0;
+                        if (!hasCafe) return;
                         const pid = String(item.id || k).trim();
                         if (pid && !friendIdSet.has(pid) && !candidateMap.has(pid)) {
                             candidateMap.set(pid, {
                                 id: pid,
                                 nickname: String(item.nickname || item.ownerName || `神祕店長_${pid.slice(-4)}`),
-                                exp: Number(item.exp || 0)
+                                exp: Number(item.cafeExp ?? item.exp ?? 0)
                             });
                         }
                     });
@@ -6198,7 +6212,111 @@ async function bootStandaloneTeahousePage() {
     const loginSec = document.getElementById('farmLoginSection');
     const mainSec = document.getElementById('farmMainSection');
 
-    const showTeahouseMain = () => {
+    const getAutoDetectedPlayerInfo = () => {
+        let pid = '';
+        let nick = '';
+        try {
+            const params = new URLSearchParams(window.location.search || '');
+            pid = String(params.get('pid') || params.get('playerId') || params.get('id') || params.get('code') || '').trim();
+        } catch (e) {}
+
+        try {
+            if (!pid && window.name && window.name.startsWith('{')) {
+                const wn = JSON.parse(window.name);
+                if (wn && (Date.now() - Number(wn.ts || 0) < 1800000)) {
+                    const hPid = String(wn.yuelao_farm_handoff_pid || wn.yuelao_farm_handoff_code || wn.playerId || '').trim();
+                    if (hPid && hPid !== '__GUEST_VIEWER__') {
+                        pid = hPid;
+                        nick = String(wn.yuelao_farm_handoff_nick || wn.nickname || '').trim();
+                    }
+                }
+            }
+        } catch (e) {}
+
+        try {
+            if (!pid && typeof sessionStorage !== 'undefined') {
+                const rawHandoff = sessionStorage.getItem('yuelao_farm_handoff_payload');
+                if (rawHandoff) {
+                    const hp = JSON.parse(rawHandoff);
+                    if (hp && hp.yuelao_farm_handoff_pid && (Date.now() - Number(hp.ts || 0) < 1800000)) {
+                        pid = String(hp.yuelao_farm_handoff_pid).trim();
+                        nick = nick || String(hp.yuelao_farm_handoff_nick || '').trim();
+                    }
+                }
+                if (!pid && typeof MAIN_TAB_PLAYER_ID_KEY !== 'undefined') {
+                    const tabPid = String(sessionStorage.getItem(MAIN_TAB_PLAYER_ID_KEY) || '').trim();
+                    if (tabPid && tabPid !== '__GUEST_VIEWER__') pid = tabPid;
+                }
+            }
+        } catch (e) {}
+
+        try {
+            if (!pid && typeof MAIN_FRONTEND_STATE_KEY !== 'undefined') {
+                const rawMain = localStorage.getItem(MAIN_FRONTEND_STATE_KEY);
+                if (rawMain) {
+                    const parsedMain = JSON.parse(rawMain);
+                    const mainPid = String(
+                        (parsedMain && parsedMain.playerId) || (parsedMain && parsedMain.profile && parsedMain.profile.id) || ''
+                    ).trim();
+                    if (mainPid && mainPid !== '__GUEST_VIEWER__') {
+                        pid = mainPid;
+                        nick = nick || String((parsedMain && parsedMain.profile && parsedMain.profile.nickname) || '').trim();
+                    }
+                }
+            }
+        } catch (e) {}
+
+        try {
+            if (!pid && typeof FARM_SESSION_KEY !== 'undefined') {
+                const rawSess = localStorage.getItem(FARM_SESSION_KEY);
+                if (rawSess) {
+                    const parsed = JSON.parse(rawSess);
+                    if (parsed && parsed.playerId && parsed.playerId !== '__GUEST_VIEWER__') {
+                        pid = String(parsed.playerId).trim();
+                        nick = nick || String(parsed.nickname || '').trim();
+                    }
+                }
+            }
+        } catch (e) {}
+
+        try {
+            if (!pid && typeof detectMainSiteLoggedInPlayerId === 'function') {
+                const detected = String(detectMainSiteLoggedInPlayerId() || '').trim();
+                if (detected && detected !== '__GUEST_VIEWER__') pid = detected;
+            }
+        } catch (e) {}
+
+        let backupCode = '';
+        if (pid && pid !== '__GUEST_VIEWER__' && typeof deriveFixedBackupCode === 'function') {
+            try {
+                backupCode = String(deriveFixedBackupCode(pid) || '').trim();
+            } catch (e) {}
+        }
+        return { pid, nick, backupCode };
+    };
+
+    const syncPlayerSessionStorage = (resolvedPid, resolvedNick) => {
+        if (!resolvedPid || resolvedPid === '__GUEST_VIEWER__') return;
+        try {
+            if (typeof FARM_SESSION_KEY !== 'undefined') {
+                localStorage.setItem(FARM_SESSION_KEY, JSON.stringify({
+                    playerId: resolvedPid,
+                    nickname: resolvedNick,
+                    ts: Date.now()
+                }));
+            }
+            if (typeof MAIN_TAB_PLAYER_ID_KEY !== 'undefined') {
+                sessionStorage.setItem(MAIN_TAB_PLAYER_ID_KEY, resolvedPid);
+            }
+            window.name = JSON.stringify({
+                yuelao_farm_handoff_pid: resolvedPid,
+                yuelao_farm_handoff_nick: resolvedNick,
+                ts: Date.now()
+            });
+        } catch (e) { /* ignore */ }
+    };
+
+    const showTeahouseMain = (hadPriorVisit = true) => {
         if (loadingMask) loadingMask.classList.add('hidden');
         if (loginSec) loginSec.classList.add('hidden');
         if (mainSec) mainSec.classList.remove('hidden');
@@ -6207,14 +6325,22 @@ async function bootStandaloneTeahousePage() {
         rsRefreshCoopMetaState(true).then(() => {
             renderRestaurantStreetsMainStage();
         });
-        rsRefreshGlobalLeaderboard(false);
+        if (!hadPriorVisit) {
+            try { localStorage.removeItem(RS_GLOBAL_LEADERBOARD_CACHE_KEY); } catch (e) {}
+            rsGlobalLeaderboardState = { entries: [], fetchedAt: 0, nextRefreshAt: 0, loading: false };
+        }
+        rsRefreshGlobalLeaderboard(!hadPriorVisit);
         toggleRestaurantStreetsMainView('restaurant');
     };
 
-    const showTeahouseLogin = () => {
+    const showTeahouseLogin = (prefillCode = '') => {
         if (loadingMask) loadingMask.classList.add('hidden');
         if (mainSec) mainSec.classList.add('hidden');
         if (loginSec) loginSec.classList.remove('hidden');
+        const inputEl = document.getElementById('farmLoginCodeInput');
+        if (inputEl && prefillCode && !String(inputEl.value || '').trim()) {
+            inputEl.value = String(prefillCode).trim().toUpperCase();
+        }
     };
 
     window.loginFarmByCodeOrId = async function () {
@@ -6223,7 +6349,7 @@ async function bootStandaloneTeahousePage() {
         const rawCode = String((inputEl && inputEl.value) || '').trim().toUpperCase();
         if (!rawCode) {
             if (errEl) {
-                errEl.textContent = '請輸入你的專屬 4 碼代號或玩家 ID 喔！';
+                errEl.textContent = '請輸入你的專屬 5 碼通行碼或玩家 ID 喔！';
                 errEl.classList.remove('hidden');
             }
             return;
@@ -6240,6 +6366,7 @@ async function bootStandaloneTeahousePage() {
                 }
             }
             const rawDoc = await fbGet(`${FARM_ROOT_NODE}/${resolvedPid}`);
+            const hadPriorVisit = Boolean(rawDoc && rawDoc.streetsCafe && rawDoc.streetsCafe.visited === true);
             const normalized = normalizeFarmDoc(rawDoc, resolvedPid, resolvedNick);
             farmState.playerId = resolvedPid;
             farmState.nickname = normalized.ownerName || resolvedNick || `茶屋店長_${resolvedPid.slice(-4)}`;
@@ -6247,9 +6374,7 @@ async function bootStandaloneTeahousePage() {
             farmState.myFarm = normalized;
             farmState.viewingOwnerId = null;
             farmState.viewingFarm = null;
-            try {
-                localStorage.setItem(FARM_SESSION_KEY, JSON.stringify({ playerId: resolvedPid, nickname: farmState.nickname, ts: Date.now() }));
-            } catch (e) { /* ignore */ }
+            syncPlayerSessionStorage(resolvedPid, farmState.nickname);
             if (normalized && normalized.streetsCafe) {
                 normalized.streetsCafe.visited = true;
             }
@@ -6269,7 +6394,7 @@ async function bootStandaloneTeahousePage() {
                     updatedAt: Date.now()
                 }).catch(() => {});
             }
-            showTeahouseMain();
+            showTeahouseMain(hadPriorVisit);
             showFarmToast('🏮 歡迎回到結緣茶屋！', `已自動載入「${farmState.nickname}」的營業進度！`);
         } catch (err) {
             if (errEl) {
@@ -6284,7 +6409,7 @@ async function bootStandaloneTeahousePage() {
         farmState.nickname = '參道訪客';
         farmState.isReadOnlyGuest = true;
         farmState.myFarm = normalizeFarmDoc(null, '__GUEST_VIEWER__', '參道訪客');
-        showTeahouseMain();
+        showTeahouseMain(true);
     };
 
     window.switchToFriendFarm = async function (friendId) {
@@ -6319,75 +6444,57 @@ async function bootStandaloneTeahousePage() {
 
     window.visitRandomStrangerGarden = rsVisitRandomStrangerCafe;
 
-    let pid = '';
-    let nick = '';
-    try {
-        const params = new URLSearchParams(window.location.search);
-        pid = String(params.get('pid') || params.get('playerId') || params.get('id') || '').trim();
-        if (!pid && window.name) {
-            const wn = JSON.parse(window.name);
-            if (wn && wn.yuelao_farm_handoff_pid && (Date.now() - Number(wn.ts || 0) < 300000)) {
-                pid = String(wn.yuelao_farm_handoff_pid).trim();
-                nick = String(wn.yuelao_farm_handoff_nick || '').trim();
-            }
-        }
-        if (!pid) {
-            const rawSess = localStorage.getItem(FARM_SESSION_KEY);
-            if (rawSess) {
-                const parsed = JSON.parse(rawSess);
-                if (parsed && parsed.playerId && parsed.playerId !== '__GUEST_VIEWER__') {
-                    pid = String(parsed.playerId).trim();
-                    nick = String(parsed.nickname || '').trim();
-                }
-            }
-        }
-    } catch (e) { /* ignore */ }
+    const detected = getAutoDetectedPlayerInfo();
+    const pid = detected.pid;
+    const nick = detected.nick;
+    const prefillCode = detected.backupCode || pid;
 
     if (pid && pid !== '__GUEST_VIEWER__') {
         try {
+            let resolvedPid = pid;
             let resolvedNick = nick;
-            if (!resolvedNick && typeof resolvePlayerFromMainDb === 'function') {
+            if (typeof resolvePlayerFromMainDb === 'function') {
                 const userDoc = await resolvePlayerFromMainDb(pid);
-                if (userDoc) {
+                if (userDoc && userDoc.id) {
+                    resolvedPid = String(userDoc.id).trim();
                     const uNick = String(userDoc.nickname || userDoc.name || '').trim();
                     if (uNick) resolvedNick = uNick;
                 }
             }
-            const rawDoc = await fbGet(`${FARM_ROOT_NODE}/${pid}`);
-            const normalized = normalizeFarmDoc(rawDoc, pid, resolvedNick);
-            farmState.playerId = pid;
-            farmState.nickname = normalized.ownerName || resolvedNick || `茶屋店長_${pid.slice(-4)}`;
+            const rawDoc = await fbGet(`${FARM_ROOT_NODE}/${resolvedPid}`);
+            const hadPriorVisit = Boolean(rawDoc && rawDoc.streetsCafe && rawDoc.streetsCafe.visited === true);
+            const normalized = normalizeFarmDoc(rawDoc, resolvedPid, resolvedNick);
+            farmState.playerId = resolvedPid;
+            farmState.nickname = normalized.ownerName || resolvedNick || `茶屋店長_${resolvedPid.slice(-4)}`;
             farmState.isReadOnlyGuest = false;
             farmState.myFarm = normalized;
             if (normalized && normalized.streetsCafe) {
                 normalized.streetsCafe.visited = true;
             }
             if (!rawDoc) {
-                await fbPut(`${FARM_ROOT_NODE}/${pid}`, normalized);
+                await fbPut(`${FARM_ROOT_NODE}/${resolvedPid}`, normalized);
             } else {
-                await fbPatch(`${FARM_ROOT_NODE}/${pid}/streetsCafe`, {
+                await fbPatch(`${FARM_ROOT_NODE}/${resolvedPid}/streetsCafe`, {
                     visited: true,
                     updatedAt: Date.now()
                 }).catch(() => {});
             }
             if (typeof FARM_INDEX_NODE !== 'undefined') {
-                await fbPatch(`${FARM_INDEX_NODE}/${pid}`, {
-                    id: String(pid),
+                await fbPatch(`${FARM_INDEX_NODE}/${resolvedPid}`, {
+                    id: String(resolvedPid),
                     nickname: farmState.nickname,
                     teahouseVisited: true,
                     updatedAt: Date.now()
                 }).catch(() => {});
             }
-            try {
-                localStorage.setItem(FARM_SESSION_KEY, JSON.stringify({ playerId: pid, nickname: farmState.nickname, ts: Date.now() }));
-            } catch (e) { /* ignore */ }
-            showTeahouseMain();
+            syncPlayerSessionStorage(resolvedPid, farmState.nickname);
+            showTeahouseMain(hadPriorVisit);
             return;
         } catch (err) {
             console.warn('Standalone teahouse auto-boot fallback:', err);
         }
     }
-    showTeahouseLogin();
+    showTeahouseLogin(prefillCode);
 }
 
 function rsFlushLocalProgressNow(alsoPushCloud = false) {
@@ -6454,13 +6561,60 @@ setInterval(() => {
         const newInvCount = rsIncomingCoopInvites.length;
         const newLockId = rsMyCoopLock ? rsMyCoopLock.roomId : '';
         if (newInvCount !== prevInvCount || newLockId !== prevLockId) {
-            renderRestaurantStreetsMainStage();
+            if ((Date.now() - _rsLastUserInteractionAt) > 1200) {
+                renderRestaurantStreetsMainStage();
+            }
         }
         if (rsActiveMode === 'coop') {
             rsSyncActiveCoopDocNow();
         }
     });
 }, 4000);
+
+// 手機端點擊保護與全域防護：避免背景重繪吞掉點擊、確保提示窗✕與休眠遮罩永遠可正常關閉
+let _rsLastUserInteractionAt = 0;
+if (typeof window !== 'undefined') {
+    const recordUserInteraction = () => {
+        _rsLastUserInteractionAt = Date.now();
+    };
+    ['pointerdown', 'touchstart', 'click'].forEach(evt => {
+        window.addEventListener(evt, recordUserInteraction, { passive: true, capture: true });
+    });
+
+    if (typeof window.closeFarmToast !== 'function') {
+        window.closeFarmToast = function () {
+            const box = document.getElementById('farmToastBox');
+            if (box) box.classList.add('hidden');
+        };
+    }
+
+    if (typeof window.wakeFarmFromSleepMode !== 'function') {
+        window.wakeFarmFromSleepMode = function (e) {
+            if (e && typeof e.stopPropagation === 'function') e.stopPropagation();
+            window._farmIsSleeping = false;
+            const mask = document.getElementById('farmIdleSleepMask');
+            if (mask) {
+                mask.classList.add('hidden');
+                mask.classList.remove('flex');
+            }
+            if (typeof renderRestaurantStreetsMainStage === 'function') {
+                renderRestaurantStreetsMainStage();
+            }
+        };
+    }
+
+    // 獨立茶屋頁面不需要強制遮罩鎖死畫面，確保切換回分頁時若無 farm.js 也不會卡在休眠遮罩
+    document.addEventListener('visibilitychange', () => {
+        if (!document.hidden && Boolean(document.getElementById('teahouseCoinsText'))) {
+            const mask = document.getElementById('farmIdleSleepMask');
+            if (mask && !mask.classList.contains('hidden')) {
+                mask.classList.add('hidden');
+                mask.classList.remove('flex');
+            }
+            window._farmIsSleeping = false;
+        }
+    });
+}
 
 if (document.readyState === 'loading') {
     document.addEventListener('DOMContentLoaded', bootStandaloneTeahousePage);
