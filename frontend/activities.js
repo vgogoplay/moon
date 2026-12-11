@@ -136,14 +136,7 @@ function renderHomeFateWall(forceRender = false) {
 }
 
 // ==================== 前台首頁：即時統計下拉切換（預設僅讀取男／女人數統計；切換時按需讀取 MBTI 與 北中南東地區分布） ====================
-const HOME_STATS_COOLDOWN_MS = 86400000;
-let lastHomeStatsRenderTs = 0;
 let currentHomeStatsDimension = 'gender';
-const homeStatsCategoryCache = {
-    gender: null,
-    mbti: null,
-    region: null
-};
 
 function syncHomeStatsTabButtonsUI(activeDim) {
     const activeCls = 'text-[11px] px-2.5 py-1 rounded-full bg-[#c96a7b] text-white border border-[#c96a7b] font-bold shadow-2xs transition cursor-pointer';
@@ -154,7 +147,7 @@ function syncHomeStatsTabButtonsUI(activeDim) {
     });
 }
 
-async function onHomeStatsDimensionChange(dimension) {
+function onHomeStatsDimensionChange(dimension) {
     const dim = ['gender', 'mbti', 'region'].includes(String(dimension)) ? String(dimension) : 'gender';
     currentHomeStatsDimension = dim;
     syncHomeStatsTabButtonsUI(dim);
@@ -166,86 +159,44 @@ async function onHomeStatsDimensionChange(dimension) {
     if (panelMbti) panelMbti.classList.toggle('hidden', dim !== 'mbti');
     if (panelRegion) panelRegion.classList.toggle('hidden', dim !== 'region');
 
-    // 只有當玩家主動切換到 MBTI 或 人數分布地區 時，才向雲端按需讀取該分類統計資料，不用把資料都給所有人下載
-    if ((dim === 'mbti' || dim === 'region') && !homeStatsCategoryCache[dim]) {
-        const loadingTag = document.getElementById(dim === 'mbti' ? 'homeStatsMbtiLoadingTag' : 'homeStatsRegionLoadingTag');
-        if (loadingTag) loadingTag.classList.remove('hidden');
-        try {
-            if (typeof CloudSync !== 'undefined' && typeof CloudSync.fetchPublicStatsCategory === 'function') {
-                const fetched = await CloudSync.fetchPublicStatsCategory(dim);
-                if (fetched && typeof fetched === 'object') {
-                    homeStatsCategoryCache[dim] = fetched;
-                }
-            }
-        } finally {
-            if (loadingTag) loadingTag.classList.add('hidden');
-        }
-    }
-
     renderHomeStatsCharts(true);
 }
 window.onHomeStatsDimensionChange = onHomeStatsDimensionChange;
 
-function getCurrentStats2100SlotId() {
-    if (typeof CloudSync !== 'undefined' && typeof CloudSync.getLatestStats2100Slot === 'function') {
-        return CloudSync.getLatestStats2100Slot(Date.now()).slotId;
-    }
-    const taipeiNow = new Date(Date.now() + 8 * 60 * 60 * 1000);
-    let slotUtcMs = Date.UTC(taipeiNow.getUTCFullYear(), taipeiNow.getUTCMonth(), taipeiNow.getUTCDate(), 21 - 8, 0, 0, 0);
-    if (taipeiNow.getUTCHours() < 21) slotUtcMs -= 24 * 60 * 60 * 1000;
-    const st = new Date(slotUtcMs + 8 * 60 * 60 * 1000);
-    return `${st.getUTCFullYear()}-${String(st.getUTCMonth() + 1).padStart(2, '0')}-${String(st.getUTCDate()).padStart(2, '0')}_2100`;
-}
-
-function isValidPublicStatBucket(category, bucket) {
-    if (!bucket || typeof bucket !== 'object') return false;
-    const isLocalSandbox = (typeof CloudSync !== 'undefined' && typeof CloudSync.isLocalSandboxMode === 'function')
-        ? CloudSync.isLocalSandboxMode()
-        : false;
-    if (!isLocalSandbox) {
-        const expectedSlotId = getCurrentStats2100SlotId();
-        if (String(bucket.slotId || '') !== expectedSlotId) return false;
-    }
-    if (category === 'gender') {
-        const m = Number(bucket.male || 0);
-        const f = Number(bucket.female || 0);
-        const t = Number(bucket.total || 0);
-        return isLocalSandbox ? ((m + f) > 0 && t > 0) : ((m + f) >= 10 && t >= 10);
-    }
-    return Object.keys(bucket).length > 0;
-}
-
-function getResolvedPublicStatBucket(category) {
-    const isLocalSandbox = (typeof CloudSync !== 'undefined' && typeof CloudSync.isLocalSandboxMode === 'function')
-        ? CloudSync.isLocalSandboxMode()
-        : false;
-    if (isLocalSandbox && typeof CloudSync !== 'undefined' && typeof CloudSync.computePublicStatsFromUsers === 'function') {
-        const summary = CloudSync.computePublicStatsFromUsers(Store.getUsersArray());
-        return summary[category] || null;
-    }
-
-    // 1. 優先讀取記憶體快取或未過期的 sessionStorage 短期快取
-    if (isValidPublicStatBucket(category, homeStatsCategoryCache[category])) {
-        return homeStatsCategoryCache[category];
-    }
+function getResolvedManualHomeStats() {
+    const fallback = {
+        male: 150,
+        female: 150,
+        mbtiI: 180,
+        mbtiE: 90,
+        mbtiUntested: 30,
+        regionNorth: 120,
+        regionCentral: 70,
+        regionSouth: 80,
+        regionEast: 30,
+        noteText: ''
+    };
     try {
-        const rawSessStat = sessionStorage.getItem(`yuelao_public_stat_cache_${category}`);
-        if (rawSessStat) {
-            const parsedSess = JSON.parse(rawSessStat);
-            if (parsedSess && isValidPublicStatBucket(category, parsedSess.data) && (Date.now() - Number(parsedSess.ts || 0)) < HOME_STATS_COOLDOWN_MS) {
-                homeStatsCategoryCache[category] = parsedSess.data;
-                return parsedSess.data;
-            }
+        const sysCfg = (typeof Store !== 'undefined' && typeof Store.getSystemConfig === 'function')
+            ? Store.getSystemConfig()
+            : null;
+        if (sysCfg && sysCfg.manualHomeStats && typeof sysCfg.manualHomeStats === 'object') {
+            const m = sysCfg.manualHomeStats;
+            return {
+                male: Math.max(0, Math.floor(Number(m.male ?? fallback.male) || 0)),
+                female: Math.max(0, Math.floor(Number(m.female ?? fallback.female) || 0)),
+                mbtiI: Math.max(0, Math.floor(Number(m.mbtiI ?? fallback.mbtiI) || 0)),
+                mbtiE: Math.max(0, Math.floor(Number(m.mbtiE ?? fallback.mbtiE) || 0)),
+                mbtiUntested: Math.max(0, Math.floor(Number(m.mbtiUntested ?? fallback.mbtiUntested) || 0)),
+                regionNorth: Math.max(0, Math.floor(Number(m.regionNorth ?? fallback.regionNorth) || 0)),
+                regionCentral: Math.max(0, Math.floor(Number(m.regionCentral ?? fallback.regionCentral) || 0)),
+                regionSouth: Math.max(0, Math.floor(Number(m.regionSouth ?? fallback.regionSouth) || 0)),
+                regionEast: Math.max(0, Math.floor(Number(m.regionEast ?? fallback.regionEast) || 0)),
+                noteText: String(m.noteText || '').trim()
+            };
         }
     } catch (e) {}
-
-    // 2. 若 CloudSync.tree 中已有有效的即時統計數據，直接採信並快取
-    if (typeof CloudSync !== 'undefined' && CloudSync.tree && typeof PUBLIC_STATS_KEY !== 'undefined' &&
-        CloudSync.tree[PUBLIC_STATS_KEY] && isValidPublicStatBucket(category, CloudSync.tree[PUBLIC_STATS_KEY][category])) {
-        homeStatsCategoryCache[category] = CloudSync.tree[PUBLIC_STATS_KEY][category];
-        return homeStatsCategoryCache[category];
-    }
-    return null;
+    return fallback;
 }
 
 function renderHomeStatsCharts(forceRender = false) {
@@ -254,19 +205,14 @@ function renderHomeStatsCharts(forceRender = false) {
     const ieDonutBox = document.getElementById('ieDonutChartBox');
     if (!totalBadge || !donutBox || !ieDonutBox) return;
 
-    const nowTs = Date.now();
-    const isLocalSandbox = (typeof CloudSync !== 'undefined' && typeof CloudSync.isLocalSandboxMode === 'function')
-        ? CloudSync.isLocalSandboxMode()
-        : false;
-    // 必須等 CloudSync.initialized 完成（同時拿到 yuelao_system_batch 的固定加成設定）才算系統設定就緒
-    const isCloudConfigReady = isLocalSandbox || Boolean(typeof CloudSync !== 'undefined' && CloudSync.initialized);
+    const stats = getResolvedManualHomeStats();
+    const sig = `${currentHomeStatsDimension}|${JSON.stringify(stats)}`;
+    if (!forceRender && donutBox.dataset.rendered === '1' && sig === lastUsersStatsSnapshot) {
+        return;
+    }
+    lastUsersStatsSnapshot = sig;
+    donutBox.dataset.rendered = '1';
 
-    const sysCfgForStats = (typeof Store !== 'undefined' && typeof Store.getSystemConfig === 'function')
-        ? Store.getSystemConfig()
-        : { maleDisplayOffset: 0 };
-    const maleOffset = Math.max(0, Number(sysCfgForStats.maleDisplayOffset || 0));
-
-    // 同步當前統計分頁按鈕與面板顯示狀態
     syncHomeStatsTabButtonsUI(currentHomeStatsDimension);
     const panelGender = document.getElementById('homeStatsPanelGender');
     const panelMbti = document.getElementById('homeStatsPanelMbti');
@@ -275,92 +221,22 @@ function renderHomeStatsCharts(forceRender = false) {
     if (panelMbti) panelMbti.classList.toggle('hidden', currentHomeStatsDimension !== 'mbti');
     if (panelRegion) panelRegion.classList.toggle('hidden', currentHomeStatsDimension !== 'region');
 
-    // 預設首頁進來僅讀取男／女人數統計（yuelao_public_stats/gender），不主動下載全體會員名單
-    const genderBucket = getResolvedPublicStatBucket('gender');
-    let baseMale = 0;
-    let baseFemale = 0;
-    let baseTotal = 0;
-    let hasReadyGenderData = false;
+    const radius = 52;
+    const circumference = 2 * Math.PI * radius;
 
-    if (isValidPublicStatBucket('gender', genderBucket)) {
-        baseMale = Math.max(0, Number(genderBucket.male || 0));
-        baseFemale = Math.max(0, Number(genderBucket.female || 0));
-        baseTotal = Math.max(baseMale + baseFemale, Number(genderBucket.total || 0));
-        hasReadyGenderData = true;
-    } else if (isLocalSandbox) {
-        const localUsers = (typeof Store !== 'undefined' && typeof Store.getUsersArray === 'function') ? Store.getUsersArray() : [];
-        localUsers.forEach(u => {
-            if (!u || !u.id) return;
-            baseTotal++;
-            if (u.gender === '男') baseMale++;
-            else if (u.gender === '女') baseFemale++;
-        });
-        hasReadyGenderData = true;
-    } else if (isCloudConfigReady && typeof CloudSync !== 'undefined' && typeof CloudSync.fetchPublicStatsCategory === 'function') {
-        if (!window._homeGenderStatsFetching && !window._homeGenderStatsEmptyFetched) {
-            window._homeGenderStatsFetching = true;
-            CloudSync.fetchPublicStatsCategory('gender').then(fetched => {
-                if (isValidPublicStatBucket('gender', fetched)) {
-                    homeStatsCategoryCache.gender = fetched;
-                    try {
-                        sessionStorage.setItem('yuelao_public_stat_cache_gender', JSON.stringify({ data: fetched, ts: Date.now() }));
-                    } catch (e) {}
-                } else {
-                    window._homeGenderStatsEmptyFetched = true;
-                }
-                renderHomeStatsCharts(true);
-            }).catch(() => {
-                window._homeGenderStatsEmptyFetched = true;
-                renderHomeStatsCharts(true);
-            }).finally(() => {
-                window._homeGenderStatsFetching = false;
-            });
-        }
-        if (window._homeGenderStatsEmptyFetched) {
-            hasReadyGenderData = true;
-        }
-    }
-
-    // 尚未完整取得「雲端真實人數」與「系統固定加成設定」前，先顯示載入中，絕不先渲染只有固定人數的中間數字
-    const loadingBoxEl = document.getElementById('homeStatsGenderLoadingBox');
-    const contentBoxEl = document.getElementById('homeStatsGenderContentBox');
-    const ratioTagPre = document.getElementById('genderRatioSummaryTag');
-    if (!hasReadyGenderData || !isCloudConfigReady) {
-        if (loadingBoxEl) loadingBoxEl.classList.remove('hidden');
-        if (contentBoxEl) contentBoxEl.classList.add('hidden');
-        if (totalBadge && donutBox.dataset.rendered !== '1') totalBadge.textContent = '統計載入中...';
-        if (ratioTagPre && donutBox.dataset.rendered !== '1') ratioTagPre.textContent = '載入中...';
-        return;
-    }
-    if (loadingBoxEl) loadingBoxEl.classList.add('hidden');
-    if (contentBoxEl) contentBoxEl.classList.remove('hidden');
-
-    const statsCacheSig = `${currentHomeStatsDimension}|${maleOffset}|${baseMale}:${baseFemale}:${baseTotal}|${JSON.stringify(homeStatsCategoryCache[currentHomeStatsDimension] || {})}`;
-    if (!forceRender && donutBox.dataset.rendered === '1') {
-        if (statsCacheSig === lastUsersStatsSnapshot) {
-            lastHomeStatsRenderTs = nowTs;
-            return;
-        }
-        const prevDim = String(lastUsersStatsSnapshot || '').split('|')[0];
-        if (prevDim === currentHomeStatsDimension && (nowTs - lastHomeStatsRenderTs) < HOME_STATS_COOLDOWN_MS) {
-            return;
-        }
-    }
-    lastUsersStatsSnapshot = statsCacheSig;
-    lastHomeStatsRenderTs = nowTs;
-    donutBox.dataset.rendered = '1';
-
-    // 1. 渲染男女生人數統計（男生依後台固定加成，女生固定加 5 人）
-    const maleCount = baseMale + maleOffset;
-    const femaleCount = baseFemale + 5;
-    const displayTotalCount = baseTotal + maleOffset + 5;
+    // 1. 男／女人數統計（甜甜圈圖表＋進度條）
+    const maleCount = stats.male;
+    const femaleCount = stats.female;
     const genderTotal = maleCount + femaleCount;
     const malePct = genderTotal > 0 ? Math.round((maleCount / genderTotal) * 100) : 0;
     const femalePct = genderTotal > 0 ? (100 - malePct) : 0;
 
-    totalBadge.textContent = `總計 ${displayTotalCount} 人`;
+    totalBadge.textContent = `總計 ${genderTotal} 人`;
     const ratioTag = document.getElementById('genderRatioSummaryTag');
-    if (ratioTag) ratioTag.textContent = `男 ${maleCount} 女 ${femaleCount}（每日 21:00 更新）`;
+    if (ratioTag) {
+        const noteLabel = stats.noteText || '每日 21:00 更新';
+        ratioTag.textContent = `男 ${maleCount} 女 ${femaleCount}（${noteLabel}）`;
+    }
     const statMaleText = document.getElementById('statMaleText');
     const statFemaleText = document.getElementById('statFemaleText');
     const statMaleBar = document.getElementById('statMaleBar');
@@ -370,8 +246,6 @@ function renderHomeStatsCharts(forceRender = false) {
     if (statMaleBar) statMaleBar.style.width = `${malePct}%`;
     if (statFemaleBar) statFemaleBar.style.width = `${femalePct}%`;
 
-    const radius = 52;
-    const circumference = 2 * Math.PI * radius;
     const maleArc = genderTotal > 0 ? (maleCount / genderTotal) * circumference : 0;
     const femaleArc = genderTotal > 0 ? (femaleCount / genderTotal) * circumference : 0;
 
@@ -387,108 +261,77 @@ function renderHomeStatsCharts(forceRender = false) {
         </svg>
         <div class="absolute inset-0 flex flex-col items-center justify-center text-center pointer-events-none">
             <span class="text-[9px] text-gray-400 font-medium leading-none">已登記</span>
-            <span class="text-xs sm:text-sm font-bold font-serif-jp text-[#8f4452] leading-tight mt-0.5">${displayTotalCount} 人</span>
+            <span class="text-xs sm:text-sm font-bold font-serif-jp text-[#8f4452] leading-tight mt-0.5">${genderTotal} 人</span>
         </div>
     `;
 
-    // 2. 僅當切換至 MBTI 人格統計 時才渲染 MBTI 圖表
-    if (currentHomeStatsDimension === 'mbti') {
-        const mbtiBucket = getResolvedPublicStatBucket('mbti') || { iCount: 0, eCount: 0, untestedCount: 0 };
-        // 固定人數總加成（maleOffset + 5）：每 5 個 I 人配 1 個 E 人（即每 6 人為 5 I + 1 E）
-        const fixedMbtiOffsetTotal = maleOffset + 5;
-        const fixedEOffset = Math.floor(fixedMbtiOffsetTotal / 6);
-        const fixedIOffset = fixedMbtiOffsetTotal - fixedEOffset;
-        const iPersonCount = Math.max(0, Number(mbtiBucket.iCount || 0)) + fixedIOffset;
-        const ePersonCount = Math.max(0, Number(mbtiBucket.eCount || 0)) + fixedEOffset;
-        const untestedMbtiCount = Math.max(0, Number(mbtiBucket.untestedCount || 0));
+    // 2. MBTI 人格統計圖表（甜甜圈圖表＋進度條）
+    const iPersonCount = stats.mbtiI;
+    const ePersonCount = stats.mbtiE;
+    const untestedMbtiCount = stats.mbtiUntested;
+    const mbtiAllTotal = iPersonCount + ePersonCount + untestedMbtiCount;
+    const iPct = mbtiAllTotal > 0 ? Math.round((iPersonCount / mbtiAllTotal) * 100) : 0;
+    const ePct = mbtiAllTotal > 0 ? Math.round((ePersonCount / mbtiAllTotal) * 100) : 0;
+    const untestedPct = mbtiAllTotal > 0 ? Math.max(0, 100 - iPct - ePct) : 0;
 
-        const mbtiAllTotal = iPersonCount + ePersonCount + untestedMbtiCount;
-        const iPct = mbtiAllTotal > 0 ? Math.round((iPersonCount / mbtiAllTotal) * 100) : 0;
-        const ePct = mbtiAllTotal > 0 ? Math.round((ePersonCount / mbtiAllTotal) * 100) : 0;
-        const untestedPct = mbtiAllTotal > 0 ? Math.round((untestedMbtiCount / mbtiAllTotal) * 100) : 0;
+    const iTextEl = document.getElementById('statMbtiIText');
+    const eTextEl = document.getElementById('statMbtiEText');
+    const untestedTextEl = document.getElementById('statMbtiUntestedText');
+    const iBarEl = document.getElementById('statMbtiIBar');
+    const eBarEl = document.getElementById('statMbtiEBar');
+    const untestedBarEl = document.getElementById('statMbtiUntestedBar');
 
-        const iTextEl = document.getElementById('statMbtiIText');
-        const eTextEl = document.getElementById('statMbtiEText');
-        const untestedTextEl = document.getElementById('statMbtiUntestedText');
-        const iBarEl = document.getElementById('statMbtiIBar');
-        const eBarEl = document.getElementById('statMbtiEBar');
-        const untestedBarEl = document.getElementById('statMbtiUntestedBar');
+    if (iTextEl) iTextEl.textContent = `${iPersonCount} 人 (${iPct}%)`;
+    if (eTextEl) eTextEl.textContent = `${ePersonCount} 人 (${ePct}%)`;
+    if (untestedTextEl) untestedTextEl.textContent = `${untestedMbtiCount} 人 (${untestedPct}%)`;
+    if (iBarEl) iBarEl.style.width = `${iPct}%`;
+    if (eBarEl) eBarEl.style.width = `${ePct}%`;
+    if (untestedBarEl) untestedBarEl.style.width = `${untestedPct}%`;
 
-        if (iTextEl) iTextEl.textContent = `${iPersonCount} 人 (${iPct}%)`;
-        if (eTextEl) eTextEl.textContent = `${ePersonCount} 人 (${ePct}%)`;
-        if (untestedTextEl) untestedTextEl.textContent = `${untestedMbtiCount} 人 (${untestedPct}%)`;
-        if (iBarEl) iBarEl.style.width = `${iPct}%`;
-        if (eBarEl) eBarEl.style.width = `${ePct}%`;
-        if (untestedBarEl) untestedBarEl.style.width = `${untestedPct}%`;
+    const iArc = mbtiAllTotal > 0 ? (iPersonCount / mbtiAllTotal) * circumference : 0;
+    const eArc = mbtiAllTotal > 0 ? (ePersonCount / mbtiAllTotal) * circumference : 0;
+    const untestedArc = mbtiAllTotal > 0 ? (untestedMbtiCount / mbtiAllTotal) * circumference : 0;
 
-        const iArc = mbtiAllTotal > 0 ? (iPersonCount / mbtiAllTotal) * circumference : 0;
-        const eArc = mbtiAllTotal > 0 ? (ePersonCount / mbtiAllTotal) * circumference : 0;
-        const untestedArc = mbtiAllTotal > 0 ? (untestedMbtiCount / mbtiAllTotal) * circumference : 0;
+    ieDonutBox.innerHTML = `
+        <svg viewBox="0 0 132 132" class="w-20 h-20 sm:w-24 sm:h-24 -rotate-90">
+            <circle cx="66" cy="66" r="${radius}" fill="none" stroke="#fce7f3" stroke-width="16"></circle>
+            ${mbtiAllTotal > 0 ? `
+                <circle cx="66" cy="66" r="${radius}" fill="none" stroke="#818cf8" stroke-width="16"
+                    stroke-dasharray="${iArc} ${circumference}" stroke-dashoffset="0"></circle>
+                <circle cx="66" cy="66" r="${radius}" fill="none" stroke="#fbbf24" stroke-width="16"
+                    stroke-dasharray="${eArc} ${circumference}" stroke-dashoffset="${-iArc}"></circle>
+                <circle cx="66" cy="66" r="${radius}" fill="none" stroke="#94a3b8" stroke-width="16"
+                    stroke-dasharray="${untestedArc} ${circumference}" stroke-dashoffset="${-(iArc + eArc)}"></circle>
+            ` : ''}
+        </svg>
+        <div class="absolute inset-0 flex flex-col items-center justify-center text-center pointer-events-none">
+            <span class="text-[9px] text-gray-400 font-medium leading-none">已登記</span>
+            <span class="text-xs sm:text-sm font-bold font-serif-jp text-[#8f4452] leading-tight mt-0.5">${mbtiAllTotal} 人</span>
+        </div>
+    `;
 
-        ieDonutBox.innerHTML = `
-            <svg viewBox="0 0 132 132" class="w-20 h-20 sm:w-24 sm:h-24 -rotate-90">
-                <circle cx="66" cy="66" r="${radius}" fill="none" stroke="#fce7f3" stroke-width="16"></circle>
-                ${mbtiAllTotal > 0 ? `
-                    <circle cx="66" cy="66" r="${radius}" fill="none" stroke="#818cf8" stroke-width="16"
-                        stroke-dasharray="${iArc} ${circumference}" stroke-dashoffset="0"></circle>
-                    <circle cx="66" cy="66" r="${radius}" fill="none" stroke="#fbbf24" stroke-width="16"
-                        stroke-dasharray="${eArc} ${circumference}" stroke-dashoffset="${-iArc}"></circle>
-                    <circle cx="66" cy="66" r="${radius}" fill="none" stroke="#94a3b8" stroke-width="16"
-                        stroke-dasharray="${untestedArc} ${circumference}" stroke-dashoffset="${-(iArc + eArc)}"></circle>
-                ` : ''}
-            </svg>
-            <div class="absolute inset-0 flex flex-col items-center justify-center text-center pointer-events-none">
-                <span class="text-[9px] text-gray-400 font-medium leading-none">已登記</span>
-                <span class="text-xs sm:text-sm font-bold font-serif-jp text-[#8f4452] leading-tight mt-0.5">${mbtiAllTotal} 人</span>
-            </div>
-        `;
-    }
+    // 3. 人數分布地區（北部、中部、南部、東部 4 個卡片＋進度條）
+    const northCount = stats.regionNorth;
+    const centralCount = stats.regionCentral;
+    const southCount = stats.regionSouth;
+    const eastCount = stats.regionEast;
+    const regTotal = northCount + centralCount + southCount + eastCount;
 
-    // 3. 僅當切換至 人數分布地區 時才渲染 北部／中部／南部／東部 4 個個別地區總人數
-    //    同步納入後台「男生上限 固定 x 人」(maleOffset) 與女生固定 +5 人加成（北+2、中+1、南+1、東+1），確保地區總和與總計人數（男/女、MBTI）完全一致
-    if (currentHomeStatsDimension === 'region') {
-        const regBucket = getResolvedPublicStatBucket('region') || { north: 0, central: 0, south: 0, east: 0 };
-        const rawNorth = Math.max(0, Number(regBucket.north || 0));
-        const rawCentral = Math.max(0, Number(regBucket.central || 0));
-        const rawSouth = Math.max(0, Number(regBucket.south || 0));
-        const rawEast = Math.max(0, Number(regBucket.east || 0));
-        const rawRegSum = rawNorth + rawCentral + rawSouth + rawEast;
-
-        const regionCycleSteps = [
-            ['north', 1], ['central', 1], ['south', 1],
-            ['north', 1], ['south', 1], ['north', 1]
-        ];
-        // 女生固定 +5 人加成全部計算在東部（東+5 = 5 人），並加上 maleOffset 的 6 次迴圈加成
-        const extraRegionCounts = { north: 0, central: 0, south: 0, east: 5 };
-        const missingBaseDiff = Math.max(0, baseTotal - rawRegSum);
-        const totalStepsToDistribute = maleOffset + missingBaseDiff;
-        for (let stepIdx = 0; stepIdx < totalStepsToDistribute; stepIdx++) {
-            const [targetReg, deltaVal] = regionCycleSteps[stepIdx % 6];
-            extraRegionCounts[targetReg] += deltaVal;
-        }
-
-        const northCount = rawNorth + extraRegionCounts.north;
-        const centralCount = rawCentral + extraRegionCounts.central;
-        const southCount = rawSouth + extraRegionCounts.south;
-        const eastCount = rawEast + extraRegionCounts.east;
-        const regTotal = northCount + centralCount + southCount + eastCount;
-
-        const regionsMeta = [
-            { count: northCount, countId: 'statRegionNorthCount', pctId: 'statRegionNorthPct', barId: 'statRegionNorthBar' },
-            { count: centralCount, countId: 'statRegionCentralCount', pctId: 'statRegionCentralPct', barId: 'statRegionCentralBar' },
-            { count: southCount, countId: 'statRegionSouthCount', pctId: 'statRegionSouthPct', barId: 'statRegionSouthBar' },
-            { count: eastCount, countId: 'statRegionEastCount', pctId: 'statRegionEastPct', barId: 'statRegionEastBar' }
-        ];
-        regionsMeta.forEach(item => {
-            const pct = regTotal > 0 ? Math.round((item.count / regTotal) * 100) : 0;
-            const cEl = document.getElementById(item.countId);
-            const pEl = document.getElementById(item.pctId);
-            const bEl = document.getElementById(item.barId);
-            if (cEl) cEl.textContent = `${item.count} 人`;
-            if (pEl) pEl.textContent = `${pct}%`;
-            if (bEl) bEl.style.width = `${pct}%`;
-        });
-    }
+    const regionsMeta = [
+        { count: northCount, countId: 'statRegionNorthCount', pctId: 'statRegionNorthPct', barId: 'statRegionNorthBar' },
+        { count: centralCount, countId: 'statRegionCentralCount', pctId: 'statRegionCentralPct', barId: 'statRegionCentralBar' },
+        { count: southCount, countId: 'statRegionSouthCount', pctId: 'statRegionSouthPct', barId: 'statRegionSouthBar' },
+        { count: eastCount, countId: 'statRegionEastCount', pctId: 'statRegionEastPct', barId: 'statRegionEastBar' }
+    ];
+    regionsMeta.forEach(item => {
+        const pct = regTotal > 0 ? Math.round((item.count / regTotal) * 100) : 0;
+        const cEl = document.getElementById(item.countId);
+        const pEl = document.getElementById(item.pctId);
+        const bEl = document.getElementById(item.barId);
+        if (cEl) cEl.textContent = `${item.count} 人`;
+        if (pEl) pEl.textContent = `${pct}%`;
+        if (bEl) bEl.style.width = `${pct}%`;
+    });
 }
 
 // ==================== 複選場次與完全吻合條件（當前居住地區僅選北部、中部、南部、東部） ====================

@@ -147,13 +147,13 @@
                 </div>
             </div>
 
-            <!-- 即時社群數據統計圖表（預設僅讀取男／女人數統計；切換選項時才按需載入 MBTI 或 人數分布地區） -->
+            <!-- 前台「紅線企劃・人數統計」（保留原圖表與進度條樣式，數據全部由後台設定，不抓取真實資料庫） -->
             <div id="homeStatsCard" class="glass-card rounded-2xl p-3 sm:p-4 space-y-2">
                 <div class="flex flex-wrap items-center justify-between gap-1.5 border-b border-pink-100 pb-2">
                     <div class="min-w-0">
                         <h3 class="text-sm sm:text-base font-bold font-serif-jp text-[#8f4452] flex flex-wrap items-center gap-1.5">
                             <span>📊 紅線企劃・人數統計</span>
-                            <span id="homeStatsTotalBadge" class="text-[11px] px-2.5 py-0.5 rounded-full bg-pink-100 text-[#8f4452] font-bold">統計載入中...</span>
+                            <span id="homeStatsTotalBadge" class="text-[11px] px-2.5 py-0.5 rounded-full bg-pink-100 text-[#8f4452] font-bold">總計 0 人</span>
                         </h3>
                         <p class="text-[11px] text-[#c96a7b] font-semibold mt-0.5 leading-snug">
                             💖 有成功脫單的弟子＆信女 記得回報給管理月老💖 幫你們添加幸福牆 讓大家沾沾喜氣 獻上滿滿的祝福 💖
@@ -175,21 +175,16 @@
                     </div>
                 </div>
 
-                <!-- 1. 男／女人數統計（首頁預設僅讀取並顯示此區塊） -->
+                <!-- 1. 男／女人數統計 -->
                 <div id="homeStatsPanelGender" class="p-2.5 sm:p-3 rounded-xl bg-white/85 border border-pink-100 flex flex-col justify-between space-y-2">
                     <div class="flex items-center justify-between">
                         <span class="text-xs font-bold text-[#8f4452]">👫 男／女人數統計</span>
                         <span id="genderRatioSummaryTag" class="text-[11px] font-bold text-[#c96a7b] bg-pink-50 px-2 py-0.5 rounded-full border border-pink-200">
-                            載入中...
+                            男 0 女 0（每日 21:00 更新）
                         </span>
                     </div>
 
-                    <div id="homeStatsGenderLoadingBox" class="py-4 flex items-center justify-center gap-2 text-xs font-bold text-[#8f4452]/80">
-                        <span class="inline-block w-3.5 h-3.5 rounded-full border-2 border-[#c96a7b] border-t-transparent animate-spin"></span>
-                        <span>正在讀取最新男／女人數統計...</span>
-                    </div>
-
-                    <div id="homeStatsGenderContentBox" class="hidden flex items-center justify-center gap-3 sm:gap-5">
+                    <div id="homeStatsGenderContentBox" class="flex items-center justify-center gap-3 sm:gap-5">
                         <div id="genderDonutChartBox" class="relative w-20 h-20 sm:w-24 sm:h-24 shrink-0 flex items-center justify-center"></div>
 
                         <div class="flex-1 max-w-md space-y-1.5">
@@ -199,7 +194,7 @@
                                         <span class="w-2 h-2 rounded-full bg-sky-400 inline-block"></span>
                                         男生人數
                                     </span>
-                                    <span id="statMaleText" class="text-sky-700 font-mono">--</span>
+                                    <span id="statMaleText" class="text-sky-700 font-mono">0 人 (0%)</span>
                                 </div>
                                 <div class="w-full h-2 rounded-full bg-sky-100/80 overflow-hidden">
                                     <div id="statMaleBar" class="h-full rounded-full bg-gradient-to-r from-sky-400 to-blue-500 transition-all duration-500" style="width: 0%"></div>
@@ -212,7 +207,7 @@
                                         <span class="w-2 h-2 rounded-full bg-rose-400 inline-block"></span>
                                         女生人數
                                     </span>
-                                    <span id="statFemaleText" class="text-rose-700 font-mono">--</span>
+                                    <span id="statFemaleText" class="text-rose-700 font-mono">0 人 (0%)</span>
                                 </div>
                                 <div class="w-full h-2 rounded-full bg-rose-100/80 overflow-hidden">
                                     <div id="statFemaleBar" class="h-full rounded-full bg-gradient-to-r from-pink-400 to-rose-500 transition-all duration-500" style="width: 0%"></div>
@@ -222,11 +217,10 @@
                     </div>
                 </div>
 
-                <!-- 2. MBTI 人格統計圖表（切換選項至 MBTI 時才按需讀取） -->
+                <!-- 2. MBTI 人格統計圖表 -->
                 <div id="homeStatsPanelMbti" class="hidden p-2.5 sm:p-3 rounded-xl bg-white/85 border border-pink-100 flex flex-col justify-between space-y-2">
                     <div class="flex items-center justify-between">
                         <span class="text-xs font-bold text-[#8f4452]">🧠 MBTI 人格統計圖表</span>
-                        <span id="homeStatsMbtiLoadingTag" class="hidden text-[11px] font-semibold text-[#c96a7b] animate-pulse">⏳ 讀取統計中...</span>
                     </div>
 
                     <div class="flex items-center justify-center gap-3 sm:gap-5">
@@ -275,11 +269,10 @@
                     </div>
                 </div>
 
-                <!-- 3. 人數分布地區（北部、中部、南部、東部 4 個個別地區總人數，切換選項時才按需讀取） -->
+                <!-- 3. 人數分布地區（北部、中部、南部、東部 4 個個別地區總人數） -->
                 <div id="homeStatsPanelRegion" class="hidden p-2.5 sm:p-3 rounded-xl bg-white/85 border border-pink-100 flex flex-col justify-between space-y-2">
                     <div class="flex items-center justify-between">
                         <span class="text-xs font-bold text-[#8f4452]">🗺️ 人數分布地區</span>
-                        <span id="homeStatsRegionLoadingTag" class="hidden text-[11px] font-semibold text-[#c96a7b] animate-pulse">⏳ 讀取統計中...</span>
                     </div>
 
                     <div class="grid grid-cols-4 gap-1.5">
@@ -1295,8 +1288,8 @@
     <script defer src="shared/schedule.js?v=20261203opt2"></script>
     <script defer src="shared/schema.js?v=20261130reqtag"></script>
     <script defer src="shared/auth.js?v=20261211moon2"></script>
-    <script defer src="shared/cloud-store.js?v=20261211moon2"></script>
-    <script defer src="shared/cloud-domain-stores.js?v=20261211maint1"></script>
+    <script defer src="shared/cloud-store.js?v=20261211maintredir1"></script>
+    <script defer src="shared/cloud-domain-stores.js?v=20261211manualstats1"></script>
     <script defer src="shared/media-utils.js?v=20261208split2"></script>
     <script>
         window.YuelaoLazyModules = (function() {
@@ -1453,7 +1446,7 @@
     </script>
     <!-- 前台首屏核心模組 -->
     <script defer src="frontend/state.js?v=20261208lazy3"></script>
-    <script defer src="frontend/activities.js?v=20261209regbtn1"></script>
+    <script defer src="frontend/activities.js?v=20261211manualchart1"></script>
     <script defer src="frontend/activities-daily-widgets.js?v=20261211moon2"></script>
     <script>
         function scrollToHomeSection(targetId) {

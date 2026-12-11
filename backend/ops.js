@@ -679,6 +679,25 @@ function renderOpsPageSection(batch, currentSched, maxDisplayBatch) {
         renderLinkedMockFriendsList();
     }
 
+    const mStats = (sysCfg && sysCfg.manualHomeStats && typeof sysCfg.manualHomeStats === 'object')
+        ? sysCfg.manualHomeStats
+        : { male: 150, female: 150, mbtiI: 180, mbtiE: 90, mbtiUntested: 30, regionNorth: 120, regionCentral: 70, regionSouth: 80, regionEast: 30, noteText: '' };
+    const syncManualStatInput = (elId, val) => {
+        const el = document.getElementById(elId);
+        if (el && document.activeElement !== el) el.value = val;
+    };
+    syncManualStatInput('manualStatMaleInput', mStats.male ?? 150);
+    syncManualStatInput('manualStatFemaleInput', mStats.female ?? 150);
+    syncManualStatInput('manualStatMbtiIInput', mStats.mbtiI ?? 180);
+    syncManualStatInput('manualStatMbtiEInput', mStats.mbtiE ?? 90);
+    syncManualStatInput('manualStatMbtiUntestedInput', mStats.mbtiUntested ?? 30);
+    syncManualStatInput('manualStatRegionNorthInput', mStats.regionNorth ?? 120);
+    syncManualStatInput('manualStatRegionCentralInput', mStats.regionCentral ?? 70);
+    syncManualStatInput('manualStatRegionSouthInput', mStats.regionSouth ?? 80);
+    syncManualStatInput('manualStatRegionEastInput', mStats.regionEast ?? 30);
+    syncManualStatInput('manualStatNoteInput', mStats.noteText ?? '');
+    if (typeof previewAdminManualHomeStats === 'function') previewAdminManualHomeStats();
+
     const bannedRulesBox = document.getElementById('bannedRulesList');
     if (bannedRulesBox) {
         const bannedRules = getBannedRules();

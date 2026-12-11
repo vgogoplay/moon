@@ -166,7 +166,15 @@ function getSystemConfig() {
         femaleMaxFriendsLimit: sys.femaleMaxFriendsLimit !== undefined ? Math.max(1, Number(sys.femaleMaxFriendsLimit) || 6) : 6,
         maleExtraSessionPlayerIds: typeof normalizeMaleExtraSessionPlayerIds === 'function'
             ? normalizeMaleExtraSessionPlayerIds(sys.maleExtraSessionPlayerIds)
-            : (Array.isArray(sys.maleExtraSessionPlayerIds) ? sys.maleExtraSessionPlayerIds.map(String) : [])
+            : (Array.isArray(sys.maleExtraSessionPlayerIds) ? sys.maleExtraSessionPlayerIds.map(String) : []),
+        manualHomeStats: typeof normalizeManualHomeStatsConfig === 'function'
+            ? normalizeManualHomeStatsConfig(sys.manualHomeStats)
+            : (sys.manualHomeStats && typeof sys.manualHomeStats === 'object' ? sys.manualHomeStats : {
+                male: 150, female: 150,
+                mbtiI: 180, mbtiE: 90, mbtiUntested: 30,
+                regionNorth: 120, regionCentral: 70, regionSouth: 80, regionEast: 30,
+                noteText: ''
+            })
     };
 }
 
@@ -222,7 +230,7 @@ function toggleSiteMaintenanceSwitch() {
     const cfg = getSystemConfig();
     const nextMaint = !cfg.siteMaintenance;
     if (nextMaint) {
-        if (!confirm('🚧 確定要開啟「全站維護模式」嗎？\n\n開啟後，前台所有頁面（包含正在使用中的玩家）將立即強制刷新並顯示「系統維護中」頁面！')) {
+        if (!confirm('🚧 確定要開啟「全站維護模式」嗎？\n\n開啟後，前台所有頁面（包含正在使用中的玩家）將立即強制轉跳至 https://vgogoplay.github.io/moon/index.html 並顯示「系統維護中」頁面！')) {
             return;
         }
     }
@@ -2028,3 +2036,40 @@ window.onAdminWishWallPageSizeChange = onAdminWishWallPageSizeChange;
 window.goToAdminWishWallPage = goToAdminWishWallPage;
 window.toggleAdminWishWallCardExpand = toggleAdminWishWallCardExpand;
 window.toggleAdminWishWallPin = toggleAdminWishWallPin;
+
+
+function previewAdminManualHomeStats() {
+    const readInt = (id) => Math.max(0, Math.floor(Number(document.getElementById(id)?.value || 0) || 0));
+    const gTotal = readInt('manualStatMaleInput') + readInt('manualStatFemaleInput');
+    const mTotal = readInt('manualStatMbtiIInput') + readInt('manualStatMbtiEInput') + readInt('manualStatMbtiUntestedInput');
+    const rTotal = readInt('manualStatRegionNorthInput') + readInt('manualStatRegionCentralInput') + readInt('manualStatRegionSouthInput') + readInt('manualStatRegionEastInput');
+    const gBadge = document.getElementById('adminManualGenderTotalBadge');
+    const mBadge = document.getElementById('adminManualMbtiTotalBadge');
+    const rBadge = document.getElementById('adminManualRegionTotalBadge');
+    if (gBadge) gBadge.textContent = `總計 ${gTotal} 人`;
+    if (mBadge) mBadge.textContent = `總計 ${mTotal} 人`;
+    if (rBadge) rBadge.textContent = `總計 ${rTotal} 人`;
+}
+
+function saveAdminManualHomeStats() {
+    const readInt = (id) => Math.max(0, Math.floor(Number(document.getElementById(id)?.value || 0) || 0));
+    const nextStats = {
+        male: readInt('manualStatMaleInput'),
+        female: readInt('manualStatFemaleInput'),
+        mbtiI: readInt('manualStatMbtiIInput'),
+        mbtiE: readInt('manualStatMbtiEInput'),
+        mbtiUntested: readInt('manualStatMbtiUntestedInput'),
+        regionNorth: readInt('manualStatRegionNorthInput'),
+        regionCentral: readInt('manualStatRegionCentralInput'),
+        regionSouth: readInt('manualStatRegionSouthInput'),
+        regionEast: readInt('manualStatRegionEastInput'),
+        noteText: String(document.getElementById('manualStatNoteInput')?.value || '').trim()
+    };
+    setSystemConfig({ manualHomeStats: nextStats });
+    previewAdminManualHomeStats();
+    appendLog(`<span class="text-pink-300">[前台統計數據更新]</span> 已更新前台「紅線企劃・人數統計」純文字數據（男 ${nextStats.male} ／ 女 ${nextStats.female}）。`);
+    alert(`✅ 已保存前台「紅線企劃・人數統計」數據並同步至前台！\n\n・男／女：男 ${nextStats.male} 人 ／ 女 ${nextStats.female} 人（共 ${nextStats.male + nextStats.female} 人）\n・MBTI：I人 ${nextStats.mbtiI} ／ E人 ${nextStats.mbtiE} ／ 沒測過 ${nextStats.mbtiUntested}（共 ${nextStats.mbtiI + nextStats.mbtiE + nextStats.mbtiUntested} 人）\n・地區：北 ${nextStats.regionNorth} ／ 中 ${nextStats.regionCentral} ／ 南 ${nextStats.regionSouth} ／ 東 ${nextStats.regionEast}（共 ${nextStats.regionNorth + nextStats.regionCentral + nextStats.regionSouth + nextStats.regionEast} 人）`);
+    renderAdminAll(true);
+}
+window.previewAdminManualHomeStats = previewAdminManualHomeStats;
+window.saveAdminManualHomeStats = saveAdminManualHomeStats;

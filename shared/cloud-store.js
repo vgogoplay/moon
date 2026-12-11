@@ -1744,22 +1744,25 @@ const CloudSync = {
         if (this.isBackendContext() || typeof window === 'undefined') return false;
         const active = this.isSiteMaintenanceActive();
         const flagKey = 'yuelao_site_maintenance_mode_v1';
+        const MAINT_REDIRECT_URL = 'https://vgogoplay.github.io/moon/index.html';
         let prevFlag = '';
         try { prevFlag = sessionStorage.getItem(flagKey) || ''; } catch (e) {}
 
         if (active) {
-            if (prevFlag !== '1') {
+            const curHref = String(window.location.href || '');
+            const isAtTargetIndex = /^https:\/\/vgogoplay\.github\.io\/moon\/index\.html(?:[?#].*)?$/i.test(curHref);
+            if (prevFlag !== '1' || !isAtTargetIndex) {
                 try { sessionStorage.setItem(flagKey, '1'); } catch (e) {}
                 this.renderSiteMaintenanceOverlay();
                 if (!this._versionReloadTriggered) {
                     this._versionReloadTriggered = true;
                     setTimeout(() => {
                         try {
-                            const url = new URL(window.location.href);
-                            url.searchParams.set('_maint', String(Date.now()));
-                            window.location.replace(url.toString());
+                            const targetUrl = new URL(MAINT_REDIRECT_URL);
+                            targetUrl.searchParams.set('_maint', String(Date.now()));
+                            window.location.replace(targetUrl.toString());
                         } catch (e) {
-                            window.location.reload();
+                            window.location.replace(MAINT_REDIRECT_URL);
                         }
                     }, 120);
                 }
@@ -1772,12 +1775,11 @@ const CloudSync = {
             if (!this._versionReloadTriggered) {
                 this._versionReloadTriggered = true;
                 try {
-                    const url = new URL(window.location.href);
-                    url.searchParams.delete('_maint');
-                    url.searchParams.set('_v', String(Date.now()));
-                    window.location.replace(url.toString());
+                    const targetUrl = new URL(MAINT_REDIRECT_URL);
+                    targetUrl.searchParams.set('_v', String(Date.now()));
+                    window.location.replace(targetUrl.toString());
                 } catch (e) {
-                    window.location.reload();
+                    window.location.replace(MAINT_REDIRECT_URL);
                 }
             }
         }
@@ -2512,7 +2514,7 @@ const CloudSync = {
         const scopedCold = ['yuelao_mailbox', 'yuelao_reports'];
         if (activeTab === 'forum') scopedCold.push('yuelao_forum_index');
         if (activeTab === 'wishes') scopedCold.push(WISH_WALL_KEY);
-        const coldDyn = activeTab === 'home' ? [`${PUBLIC_STATS_KEY}/gender`] : [];
+        const coldDyn = [];
         return this.pollPlayerNodes([...scopedCold, ...coldDyn]);
     },
 
@@ -2662,19 +2664,12 @@ const CloudSync = {
         this.loadPersistedEtags();
         const me = this.playerSelfId();
         // 第一階段（首屏極速載入）：僅抓男女統計摘要、系統設定、專屬活動與本人資料（保留持久化 ETag，重整時命中 304 零流量）
-        const earlyNodes = [`${PUBLIC_STATS_KEY}/gender`, 'yuelao_system_batch', CUSTOM_ACTIVITIES_KEY];
+        const earlyNodes = ['yuelao_system_batch', CUSTOM_ACTIVITIES_KEY];
         if (me) {
             earlyNodes.push(`${USERS_KEY}/${me}`);
         }
         await this.fetchPlayerPaths(earlyNodes);
-        const currentStatsSlot = this.getLatestStats2100Slot(Date.now());
-        const initialGenderStat = this.tree[PUBLIC_STATS_KEY] && this.tree[PUBLIC_STATS_KEY].gender;
-        const hasValidInitialGender = initialGenderStat && typeof initialGenderStat === 'object' &&
-            (Number(initialGenderStat.male || 0) + Number(initialGenderStat.female || 0)) >= 10 &&
-            String(initialGenderStat.slotId || '') === currentStatsSlot.slotId;
-        if (!hasValidInitialGender) {
-            await this.fetchPublicStatsCategory('gender').catch(() => {});
-        }
+
         if (this.tree[CUSTOM_ACTIVITIES_KEY] === undefined && !this.isLocalSandboxMode()) {
             await this.fetchPlayerPaths([CUSTOM_ACTIVITIES_KEY]);
         }

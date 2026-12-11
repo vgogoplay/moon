@@ -1333,6 +1333,45 @@ async function fbFetchWithAuth(path, initFactory) {
     return await healFallbackNicknamesInIndexMap(rawResult);
 }
 
+let _cachedMainUserIndexMap = null;
+let _cachedMainUserIndexAt = 0;
+
+function isFallbackPlayerName(nameStr, pidStr = '') {
+    const s = String(nameStr || '').trim();
+    if (!s) return true;
+    const pid = String(pidStr || '').trim();
+    if (pid && (s === pid || s === `玩家_${pid}` || s === `玩家${pid}` || s === `好友_${pid}`)) return true;
+    return /^(玩家|好友)_?\d+$/.test(s);
+}
+
+async function getCachedMainUserIndexMap() {
+    if (_cachedMainUserIndexMap && (Date.now() - _cachedMainUserIndexAt) < 60000) {
+        return _cachedMainUserIndexMap;
+    }
+    try {
+        const res = await fbFetchWithAuthRaw(MAIN_USER_INDEX_NODE, () => ({ method: 'GET', cache: 'no-store' }));
+        if (res && typeof res === 'object') {
+            _cachedMainUserIndexMap = res;
+            _cachedMainUserIndexAt = Date.now();
+            return _cachedMainUserIndexMap;
+        }
+    } catch (e) {}
+    return _cachedMainUserIndexMap || {};
+}
+
+async function fbFetchWithAuthRaw(path, initFactory) {
+    let token = await ensureFarmFirebaseAuth(false);
+    let res = await fetch(buildFbAuthUrl(path, token), initFactory());
+    if (res.status === 401 || res.status === 403) {
+        token = await ensureFarmFirebaseAuth(true);
+        res = await fetch(buildFbAuthUrl(path, token), initFactory());
+    }
+    if (!res.ok) {
+        throw new Error(`HTTP ${res.status}`);
+    }
+    return await res.json();
+}
+
 async function healFallbackNicknamesInIndexMap(indexMap) {
     if (!indexMap || typeof indexMap !== 'object') return indexMap;
     const entries = Object.entries(indexMap).filter(([, v]) => v && typeof v === 'object');
@@ -2441,38 +2480,35 @@ async function resolvePlayerFromMainDb(codeOrId) {
     }
 
     function applyMaintState(isMaint) {
+        const MAINT_REDIRECT_URL = 'https://vgogoplay.github.io/moon/index.html';
         let prev = '';
         try { prev = sessionStorage.getItem(MAINT_FLAG_KEY) || ''; } catch (e) {}
         if (isMaint) {
-            if (prev !== '1') {
-                try { sessionStorage.setItem(MAINT_FLAG_KEY, '1'); } catch (e) {}
-                showMaintScreen();
-                if (!reloading) {
-                    reloading = true;
-                    setTimeout(() => {
-                        try {
-                            const url = new URL(window.location.href);
-                            url.searchParams.set('_maint', String(Date.now()));
-                            window.location.replace(url.toString());
-                        } catch (e) {
-                            window.location.reload();
-                        }
-                    }, 120);
-                }
-                return;
-            }
+            try { sessionStorage.setItem(MAINT_FLAG_KEY, '1'); } catch (e) {}
             showMaintScreen();
+            if (!reloading) {
+                reloading = true;
+                setTimeout(() => {
+                    try {
+                        const targetUrl = new URL(MAINT_REDIRECT_URL);
+                        targetUrl.searchParams.set('_maint', String(Date.now()));
+                        window.location.replace(targetUrl.toString());
+                    } catch (e) {
+                        window.location.replace(MAINT_REDIRECT_URL);
+                    }
+                }, 120);
+            }
+            return;
         } else if (prev === '1') {
             try { sessionStorage.removeItem(MAINT_FLAG_KEY); } catch (e) {}
             if (!reloading) {
                 reloading = true;
                 try {
-                    const url = new URL(window.location.href);
-                    url.searchParams.delete('_maint');
-                    url.searchParams.set('_v', String(Date.now()));
-                    window.location.replace(url.toString());
+                    const targetUrl = new URL(MAINT_REDIRECT_URL);
+                    targetUrl.searchParams.set('_v', String(Date.now()));
+                    window.location.replace(targetUrl.toString());
                 } catch (e) {
-                    window.location.reload();
+                    window.location.replace(MAINT_REDIRECT_URL);
                 }
             }
         }
@@ -2484,16 +2520,20 @@ async function resolvePlayerFromMainDb(codeOrId) {
         if (rawSys) {
             const parsedSys = JSON.parse(rawSys);
             if (parsedSys && parsedSys.siteMaintenance === true) {
-                if (document.body) showMaintScreen();
-                else document.addEventListener('DOMContentLoaded', showMaintScreen, { once: true });
+                applyMaintState(true);
             }
         }
     } catch (e) {}
 
     async function pollFarmMaint() {
         try {
-            if (typeof isLocalSandboxEnv === 'function' && isLocalSandboxEnv()) return;
-            const res = await fetch(`${FARM_FIREBASE_DB_URL}/yuelao_system_batch/siteMaintenance.json`, { cache: 'no-store' });
+            if (isFarmLocalSandboxMode()) return;
+            let token = await ensureFarmFirebaseAuth(false);
+            let res = await fetch(buildFbAuthUrl('yuelao_system_batch/siteMaintenance', token), { cache: 'no-store' });
+            if (res.status === 401 || res.status === 403) {
+                token = await ensureFarmFirebaseAuth(true);
+                res = await fetch(buildFbAuthUrl('yuelao_system_batch/siteMaintenance', token), { cache: 'no-store' });
+            }
             if (!res.ok) return;
             const val = await res.json();
             applyMaintState(val === true);
