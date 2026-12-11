@@ -549,29 +549,11 @@ let _rsLastCloudPayloadSig = '';
 let _rsLastCloudPushAt = 0;
 
 function rsScheduleAutoSave(immediate = false) {
-    rsFlushLocalProgressNow(false);
+    // 平時在線營業僅寫入本機 localStorage（零雲端寫入）；僅當 immediate=true（如離線結算/切換頁面/休眠）才立即同步雲端
+    rsFlushLocalProgressNow(immediate, immediate);
     if (rsAutoSaveTimer) {
         clearTimeout(rsAutoSaveTimer);
         rsAutoSaveTimer = null;
-    }
-    const run = async () => {
-        const ctx = rsGetActiveContext();
-        if (!ctx.canEdit) return;
-        const nextCafe = {
-            ...ctx.cafe,
-            chefEnergy: Math.max(0, Math.min(100, Math.round(rsRestaurantSim.chef.energy))),
-            waiterEnergy: Math.max(0, Math.min(100, Math.round(rsRestaurantSim.waiter.energy))),
-            simState: rsBuildCurrentSimStateObj()
-        };
-        rsSaveLocalSnapshot(nextCafe);
-        await rsPersistState(nextCafe, null, null, true, immediate);
-    };
-    if (immediate) {
-        run();
-    } else {
-        const elapsed = Date.now() - _rsLastCloudPushAt;
-        const delayMs = Math.max(2500, 60000 - elapsed);
-        rsAutoSaveTimer = setTimeout(run, delayMs);
     }
 }
 
@@ -2567,9 +2549,9 @@ function rsStepRestaurantSimulation(dtSec, preCtx = null) {
         rsFlushLocalProgressNow();
     }
     rsRestaurantSim.periodicSaveAcc = (rsRestaurantSim.periodicSaveAcc || 0) + simDt;
-    if (rsRestaurantSim.periodicSaveAcc >= 60.0) {
+    if (rsRestaurantSim.periodicSaveAcc >= 30.0) {
         rsRestaurantSim.periodicSaveAcc = 0;
-        rsScheduleAutoSave(false);
+        rsFlushLocalProgressNow(false, false);
     }
     rsRestaurantSim.rivalStatus.priceWarActive = false;
 
@@ -6543,15 +6525,14 @@ document.addEventListener('visibilitychange', () => {
     }
 });
 
-// 混合自動存檔：每 12 秒即時寫入本機 localStorage（零流量、刷新不遺失），每 60 秒才背景同步一次雲端（降低 80% 資料庫寫入）
+// 純本機背景自動存檔：每 12 秒僅寫入本機 localStorage（在線掛機 0 雲端寫入），僅關鍵操作與離開／休眠時才上雲
 setInterval(() => {
     if (document.hidden || window._farmIsSleeping) return;
     const sleepMask = document.getElementById('farmIdleSleepMask');
     if (sleepMask && !sleepMask.classList.contains('hidden')) return;
     const rsStage = document.getElementById('restaurantStreetsMainStage');
     if (!rsStage || rsStage.classList.contains('hidden')) return;
-    const shouldPushCloud = (Date.now() - _rsLastCloudPushAt) >= 60000;
-    rsFlushLocalProgressNow(shouldPushCloud, false);
+    rsFlushLocalProgressNow(false, false);
 }, 12000);
 
 window.rsVisitAnyPlayerRestaurant = rsVisitAnyPlayerRestaurant;
