@@ -1222,10 +1222,15 @@ function renderGardenFishingPondModal() {
             <div class="space-y-2.5">
                 <div class="flex items-center justify-between gap-2 px-1">
                     <span class="text-xs font-black text-[#1e3a8a]">🐟 共 <strong>${totalCount}</strong> 座魚池（每頁 5 個）</span>
-                    <button type="button" onclick="loadAllActivePondsDirectory(true, 1)"
-                        class="px-2.5 py-1 rounded-xl bg-white hover:bg-sky-50 border border-sky-300 text-[11px] font-black text-[#1e3a8a]">
-                        ↻ 重新整理
-                    </button>
+                    ${(() => {
+                        const cdSec = getPondManualRefreshRemainSec('all');
+                        return `<button type="button" onclick="manualRefreshPondDirectory()" ${cdSec > 0 ? 'disabled' : ''}
+                            class="px-2.5 py-1 rounded-xl border text-[11px] font-black transition ${cdSec > 0
+                                ? 'bg-slate-100 border-slate-300 text-slate-400 cursor-not-allowed tabular-nums'
+                                : 'bg-white hover:bg-sky-50 border-sky-300 text-[#1e3a8a] active:scale-95'}">
+                            ${cdSec > 0 ? `⏳ 冷卻 (${cdSec}s)` : '↻ 重新整理'}
+                        </button>`;
+                    })()}
                 </div>
                 <div class="space-y-2">
                     ${listBodyHtml}
@@ -2504,7 +2509,7 @@ function renderGiantKoiTabHtml(topTabsHtml, nowTs) {
                 <div class="text-[11px] font-bold text-emerald-800 leading-relaxed">
                     目前成員：${myTeam.members.map(m => escapeHtml(m.name)).join('、')}<br>
                     目前開獎機率：${oddsDetailText}<br>
-                    若成功拉起，目前每人預計分得：<strong>$${estShare}</strong>
+                    若成功拉起，目前<span class="text-rose-600 font-black">每人預計分得：$${estShare} 元！</span>
                 </div>
                 ${sched.phase === 'open' ? `
                     <button type="button" onclick="leaveOrDisbandGiantKoiTeam('${myTeam.teamId}')"
@@ -2533,7 +2538,7 @@ function renderGiantKoiTabHtml(topTabsHtml, nowTs) {
                     ${sizeSelectorHtml}
                 </div>
                 <div class="p-2.5 rounded-xl bg-amber-50/90 border border-amber-300 text-[11px] font-bold text-amber-950 leading-relaxed">
-                    ・選擇 <strong>${_giantKoiDraftTargetSize} 人拉竿</strong>：每人支付 <strong>$${GIANT_KOI_TICKET_FEE}</strong>，滿員時拉起機率 <strong>${draftRatePct}%</strong>，成功拉起每人預計分得 <strong>$${draftSharePrize}</strong>！<br>
+                    ・選擇 <strong>${_giantKoiDraftTargetSize} 人拉竿</strong>：每人支付 <strong>$${GIANT_KOI_TICKET_FEE}</strong>，滿員時拉起機率 <strong>${draftRatePct}%</strong>，成功拉起<span class="text-rose-600 font-black">每人預計分得 $${draftSharePrize} 元！</span><br>
                     ・⚠️ 若開獎時隊伍<strong>未湊滿 ${_giantKoiDraftTargetSize} 人</strong>，將降為「實際人數檔位機率 <strong>再減 5%</strong>」（例如 5 人隊僅 3 人報名 → 24% - 5% = 19%）。
                 </div>
                 <button type="button" onclick="createGiantKoiTeam()"
@@ -2591,10 +2596,15 @@ function renderGiantKoiTabHtml(topTabsHtml, nowTs) {
                         <div class="text-[11px] font-bold text-amber-800">每週三、五、日 22:00 準時開獎結算（21:55 截止）</div>
                     </div>
                 </div>
-                <button type="button" onclick="refreshGiantKoiPondState(true)"
-                    class="px-2.5 py-1 rounded-xl bg-white/90 hover:bg-white border border-amber-400 text-[11px] font-black text-amber-900 shrink-0">
-                    ↻ 刷新
-                </button>
+                ${(() => {
+                    const cdSec = getPondManualRefreshRemainSec('giant');
+                    return `<button type="button" onclick="manualRefreshGiantKoiPond()" ${cdSec > 0 ? 'disabled' : ''}
+                        class="px-2.5 py-1 rounded-xl border text-[11px] font-black shrink-0 transition ${cdSec > 0
+                            ? 'bg-slate-100 border-slate-300 text-slate-400 cursor-not-allowed tabular-nums'
+                            : 'bg-white/90 hover:bg-white border-amber-400 text-amber-900 active:scale-95'}">
+                        ${cdSec > 0 ? `⏳ 冷卻 (${cdSec}s)` : '↻ 刷新'}
+                    </button>`;
+                })()}
             </div>
             <div class="flex items-center justify-between px-3 py-2 rounded-xl bg-white/85 border border-amber-300">
                 <span class="text-xs font-black text-[#5a3e2b]">💰 本期巨無霸總獎池</span>
@@ -2891,3 +2901,62 @@ window.debugGiantKoiAddBotMember = debugGiantKoiAddBotMember;
 window.debugGiantKoiAddSampleTeams = debugGiantKoiAddSampleTeams;
 window.debugGiantKoiSimulateSettle = debugGiantKoiSimulateSettle;
 window.debugGiantKoiResetSeason = debugGiantKoiResetSeason;
+
+
+// ==================== ⏱️ 魚池手動刷新按鈕 30 秒冷卻倒數（全部 ＆ 月老巨無霸共用） ====================
+const POND_MANUAL_REFRESH_CD_MS = 30 * 1000;
+let _pondAllRefreshCdUntil = 0;
+let _giantKoiRefreshCdUntil = 0;
+let _pondRefreshCdTimerId = null;
+
+function getPondManualRefreshRemainSec(type) {
+    const until = type === 'giant' ? _giantKoiRefreshCdUntil : _pondAllRefreshCdUntil;
+    const diff = until - Date.now();
+    return diff > 0 ? Math.ceil(diff / 1000) : 0;
+}
+
+function ensurePondManualRefreshCdTicker() {
+    if (_pondRefreshCdTimerId !== null) return;
+    _pondRefreshCdTimerId = setInterval(() => {
+        const remAll = getPondManualRefreshRemainSec('all');
+        const remGiant = getPondManualRefreshRemainSec('giant');
+        if (remAll <= 0 && remGiant <= 0) {
+            clearInterval(_pondRefreshCdTimerId);
+            _pondRefreshCdTimerId = null;
+        }
+        const modalEl = document.getElementById('gardenFishingPondModal');
+        if (modalEl && !modalEl.classList.contains('hidden')) {
+            if (_pondModalActiveTab === 'all' || _pondModalActiveTab === 'giant') {
+                renderGardenFishingPondModal();
+            }
+        }
+    }, 1000);
+}
+
+async function manualRefreshPondDirectory() {
+    const rem = getPondManualRefreshRemainSec('all');
+    if (rem > 0) {
+        showFarmToast('⏳ 刷新冷卻中', `請稍候 ${rem} 秒後再重新整理魚池清單喔！`);
+        return;
+    }
+    _pondAllRefreshCdUntil = Date.now() + POND_MANUAL_REFRESH_CD_MS;
+    ensurePondManualRefreshCdTicker();
+    renderGardenFishingPondModal();
+    await loadAllActivePondsDirectory(true, 1);
+}
+
+async function manualRefreshGiantKoiPond() {
+    const rem = getPondManualRefreshRemainSec('giant');
+    if (rem > 0) {
+        showFarmToast('⏳ 刷新冷卻中', `請稍候 ${rem} 秒後再刷新月老巨無霸資料喔！`);
+        return;
+    }
+    _giantKoiRefreshCdUntil = Date.now() + POND_MANUAL_REFRESH_CD_MS;
+    ensurePondManualRefreshCdTicker();
+    renderGardenFishingPondModal();
+    await refreshGiantKoiPondState(true);
+}
+
+
+window.manualRefreshPondDirectory = manualRefreshPondDirectory;
+window.manualRefreshGiantKoiPond = manualRefreshGiantKoiPond;
