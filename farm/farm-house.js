@@ -549,7 +549,7 @@ let _rsLastCloudPayloadSig = '';
 let _rsLastCloudPushAt = 0;
 
 function rsScheduleAutoSave(immediate = false) {
-    rsFlushLocalProgressNow();
+    rsFlushLocalProgressNow(false);
     if (rsAutoSaveTimer) {
         clearTimeout(rsAutoSaveTimer);
         rsAutoSaveTimer = null;
@@ -564,12 +564,14 @@ function rsScheduleAutoSave(immediate = false) {
             simState: rsBuildCurrentSimStateObj()
         };
         rsSaveLocalSnapshot(nextCafe);
-        await rsPersistState(nextCafe, null, null, true);
+        await rsPersistState(nextCafe, null, null, true, immediate);
     };
     if (immediate) {
         run();
     } else {
-        rsAutoSaveTimer = setTimeout(run, 2500);
+        const elapsed = Date.now() - _rsLastCloudPushAt;
+        const delayMs = Math.max(2500, 60000 - elapsed);
+        rsAutoSaveTimer = setTimeout(run, delayMs);
     }
 }
 
@@ -2565,9 +2567,9 @@ function rsStepRestaurantSimulation(dtSec, preCtx = null) {
         rsFlushLocalProgressNow();
     }
     rsRestaurantSim.periodicSaveAcc = (rsRestaurantSim.periodicSaveAcc || 0) + simDt;
-    if (rsRestaurantSim.periodicSaveAcc >= 24.0) {
+    if (rsRestaurantSim.periodicSaveAcc >= 60.0) {
         rsRestaurantSim.periodicSaveAcc = 0;
-        rsScheduleAutoSave(true);
+        rsScheduleAutoSave(false);
     }
     rsRestaurantSim.rivalStatus.priceWarActive = false;
 
@@ -3399,7 +3401,7 @@ function rsStartCrowdLoop() {
             rsRestaurantSim.animId = 0;
             return;
         }
-        if (document.hidden) {
+        if (document.hidden || window._farmIsSleeping) {
             rsRestaurantSim.lastTs = now;
             rsRestaurantSim.animId = requestAnimationFrame(tick);
             return;
@@ -4585,7 +4587,7 @@ function rsSyncTopHudMetrics() {
     if (expTextEl) expTextEl.textContent = `${stg.curLevelXp}/${stg.nextLevelReq}`;
 }
 
-async function rsPersistState(nextCafe, nextCoins = null, nextExp = null, silent = false) {
+async function rsPersistState(nextCafe, nextCoins = null, nextExp = null, silent = false, forceCloud = !silent) {
     const nowTs = Date.now();
     nextCafe.updatedAt = nowTs;
     nextCafe.simState = rsBuildCurrentSimStateObj();
@@ -4605,6 +4607,8 @@ async function rsPersistState(nextCafe, nextCoins = null, nextExp = null, silent
         const patchPayload = { ...nextCafe, updatedAt: nowTs };
         if (!silent) renderRestaurantStreetsMainStage();
         else rsSyncTopHudMetrics();
+        if (!forceCloud && (nowTs - _rsLastCloudPushAt) < 60000) return;
+        _rsLastCloudPushAt = nowTs;
         await fbPatch(`${RS_COOP_NODE}/${rsCachedCoopRoomId}`, patchPayload);
         return;
     }
@@ -4615,7 +4619,10 @@ async function rsPersistState(nextCafe, nextCoins = null, nextExp = null, silent
     else rsSyncTopHudMetrics();
     const { updatedAt: _omitTs, guestbookNotes: _omitNotes, ...comparableCafe } = nextCafe;
     const payloadSig = JSON.stringify(comparableCafe);
-    if (silent && payloadSig === _rsLastCloudPayloadSig && (nowTs - _rsLastCloudPushAt) < 12000) {
+    if (!forceCloud && (nowTs - _rsLastCloudPushAt) < 60000) {
+        return;
+    }
+    if (silent && !forceCloud && payloadSig === _rsLastCloudPayloadSig) {
         return;
     }
     _rsLastCloudPayloadSig = payloadSig;
@@ -6510,7 +6517,7 @@ async function bootStandaloneTeahousePage() {
     showTeahouseLogin(prefillCode);
 }
 
-function rsFlushLocalProgressNow(alsoPushCloud = false) {
+function rsFlushLocalProgressNow(alsoPushCloud = false, forceCloud = false) {
     try {
         const ctx = rsGetActiveContext();
         if (ctx && ctx.canEdit) {
@@ -6522,28 +6529,29 @@ function rsFlushLocalProgressNow(alsoPushCloud = false) {
             };
             rsSaveLocalSnapshot(snapCafe);
             if (alsoPushCloud) {
-                rsPersistState(snapCafe, null, null, true);
+                rsPersistState(snapCafe, null, null, true, forceCloud);
             }
         }
     } catch (e) { /* ignore */ }
 }
 
-window.addEventListener('beforeunload', () => rsFlushLocalProgressNow(true));
-window.addEventListener('pagehide', () => rsFlushLocalProgressNow(true));
+window.addEventListener('beforeunload', () => rsFlushLocalProgressNow(true, true));
+window.addEventListener('pagehide', () => rsFlushLocalProgressNow(true, true));
 document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'hidden') {
-        rsFlushLocalProgressNow(true);
+        rsFlushLocalProgressNow(true, true);
     }
 });
 
-// 比照農場：每 12 秒持續背景自動存檔至本機與雲端（確保營業時鐘、星級倒數、庫存、收營小費不因刷新或更新代碼遺失）
+// 混合自動存檔：每 12 秒即時寫入本機 localStorage（零流量、刷新不遺失），每 60 秒才背景同步一次雲端（降低 80% 資料庫寫入）
 setInterval(() => {
-    if (document.hidden) return;
+    if (document.hidden || window._farmIsSleeping) return;
     const sleepMask = document.getElementById('farmIdleSleepMask');
     if (sleepMask && !sleepMask.classList.contains('hidden')) return;
     const rsStage = document.getElementById('restaurantStreetsMainStage');
     if (!rsStage || rsStage.classList.contains('hidden')) return;
-    rsFlushLocalProgressNow(true);
+    const shouldPushCloud = (Date.now() - _rsLastCloudPushAt) >= 60000;
+    rsFlushLocalProgressNow(shouldPushCloud, false);
 }, 12000);
 
 window.rsVisitAnyPlayerRestaurant = rsVisitAnyPlayerRestaurant;
@@ -6601,32 +6609,76 @@ if (typeof window !== 'undefined') {
         clearTimeout(window._farmToastTimer);
     };
 
-    if (typeof window.wakeFarmFromSleepMode !== 'function') {
-        window.wakeFarmFromSleepMode = function (e) {
-            if (e && typeof e.stopPropagation === 'function') e.stopPropagation();
-            window._farmIsSleeping = false;
-            const mask = document.getElementById('farmIdleSleepMask');
-            if (mask) {
-                mask.classList.add('hidden');
-                mask.classList.remove('flex');
-            }
-            if (typeof renderRestaurantStreetsMainStage === 'function') {
-                renderRestaurantStreetsMainStage();
-            }
-        };
-    }
+    const RS_IDLE_SLEEP_TIMEOUT_MS = 120000; // 比照御花園：閒置 2 分鐘進入零流量省電休眠模式
+    let _rsIdleSleepLastActiveAt = Date.now();
+    let _rsIdleSleepEnteredAt = 0;
 
-    // 獨立茶屋頁面不需要強制遮罩鎖死畫面，確保切換回分頁時若無 farm.js 也不會卡在休眠遮罩
-    document.addEventListener('visibilitychange', () => {
-        if (!document.hidden && Boolean(document.getElementById('teahouseCoinsText'))) {
-            const mask = document.getElementById('farmIdleSleepMask');
-            if (mask && !mask.classList.contains('hidden')) {
-                mask.classList.add('hidden');
-                mask.classList.remove('flex');
-            }
-            window._farmIsSleeping = false;
+    const enterTeahouseSleepMode = () => {
+        if (window._farmIsSleeping) return;
+        const isTeahousePage = Boolean(document.getElementById('teahouseCoinsText'));
+        if (!isTeahousePage) return;
+        const mainSec = document.getElementById('farmMainSection');
+        if (!mainSec || mainSec.classList.contains('hidden')) return;
+
+        // 進入休眠前先將當下營業進度完整存檔至本機與雲端（作為休眠期間離線結算基準點）
+        rsFlushLocalProgressNow(true, true);
+        window._farmIsSleeping = true;
+        _rsIdleSleepEnteredAt = Date.now();
+
+        const mask = document.getElementById('farmIdleSleepMask');
+        if (mask) {
+            mask.classList.remove('hidden');
+            mask.classList.add('flex');
         }
+    };
+
+    window.wakeFarmFromSleepMode = function (e) {
+        if (e && typeof e.stopPropagation === 'function') e.stopPropagation();
+        const wasSleeping = Boolean(window._farmIsSleeping);
+        window._farmIsSleeping = false;
+        _rsIdleSleepLastActiveAt = Date.now();
+        _rsLastUserInteractionAt = Date.now();
+
+        const mask = document.getElementById('farmIdleSleepMask');
+        if (mask) {
+            mask.classList.add('hidden');
+            mask.classList.remove('flex');
+        }
+
+        // 喚醒時若曾經進入休眠，依休眠時間自動補算期間營業額與扣貨（比照離線掛機結算）
+        if (wasSleeping && _rsIdleSleepEnteredAt > 0) {
+            _rsIdleSleepEnteredAt = 0;
+            const ctx = rsGetActiveContext();
+            if (ctx && ctx.cafe) {
+                rsRestaurantSim.hydratedFromSave = false;
+                rsHydratedOwnerKey = '';
+                rsHydrateSimFromContext(ctx);
+                rsScheduleAutoSave(true);
+            }
+        }
+        if (typeof renderRestaurantStreetsMainStage === 'function') {
+            renderRestaurantStreetsMainStage();
+        }
+    };
+
+    // 監聽任何操作即重置 2 分鐘閒置計時器
+    ['pointerdown', 'touchstart', 'keydown', 'scroll', 'click'].forEach(evt => {
+        window.addEventListener(evt, () => {
+            if (!window._farmIsSleeping) {
+                _rsIdleSleepLastActiveAt = Date.now();
+            }
+        }, { passive: true, capture: true });
     });
+
+    // 每 5 秒檢查是否閒置超過 2 分鐘（僅在獨立茶屋頁面執行，避免與御花園 farm.js 衝突）
+    if (Boolean(document.getElementById('teahouseCoinsText'))) {
+        setInterval(() => {
+            if (document.hidden || window._farmIsSleeping) return;
+            if (Date.now() - _rsIdleSleepLastActiveAt >= RS_IDLE_SLEEP_TIMEOUT_MS) {
+                enterTeahouseSleepMode();
+            }
+        }, 5000);
+    }
 }
 
 if (document.readyState === 'loading') {

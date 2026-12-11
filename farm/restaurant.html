@@ -540,18 +540,18 @@
 
 
     <!-- ==================== 🌙 閒置 2 分鐘零流量省電休眠遮罩 ==================== -->
-    <div id="farmIdleSleepMask" onclick="wakeFarmFromSleepMode(event)"
+    <div id="farmIdleSleepMask" onclick="wakeFarmFromSleepMode(event)" ontouchend="event.preventDefault(); wakeFarmFromSleepMode(event);"
         class="hidden fixed inset-0 z-[90] bg-[#2a1b14]/75 backdrop-blur-xs items-center justify-center p-4 cursor-pointer select-none">
         <div class="shrine-modal-card max-w-sm w-full p-6 text-center space-y-3 border-3 border-[#6b4430] bg-[#fffaf0] shadow-2xl"
             onclick="wakeFarmFromSleepMode(event)">
             <div class="text-4xl animate-bounce">🌙</div>
-            <h3 class="font-jp-serif font-black text-lg text-[#5a3e2b]">御花園已進入省電休眠模式</h3>
+            <h3 class="font-jp-serif font-black text-lg text-[#5a3e2b]">結緣茶屋已進入省電休眠模式</h3>
             <p class="text-xs font-bold text-[#785c46] leading-relaxed">
-                偵測到你已離開超過 2 分鐘，目前已暫停所有背景資料同步以節省流量（0 流量消耗）。
+                偵測到你已閒置超過 2 分鐘，目前已暫停畫面運算與雲端同步（0 流量消耗），喚醒後將自動補算期間營業收益。
             </p>
-            <button type="button" onclick="wakeFarmFromSleepMode(event)"
+            <button type="button" onclick="wakeFarmFromSleepMode(event)" ontouchend="event.preventDefault(); wakeFarmFromSleepMode(event);"
                 class="w-full py-2.5 px-4 rounded-xl bg-gradient-to-b from-[#ffe27a] to-[#f4c44e] hover:opacity-95 border-2 border-[#593a28] text-sm font-black text-[#4a3228] shadow-2xs">
-                ✨ 點擊任意處喚醒庭園
+                ✨ 點擊任意處喚醒茶屋
             </button>
         </div>
     </div>
@@ -559,7 +559,7 @@
     <script src="../shared/auth.js?v=20261211moon2"></script>
     <!-- 御花園細粒度模組化載入（核心連線／花盆好友／守護寵物／同心花盆／小牧場／寵物賽跑／地端模擬賽） -->
     <script src="farm-core.js?v=20261211farmfix1"></script>
-    <script src="farm-house.js?v=20261211teahouse38"></script>
+    <script src="farm-house.js?v=20261211teahouse40"></script>
 
     <!-- ==================== 彈窗：結緣茶屋新手操作教學 ==================== -->
     <div id="teahouseTutorialModal" onclick="if(event.target===this) closeModalPanel('teahouseTutorialModal')" class="hidden fixed inset-0 bg-black/55 backdrop-blur-xs z-50 flex items-center justify-center p-3 sm:p-5">
@@ -568,30 +568,30 @@
                 <h3 class="font-jp-serif font-black text-base text-[#382826]">📖 結緣茶屋・新手經營教學</h3>
                 <button type="button" onclick="closeModalPanel('teahouseTutorialModal')" ontouchend="event.preventDefault(); closeModalPanel('teahouseTutorialModal');" class="p-2 -m-1 text-[#5a3e2b] hover:text-black font-black text-lg leading-none">✕</button>
             </div>
-            <div class="p-4 space-y-2.5 max-h-[75vh] overflow-y-auto text-xs text-[#382826] leading-relaxed">
-                <div class="p-2.5 rounded-xl bg-[#FFFDFB] border border-[#E5D3CE]">
-                    <div class="font-black text-[#D94E4F]">1️⃣ 進貨補倉、研發與售價調整（貨）</div>
-                    <p class="mt-0.5 text-[#5a3e2b]">點擊下方 <strong>「📦 進貨定價」</strong> 可補充各道料理庫存、累積出餐熟練度升級（最高 Lv.10 永久提高售價），並使用「- / +」調整單品售價後點擊左側「保存」生效；頂部 <strong>「貨」</strong> 顯示目前可供應總份數，庫存為 0 時客人將無法點餐。</p>
+            <div class="p-4 space-y-2 max-h-[75vh] overflow-y-auto text-xs text-[#382826] leading-relaxed">
+                <div class="p-2.5 rounded-xl bg-[#FFFBEB] border-2 border-[#D97706]">
+                    <div class="font-black text-[#B45309]">1️⃣ 記得點「收營+$」領取金錢與經驗</div>
+                    <p class="mt-0.5 text-[#5a3e2b]">營收不會自動入帳，務必點擊置頂列 <strong>「收營+$」</strong> 才會收到 <strong>金錢與茶屋經驗</strong> 並升級解鎖。</p>
                 </div>
                 <div class="p-2.5 rounded-xl bg-[#FFFDFB] border border-[#E5D3CE]">
-                    <div class="font-black text-[#D94E4F]">2️⃣ 營業動線：入座點餐 → 烹飪出餐 → 收營與擦桌</div>
-                    <p class="mt-0.5 text-[#5a3e2b]">客人入座（頂部顯示 <strong>「人／總座位」</strong>）點餐後，<strong>內場主廚</strong>烹飪並放上送餐區，<strong>外場接待</strong>自動端菜上桌。用餐結束後請點擊置頂列 <strong>「收營+$」</strong> 領取營業額，並點擊 <strong>「🧹擦桌」</strong> 清理空盤以維持整潔度（<strong>「潔」</strong>）。</p>
+                    <div class="font-black text-[#D94E4F]">2️⃣ 進貨補倉與定價（貨）</div>
+                    <p class="mt-0.5 text-[#5a3e2b]">點下方 <strong>「📦 進貨定價」</strong> 補貨及調價（需點「保存」生效）；賣出累積熟練度升級（最高 Lv.10 永久加價）。<strong>貨 0</strong> 時客人無法點餐。</p>
                 </div>
                 <div class="p-2.5 rounded-xl bg-[#FFFDFB] border border-[#E5D3CE]">
-                    <div class="font-black text-[#D94E4F]">3️⃣ 商店採購、設備升級與店面擴建</div>
-                    <p class="mt-0.5 text-[#5a3e2b]">點擊下方 <strong>「🛒 商店」</strong> 可購買爐台、餐桌、出餐台與造景，或擴建店面規模（最大 20×20）；營業期間可隨時開啟商店購買擺設，或直接點選場上設備進行移動位置、旋轉方向與升級效率。</p>
+                    <div class="font-black text-[#D94E4F]">3️⃣ 出餐動線與擦桌（潔）</div>
+                    <p class="mt-0.5 text-[#5a3e2b]">主廚烹飪放上送餐區、接待自動上菜；客人離席後點置頂列 <strong>「🧹擦桌」</strong> 清理空盤，維持整潔度與空位。</p>
                 </div>
                 <div class="p-2.5 rounded-xl bg-[#FFFDFB] border border-[#E5D3CE]">
-                    <div class="font-black text-[#D94E4F]">4️⃣ 員工編制與體力補給（廚⚡ / 侍⚡）</div>
-                    <p class="mt-0.5 text-[#5a3e2b]">工作會消耗內外場員工體力，體力歸零時作業速度將大幅下降。點擊下方 <strong>「⏰ 員工」</strong> 可購買 <strong>元氣咖哩／花見糰子／飯糰便當／御膳大餐</strong> 恢復體力，或解鎖更多主廚與接待人員。若持續無人進店，店名旁會顯示 <strong>「⚠️」</strong> 提示缺貨或定價過高原因。</p>
+                    <div class="font-black text-[#D94E4F]">4️⃣ 商店採購與場上調整</div>
+                    <p class="mt-0.5 text-[#5a3e2b]">點下方 <strong>「🛒 商店」</strong> 購買設備與擴建店面（最大 20×20）；直接點擊場上家具可移動、旋轉或升級。</p>
                 </div>
                 <div class="p-2.5 rounded-xl bg-[#FFFDFB] border border-[#E5D3CE]">
-                    <div class="font-black text-[#D94E4F]">5️⃣ 特色事件與街坊串門互動</div>
-                    <p class="mt-0.5 text-[#5a3e2b]">營業期間會隨機出現 <strong>🪶 神秘美食評論家</strong>（每日 08:30～22:30 隨機排定 1～5 次、每次 1 位且登場後 1 小時內不會重複出現；依整潔度、出餐速度與定價性價比嚴格評鑑，獲得好評立即享 1 小時星級推薦加成）、<strong>🚩 尖峰團客包場</strong>（全員同點同餐完成獲大額紅包）與 <strong>🐾 招財貓／狸貓店長</strong>（點擊撫摸拿紅包、回滿整潔度或補體力）。拜訪街坊門店時，可幫對方 <strong>⚡ 加體力 (+50%)</strong> 或以 2 倍價格請對方員工吃飯。</p>
+                    <div class="font-black text-[#D94E4F]">5️⃣ 員工體力與異常提醒（⚠️）</div>
+                    <p class="mt-0.5 text-[#5a3e2b]">點下方 <strong>「⏰ 員工」</strong> 買員工餐補體力或增聘人手；若久無客人進店，可點店名旁 <strong>「⚠️」</strong> 查看缺貨或嫌貴原因。</p>
                 </div>
                 <div class="p-2.5 rounded-xl bg-[#FFFDFB] border border-[#E5D3CE]">
-                    <div class="font-black text-[#D94E4F]">6️⃣ 每日收益報表（00:00 ~ 23:59）</div>
-                    <p class="mt-0.5 text-[#5a3e2b]">點擊置頂列 <strong>「📊報表」</strong> 可隨時檢視昨日 00:00 ~ 23:59 的營收、食材成本、店租與淨利明細。</p>
+                    <div class="font-black text-[#D94E4F]">6️⃣ 隨機事件、街坊串門與報表</div>
+                    <p class="mt-0.5 text-[#5a3e2b]">留意 <strong>🪶 評論家</strong>（好評享 1 小時星級加成）、<strong>🚩 團客</strong> 與 <strong>🐾 招財貓</strong>；拜訪好友可加體力或請吃飯，點 <strong>「📊報表」</strong> 看昨日收支。</p>
                 </div>
                 <button type="button" onclick="closeModalPanel('teahouseTutorialModal')"
                     class="w-full py-2.5 rounded-xl bg-gradient-to-b from-[#E85D5E] to-[#D94E4F] border border-[#73472E] text-white font-black text-xs shadow-xs">
