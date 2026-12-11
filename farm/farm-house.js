@@ -1713,8 +1713,29 @@ function rsHydrateSimFromContext(ctx) {
                         rsRestaurantSim.dailyStats.servedCount += 1;
                     }
                 }
-                if (offlineEarned > 0) {
+                if (offlineEarned > 0 && estOrders > 0) {
                     rsRestaurantSim.pendingTipsCoins += offlineEarned;
+                    // 同步反映離線營業的體力與整潔度消耗（保留下限避免一上線就全體罷工）
+                    const energyDrain = Math.min(45, Math.max(2, Math.round(estOrders * 1.6)));
+                    rsRestaurantSim.chefs.forEach(c => {
+                        c.energy = Math.max(25, Math.round(Number(c.energy ?? 100) - energyDrain));
+                    });
+                    rsRestaurantSim.waiters.forEach(w => {
+                        w.energy = Math.max(25, Math.round(Number(w.energy ?? 100) - energyDrain));
+                    });
+                    rsRestaurantSim.chef.energy = rsRestaurantSim.chefs[0].energy;
+                    rsRestaurantSim.waiter.energy = rsRestaurantSim.waiters[0].energy;
+                    rsRestaurantSim.cleanliness = Math.max(65, Math.round(rsRestaurantSim.cleanliness - Math.min(22, estOrders * 1.2)));
+
+                    const minsLabel = Math.floor(offlineActiveMin);
+                    setTimeout(() => {
+                        if (typeof showFarmToast === 'function') {
+                            showFarmToast(
+                                `🏮 離線營業結算（約 ${minsLabel} 分鐘）`,
+                                `期間共售出 ${estOrders} 份料理，累計營收 +$${offlineEarned} 已存入「收營+$」，記得點擊領取喔！`
+                            );
+                        }
+                    }, 900);
                 }
             }
 
@@ -6445,15 +6466,33 @@ async function bootStandaloneTeahousePage() {
             farmState.viewingOwnerId = null;
             farmState.viewingFarm = null;
             syncPlayerSessionStorage(resolvedPid, farmState.nickname);
+            const needsInitialSimState = !(rawDoc && rawDoc.streetsCafe && rawDoc.streetsCafe.simState && rawDoc.streetsCafe.simState.savedAtMs);
             if (normalized && normalized.streetsCafe) {
                 normalized.streetsCafe.visited = true;
+                if (needsInitialSimState) {
+                    const initNow = Date.now();
+                    normalized.streetsCafe.updatedAt = initNow;
+                    normalized.streetsCafe.simState = {
+                        schemaVer: 3,
+                        savedAtMs: initNow,
+                        dayNumber: 1,
+                        clockMinutes: 8 * 60,
+                        cleanliness: 96,
+                        pendingTipsCoins: 0,
+                        stock: { roll_cake: 16, wagyu_steak: 12, truffle_pasta: 12, rose_latte: 12 },
+                        priceMultiplier: { roll_cake: 1.0, wagyu_steak: 1.0, truffle_pasta: 1.0, rose_latte: 1.0 }
+                    };
+                }
             }
             if (!rawDoc) {
                 await fbPut(`${FARM_ROOT_NODE}/${resolvedPid}`, normalized);
+            } else if (needsInitialSimState) {
+                await fbPatch(`${FARM_ROOT_NODE}/${resolvedPid}`, {
+                    streetsCafe: normalized.streetsCafe
+                }).catch(() => {});
             } else {
                 await fbPatch(`${FARM_ROOT_NODE}/${resolvedPid}/streetsCafe`, {
-                    visited: true,
-                    updatedAt: Date.now()
+                    visited: true
                 }).catch(() => {});
             }
             if (typeof FARM_INDEX_NODE !== 'undefined') {
@@ -6538,15 +6577,33 @@ async function bootStandaloneTeahousePage() {
             farmState.nickname = normalized.ownerName || resolvedNick || `茶屋店長_${resolvedPid.slice(-4)}`;
             farmState.isReadOnlyGuest = false;
             farmState.myFarm = normalized;
+            const needsInitialSimState = !(rawDoc && rawDoc.streetsCafe && rawDoc.streetsCafe.simState && rawDoc.streetsCafe.simState.savedAtMs);
             if (normalized && normalized.streetsCafe) {
                 normalized.streetsCafe.visited = true;
+                if (needsInitialSimState) {
+                    const initNow = Date.now();
+                    normalized.streetsCafe.updatedAt = initNow;
+                    normalized.streetsCafe.simState = {
+                        schemaVer: 3,
+                        savedAtMs: initNow,
+                        dayNumber: 1,
+                        clockMinutes: 8 * 60,
+                        cleanliness: 96,
+                        pendingTipsCoins: 0,
+                        stock: { roll_cake: 16, wagyu_steak: 12, truffle_pasta: 12, rose_latte: 12 },
+                        priceMultiplier: { roll_cake: 1.0, wagyu_steak: 1.0, truffle_pasta: 1.0, rose_latte: 1.0 }
+                    };
+                }
             }
             if (!rawDoc) {
                 await fbPut(`${FARM_ROOT_NODE}/${resolvedPid}`, normalized);
+            } else if (needsInitialSimState) {
+                await fbPatch(`${FARM_ROOT_NODE}/${resolvedPid}`, {
+                    streetsCafe: normalized.streetsCafe
+                }).catch(() => {});
             } else {
                 await fbPatch(`${FARM_ROOT_NODE}/${resolvedPid}/streetsCafe`, {
-                    visited: true,
-                    updatedAt: Date.now()
+                    visited: true
                 }).catch(() => {});
             }
             if (typeof FARM_INDEX_NODE !== 'undefined') {
