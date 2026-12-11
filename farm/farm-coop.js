@@ -949,22 +949,22 @@ function renderCoopHeartPotModal() {
     const unlockedSlots = getUnlockedCoopPotSlots(farmState.myFarm);
     const agg = getAllCoopSlotsAggregatedBonuses(farmState.myFarm);
 
-    // 3 盆切換分頁列
+    // 3 盆切換分頁列（精簡緊湊版）
     const slotTabsHtml = `
-        <div class="grid grid-cols-3 gap-2 text-xs font-black">
+        <div class="grid grid-cols-3 gap-1.5 text-[11px] font-black">
             ${COOP_POT_SLOT_RULES.map(r => {
                 const isUnlocked = Boolean(unlockedSlots[`s${r.slot}`]);
                 const isSelected = r.slot === s;
                 const slotInfo = agg.perSlot[r.slot];
                 return `
                     <button type="button" onclick="switchCoopModalSlotTab(${r.slot})"
-                        class="py-2 px-2 rounded-xl border-2 text-center transition ${isSelected
+                        class="py-1.5 px-1.5 rounded-xl border-[1.5px] text-center leading-tight transition ${isSelected
                             ? 'bg-[#ffd6e0] border-[#593a28] text-[#8f4452] shadow-2xs'
                             : (isUnlocked
                                 ? 'bg-white hover:bg-[#fff8eb] border-[#6b4430] text-[#5a3e2b]'
                                 : 'bg-[#f5e7cc] hover:bg-[#ffe27a] border-[#6b4430]/70 text-[#785c46]')}">
                         <div>${isUnlocked ? '💞' : '🔒'} 第 ${r.slot + 1} 盆</div>
-                        <div class="text-[10px] font-bold mt-0.5">${isUnlocked
+                        <div class="text-[9.5px] font-bold mt-0.5">${isUnlocked
                             ? (slotInfo && slotInfo.count > 0 ? `已解鎖 (${slotInfo.count}次)` : '已解鎖')
                             : (r.reqEggs ? `${r.reqEggs}顆蛋(扣${r.deductEggs || 50})` : `${r.cost} 金幣解鎖`)}</div>
                     </button>
@@ -978,7 +978,7 @@ function renderCoopHeartPotModal() {
         const friendObj = (farmState.friends || []).find(f => String(f.id) === String(p.partnerId));
         const fname = friendObj ? friendObj.nickname : (p.partnerId ? `好友_${p.partnerId}` : '尚未選擇好友');
         return `
-            <div class="flex items-center justify-between text-[11px] font-bold px-2.5 py-1 rounded-lg bg-white border border-[#6b4430]/35">
+            <div class="flex items-center justify-between text-[10.5px] font-bold px-2 py-1 rounded-lg bg-white border border-[#6b4430]/35">
                 <span class="truncate text-[#5a3e2b]">💞 第 ${p.slot + 1} 盆（${escapeHtml(fname)}・<strong>${p.count}</strong> 次）</span>
                 <span class="shrink-0 font-black text-[#8f4452]">經驗 +${p.expPct}% ｜ 金幣 +${p.coinPct}%</span>
             </div>
@@ -986,10 +986,10 @@ function renderCoopHeartPotModal() {
     }).join('');
 
     const milestoneHtml = `
-        <div class="p-3 rounded-2xl bg-[#fff8eb] border-2 border-[#6b4430] space-y-2 text-xs">
+        <div class="p-2.5 rounded-2xl bg-[#fff8eb] border-2 border-[#6b4430] space-y-1.5 text-[11px]">
             <div class="flex items-center justify-between font-black text-[#8f4452]">
                 <span>🏆 全同心花盆加總效益</span>
-                <span class="px-2 py-0.5 rounded-full bg-[#ffe27a] border border-[#593a28] text-[11px] text-[#4a3228]">
+                <span class="px-2 py-0.5 rounded-full bg-[#ffe27a] border border-[#593a28] text-[10px] text-[#4a3228]">
                     經驗 +${agg.expBonusPct}% ｜ 金幣 +${agg.coinBonusPct}%
                 </span>
             </div>
@@ -999,17 +999,17 @@ function renderCoopHeartPotModal() {
             <div class="text-[10px] font-bold text-[#6e503b]">
                 📌 每盆與該好友的共養完成次數獨立計算階段獎勵，並將所有已解鎖花盆的加成<strong>相加累積</strong>：
             </div>
-            <div class="grid grid-cols-2 sm:grid-cols-4 gap-1.5 text-[10px] font-black text-center">
-                <div class="p-1.5 rounded-xl border bg-white border-[#6b4430]/40 text-[#5a3e2b]">
+            <div class="grid grid-cols-2 sm:grid-cols-4 gap-1 text-[9.5px] font-black text-center">
+                <div class="p-1 rounded-lg border bg-white border-[#6b4430]/40 text-[#5a3e2b]">
                     單盆 5次：經驗 +1%
                 </div>
-                <div class="p-1.5 rounded-xl border bg-white border-[#6b4430]/40 text-[#5a3e2b]">
+                <div class="p-1 rounded-lg border bg-white border-[#6b4430]/40 text-[#5a3e2b]">
                     單盆 10次：金幣 +1%
                 </div>
-                <div class="p-1.5 rounded-xl border bg-white border-[#6b4430]/40 text-[#5a3e2b]">
+                <div class="p-1 rounded-lg border bg-white border-[#6b4430]/40 text-[#5a3e2b]">
                     單盆 15次：經驗再 +1%
                 </div>
-                <div class="p-1.5 rounded-xl border bg-white border-[#6b4430]/40 text-[#5a3e2b]">
+                <div class="p-1 rounded-lg border bg-white border-[#6b4430]/40 text-[#5a3e2b]">
                     單盆 20次：金幣再 +1%
                 </div>
             </div>
@@ -1019,10 +1019,10 @@ function renderCoopHeartPotModal() {
     if (!Array.isArray(farmState.friends) || farmState.friends.length === 0) {
         bodyEl.innerHTML = `
             ${slotTabsHtml}
-            <div class="p-4 rounded-2xl bg-[#fff0f3] border-2 border-[#6b4430] text-center space-y-2">
-                <div class="text-3xl">💌</div>
-                <div class="font-black text-sm text-[#8f4452]">目前尚無已配對好友</div>
-                <p class="text-xs font-bold text-[#5a3e2b] leading-relaxed">
+            <div class="p-3.5 rounded-2xl bg-[#fff0f3] border-2 border-[#6b4430] text-center space-y-1.5">
+                <div class="text-2xl">💌</div>
+                <div class="font-black text-xs text-[#8f4452]">目前尚無已配對好友</div>
+                <p class="text-[11px] font-bold text-[#5a3e2b] leading-relaxed">
                     「💞 紅線同心花盆」限已配對好友共同認領！<br>
                     先到主頁參加月老牽線或在御花園累積 100 次起暖心澆水結緣成為好友吧！
                 </p>
@@ -1038,10 +1038,10 @@ function renderCoopHeartPotModal() {
     if (!partner || availableFriends.length === 0) {
         bodyEl.innerHTML = `
             ${slotTabsHtml}
-            <div class="p-4 rounded-2xl bg-[#fff0f3] border-2 border-[#6b4430] text-center space-y-2">
-                <div class="text-3xl">💞</div>
-                <div class="font-black text-sm text-[#8f4452]">其他好友皆已在別盆同心花盆共養中</div>
-                <p class="text-xs font-bold text-[#5a3e2b] leading-relaxed">
+            <div class="p-3.5 rounded-2xl bg-[#fff0f3] border-2 border-[#6b4430] text-center space-y-1.5">
+                <div class="text-2xl">💞</div>
+                <div class="font-black text-xs text-[#8f4452]">其他好友皆已在別盆同心花盆共養中</div>
+                <p class="text-[11px] font-bold text-[#5a3e2b] leading-relaxed">
                     每位好友同時只能選擇1盆共養（不可重複選擇同一位好友）。<br>
                     請先解除其他盆的好友共養，或先結交新的七日紅線好友後再於第 ${s + 1} 盆選擇！
                 </p>
@@ -1055,12 +1055,12 @@ function renderCoopHeartPotModal() {
     const doc = coopPotCache[pk] || normalizeCoopPotDoc(null, pk, farmState.playerId, farmState.nickname, partner.id, partner.nickname);
     const rt = evaluateCoopPotRuntime(doc, farmState.playerId, partner.id, Date.now());
 
-    // 僅列出「尚未被其他同心花盆選中」的好友，已在別盆選中的好友不會出現在選項中
+    // 僅列出「尚未被其他同心花盆選中」的好友（縮小精簡下拉列）
     const partnerSelectorHtml = `
-        <div class="p-2.5 rounded-2xl bg-[#f5e7cc] border-2 border-[#6b4430] text-xs">
+        <div class="px-2.5 py-1.5 rounded-xl bg-[#f5e7cc] border-[1.5px] border-[#6b4430] text-[11px]">
             <div class="flex items-center justify-between gap-2">
                 <span class="font-black text-[#5a3e2b] shrink-0">💞 第 ${s + 1} 盆邀請好友：</span>
-                <select onmousedown="isCoopPartnerDropdownOpen=true" ontouchstart="isCoopPartnerDropdownOpen=true" onfocus="isCoopPartnerDropdownOpen=true" onblur="isCoopPartnerDropdownOpen=false" onchange="isCoopPartnerDropdownOpen=false; onCoopPartnerSelectChange(this.value)" class="flex-1 min-w-0 px-2.5 py-1.5 rounded-xl border border-[#6b4430] bg-white font-black text-[#8f4452] outline-none">
+                <select onmousedown="isCoopPartnerDropdownOpen=true" ontouchstart="isCoopPartnerDropdownOpen=true" onfocus="isCoopPartnerDropdownOpen=true" onblur="isCoopPartnerDropdownOpen=false" onchange="isCoopPartnerDropdownOpen=false; onCoopPartnerSelectChange(this.value)" class="flex-1 min-w-0 px-2 py-1 rounded-lg border border-[#6b4430] bg-white text-[11px] font-black text-[#8f4452] outline-none">
                     ${availableFriends.map(f => `<option value="${escapeHtml(f.id)}" ${String(f.id) === String(partner.id) ? 'selected' : ''}>${escapeHtml(f.nickname)}</option>`).join('')}
                 </select>
             </div>
@@ -1073,33 +1073,33 @@ function renderCoopHeartPotModal() {
         if (rt.inviteStatus === 'pending') {
             const iAmInviter = rt.invitedBy === farmState.playerId;
             stageSectionHtml = `
-                <div class="p-4 rounded-2xl bg-white border-2.5 border-[#6b4430] space-y-3 text-center">
+                <div class="p-3 rounded-2xl bg-white border-2 border-[#6b4430] space-y-2 text-center">
                     ${getCoopHeartPotSvg('', 0, false, false)}
                     ${iAmInviter ? `
                         <div class="space-y-1">
-                            <h4 class="font-black text-sm text-[#8f4452]">💌 已向「${escapeHtml(partner.nickname)}」送出共養邀請</h4>
-                            <p class="text-xs font-bold text-[#5a3e2b] leading-relaxed">
+                            <h4 class="font-black text-xs text-[#8f4452]">💌 已向「${escapeHtml(partner.nickname)}」送出共養邀請</h4>
+                            <p class="text-[11px] font-bold text-[#5a3e2b] leading-relaxed">
                                 你已支付解鎖費用 <strong>${COOP_UNLOCK_COST_SINGLE} 金幣</strong>（對方無需再付費），等待「${escapeHtml(partner.nickname)}」點擊同心花盆接受邀請即可開始！
                             </p>
                         </div>
                         <button type="button" onclick="cancelOrUnlinkCoopHeartPot('${escapeHtml(partner.id)}')"
-                            class="w-full py-2.5 px-4 rounded-2xl bg-[#f5e6c8] hover:bg-[#efe0c2] border-2.5 border-[#6b4430] text-xs font-black text-[#5a3e2b]">
+                            class="w-full py-1.5 px-3 rounded-xl bg-[#f5e6c8] hover:bg-[#efe0c2] border-[1.5px] border-[#6b4430] text-[11px] font-black text-[#5a3e2b]">
                             🔄 手動解除邀請（可改邀請其他好友）
                         </button>
                     ` : `
                         <div class="space-y-1">
-                            <h4 class="font-black text-sm text-[#8f4452]">💞「${escapeHtml(partner.nickname)}」邀請你共養同心花盆！</h4>
-                            <p class="text-xs font-bold text-[#5a3e2b] leading-relaxed">
+                            <h4 class="font-black text-xs text-[#8f4452]">💞「${escapeHtml(partner.nickname)}」邀請你共養同心花盆！</h4>
+                            <p class="text-[11px] font-bold text-[#5a3e2b] leading-relaxed">
                                 對方已支付 <strong>${COOP_UNLOCK_COST_SINGLE} 金幣</strong> 開啟費，你<strong>免費（0 金幣）</strong>按下同意即可立即開啟雙人同心花盆！
                             </p>
                         </div>
-                        <div class="grid grid-cols-2 gap-2.5 pt-1">
+                        <div class="grid grid-cols-2 gap-1.5 pt-0.5">
                             <button type="button" onclick="cancelOrUnlinkCoopHeartPot('${escapeHtml(partner.id)}')"
-                                class="py-2.5 px-3 rounded-2xl bg-[#f5e6c8] hover:bg-[#efe0c2] border-2.5 border-[#6b4430] text-xs font-black text-[#5a3e2b]">
+                                class="py-1.5 px-2.5 rounded-xl bg-[#f5e6c8] hover:bg-[#efe0c2] border-[1.5px] border-[#6b4430] text-[11px] font-black text-[#5a3e2b]">
                                 🍃 婉拒 / 解除
                             </button>
                             <button type="button" onclick="acceptCoopHeartPotInvite('${escapeHtml(partner.id)}')"
-                                class="py-2.5 px-3 rounded-2xl bg-gradient-to-b from-[#ff9eb5] to-[#e06883] border-2.5 border-[#593a28] text-xs font-black text-white shadow">
+                                class="py-1.5 px-2.5 rounded-xl bg-gradient-to-b from-[#ff9eb5] to-[#e06883] border-[1.5px] border-[#593a28] text-[11px] font-black text-white shadow-2xs">
                                 💖 免費接受邀請
                             </button>
                         </div>
@@ -1108,16 +1108,16 @@ function renderCoopHeartPotModal() {
             `;
         } else {
             stageSectionHtml = `
-                <div class="p-4 rounded-2xl bg-white border-2.5 border-[#6b4430] space-y-3 text-center">
+                <div class="p-3 rounded-2xl bg-white border-2 border-[#6b4430] space-y-2 text-center">
                     ${getCoopHeartPotSvg('', 0, false, false)}
                     <div class="space-y-1">
-                        <h4 class="font-black text-sm text-[#8f4452]">💞 邀請「${escapeHtml(partner.nickname)}」開啟雙人同心花盆</h4>
-                        <p class="text-xs font-bold text-[#5a3e2b] leading-relaxed">
+                        <h4 class="font-black text-xs text-[#8f4452]">💞 邀請「${escapeHtml(partner.nickname)}」開啟雙人同心花盆</h4>
+                        <p class="text-[11px] font-bold text-[#5a3e2b] leading-relaxed">
                             僅需<strong>其中 1 人花費 ${COOP_UNLOCK_COST_SINGLE} 金幣</strong>發起邀請，對方免費接受後即可共同認領種花！
                         </p>
                     </div>
                     <button type="button" onclick="sendCoopHeartPotInvite('${escapeHtml(partner.id)}')"
-                        class="w-full py-2.5 px-4 rounded-2xl bg-gradient-to-b from-[#ff9eb5] to-[#e06883] border-2.5 border-[#593a28] text-xs font-black text-white shadow">
+                        class="w-full py-1.5 px-3 rounded-xl bg-gradient-to-b from-[#ff9eb5] to-[#e06883] border-[1.5px] border-[#593a28] text-[11px] font-black text-white shadow-2xs">
                         💌 花費 ${COOP_UNLOCK_COST_SINGLE} 金幣邀請「${escapeHtml(partner.nickname)}」
                     </button>
                 </div>
@@ -1125,25 +1125,25 @@ function renderCoopHeartPotModal() {
         }
     } else if (rt.status === 'empty') {
         stageSectionHtml = `
-            <div class="p-4 rounded-2xl bg-white border-2.5 border-[#6b4430] space-y-3">
-                <div class="text-center space-y-1">
+            <div class="p-3 rounded-2xl bg-white border-2 border-[#6b4430] space-y-2">
+                <div class="text-center space-y-0.5">
                     ${getCoopHeartPotSvg('', 0, false, false)}
-                    <div class="font-black text-sm text-[#8f4452]">🌱 選擇要與「${escapeHtml(partner.nickname)}」共同認領的花種</div>
-                    <p class="text-[11px] font-bold text-[#6e503b]">
+                    <div class="font-black text-xs text-[#8f4452]">🌱 選擇要與「${escapeHtml(partner.nickname)}」共同認領的花種</div>
+                    <p class="text-[10.5px] font-bold text-[#6e503b]">
                         依花種分為 <strong>3 階段</strong> 或 <strong>6 階段</strong>，每階段需<strong>雙方各澆水 1 次</strong>才開始 <strong>4 小時倒數</strong>；全部階段完成後雙方各自採集一次即結算！
                     </p>
                 </div>
-                <div class="space-y-2">
+                <div class="space-y-1.5">
                     ${COOP_FLOWER_SEEDS.map(s => {
                         const finalExp = applyExpBonus(s.rewardExp, farmState.myFarm);
                         return `
-                            <div class="p-3 rounded-2xl bg-[#fff8eb] border-2 border-[#6b4430] flex items-center justify-between gap-2.5">
+                            <div class="p-2.5 rounded-xl bg-[#fff8eb] border-[1.5px] border-[#6b4430] flex items-center justify-between gap-2">
                                 <div class="min-w-0">
-                                    <div class="font-black text-xs sm:text-sm text-[#4a3228]">${s.icon} ${escapeHtml(s.name)} <span class="text-[11px] text-[#8f4452]">（${s.stages}階段×4小時・播種 ${s.cost} 金幣）</span></div>
-                                    <div class="text-[11px] font-bold text-[#6e503b] mt-0.5">完成雙方各得：+${s.rewardCoins} 金幣、+${finalExp} EXP</div>
+                                    <div class="font-black text-xs text-[#4a3228]">${s.icon} ${escapeHtml(s.name)} <span class="text-[10px] text-[#8f4452]">（${s.stages}階段×4小時・播種 ${s.cost} 金幣）</span></div>
+                                    <div class="text-[10px] font-bold text-[#6e503b] mt-0.5">完成雙方各得：+${s.rewardCoins} 金幣、+${finalExp} EXP</div>
                                 </div>
                                 <button type="button" onclick="plantCoopHeartFlower('${escapeHtml(partner.id)}', '${s.id}')"
-                                    class="px-3.5 py-2 rounded-xl bg-gradient-to-b from-[#ff9eb5] to-[#e06883] border-2 border-[#593a28] text-white text-xs font-black shrink-0 shadow-2xs">
+                                    class="px-2.5 py-1.5 rounded-lg bg-gradient-to-b from-[#ff9eb5] to-[#e06883] border-[1.5px] border-[#593a28] text-white text-[11px] font-black shrink-0 shadow-2xs">
                                     🌱 認領種下
                                 </button>
                             </div>
@@ -1152,7 +1152,7 @@ function renderCoopHeartPotModal() {
                 </div>
                 <div class="pt-1 border-t border-dashed border-[#6b4430]/30 text-right">
                     <button type="button" onclick="cancelOrUnlinkCoopHeartPot('${escapeHtml(partner.id)}')"
-                        class="px-3 py-1 rounded-xl bg-[#f5e6c8] hover:bg-[#efe0c2] border border-[#6b4430] text-[11px] font-black text-[#5a3e2b]">
+                        class="px-2.5 py-1 rounded-lg bg-[#f5e6c8] hover:bg-[#efe0c2] border border-[#6b4430] text-[10px] font-black text-[#5a3e2b]">
                         🔄 解除目前共養關係（改邀別人）
                     </button>
                 </div>
@@ -1163,40 +1163,40 @@ function renderCoopHeartPotModal() {
         const wMe = Boolean(rt.wateredStage[farmState.playerId]);
         const wPartner = Boolean(rt.wateredStage[partner.id]);
         stageSectionHtml = `
-            <div class="p-4 rounded-2xl bg-white border-2.5 border-[#6b4430] space-y-3 text-center">
+            <div class="p-3 rounded-2xl bg-white border-2 border-[#6b4430] space-y-2 text-center">
                 ${getCoopHeartPotSvg(rt.seedId, rt.stage, false, rt.bothWatered, rt.totalStages)}
                 <div>
-                    <span class="px-3 py-0.5 rounded-full bg-[#ffe6ec] border border-[#593a28] text-xs font-black text-[#8f4452]">
+                    <span class="px-2.5 py-0.5 rounded-full bg-[#ffe6ec] border border-[#593a28] text-[11px] font-black text-[#8f4452]">
                         ${seedCfg.icon} ${escapeHtml(seedCfg.name)}・目前第 ${rt.stage} / ${rt.totalStages} 階段
                     </span>
                 </div>
-                <div class="grid grid-cols-2 gap-2 text-xs font-black">
-                    <div class="p-2 rounded-xl border-2 ${wMe ? 'bg-[#e0f2fe] border-[#593a28] text-[#0369a1]' : 'bg-[#fdf9ed] border-[#6b4430] text-[#785c46]'}">
+                <div class="grid grid-cols-2 gap-1.5 text-[11px] font-black">
+                    <div class="py-1.5 px-2 rounded-lg border-[1.5px] ${wMe ? 'bg-[#e0f2fe] border-[#593a28] text-[#0369a1]' : 'bg-[#fdf9ed] border-[#6b4430] text-[#785c46]'}">
                         ${escapeHtml(farmState.nickname)}：${wMe ? '💧 已澆水' : '⏳ 尚未澆水'}
                     </div>
-                    <div class="p-2 rounded-xl border-2 ${wPartner ? 'bg-[#e0f2fe] border-[#593a28] text-[#0369a1]' : 'bg-[#fdf9ed] border-[#6b4430] text-[#785c46]'}">
+                    <div class="py-1.5 px-2 rounded-lg border-[1.5px] ${wPartner ? 'bg-[#e0f2fe] border-[#593a28] text-[#0369a1]' : 'bg-[#fdf9ed] border-[#6b4430] text-[#785c46]'}">
                         ${escapeHtml(partner.nickname)}：${wPartner ? '💧 已澆水' : '⏳ 尚未澆水'}
                     </div>
                 </div>
                 ${rt.bothWatered ? (() => {
                     const myAccCount = Math.max(0, Number((farmState.myFarm && farmState.myFarm.coopAccelerators) || 0));
                     return `
-                    <div class="p-3 rounded-2xl bg-[#e0f2fe]/70 border-2 border-[#0284c7] space-y-2">
-                        <div class="text-xs font-black text-[#0369a1]">⏳ 雙方皆已澆水！第 ${rt.stage} 階段倒數計時中</div>
-                        <div class="text-base font-mono font-black text-[#4a3228]">${formatJpRemainTime(rt.remainSec)}</div>
-                        <div class="pt-1 border-t border-[#0284c7]/25 flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-2">
-                            <span class="text-[11px] font-black text-[#4a3228] text-left">
-                                🧪 同心花盆甘露（-10分鐘）：持有 <strong>${myAccCount}</strong> 瓶
+                    <div class="p-2.5 rounded-xl bg-[#e0f2fe]/70 border-[1.5px] border-[#0284c7] space-y-1.5">
+                        <div class="text-[11px] font-black text-[#0369a1]">⏳ 雙方皆已澆水！第 ${rt.stage} 階段倒數計時中</div>
+                        <div class="text-sm font-mono font-black text-[#4a3228]">${formatJpRemainTime(rt.remainSec)}</div>
+                        <div class="pt-1 border-t border-[#0284c7]/25 flex items-center justify-between gap-2">
+                            <span class="text-[10px] font-black text-[#4a3228] text-left">
+                                🧪 同心花盆甘露（-10分）：持有 <strong>${myAccCount}</strong> 瓶
                             </span>
                             ${myAccCount > 0 ? `
                                 <button type="button" onclick="useCoopHeartPotAccelerator('${escapeHtml(partner.id)}')"
-                                    class="px-3 py-1.5 rounded-xl bg-gradient-to-b from-[#ff9eb5] to-[#e06883] hover:opacity-95 border-2 border-[#593a28] text-xs font-black text-white shadow-2xs shrink-0">
-                                    ⚡ 使用道具（-10分鐘）
+                                    class="px-2.5 py-1 rounded-lg bg-gradient-to-b from-[#ff9eb5] to-[#e06883] hover:opacity-95 border-[1.5px] border-[#593a28] text-[10px] font-black text-white shadow-2xs shrink-0">
+                                    ⚡ 使用道具
                                 </button>
                             ` : `
                                 <button type="button" onclick="closeModalPanel('coopHeartPotModal'); openPetShopModal('items');"
-                                    class="px-3 py-1.5 rounded-xl bg-[#ffe27a] hover:bg-[#ffeb9e] border-2 border-[#593a28] text-xs font-black text-[#4a3228] shrink-0">
-                                    🏪 前往道具商店購買（3000元）
+                                    class="px-2.5 py-1 rounded-lg bg-[#ffe27a] hover:bg-[#ffeb9e] border-[1.5px] border-[#593a28] text-[10px] font-black text-[#4a3228] shrink-0">
+                                    🏪 前往購買（3000元）
                                 </button>
                             `}
                         </div>
@@ -1204,17 +1204,17 @@ function renderCoopHeartPotModal() {
                 `;
                 })() : (!wMe ? `
                     <button type="button" onclick="waterCoopHeartFlower('${escapeHtml(partner.id)}')"
-                        class="w-full py-2.5 px-4 rounded-2xl bg-[#ffe27a] hover:bg-[#ffeb9e] border-2.5 border-[#593a28] text-xs sm:text-sm font-black text-[#4a3228] shadow">
+                        class="w-full py-1.5 px-3 rounded-xl bg-[#ffe27a] hover:bg-[#ffeb9e] border-[1.5px] border-[#593a28] text-[11px] font-black text-[#4a3228] shadow-2xs">
                         💧 為第 ${rt.stage} 階段澆水（雙人皆澆水即開始 4 小時倒數）
                     </button>
                 ` : `
-                    <div class="p-2.5 rounded-xl bg-[#fff0f3] border border-[#e06883] text-xs font-black text-[#8f4452]">
+                    <div class="p-2 rounded-xl bg-[#fff0f3] border border-[#e06883] text-[11px] font-black text-[#8f4452]">
                         💧 你已完成本階段澆水！等待「${escapeHtml(partner.nickname)}」澆水後就會開始 4 小時倒數囉！
                     </div>
                 `)}
                 <div class="pt-1 border-t border-dashed border-[#6b4430]/30 text-right">
                     <button type="button" onclick="cancelOrUnlinkCoopHeartPot('${escapeHtml(partner.id)}')"
-                        class="px-3 py-1 rounded-xl bg-[#f5e6c8] hover:bg-[#efe0c2] border border-[#6b4430] text-[11px] font-black text-[#5a3e2b]">
+                        class="px-2.5 py-1 rounded-lg bg-[#f5e6c8] hover:bg-[#efe0c2] border border-[#6b4430] text-[10px] font-black text-[#5a3e2b]">
                         🔄 解除共養（改邀別人）
                     </button>
                 </div>
@@ -1226,21 +1226,21 @@ function renderCoopHeartPotModal() {
         const hPartner = Boolean(rt.harvestedBy[partner.id]);
         const finalExp = applyExpBonus(seedCfg.rewardExp, farmState.myFarm);
         stageSectionHtml = `
-            <div class="p-4 rounded-2xl bg-white border-2.5 border-[#6b4430] space-y-3 text-center">
+            <div class="p-3 rounded-2xl bg-white border-2 border-[#6b4430] space-y-2 text-center">
                 ${getCoopHeartPotSvg(rt.seedId, rt.totalStages, true, true, rt.totalStages)}
                 <div>
-                    <span class="px-3 py-0.5 rounded-full bg-[#ffd24c] border border-[#593a28] text-xs font-black text-[#4a3228]">
+                    <span class="px-2.5 py-0.5 rounded-full bg-[#ffd24c] border border-[#593a28] text-[11px] font-black text-[#4a3228]">
                         ✨ ${seedCfg.icon} ${escapeHtml(seedCfg.name)} ${rt.totalStages} 階段圓滿盛開！
                     </span>
                 </div>
-                <p class="text-xs font-bold text-[#5a3e2b]">
+                <p class="text-[11px] font-bold text-[#5a3e2b]">
                     男女雙方各自採集一次後即完成本輪共養，並累計 +1 次本盆雙人共養次數！
                 </p>
-                <div class="grid grid-cols-2 gap-2 text-xs font-black">
-                    <div class="p-2 rounded-xl border-2 ${hMe ? 'bg-[#e4f3d4] border-[#593a28] text-[#35521c]' : 'bg-[#fdf9ed] border-[#6b4430] text-[#785c46]'}">
+                <div class="grid grid-cols-2 gap-1.5 text-[11px] font-black">
+                    <div class="py-1.5 px-2 rounded-lg border-[1.5px] ${hMe ? 'bg-[#e4f3d4] border-[#593a28] text-[#35521c]' : 'bg-[#fdf9ed] border-[#6b4430] text-[#785c46]'}">
                         ${escapeHtml(farmState.nickname)}：${hMe ? '🧺 已採集' : '⏳ 待採集'}
                     </div>
-                    <div class="p-2 rounded-xl border-2 ${hPartner ? 'bg-[#e4f3d4] border-[#593a28] text-[#35521c]' : 'bg-[#fdf9ed] border-[#6b4430] text-[#785c46]'}">
+                    <div class="py-1.5 px-2 rounded-lg border-[1.5px] ${hPartner ? 'bg-[#e4f3d4] border-[#593a28] text-[#35521c]' : 'bg-[#fdf9ed] border-[#6b4430] text-[#785c46]'}">
                         ${escapeHtml(partner.nickname)}：${hPartner ? '🧺 已採集' : '⏳ 待採集'}
                     </div>
                 </div>
@@ -1251,11 +1251,11 @@ function renderCoopHeartPotModal() {
                         : seedCfg.rewardCoins;
                     return `
                     <button type="button" onclick="harvestCoopHeartFlower('${escapeHtml(partner.id)}')"
-                        class="w-full py-2.5 px-4 rounded-2xl bg-gradient-to-b from-[#ff9eb5] to-[#e06883] border-2.5 border-[#593a28] text-xs sm:text-sm font-black text-white shadow">
+                        class="w-full py-1.5 px-3 rounded-xl bg-gradient-to-b from-[#ff9eb5] to-[#e06883] border-[1.5px] border-[#593a28] text-[11px] font-black text-white shadow-2xs">
                         🧺 採集我的同心花（+${finalCoinsBtn} 金幣、+${finalExp} EXP）
                     </button>`;
                 })() : `
-                    <div class="p-2.5 rounded-xl bg-[#fff0f3] border border-[#e06883] text-xs font-black text-[#8f4452]">
+                    <div class="p-2 rounded-xl bg-[#fff0f3] border border-[#e06883] text-[11px] font-black text-[#8f4452]">
                         💖 你已領取獎勵！等待「${escapeHtml(partner.nickname)}」也採集一次即算整個完成！
                     </div>
                 `}

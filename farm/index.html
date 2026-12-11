@@ -4,7 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
-    <title>月老御花園 🌸 日系神社庭園</title>
+    <title>月老御花園｜日系神社種花・守護寵物・好友串門子</title>
     <script src="https://cdn.tailwindcss.com"></script>
     <link href="https://fonts.googleapis.com/css2?family=Noto+Serif+TC:wght@600;700;900&family=Zen+Maru+Gothic:wght@500;700;900&display=swap" rel="stylesheet">
     <style>
@@ -41,8 +41,28 @@
             border-left: 3px solid rgba(114, 71, 46, 0.55);
             border-right: 3px solid rgba(114, 71, 46, 0.55);
             box-shadow: 0 0 72px rgba(0, 0, 0, 0.62), inset 0 0 60px rgba(255, 248, 232, 0.28);
-            padding-bottom: 124px;
+            padding-bottom: 112px;
             overflow-x: hidden;
+        }
+        .shrine-garden-stage.rs-mode-active {
+            max-width: 1040px;
+            background:
+                radial-gradient(circle at 25% 15%, #9bd35a 0%, #84bf45 55%, #6da632 100%);
+            border-left: 3px solid #593a28;
+            border-right: 3px solid #593a28;
+            padding-bottom: 96px;
+        }
+        .rs-hud-pill {
+            background: linear-gradient(180deg, #fffef9 0%, #f4ebd9 100%);
+            border: 2.5px solid #5c3d28;
+            border-radius: 999px;
+            box-shadow: 0 3px 0 #3f2819, inset 0 1px 0 #ffffff;
+        }
+        .rs-street-dock {
+            background: linear-gradient(180deg, #fdf6e7 0%, #ebd8b7 100%);
+            border: 3px solid #5c3d28;
+            border-radius: 22px;
+            box-shadow: 0 6px 18px rgba(0,0,0,0.42), inset 0 2px 0 #ffffff;
         }
 
         /* 精緻和紙金邊膠囊 */
@@ -255,8 +275,17 @@
             100% { transform: scale(1.42); opacity: 0; }
         }
         .anim-ripple { transform-origin: center; animation: waterRipple 2.6s ease-out infinite; }
-
     </style>
+    <script>
+        (function(){
+            try {
+                var raw = localStorage.getItem('yuelao_system_batch');
+                if (raw && JSON.parse(raw).siteMaintenance === true) {
+                    document.documentElement.style.overflow = 'hidden';
+                }
+            } catch(e) {}
+        })();
+    </script>
 </head>
 <body>
     <div class="shrine-garden-stage">
@@ -269,7 +298,7 @@
 
 
         <!-- ==================== 頂部 HUD 列 ==================== -->
-        <header class="sticky top-0 z-40 px-3 sm:px-5 pt-3 pb-2 bg-gradient-to-b from-[#fde9ee]/92 via-[#fde9ee]/65 to-transparent backdrop-blur-[3px]">
+        <header class="sticky top-0 z-40 px-3 sm:px-5 pt-3 pb-2 bg-gradient-to-b from-[#FCF7F2]/95 via-[#F8EFEA]/80 to-transparent backdrop-blur-[4px] border-b border-[#E5D3CE]/60">
             <div class="flex items-center justify-between gap-2">
                 <!-- 左上：金幣膠囊 ＋ 經驗等級膠囊 -->
                 <div class="flex flex-wrap items-center gap-1.5 sm:gap-2 min-w-0">
@@ -300,6 +329,17 @@
 
                 <!-- 右上：商店 / 賽跑 / 好友 -->
                 <div class="flex items-center gap-1.5 shrink-0">
+                    <button type="button" id="openCozyHouseHudBtn" style="display:none !important;" class="hidden" onclick="(function(){ const pid = String((window.farmState && window.farmState.playerId) || '').trim(); try { if (pid && pid !== '__GUEST_VIEWER__') window.name = JSON.stringify({ yuelao_farm_handoff_pid: pid, ts: Date.now() }); } catch(e){} window.location.href = (pid && pid !== '__GUEST_VIEWER__') ? ('restaurant.html?pid=' + encodeURIComponent(pid)) : 'restaurant.html'; })()" class="washi-square-btn" title="前往獨立頁面：參道結緣茶屋">
+                        <svg width="23" height="23" viewBox="0 0 32 32">
+                            <path d="M3 12 L7 6 H25 L29 12 Z" fill="#e63946" stroke="#593a28" stroke-width="2.1" stroke-linejoin="round"/>
+                            <path d="M3 12 Q7.3 16.5 11.6 12 Q16 16.5 20.3 12 Q24.6 16.5 29 12" fill="#fffdf8" stroke="#593a28" stroke-width="2"/>
+                            <rect x="6" y="13.5" width="20" height="13.5" rx="2.5" fill="#fff8eb" stroke="#593a28" stroke-width="2.2"/>
+                            <path d="M11 21 H21 C21 24 18.8 25.5 16 25.5 C13.2 25.5 11 24 11 21 Z" fill="#f4a261" stroke="#593a28" stroke-width="1.7"/>
+                            <path d="M13 18.5 Q16 16 19 18.5" fill="none" stroke="#e63946" stroke-width="1.7" stroke-linecap="round"/>
+                        </svg>
+                        <span id="rsSwitchViewLabel" class="text-[10px] font-black leading-tight mt-0.5">茶屋</span>
+                    </button>
+
                     <button type="button" id="openPetShopHudBtn" onclick="openPetShopModal()" class="washi-square-btn" title="御花園寵物商店">
                         <svg width="23" height="23" viewBox="0 0 32 32">
                             <path d="M4 12 L8 5 H24 L28 12 Z" fill="#f25c69" stroke="#593a28" stroke-width="2.2" stroke-linejoin="round"/>
@@ -388,8 +428,10 @@
             </div>
         </section>
 
-        <!-- ==================== 已登入：精緻日系櫻花神社庭園全景 ==================== -->
+        <!-- ==================== 已登入：Restaurant Streets 主舞台 ＋ 可切換御花園 ==================== -->
         <main id="farmMainSection" class="hidden relative z-10 space-y-2">
+            <!-- 🌸 原御花園花盆／牧場容器（點右上「御花園」按鈕隨時切換回來） -->
+            <div id="classicGardenStageContainer" class="space-y-2">
 
             <!-- 1. 遠景層：富士山遠景 × 朝霞雲海 × 大中央朱紅鳥居神社 × 互不遮擋 6 大和風庭園造景 -->
             <div class="relative w-full px-1 sm:px-3 pt-1">
@@ -661,13 +703,11 @@
             <div id="chickenRanchSection" class="max-w-2xl mx-auto px-3 pt-1 pb-3">
                 <!-- 由 farm.js 動態渲染小牧場視覺場景、收蛋委託圖示與走動小雞 -->
             </div>
-
-
-
+            </div><!-- end classicGardenStageContainer -->
         </main>
 
         <!-- ==================== 底部功能工具列（智能種採澆 / 背包 / 寵物[有買才顯示] / 回主頁） ==================== -->
-        <div id="farmBottomDock" class="hidden shrine-bottom-dock">
+        <div id="farmBottomDock" class="shrine-bottom-dock">
             <!-- 1. 智能互動（空盆選種 / 成長中澆水 / 開花採收） -->
             <button type="button" id="toolBtn_plantHarvest" onclick="onPlantHarvestToolClick()" class="washi-square-btn dock-3-btn active-tool" title="點擊花盆自動智能種花/澆水/採收，點此按鈕可挑選預設種子">
                 <svg width="26" height="24" viewBox="0 0 30 28">
@@ -692,7 +732,7 @@
             </button>
 
             <!-- 4. 回主頁 -->
-            <a href="../index.html" class="washi-square-btn dock-3-btn" title="返回月老牽線主頁">
+            <a href="../index.html" onclick="(function(e){ const pid = String((window.farmState && window.farmState.playerId) || '').trim(); if (pid && pid !== '__GUEST_VIEWER__') { e.preventDefault(); try { window.name = JSON.stringify({ yuelao_farm_handoff_pid: pid, ts: Date.now() }); } catch(err){} window.location.href = '../index.html?pid=' + encodeURIComponent(pid); } })(event)" class="washi-square-btn dock-3-btn" title="返回月老牽線主頁">
                 <svg width="25" height="24" viewBox="0 0 32 32">
                     <path d="M4 11 H28 M7 15 H25 M10 15 V27 M22 15 V27 M16 11 V15" stroke="#d94854" stroke-width="3.2" stroke-linecap="round"/>
                     <path d="M3 10 Q16 13 29 10" fill="none" stroke="#593a28" stroke-width="2" stroke-linecap="round"/>
@@ -703,7 +743,7 @@
 
         <!-- ==================== 純訪客模式底部導覽列（僅供觀賞，僅保留回主頁） ==================== -->
         <div id="farmGuestReadOnlyDock" class="hidden shrine-bottom-dock" style="grid-template-columns: 1fr; width: min(86vw, 220px);">
-            <a href="../index.html" class="washi-square-btn dock-3-btn" title="返回月老牽線主頁">
+            <a href="../index.html" onclick="(function(e){ const pid = String((window.farmState && window.farmState.playerId) || '').trim(); if (pid && pid !== '__GUEST_VIEWER__') { e.preventDefault(); try { window.name = JSON.stringify({ yuelao_farm_handoff_pid: pid, ts: Date.now() }); } catch(err){} window.location.href = '../index.html?pid=' + encodeURIComponent(pid); } })(event)" class="washi-square-btn dock-3-btn" title="返回月老牽線主頁">
                 <svg width="23" height="23" viewBox="0 0 32 32">
                     <path d="M4 11 H28 M7 15 H25 M10 15 V27 M22 15 V27 M16 11 V15" stroke="#d94854" stroke-width="3.2" stroke-linecap="round"/>
                     <path d="M3 10 Q16 13 29 10" fill="none" stroke="#593a28" stroke-width="2" stroke-linecap="round"/>
@@ -877,7 +917,7 @@
     <div id="petRenewModal" class="hidden fixed inset-0 bg-black/55 backdrop-blur-xs z-50 flex items-center justify-center p-4">
         <div class="shrine-modal-card max-w-md w-full overflow-hidden">
             <div class="bg-gradient-to-r from-[#ffe6ec] to-[#fff2e2] border-b-3 border-[#6b4430] px-5 py-3.5 text-center">
-                <h3 class="font-jp-serif font-black text-base text-[#8f4452]">⏳ 守護寵物 7 天壽命已到期</h3>
+                <h3 class="font-jp-serif font-black text-base text-[#8f4452]">⏳ 7 天壽命已到期</h3>
             </div>
             <div id="petRenewModalBody" class="p-5 text-center space-y-3.5"></div>
         </div>
@@ -891,6 +931,17 @@
                 <button type="button" onclick="closeModalPanel('ranchFeederUpgradeModal')" class="text-[#5a3e2b] hover:text-black font-black text-lg">✕</button>
             </div>
             <div id="ranchFeederUpgradeModalBody" class="p-5 text-center space-y-3.5"></div>
+        </div>
+    </div>
+
+    <!-- ==================== 彈窗 11：🍽️ 月老美食街（Restaurant Streets 風格 × 爐台料理升級＆好友互請吃飯） ==================== -->
+    <div id="cozyHouseModal" onclick="if(event.target===this) closeModalPanel('cozyHouseModal')" class="hidden fixed inset-0 bg-black/55 backdrop-blur-xs z-50 flex items-center justify-center p-2 sm:p-4">
+        <div class="shrine-modal-card max-w-4xl w-full max-h-[94vh] flex flex-col overflow-hidden" onclick="event.stopPropagation()">
+            <div class="bg-gradient-to-r from-[#ffebd2] via-[#fff6e5] to-[#ffe0e9] border-b-3 border-[#6b4430] px-4 py-3 flex items-center justify-between shrink-0">
+                <h3 id="cozyHouseModalTitle" class="font-jp-serif font-black text-base text-[#8f4452] tracking-wide">🍽️ 月老美食街・幸福餐廳一條街</h3>
+                <button type="button" onclick="closeModalPanel('cozyHouseModal')" class="text-[#5a3e2b] hover:text-black font-black text-lg">✕</button>
+            </div>
+            <div id="cozyHouseModalBody" class="p-3 sm:p-4 overflow-y-auto space-y-3 bg-[#fffaf2]"></div>
         </div>
     </div>
 
@@ -957,12 +1008,12 @@
 
     <script src="../shared/auth.js?v=20261130jp28"></script>
     <!-- 御花園細粒度模組化載入（核心連線／花盆好友／守護寵物／同心花盆／小牧場／寵物賽跑／地端模擬賽） -->
-    <script src="farm-core.js?v=20261209eggpet19"></script>
+    <script src="farm-core.js?v=20261211maint1"></script>
     <script src="farm-garden.js?v=20261209eggpet15"></script>
-    <script src="farm-pets.js?v=20261209eggpet15"></script>
-    <script src="farm-coop.js?v=20261209eggpet15"></script>
-    <script src="farm-ranch.js?v=20261209eggpet15"></script>
-    <script src="farm-pet-race.js?v=20261209eggpet15"></script>
+    <script src="farm-pets.js?v=20261210eggpet51"></script>
+    <script src="farm-coop.js?v=20261210eggpet48"></script>
+    <script src="farm-ranch.js?v=20261210eggpet51"></script>
+    <script src="farm-pet-race.js?v=20261210eggpet47"></script>
     <script src="farm-pet-race-sim.js?v=20261209eggpet15"></script>
 </body>
 </html>

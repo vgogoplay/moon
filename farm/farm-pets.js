@@ -2411,22 +2411,21 @@ function checkAndPromptPetExpiration(forceOpen = false, specificPetId = '') {
     const safePetId = escapeHtml(String(expiredPet.id));
 
     bodyEl.innerHTML = `
-        <div class="flex justify-center">${getPatrolPetSvg(expiredPet.type, false, 72, expiredPet.color)}</div>
+        <div class="flex justify-center">${getPatrolPetSvg(expiredPet.type, false, 64, expiredPet.color)}</div>
         <p class="text-xs sm:text-sm text-[#4a3228] font-extrabold leading-relaxed">
-            你的${speciesText}「<strong>${escapeHtml(expiredPet.name)}</strong>」7 天陪伴時間已經到了！<br>
-            是否要復活並繼續讓牠留在御花園守護花田？
+            ${speciesText}「<strong>${escapeHtml(expiredPet.name)}</strong>」已到期，是否復活？
         </p>
-        <p class="text-[11px] font-bold text-[#6e503b] bg-[#f5e7cc] px-3 py-2 rounded-xl border border-[#6b4430]">
-            🪙 選擇「是」將花費 <strong>${renewCost} 金幣</strong> 復活並延續 <strong>7 天</strong>（目前持有 ${curCoins} 金幣）
-        </p>
-        <div class="grid grid-cols-2 gap-2.5 pt-1">
+        <div class="text-[11px] font-bold text-[#6e503b] bg-[#f5e7cc] px-3 py-1.5 rounded-xl border border-[#6b4430] tabular-nums">
+            🪙 持有：${curCoins.toLocaleString()} 金幣
+        </div>
+        <div class="grid grid-cols-2 gap-2 pt-0.5">
             <button type="button" onclick="respondPetSevenDayRenewal(false, '${safePetId}')"
-                class="py-2.5 px-3 rounded-2xl bg-[#f5e6c8] hover:bg-[#efe0c2] border-2.5 border-[#6b4430] text-xs font-black text-[#5a3e2b]">
-                否（讓牠離開）
+                class="py-2 px-2.5 rounded-xl bg-[#f5e6c8] hover:bg-[#efe0c2] border-2 border-[#6b4430] text-xs font-black text-[#5a3e2b]">
+                否（離開）
             </button>
             <button type="button" onclick="respondPetSevenDayRenewal(true, '${safePetId}')"
-                class="py-2.5 px-3 rounded-2xl bg-gradient-to-b from-[#ff9eb5] to-[#e06883] border-2.5 border-[#593a28] text-xs font-black text-white shadow-xs">
-                💖 是（花 ${renewCost} 復活 7 天）
+                class="py-2 px-2.5 rounded-xl bg-gradient-to-b from-[#ff9eb5] to-[#e06883] border-2 border-[#593a28] text-xs font-black text-white shadow-xs whitespace-nowrap">
+                💖 復活（${renewCost.toLocaleString()}金幣/7天）
             </button>
         </div>
     `;

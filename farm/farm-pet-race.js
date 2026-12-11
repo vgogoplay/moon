@@ -1065,40 +1065,19 @@ async function distributePetRacePrizesToWinners(settledDoc) {
             }
         }
 
-        // 2. 第 6 名以後的參賽玩家（第 6~10 名依階層派獎、第 11 名以後統一 50 金幣參賽鼓勵獎）
-        const entriesMap = (settledDoc.entries && typeof settledDoc.entries === 'object') ? settledDoc.entries : {};
-        const allRankedEntries = Object.values(entriesMap)
-            .filter(e => e && typeof e === 'object')
-            .map(e => {
-                const sp = Math.max(1, Number(e.speed || 1));
-                const ag = Math.max(1, Number(e.agility || 1));
-                const st = Math.max(1, Number(e.stamina || 1));
-                const tr = PET_RACE_TRACK_LIST.find(t => t.id === settledDoc.trackId) || PET_RACE_TRACK_LIST[0];
-                const w = (settledDoc && settledDoc.appliedWeights) ? settledDoc.appliedWeights : getSeasonFluctuatedTrackWeights(tr, seasonId);
-                const rng = createSeededRng(`RACE_${seasonId}_${e.playerId}`);
-                const raw = sp * w.speed + ag * w.agility + st * w.stamina;
-                const cRoll = rng();
-                let luck = 0.88 + rng() * 0.24;
-                if (cRoll < 0.12) luck = 0.62 + rng() * 0.12;
-                else if (cRoll > 0.92) luck = 1.14 + rng() * 0.08;
-                return {
-                    playerId: String(e.playerId || ''),
-                    playerName: String(e.playerName || '神祕園丁'),
-                    partnerId: String(e.partnerId || ''),
-                    partnerName: String(e.partnerName || ''),
-                    petName: String(e.petName || '毛孩'),
-                    partnerPetName: String(e.partnerPetName || ''),
-                    isDuo: Boolean(e.isDuo),
-                    isNpc: Boolean(e.isNpc),
-                    score: Number((raw * luck).toFixed(2))
-                };
-            })
-            .sort((a, b) => (b.score !== a.score ? b.score - a.score : a.playerId.localeCompare(b.playerId)));
+        // 2. 第 6～10 名：直接沿用結算榜單 top10（與前 10 名榜單 100% 同步一致，含 NPC 佔位後的真實名次）
+        const settledTop10List = Array.isArray(settledDoc.top10) ? settledDoc.top10 : [];
+        const top10ParticipantIds = new Set();
+        for (const item of settledTop10List) {
+            if (!item) continue;
+            if (item.playerId) top10ParticipantIds.add(String(item.playerId).trim());
+            if (item.partnerId) top10ParticipantIds.add(String(item.partnerId).trim());
+        }
 
-        for (let idx = 5; idx < allRankedEntries.length; idx++) {
-            const r = allRankedEntries[idx];
+        for (let i = 5; i < settledTop10List.length; i++) {
+            const r = settledTop10List[i];
             if (!r || r.isNpc) continue;
-            const rank = idx + 1;
+            const rank = Number(r.rank || (i + 1));
 
             const members = [];
             const p1 = String(r.playerId || '').trim();
@@ -1127,7 +1106,82 @@ async function distributePetRacePrizesToWinners(settledDoc) {
                     playerNameFallback: m.name,
                     petLabel: m.petLabel,
                     rank,
-                    totalCount: allRankedEntries.length,
+                    totalCount: Math.max(settledTop10List.length, Number(settledDoc.totalParticipants || 10)),
+                    seasonId,
+                    weekTag,
+                    trackTitle,
+                    nowTs,
+                    timeStr,
+                    myPid
+                });
+            }
+        }
+
+        // 3. 第 11 名以後（未進入 top10 榜單的其餘真實報名玩家）：統一發放 50 金幣參賽鼓勵獎
+        const entriesMap = (settledDoc.entries && typeof settledDoc.entries === 'object') ? settledDoc.entries : {};
+        const tr = PET_RACE_TRACK_LIST.find(t => t.id === settledDoc.trackId) || PET_RACE_TRACK_LIST[0];
+        const w = (settledDoc && settledDoc.appliedWeights) ? settledDoc.appliedWeights : getSeasonFluctuatedTrackWeights(tr, seasonId);
+        const overflowRanked = Object.values(entriesMap)
+            .filter(e => e && typeof e === 'object' && !e.isNpc)
+            .filter(e => {
+                const p1 = String(e.playerId || '').trim();
+                const p2 = String(e.partnerId || '').trim();
+                return !top10ParticipantIds.has(p1) && (!p2 || !top10ParticipantIds.has(p2));
+            })
+            .map(e => {
+                const sp = Math.max(1, Number(e.speed || 1));
+                const ag = Math.max(1, Number(e.agility || 1));
+                const st = Math.max(1, Number(e.stamina || 1));
+                const raw = sp * w.speed + ag * w.agility + st * w.stamina;
+                return {
+                    playerId: String(e.playerId || ''),
+                    playerName: String(e.playerName || '神祕園丁'),
+                    partnerId: String(e.partnerId || ''),
+                    partnerName: String(e.partnerName || ''),
+                    petName: String(e.petName || '毛孩'),
+                    partnerPetName: String(e.partnerPetName || ''),
+                    isDuo: Boolean(e.isDuo),
+                    rawScore: raw
+                };
+            })
+            .sort((a, b) => (b.rawScore !== a.rawScore ? b.rawScore - a.rawScore : a.playerId.localeCompare(b.playerId)));
+
+        const totalParticipantsDisplay = Math.max(
+            settledTop10List.length + overflowRanked.length,
+            Number(settledDoc.totalParticipants || 10)
+        );
+        for (let idx = 0; idx < overflowRanked.length; idx++) {
+            const r = overflowRanked[idx];
+            const rank = settledTop10List.length + idx + 1;
+
+            const members = [];
+            const p1 = String(r.playerId || '').trim();
+            if (p1) {
+                members.push({
+                    pid: p1,
+                    name: String(r.playerName || `玩家_${p1}`),
+                    petLabel: r.isDuo && r.partnerPetName ? `${r.petName}＆${r.partnerPetName}` : String(r.petName || '毛孩')
+                });
+            }
+            const p2 = String(r.partnerId || '').trim();
+            if (r.isDuo && p2 && p2 !== p1) {
+                members.push({
+                    pid: p2,
+                    name: String(r.partnerName || `玩家_${p2}`),
+                    petLabel: `${r.partnerPetName || r.petName}＆${r.petName}`
+                });
+            }
+
+            for (const m of members) {
+                if (!m.pid || claimedMap[m.pid]) continue;
+                claimedMap[m.pid] = nowTs;
+                await fbPut(`${PET_RACE_GLOBAL_NODE}/seasons/${seasonId}/claimedBy/${m.pid}`, nowTs);
+                await awardSinglePlayerForPetRaceRank({
+                    pid: m.pid,
+                    playerNameFallback: m.name,
+                    petLabel: m.petLabel,
+                    rank,
+                    totalCount: totalParticipantsDisplay,
                     seasonId,
                     weekTag,
                     trackTitle,

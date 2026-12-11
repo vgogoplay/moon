@@ -354,6 +354,18 @@ function normalizeGlobalToriiDoc(rawDoc, nowTs = Date.now()) {
     };
 }
 
+function formatToriiExpiresAtText(expiresAtMs) {
+    const ts = Number(expiresAtMs || 0);
+    if (!Number.isFinite(ts) || ts <= 0) return '';
+    const d = new Date(ts);
+    if (Number.isNaN(d.getTime())) return '';
+    const mm = String(d.getMonth() + 1).padStart(2, '0');
+    const dd = String(d.getDate()).padStart(2, '0');
+    const hh = String(d.getHours()).padStart(2, '0');
+    const min = String(d.getMinutes()).padStart(2, '0');
+    return `${mm}/${dd} ${hh}:${min}`;
+}
+
 function getToriiRuntimeInfo(nowTs = Date.now()) {
     const st = normalizeGlobalToriiDoc(globalToriiState, nowTs);
     const total = Math.min(TORII_GOAL_COINS, Math.max(0, Number(st.totalCoins || 0)));
@@ -363,12 +375,14 @@ function getToriiRuntimeInfo(nowTs = Date.now()) {
     const remainCoins = Math.max(0, TORII_GOAL_COINS - total);
     const remainMs = st.unlocked ? Math.max(0, st.expiresAt - nowTs) : 0;
     const remainDays = st.unlocked ? Math.max(1, Math.ceil(remainMs / (24 * 60 * 60 * 1000))) : 0;
+    const expiresAtText = st.unlocked ? formatToriiExpiresAtText(st.expiresAt) : '';
     return {
         ...st,
         totalCoins: total,
         progressPct,
         remainCoins,
-        remainDays
+        remainDays,
+        expiresAtText
     };
 }
 
@@ -485,9 +499,10 @@ async function sponsorToriiShrine(amount = 100) {
         renderAllFarmUI();
 
         if (justUnlocked) {
+            const endAtStr = formatToriiExpiresAtText(st.expiresAt);
             showFarmToast(
                 '🎊 朱紅鳥居神社正式解鎖！',
-                `感謝你的關鍵贊助（-${actualDonate} 金幣）！鳥居神社已達 100% 解鎖（時效 2 天）！
+                `感謝你的關鍵贊助（-${actualDonate} 金幣）！鳥居神社已達 100% 解鎖（結束時間 ${endAtStr}）！
 👑 本次花王：「${st.kingName}」（金幣 +5%、時間 -5%）！`
             );
         } else {
@@ -956,8 +971,8 @@ function renderSceneryVisualsAndModal() {
                     <div class="p-3.5 rounded-2xl border-2.5 border-[#d94854] bg-gradient-to-b from-[#fff5f7] to-white space-y-2">
                         <div class="flex items-center justify-between gap-2">
                             <div class="font-black text-xs sm:text-sm text-[#8f4452]">⛩️ ${escapeHtml(item.name)}（已解鎖生效中）</div>
-                            <span class="px-2.5 py-0.5 rounded-full bg-[#ffe27a] border border-[#593a28] text-[10px] font-black text-[#4a3228] shrink-0">
-                                剩餘 ${toriiInfo.remainDays} 天
+                            <span class="px-2.5 py-0.5 rounded-full bg-[#ffe27a] border border-[#593a28] text-[10px] font-black text-[#4a3228] tabular-nums shrink-0">
+                                結束時間 ${toriiInfo.expiresAtText || `剩餘 ${toriiInfo.remainDays} 天`}
                             </span>
                         </div>
                         <div class="p-2 rounded-xl bg-[#fff0f3] border border-[#e06883] text-xs font-black text-[#8f4452] text-center">
@@ -1314,7 +1329,46 @@ async function fbFetchWithAuth(path, initFactory) {
     if (!res.ok) {
         throw new Error(`HTTP ${res.status}`);
     }
-    return await res.json();
+    const rawResult = await res.json();
+    return await healFallbackNicknamesInIndexMap(rawResult);
+}
+
+async function healFallbackNicknamesInIndexMap(indexMap) {
+    if (!indexMap || typeof indexMap !== 'object') return indexMap;
+    const entries = Object.entries(indexMap).filter(([, v]) => v && typeof v === 'object');
+    const missingList = entries.filter(([k, v]) => {
+        const pid = String(v.id || k).trim();
+        return isFallbackPlayerName(v.name, pid);
+    });
+    if (missingList.length === 0) return indexMap;
+
+    const mainIdx = await getCachedMainUserIndexMap();
+    const healPatch = {};
+    for (const [k, v] of missingList) {
+        const pid = String(v.id || k).trim();
+        let realNick = '';
+        if (String(farmState.playerId || '').trim() === pid && !isFallbackPlayerName(farmState.nickname, pid)) {
+            realNick = String(farmState.nickname).trim();
+        } else if (mainIdx && mainIdx[pid]) {
+            const cand = String(mainIdx[pid].nickname || mainIdx[pid].name || '').trim();
+            if (!isFallbackPlayerName(cand, pid)) realNick = cand;
+        }
+        if (!realNick && missingList.length <= 8) {
+            try {
+                const uDoc = await fbGet(`${MAIN_USERS_NODE}/${pid}`);
+                const cand = String((uDoc && (uDoc.nickname || uDoc.name)) || '').trim();
+                if (!isFallbackPlayerName(cand, pid)) realNick = cand;
+            } catch (e) {}
+        }
+        if (realNick) {
+            indexMap[k] = { ...v, name: realNick };
+            healPatch[`${pid}/name`] = realNick;
+        }
+    }
+    if (Object.keys(healPatch).length > 0 && !farmState.isReadOnlyGuest) {
+        fbPatch(FARM_INDEX_NODE, healPatch).catch(() => {});
+    }
+    return indexMap;
 }
 
 function isFarmLocalSandboxMode() {
@@ -1417,7 +1471,7 @@ async function fbGetRecentActiveFarmIndexTop50() {
             .filter(([, v]) => v && typeof v === 'object')
             .sort((a, b) => Number(b[1].updatedAt || 0) - Number(a[1].updatedAt || 0))
             .slice(0, 50);
-        return Object.fromEntries(sortedEntries);
+        return await healFallbackNicknamesInIndexMap(Object.fromEntries(sortedEntries));
     }
     const queryStr = `orderBy=${encodeURIComponent('"updatedAt"')}&limitToLast=50`;
     let token = await ensureFarmFirebaseAuth(false);
@@ -1438,7 +1492,7 @@ async function fbGetRecentActiveFarmIndexTop50() {
             .filter(([, v]) => v && typeof v === 'object')
             .sort((a, b) => Number(b[1].updatedAt || 0) - Number(a[1].updatedAt || 0))
             .slice(0, 50);
-        return Object.fromEntries(top50);
+        return await healFallbackNicknamesInIndexMap(Object.fromEntries(top50));
     }
     if (!res.ok) {
         throw new Error(`HTTP ${res.status}`);
@@ -1711,6 +1765,63 @@ function createDefaultFarmProfile(playerId, nickname) {
         strangerWaterFriendCount: 0, // 自己透過幫陌生人澆水結緣成為好友的累積人數（決定自己去其他陌生庭園的門檻：100 + N * 50）
         strangerWaterCounts: {}, // { [visitorId]: count }
         pendingFriendOffers: {}, // { [visitorId]: { visitorId, visitorName, count, createdAt } }
+        cafeRevenue: 0,
+        cafeOrdersServed: 0,
+        streetsCafe: {
+            shopName: '',
+            awningTheme: 'bistro_red',
+            interiorTheme: 'warm_brick',
+            stamina: 100,
+            popularity: 120,
+            likesCount: 31,
+            cashNotes: 5,
+            activeViewMode: 'restaurant',
+            dishes: {
+                roll_cake: { level: 1, exp: 0 },
+                wagyu_steak: { level: 1, exp: 0 },
+                rose_latte: { level: 1, exp: 0 },
+                truffle_pasta: { level: 1, exp: 0 }
+            },
+            staffRoster: {
+                chef1: { role: 'chef', name: '主廚・小嵐', energy: 92, coat: '#ffffff' },
+                waiter1: { role: 'waiter', name: '服務生・阿哲', energy: 88, coat: '#2b2d42' },
+                waiter2: { role: 'waiter', name: '外場・晴晴', energy: 85, coat: '#e06883' }
+            },
+            layoutItems: [
+                { uid: 'st_stove_1', id: 'brick_pizza_oven', gx: 1, gy: 0, rot: 0 },
+                { uid: 'st_stove_2', id: 'grill_station', gx: 3, gy: 0, rot: 0 },
+                { uid: 'st_counter_1', id: 'food_display_counter', gx: 5, gy: 1, rot: 0 },
+                { uid: 'st_table_1', id: 'bistro_round_table', gx: 2, gy: 4, rot: 0 },
+                { uid: 'st_table_2', id: 'bistro_round_table', gx: 4, gy: 4, rot: 0 },
+                { uid: 'st_table_3', id: 'wood_banquet_table', gx: 1, gy: 6, rot: 0 },
+                { uid: 'st_fountain', id: 'lion_stone_fountain', gx: 0, gy: 3, rot: 0 },
+                { uid: 'st_door', id: 'street_glass_door', gx: 6, gy: 3, rot: 0 }
+            ],
+            decorIds: ['awning_striped', 'outdoor_table'],
+            guestbookNotes: [],
+            updatedAt: 0
+        },
+        yataiFestival: {
+            stallType: 'takoyaki',
+            lanternTheme: 'crimson_gold',
+            comboStreak: 0,
+            totalServed: 0,
+            festCoinsEarned: 0,
+            wishLanterns: [],
+            updatedAt: 0
+        },
+        cozyHouse: {
+            themeWall: 'cafe_mint',
+            themeFloor: 'oak_checker',
+            gridSize: 8,
+            rating: 3.5,
+            promoActive: false,
+            inventory: { latte: 20, pudding: 15, macaron: 15, omurice: 10 },
+            staff: { barista: true, server: false, cleaner: false },
+            items: [],
+            cleanLogs: [],
+            updatedAt: 0
+        },
         logs: [],
         updatedAt: Date.now()
     };
@@ -1813,7 +1924,7 @@ function normalizeFarmDoc(rawDoc, playerId, nickname) {
         coopAccelerators: Math.max(0, Math.floor(Number(rawDoc.coopAccelerators || 0))),
         ranchUnlocked: Boolean(rawDoc.ranchUnlocked),
         ranchFeederExtraCap: Math.max(0, Math.floor(Number(rawDoc.ranchFeederExtraCap || 0))),
-        ranchFeederFood: Math.max(0, Math.min(getRanchFeederMaxFood(rawDoc), Number(rawDoc.ranchFeederFood || 0))),
+        ranchFeederFood: Math.max(0, Math.min((typeof getRanchFeederMaxFood === 'function' ? getRanchFeederMaxFood(rawDoc) : (10 + Math.max(0, Math.floor(Number(rawDoc.ranchFeederExtraCap || 0))))), Number(rawDoc.ranchFeederFood || 0))),
         ranchFeederLastTickAt: Number(rawDoc.ranchFeederLastTickAt || 0),
         petFeederExtraCap: Math.max(0, Math.floor(Number(rawDoc.petFeederExtraCap || 0))),
         petFeederFood: Math.max(
@@ -1824,7 +1935,7 @@ function normalizeFarmDoc(rawDoc, playerId, nickname) {
             )
         ),
         petFeederLastTickAt: Number(rawDoc.petFeederLastTickAt || 0),
-        eggShrineStage: getEggShrineStage(rawDoc),
+        eggShrineStage: (typeof getEggShrineStage === 'function' ? getEggShrineStage(rawDoc) : Math.max(0, Math.floor(Number(rawDoc.eggShrineStage || 0)))),
         totalEggsCollected: Math.max(
             0,
             Math.floor(Number(rawDoc.totalEggsCollected || 0)),
@@ -1905,19 +2016,19 @@ function normalizeFarmDoc(rawDoc, playerId, nickname) {
             };
         })(),
         totalWaterGivenCount: Math.max(0, Math.floor(Number(rawDoc.totalWaterGivenCount || 0))),
-        petGearBag: buildPetGearBagMapFromList(getNormalizedPetGearBagList(rawDoc)),
+        petGearBag: (typeof buildPetGearBagMapFromList === 'function' && typeof getNormalizedPetGearBagList === 'function') ? buildPetGearBagMapFromList(getNormalizedPetGearBagList(rawDoc)) : ((rawDoc.petGearBag && typeof rawDoc.petGearBag === 'object') ? { ...rawDoc.petGearBag } : {}),
         pets: (() => {
             const rawList = Array.isArray(rawDoc.pets)
                 ? rawDoc.pets
                 : (rawDoc.pets && typeof rawDoc.pets === 'object' ? Object.values(rawDoc.pets) : []);
             const cleaned = rawList
                 .filter(p => p && typeof p === 'object' && (p.type === 'dog' || p.type === 'cat' || p.type === 'rabbit'))
-                .map((p, idx) => normalizeSinglePetStats({
+                .map((p, idx) => (typeof normalizeSinglePetStats === 'function' ? normalizeSinglePetStats : (x => x))({
                     id: String(p.id || `PET_${Number(p.adoptedAt || Date.now())}_${idx}`),
                     type: p.type,
                     color: String(p.color || '').trim(),
                     name: String(p.name || (p.type === 'dog' ? '小柴' : (p.type === 'rabbit' ? '小白' : '小橘'))).trim(),
-                    adoptCost: Number(p.adoptCost || 0) > 0 ? Math.floor(Number(p.adoptCost)) : getNextPetAdoptionPrice(idx),
+                    adoptCost: Number(p.adoptCost || 0) > 0 ? Math.floor(Number(p.adoptCost)) : (typeof getNextPetAdoptionPrice === 'function' ? getNextPetAdoptionPrice(idx) : 500),
                     adoptedAt: Number(p.adoptedAt || 0),
                     expiresAt: Number(p.expiresAt || 0),
                     lastFedAt: Number(p.lastFedAt || 0),
@@ -1927,7 +2038,7 @@ function normalizeFarmDoc(rawDoc, playerId, nickname) {
                     trainedDate: p.trainedDate
                 }));
             if (cleaned.length === 0 && rawDoc.pet && typeof rawDoc.pet === 'object' && (rawDoc.pet.type === 'dog' || rawDoc.pet.type === 'cat' || rawDoc.pet.type === 'rabbit')) {
-                cleaned.push(normalizeSinglePetStats({
+                cleaned.push((typeof normalizeSinglePetStats === 'function' ? normalizeSinglePetStats : (x => x))({
                     id: String(rawDoc.pet.id || `PET_${Number(rawDoc.pet.adoptedAt || Date.now())}_0`),
                     type: rawDoc.pet.type,
                     color: String(rawDoc.pet.color || '').trim(),
@@ -1961,6 +2072,141 @@ function normalizeFarmDoc(rawDoc, playerId, nickname) {
         strangerWaterFriendCount: Math.max(0, Math.floor(Number(rawDoc.strangerWaterFriendCount || 0))),
         strangerWaterCounts: (rawDoc.strangerWaterCounts && typeof rawDoc.strangerWaterCounts === 'object') ? rawDoc.strangerWaterCounts : {},
         pendingFriendOffers: (rawDoc.pendingFriendOffers && typeof rawDoc.pendingFriendOffers === 'object') ? rawDoc.pendingFriendOffers : {},
+        cafeRevenue: Math.max(0, Math.floor(Number(rawDoc.cafeRevenue || 0))),
+        cafeOrdersServed: Math.max(0, Math.floor(Number(rawDoc.cafeOrdersServed || 0))),
+        streetsCafe: (() => {
+            const rawS = (rawDoc.streetsCafe && typeof rawDoc.streetsCafe === 'object') ? rawDoc.streetsCafe : {};
+            const rawDishes = (rawS.dishes && typeof rawS.dishes === 'object') ? rawS.dishes : {};
+            const normDish = (d) => ({
+                level: Math.max(1, Math.min(10, Math.floor(Number((d && d.level) || 1)))),
+                exp: Math.max(0, Math.floor(Number((d && d.exp) || 0)))
+            });
+            const rawDecor = Array.isArray(rawS.decorIds)
+                ? rawS.decorIds
+                : (rawS.decorIds && typeof rawS.decorIds === 'object' ? Object.values(rawS.decorIds) : ['awning_striped', 'outdoor_table']);
+            const rawNotes = Array.isArray(rawS.guestbookNotes)
+                ? rawS.guestbookNotes
+                : (rawS.guestbookNotes && typeof rawS.guestbookNotes === 'object' ? Object.values(rawS.guestbookNotes) : []);
+            const rawLayout = Array.isArray(rawS.layoutItems)
+                ? rawS.layoutItems
+                : (rawS.layoutItems && typeof rawS.layoutItems === 'object' ? Object.values(rawS.layoutItems) : null);
+            const defaultLayout = [
+                { uid: 'st_stove_1', id: 'brick_pizza_oven', gx: 1, gy: 0, rot: 0 },
+                { uid: 'st_stove_2', id: 'grill_station', gx: 3, gy: 0, rot: 0 },
+                { uid: 'st_counter_1', id: 'food_display_counter', gx: 5, gy: 1, rot: 0 },
+                { uid: 'st_table_1', id: 'bistro_round_table', gx: 2, gy: 4, rot: 0 },
+                { uid: 'st_table_2', id: 'bistro_round_table', gx: 4, gy: 4, rot: 0 },
+                { uid: 'st_table_3', id: 'wood_banquet_table', gx: 1, gy: 6, rot: 0 },
+                { uid: 'st_fountain', id: 'lion_stone_fountain', gx: 0, gy: 3, rot: 0 },
+                { uid: 'st_door', id: 'street_glass_door', gx: 6, gy: 3, rot: 0 }
+            ];
+            const cleanLayout = (rawLayout && rawLayout.length > 0 ? rawLayout : defaultLayout)
+                .filter(it => it && typeof it === 'object' && it.id)
+                .map((it, idx) => ({
+                    uid: String(it.uid || `st_${idx}`),
+                    id: String(it.id).trim(),
+                    gx: Math.max(0, Math.min(7, Math.floor(Number(it.gx || 0)))),
+                    gy: Math.max(0, Math.min(7, Math.floor(Number(it.gy || 0)))),
+                    rot: Math.max(0, Math.min(3, Math.floor(Number(it.rot || 0))))
+                }))
+                .slice(0, 48);
+            const rawStaff = (rawS.staffRoster && typeof rawS.staffRoster === 'object') ? rawS.staffRoster : {};
+            const normStaff = (st, defObj) => ({
+                role: String((st && st.role) || defObj.role),
+                name: String((st && st.name) || defObj.name),
+                energy: Math.max(0, Math.min(100, Math.floor(Number((st && st.energy) ?? defObj.energy)))),
+                coat: String((st && st.coat) || defObj.coat)
+            });
+            return {
+                shopName: String(rawS.shopName || '').trim(),
+                awningTheme: String(rawS.awningTheme || 'bistro_red').trim(),
+                interiorTheme: String(rawS.interiorTheme || 'warm_brick').trim(),
+                stamina: Math.max(0, Math.min(100, Math.floor(Number(rawS.stamina ?? 100)))),
+                popularity: Math.max(0, Math.floor(Number(rawS.popularity ?? 120))),
+                likesCount: Math.max(0, Math.floor(Number(rawS.likesCount ?? 31))),
+                cashNotes: Math.max(0, Math.floor(Number(rawS.cashNotes ?? 5))),
+                activeViewMode: rawS.activeViewMode === 'garden' ? 'garden' : 'restaurant',
+                dishes: {
+                    roll_cake: normDish(rawDishes.roll_cake),
+                    wagyu_steak: normDish(rawDishes.wagyu_steak),
+                    rose_latte: normDish(rawDishes.rose_latte),
+                    truffle_pasta: normDish(rawDishes.truffle_pasta)
+                },
+                staffRoster: {
+                    chef1: normStaff(rawStaff.chef1, { role: 'chef', name: '主廚・小嵐', energy: 92, coat: '#ffffff' }),
+                    waiter1: normStaff(rawStaff.waiter1, { role: 'waiter', name: '服務生・阿哲', energy: 88, coat: '#2b2d42' }),
+                    waiter2: normStaff(rawStaff.waiter2, { role: 'waiter', name: '外場・晴晴', energy: 85, coat: '#e06883' })
+                },
+                layoutItems: cleanLayout,
+                decorIds: rawDecor.map(x => String(x || '').trim()).filter(Boolean),
+                guestbookNotes: rawNotes.filter(n => n && typeof n === 'object' && n.text).slice(0, 12),
+                updatedAt: Number(rawS.updatedAt || 0)
+            };
+        })(),
+        yataiFestival: (() => {
+            const rawY = (rawDoc.yataiFestival && typeof rawDoc.yataiFestival === 'object') ? rawDoc.yataiFestival : {};
+            const rawWishes = Array.isArray(rawY.wishLanterns)
+                ? rawY.wishLanterns
+                : (rawY.wishLanterns && typeof rawY.wishLanterns === 'object' ? Object.values(rawY.wishLanterns) : []);
+            const cleanWishes = rawWishes
+                .filter(w => w && typeof w === 'object' && w.text)
+                .slice(0, 12);
+            return {
+                stallType: String(rawY.stallType || 'takoyaki').trim(),
+                lanternTheme: String(rawY.lanternTheme || 'crimson_gold').trim(),
+                comboStreak: Math.max(0, Math.floor(Number(rawY.comboStreak || 0))),
+                totalServed: Math.max(0, Math.floor(Number(rawY.totalServed || 0))),
+                festCoinsEarned: Math.max(0, Math.floor(Number(rawY.festCoinsEarned || 0))),
+                wishLanterns: cleanWishes,
+                updatedAt: Number(rawY.updatedAt || 0)
+            };
+        })(),
+        cozyHouse: (() => {
+            const rawH = (rawDoc.cozyHouse && typeof rawDoc.cozyHouse === 'object') ? rawDoc.cozyHouse : {};
+            const rawItems = Array.isArray(rawH.items)
+                ? rawH.items
+                : (rawH.items && typeof rawH.items === 'object' ? Object.values(rawH.items) : []);
+            const cleanItems = rawItems
+                .filter(it => it && typeof it === 'object' && it.id)
+                .map((it, idx) => ({
+                    uid: String(it.uid || `it_${idx}_${Date.now()}`),
+                    id: String(it.id).trim(),
+                    x: Math.max(0, Math.min(7, Math.floor(Number(it.x || 0)))),
+                    y: Math.max(0, Math.min(7, Math.floor(Number(it.y || 0)))),
+                    rot: Math.max(0, Math.min(3, Math.floor(Number(it.rot || 0)))),
+                    by: String(it.by || '').trim()
+                }))
+                .slice(0, 64);
+            const rawCLogs = Array.isArray(rawH.cleanLogs)
+                ? rawH.cleanLogs
+                : (rawH.cleanLogs && typeof rawH.cleanLogs === 'object' ? Object.values(rawH.cleanLogs) : []);
+            const cleanLogs = rawCLogs
+                .filter(l => l && typeof l === 'object' && l.text)
+                .slice(0, 20);
+            const rawInv = (rawH.inventory && typeof rawH.inventory === 'object') ? rawH.inventory : {};
+            const rawStaff = (rawH.staff && typeof rawH.staff === 'object') ? rawH.staff : {};
+            return {
+                themeWall: String(rawH.themeWall || 'cafe_mint').trim(),
+                themeFloor: String(rawH.themeFloor || 'oak_checker').trim(),
+                gridSize: 8,
+                rating: Math.max(1.0, Math.min(5.0, Number(rawH.rating || 3.5))),
+                promoActive: Boolean(rawH.promoActive),
+                inventory: {
+                    latte: Math.max(0, Math.floor(Number(rawInv.latte ?? 20))),
+                    pudding: Math.max(0, Math.floor(Number(rawInv.pudding ?? 15))),
+                    macaron: Math.max(0, Math.floor(Number(rawInv.macaron ?? 15))),
+                    omurice: Math.max(0, Math.floor(Number(rawInv.omurice ?? 10)))
+                },
+                staff: {
+                    barista: rawStaff.barista === undefined ? true : Boolean(rawStaff.barista),
+                    server: Boolean(rawStaff.server),
+                    cleaner: Boolean(rawStaff.cleaner)
+                },
+                items: cleanItems,
+                cleanLogs,
+                updatedAt: Number(rawH.updatedAt || 0)
+            };
+        })(),
         logs: cleanedLogs,
         updatedAt: Number(rawDoc.updatedAt || Date.now())
     };
@@ -2001,10 +2247,19 @@ function sanitizeGuestbookList(list) {
 
 function detectMainSiteLoggedInPlayerId() {
     try {
+        const urlParams = new URLSearchParams(window.location.search || '');
+        const queryPid = String(
+            urlParams.get('pid') || urlParams.get('playerId') || urlParams.get('code') || urlParams.get('passcode') || ''
+        ).trim();
+        if (queryPid) return queryPid;
+    } catch (e) {}
+
+    try {
         if (window.name && window.name.startsWith('{')) {
             const wn = JSON.parse(window.name);
-            if (wn && wn.yuelao_farm_handoff_pid && (Date.now() - Number(wn.ts || 0)) < 600000) {
-                return String(wn.yuelao_farm_handoff_pid).trim();
+            if (wn && (Date.now() - Number(wn.ts || 0)) < 1800000) {
+                const handoffVal = String(wn.yuelao_farm_handoff_pid || wn.yuelao_farm_handoff_code || wn.playerId || '').trim();
+                if (handoffVal) return handoffVal;
             }
         }
     } catch (e) {}
@@ -2019,6 +2274,7 @@ function detectMainSiteLoggedInPlayerId() {
         if (rawMain) {
             const parsed = JSON.parse(rawMain);
             if (parsed && parsed.playerId) return String(parsed.playerId).trim();
+            if (parsed && parsed.profile && parsed.profile.id) return String(parsed.profile.id).trim();
         }
     } catch (e) {}
 
@@ -2026,7 +2282,17 @@ function detectMainSiteLoggedInPlayerId() {
         const rawFarmSess = localStorage.getItem(FARM_SESSION_KEY);
         if (rawFarmSess) {
             const parsed = JSON.parse(rawFarmSess);
-            if (parsed && parsed.playerId) return String(parsed.playerId).trim();
+            if (parsed && parsed.playerId && parsed.playerId !== '__GUEST_VIEWER__') return String(parsed.playerId).trim();
+        }
+    } catch (e) {}
+
+    try {
+        const rawUsers = localStorage.getItem('yuelao_users_v1') || localStorage.getItem('yuelao_users');
+        if (rawUsers) {
+            const arr = JSON.parse(rawUsers);
+            if (Array.isArray(arr) && arr.length === 1 && arr[0] && arr[0].id) {
+                return String(arr[0].id).trim();
+            }
         }
     } catch (e) {}
 
@@ -2139,3 +2405,112 @@ async function resolvePlayerFromMainDb(codeOrId) {
     return null;
 }
 
+
+
+// ==================== 🚧 全站維護模式即時偵測與強制刷新（御花園與茶屋共用） ====================
+(function initFarmSiteMaintenanceWatcher() {
+    if (typeof window === 'undefined' || typeof document === 'undefined') return;
+    const MAINT_FLAG_KEY = 'yuelao_site_maintenance_mode_v1';
+    let reloading = false;
+
+    function showMaintScreen() {
+        if (document.getElementById('yuelaoSiteMaintenanceOverlay')) return;
+        const overlay = document.createElement('div');
+        overlay.id = 'yuelaoSiteMaintenanceOverlay';
+        overlay.style.cssText = 'position:fixed;inset:0;z-index:2147483647;background:linear-gradient(135deg,#fff5f7 0%,#ffe4ec 50%,#fff8eb 100%);display:flex;align-items:center;justify-content:center;padding:24px;text-align:center;font-family:"Noto Serif TC","PingFang TC","Microsoft JhengHei",sans-serif;';
+        overlay.innerHTML = `
+            <div style="max-width:440px;width:100%;background:rgba(255,255,255,0.96);border:2px solid #f4b6c2;border-radius:28px;padding:36px 28px;box-shadow:0 20px 45px rgba(143,68,82,0.16);">
+                <div style="font-size:48px;line-height:1;margin-bottom:16px;">⛩️🛠️</div>
+                <h1 style="font-size:22px;font-weight:800;color:#8f4452;margin:0 0 12px 0;letter-spacing:0.06em;">系統維護中</h1>
+                <p style="font-size:14px;line-height:1.8;color:#5e464a;margin:0 0 20px 0;">
+                    月老神社目前正在進行系統維護與升級作業，<br>
+                    暫時無法使用各項服務，請稍後再回來看看喔！
+                </p>
+                <div style="display:inline-block;padding:8px 18px;border-radius:999px;background:#fff0f3;border:1px solid #f4b6c2;color:#b84d62;font-size:12px;font-weight:700;">
+                    🌸 維護完成後將自動恢復開放
+                </div>
+            </div>
+        `;
+        document.documentElement.style.overflow = 'hidden';
+        if (document.body) {
+            document.body.style.overflow = 'hidden';
+            document.body.appendChild(overlay);
+        } else {
+            document.documentElement.appendChild(overlay);
+        }
+    }
+
+    function applyMaintState(isMaint) {
+        let prev = '';
+        try { prev = sessionStorage.getItem(MAINT_FLAG_KEY) || ''; } catch (e) {}
+        if (isMaint) {
+            if (prev !== '1') {
+                try { sessionStorage.setItem(MAINT_FLAG_KEY, '1'); } catch (e) {}
+                showMaintScreen();
+                if (!reloading) {
+                    reloading = true;
+                    setTimeout(() => {
+                        try {
+                            const url = new URL(window.location.href);
+                            url.searchParams.set('_maint', String(Date.now()));
+                            window.location.replace(url.toString());
+                        } catch (e) {
+                            window.location.reload();
+                        }
+                    }, 120);
+                }
+                return;
+            }
+            showMaintScreen();
+        } else if (prev === '1') {
+            try { sessionStorage.removeItem(MAINT_FLAG_KEY); } catch (e) {}
+            if (!reloading) {
+                reloading = true;
+                try {
+                    const url = new URL(window.location.href);
+                    url.searchParams.delete('_maint');
+                    url.searchParams.set('_v', String(Date.now()));
+                    window.location.replace(url.toString());
+                } catch (e) {
+                    window.location.reload();
+                }
+            }
+        }
+    }
+
+    // Check cached localStorage first for zero-flash immediate lock
+    try {
+        const rawSys = localStorage.getItem('yuelao_system_batch');
+        if (rawSys) {
+            const parsedSys = JSON.parse(rawSys);
+            if (parsedSys && parsedSys.siteMaintenance === true) {
+                if (document.body) showMaintScreen();
+                else document.addEventListener('DOMContentLoaded', showMaintScreen, { once: true });
+            }
+        }
+    } catch (e) {}
+
+    async function pollFarmMaint() {
+        try {
+            if (typeof isLocalSandboxEnv === 'function' && isLocalSandboxEnv()) return;
+            const res = await fetch(`${FARM_FIREBASE_DB_URL}/yuelao_system_batch/siteMaintenance.json`, { cache: 'no-store' });
+            if (!res.ok) return;
+            const val = await res.json();
+            applyMaintState(val === true);
+        } catch (e) {}
+    }
+
+    window.addEventListener('storage', (e) => {
+        if (e.key === 'yuelao_system_batch' && e.newValue) {
+            try {
+                const parsed = JSON.parse(e.newValue);
+                applyMaintState(Boolean(parsed && parsed.siteMaintenance === true));
+            } catch (err) {}
+        }
+    });
+
+    pollFarmMaint();
+    setInterval(() => {
+        if (!document.hidden) pollFarmMaint();
+    }, 15000);
+})();

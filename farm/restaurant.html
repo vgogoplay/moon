@@ -1,0 +1,624 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
+    <title>Restaurant Streets 🍽️ 月老美食街</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Noto+Serif+TC:wght@600;700;900&family=Zen+Maru+Gothic:wght@500;700;900&display=swap" rel="stylesheet">
+    <style>
+        * { box-sizing: border-box; user-select: none; -webkit-tap-highlight-color: transparent; }
+        body {
+            margin: 0;
+            font-family: "Zen Maru Gothic", -apple-system, BlinkMacSystemFont, "PingFang TC", sans-serif;
+            background: radial-gradient(circle at top, #3c2627 0%, #241718 65%, #180f10 100%);
+            color: #452b20;
+            min-height: 100vh;
+            overflow-x: hidden;
+        }
+        .font-jp-serif { font-family: "Noto Serif TC", serif; }
+
+        /* 精緻和風庭園舞台：朝霞櫻空 × 遠山雲霧 × 苔庭草坡 × 和紙暗紋 */
+        .shrine-garden-stage {
+            position: relative;
+            min-height: 100vh;
+            max-width: 960px;
+            margin: 0 auto;
+            background:
+                radial-gradient(circle at 80% 7%, rgba(255, 244, 198, 0.92) 0%, rgba(255, 214, 224, 0.42) 26%, transparent 52%),
+                radial-gradient(circle at 18% 14%, rgba(255, 224, 234, 0.65) 0%, transparent 42%),
+                linear-gradient(180deg,
+                    #fde9ee 0%,
+                    #f9d3de 15%,
+                    #f3dfe4 26%,
+                    #e2ebd8 32%,
+                    #b4ce8b 37%,
+                    #94b767 58%,
+                    #789d4e 81%,
+                    #5e8238 100%
+                );
+            border-left: 3px solid rgba(114, 71, 46, 0.55);
+            border-right: 3px solid rgba(114, 71, 46, 0.55);
+            box-shadow: 0 0 72px rgba(0, 0, 0, 0.62), inset 0 0 60px rgba(255, 248, 232, 0.28);
+            padding-bottom: 112px;
+            overflow-x: hidden;
+        }
+        .rs-hud-pill {
+            background: linear-gradient(180deg, #fffef9 0%, #f4ebd9 100%);
+            border: 2.5px solid #5c3d28;
+            border-radius: 999px;
+            box-shadow: 0 3px 0 #3f2819, inset 0 1px 0 #ffffff;
+        }
+        .rs-street-dock {
+            background: linear-gradient(180deg, #fdf6e7 0%, #ebd8b7 100%);
+            border: 3px solid #5c3d28;
+            border-radius: 22px;
+            box-shadow: 0 6px 18px rgba(0,0,0,0.42), inset 0 2px 0 #ffffff;
+        }
+
+        /* 精緻和紙金邊膠囊 */
+        .washi-hud-pill {
+            background:
+                radial-gradient(circle at 20% 20%, rgba(255, 255, 255, 0.95), transparent 70%),
+                linear-gradient(180deg, rgba(255, 251, 242, 0.97) 0%, rgba(245, 232, 208, 0.96) 100%);
+            backdrop-filter: blur(12px);
+            border: 2.5px solid #6b422d;
+            border-radius: 999px;
+            box-shadow:
+                0 3.5px 0 #4a2b1c,
+                0 8px 16px rgba(64, 38, 24, 0.18),
+                inset 0 1.5px 0 #ffffff,
+                inset 0 0 0 1.5px rgba(226, 183, 108, 0.45);
+            display: inline-flex;
+            align-items: center;
+            white-space: nowrap;
+        }
+
+        /* 漆器金蒔繪和風按鈕 */
+        .washi-square-btn {
+            min-width: 54px;
+            height: 54px;
+            padding: 4px 6px;
+            background:
+                radial-gradient(circle at 50% 0%, rgba(255, 255, 255, 0.92), transparent 65%),
+                linear-gradient(180deg, #fffdf8 0%, #f2dfc0 100%);
+            border: 2.5px solid #6b422d;
+            border-radius: 17px;
+            box-shadow:
+                0 4px 0 #4a2b1c,
+                0 8px 14px rgba(55, 30, 16, 0.2),
+                inset 0 1.5px 0 #ffffff,
+                inset 0 0 0 1.5px rgba(224, 182, 110, 0.42);
+            display: inline-flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            position: relative;
+            cursor: pointer;
+            text-decoration: none;
+            color: #452b20;
+            transition: transform 0.16s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.16s ease, background 0.16s ease;
+        }
+        .washi-square-btn:hover {
+            transform: translateY(-2.5px);
+            background: linear-gradient(180deg, #ffffff 0%, #f9ebd2 100%);
+            box-shadow:
+                0 5.5px 0 #4a2b1c,
+                0 10px 18px rgba(55, 30, 16, 0.24),
+                inset 0 1.5px 0 #ffffff,
+                inset 0 0 0 1.5px rgba(235, 192, 112, 0.65);
+        }
+        .washi-square-btn:active {
+            transform: translateY(2px);
+            box-shadow: 0 1.5px 0 #4a2b1c;
+        }
+        .washi-square-btn.active-tool {
+            background:
+                radial-gradient(circle at 50% 10%, rgba(255, 252, 224, 0.95), transparent 60%),
+                linear-gradient(180deg, #ffe788 0%, #f2b438 100%);
+            transform: translateY(-3px);
+            border-color: #5c3522;
+            box-shadow:
+                0 5.5px 0 #4a2b1c,
+                0 0 18px rgba(245, 188, 66, 0.62),
+                inset 0 1.5px 0 #fffbe6;
+        }
+
+        .washi-badge {
+            position: absolute;
+            top: -6px;
+            right: -6px;
+            min-width: 20px;
+            height: 20px;
+            padding: 0 5px;
+            border-radius: 999px;
+            background: linear-gradient(180deg, #f25c69 0%, #c93442 100%);
+            border: 2px solid #fff9f0;
+            box-shadow: 0 2.5px 6px rgba(140, 24, 34, 0.45);
+            color: #fff;
+            font-size: 11px;
+            font-weight: 900;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+
+        /* 繪馬和紙彈窗 */
+        .shrine-modal-card {
+            background:
+                radial-gradient(circle at 50% 0%, rgba(255, 255, 255, 0.95), transparent 60%),
+                linear-gradient(180deg, #fffdf8 0%, #f6ead4 100%);
+            border: 3.5px solid #6b422d;
+            border-radius: 28px;
+            box-shadow:
+                0 8px 0 #4a2b1c,
+                0 26px 52px rgba(20, 12, 8, 0.44),
+                inset 0 0 0 2px rgba(226, 184, 112, 0.42);
+        }
+
+        @keyframes floatGentle {
+            0%, 100% { transform: translateY(0px); }
+            50% { transform: translateY(-4px); }
+        }
+        .anim-float { animation: floatGentle 2.6s ease-in-out infinite; }
+
+        @keyframes lanternSwing {
+            0%, 100% { transform: rotate(-3deg); }
+            50% { transform: rotate(3deg); }
+        }
+        .anim-lantern { transform-origin: top center; animation: lanternSwing 3.4s ease-in-out infinite; }
+
+
+    
+        /* ==================== ⛩️ 日系神社戀愛風（參道茶屋 × 結緣神社）統一設計系統 ==================== */
+
+        :root {
+            --shrine-bg-main: #FCF7F2;
+            --shrine-surface-card: #FFFDFB;
+            --shrine-surface-soft: #F8EFEA;
+            --shrine-border-subtle: #E5D3CE;
+            --shrine-border-wood: #6E4E47;
+            --shrine-text-primary: #382826;
+            --shrine-text-secondary: #7A6563;
+            --shrine-accent-vermilion: #D94E4F;
+            --shrine-accent-vermilion-deep: #B8393A;
+            --shrine-accent-sakura: #E88A93;
+            --shrine-accent-moss: #5F8568;
+            --shrine-gold-lantern: #E6B450;
+            --shrine-shadow-soft: 0 6px 20px -4px rgba(56, 40, 38, 0.09), 0 2px 6px -1px rgba(217, 78, 79, 0.06);
+            --shrine-shadow-card: 0 3px 0 #DFC9C2, 0 8px 18px rgba(56, 40, 38, 0.08);
+            --shrine-transition: 180ms cubic-bezier(0.22, 1, 0.36, 1);
+        }
+
+        body {
+            font-family: "Noto Sans TC", -apple-system, BlinkMacSystemFont, "PingFang TC", sans-serif;
+            color: var(--shrine-text-primary);
+            background:
+                radial-gradient(circle at 50% 0%, rgba(232, 138, 147, 0.16) 0%, transparent 55%),
+                linear-gradient(180deg, #2D2021 0%, #1F1617 100%);
+        }
+
+        .font-jp-serif,
+        #cozyHouseModalTitle,
+        #farmBoardTitle,
+        #farmToastTitle {
+            font-family: "Noto Serif TC", "Noto Sans TC", serif;
+            letter-spacing: 0.03em;
+        }
+
+        .tabular-nums,
+        #farmCoinsText,
+        #farmExpText,
+        #farmFriendCountBadge {
+            font-variant-numeric: tabular-nums;
+        }
+
+        /* 主舞台容器：和紙米白 × 櫻霧光暈 × 參道暖燈 */
+        .shrine-garden-stage.rs-mode-active {
+            max-width: 1440px;
+            width: 100%;
+            background:
+                radial-gradient(circle at 18% 6%, rgba(232, 138, 147, 0.24) 0%, transparent 44%),
+                radial-gradient(circle at 84% 10%, rgba(230, 180, 80, 0.16) 0%, transparent 42%),
+                linear-gradient(180deg, #FCF7F2 0%, #F9EFE8 55%, #F5E7DF 100%) !important;
+            border-left: 2px solid var(--shrine-border-subtle) !important;
+            border-right: 2px solid var(--shrine-border-subtle) !important;
+            box-shadow: 0 0 64px rgba(31, 22, 23, 0.55), inset 0 1px 0 rgba(255, 253, 251, 0.9) !important;
+            padding-bottom: 96px;
+        }
+
+        /* 頂部 HUD 膠囊與正方形御守按鈕 */
+        .washi-hud-pill,
+        .rs-hud-pill {
+            background: linear-gradient(180deg, var(--shrine-surface-card) 0%, var(--shrine-surface-soft) 100%) !important;
+            border: 1.5px solid var(--shrine-border-subtle) !important;
+            border-radius: 999px !important;
+            box-shadow: 0 2px 8px rgba(56, 40, 38, 0.07), inset 0 1px 0 #FFFFFF !important;
+            color: var(--shrine-text-primary) !important;
+        }
+
+        .washi-square-btn {
+            background: linear-gradient(180deg, var(--shrine-surface-card) 0%, var(--shrine-surface-soft) 100%) !important;
+            border: 1.5px solid var(--shrine-border-subtle) !important;
+            box-shadow: 0 2px 0 #DFC9C2, 0 4px 10px rgba(56, 40, 38, 0.07) !important;
+            color: var(--shrine-text-primary) !important;
+            transition: transform var(--shrine-transition), box-shadow var(--shrine-transition), border-color var(--shrine-transition) !important;
+        }
+        .washi-square-btn:hover {
+            transform: translateY(-1.5px);
+            border-color: var(--shrine-accent-sakura) !important;
+            box-shadow: 0 4px 0 #DFC9C2, 0 8px 16px rgba(217, 78, 79, 0.12) !important;
+        }
+        .washi-square-btn:active {
+            transform: translateY(1px);
+            box-shadow: 0 1px 0 #DFC9C2 !important;
+        }
+
+        /* 繪馬／和紙籤卡面板（底部好友街道列與抽屜面板） */
+        .rs-street-dock,
+        .shrine-modal-card {
+            background: linear-gradient(180deg, var(--shrine-surface-card) 0%, var(--shrine-surface-soft) 100%) !important;
+            border: 1.5px solid var(--shrine-border-subtle) !important;
+            border-radius: 20px !important;
+            box-shadow: var(--shrine-shadow-card) !important;
+            color: var(--shrine-text-primary) !important;
+        }
+
+        /* 朱紅落款印章元件 */
+        .shrine-hanko-seal {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            padding: 2px 6px;
+            border: 1.5px solid var(--shrine-accent-vermilion);
+            border-radius: 5px;
+            color: var(--shrine-accent-vermilion);
+            background: rgba(217, 78, 79, 0.06);
+            font-family: "Noto Serif TC", serif;
+            font-weight: 900;
+            font-size: 10px;
+            line-height: 1.1;
+            letter-spacing: 0.08em;
+            box-shadow: inset 0 0 0 0.5px rgba(217, 78, 79, 0.25);
+        }
+
+        /* 御守／木札互動按鈕動畫（150ms–220ms） */
+        .shrine-omamori-btn {
+            transition: transform var(--shrine-transition), box-shadow var(--shrine-transition), filter var(--shrine-transition), background-color var(--shrine-transition);
+        }
+        .shrine-omamori-btn:hover {
+            transform: translateY(-1.5px);
+            filter: brightness(1.03);
+        }
+        .shrine-omamori-btn:active {
+            transform: translateY(1px);
+        }
+
+        /* 拍立得繪馬名片卡片 */
+        .shrine-ema-card {
+            background: var(--shrine-surface-card);
+            border: 1.5px solid var(--shrine-border-subtle);
+            border-radius: 14px;
+            box-shadow: 0 2px 0 #E5D3CE, 0 4px 10px rgba(56, 40, 38, 0.06);
+            transition: transform var(--shrine-transition), border-color var(--shrine-transition), box-shadow var(--shrine-transition);
+        }
+        .shrine-ema-card:hover {
+            transform: translateY(-2px);
+            border-color: var(--shrine-accent-sakura);
+            box-shadow: 0 4px 0 #DFC3BE, 0 8px 16px rgba(217, 78, 79, 0.12);
+        }
+        .shrine-ema-card:active {
+            transform: translateY(1px);
+        }
+
+    
+        /* ==================== 🏮 上下視覺統一：日系繪馬木札 × 和紙卷軸 × 參道茶屋木欄 ==================== */
+        .shrine-stage-frame {
+            background:
+                radial-gradient(circle at 50% 18%, rgba(255, 241, 224, 0.96) 0%, rgba(248, 226, 218, 0.85) 55%, rgba(235, 223, 212, 0.92) 100%);
+            border: 2.5px solid #8C5A3C;
+            border-radius: 26px;
+            box-shadow: 0 6px 0 #73472E, 0 14px 32px rgba(56, 40, 38, 0.16), inset 0 1px 0 #FFFDFB;
+        }
+
+        .shrine-wooden-header {
+            background: linear-gradient(180deg, #FFFDFB 0%, #F8EFEA 100%);
+            border-bottom: 2px solid #D9C3B8;
+        }
+
+        /* 和紙卷軸抽屜（菜譜研發 / 家具商店 / 空間擺設 / 團隊切換） */
+        .shrine-washi-scroll {
+            background:
+                radial-gradient(circle at top right, rgba(232, 138, 147, 0.12), transparent 50%),
+                linear-gradient(180deg, #FFFDFB 0%, #F8EFEA 100%) !important;
+            border: 2px solid #8C5A3C !important;
+            border-radius: 20px !important;
+            box-shadow: 0 4px 0 #73472E, 0 10px 22px rgba(56, 40, 38, 0.11), inset 0 0 0 2px #F5E7DF !important;
+        }
+
+        /* 五角形神社繪馬木牌名片（參道鄰居名冊） */
+        .shrine-ema-plaque {
+            position: relative;
+            background: linear-gradient(180deg, #FFFDFB 0%, #F9EFE6 65%, #F2E2D4 100%);
+            border: 2px solid #8C5A3C;
+            border-radius: 14px 14px 12px 12px;
+            clip-path: polygon(50% 0%, 100% 13%, 100% 100%, 0% 100%, 0% 13%);
+            padding-top: 18px;
+            box-shadow: 0 3px 0 #73472E, 0 6px 12px rgba(56, 40, 38, 0.10);
+            transition: transform 180ms cubic-bezier(0.22, 1, 0.36, 1), filter 180ms ease;
+        }
+        .shrine-ema-plaque:hover {
+            transform: translateY(-2.5px);
+            filter: brightness(1.02);
+        }
+        .shrine-ema-plaque:active {
+            transform: translateY(1px);
+        }
+
+        /* 御膳木札料理卡片 */
+        .shrine-recipe-plaque {
+            background: linear-gradient(180deg, #FFFDFB 0%, #FBF3EC 100%);
+            border: 1.5px solid #C9AD9E;
+            border-radius: 16px;
+            box-shadow: 0 2.5px 0 #D8C0B4, inset 0 1px 0 #FFFFFF;
+            transition: transform 180ms cubic-bezier(0.22, 1, 0.36, 1), border-color 180ms ease;
+        }
+        .shrine-recipe-plaque:hover {
+            transform: translateY(-1.5px);
+            border-color: #D94E4F;
+        }
+
+        /* 御守木札工具按鈕 */
+        .shrine-wood-tab-btn {
+            background: linear-gradient(180deg, #FFFDFB 0%, #F5E8DF 100%);
+            border: 1.5px solid #8C5A3C;
+            border-radius: 14px;
+            box-shadow: 0 2.5px 0 #73472E, inset 0 1px 0 #FFFFFF;
+            color: #382826;
+            transition: transform 180ms cubic-bezier(0.22, 1, 0.36, 1), background 180ms ease;
+        }
+        .shrine-wood-tab-btn:hover {
+            transform: translateY(-1.5px);
+            background: linear-gradient(180deg, #FFF9F2 0%, #FBE4E6 100%);
+            border-color: #D94E4F;
+        }
+        .shrine-wood-tab-btn:active {
+            transform: translateY(1px);
+            box-shadow: 0 1px 0 #73472E;
+        }
+        .shrine-wood-tab-btn.is-active {
+            background: linear-gradient(180deg, #E85D5E 0%, #D94E4F 100%);
+            border-color: #73472E;
+            color: #FFFDFB;
+        }
+
+    
+        @keyframes rsFloatUpFade {
+            0% { opacity: 0; transform: translateY(6px) scale(0.92); }
+            20% { opacity: 1; transform: translateY(0px) scale(1); }
+            85% { opacity: 1; transform: translateY(-10px) scale(1); }
+            100% { opacity: 0; transform: translateY(-18px) scale(0.95); }
+        }
+        .rs-coin-popup {
+            animation: rsFloatUpFade 1.8s ease-out forwards;
+            pointer-events: none;
+        }
+
+    </style>
+    <script>
+        (function(){
+            try {
+                var raw = localStorage.getItem('yuelao_system_batch');
+                if (raw && JSON.parse(raw).siteMaintenance === true) {
+                    document.documentElement.style.overflow = 'hidden';
+                }
+            } catch(e) {}
+        })();
+    </script>
+</head>
+<body>
+    <div class="shrine-garden-stage rs-mode-active pt-24 sm:pt-24">
+        <!-- ==================== 冷啟動載入遮罩 ==================== -->
+        <div id="farmInitLoadingMask" class="fixed inset-0 z-50 bg-gradient-to-b from-[#fde9ee] to-[#f6dce3] backdrop-blur-xs flex flex-col items-center justify-center p-6 text-center space-y-3">
+            <div class="text-5xl anim-float">⛩️</div>
+            <div class="font-jp-serif font-black text-base text-[#8f4452] tracking-wider">正在推開參道暖簾進入結緣茶屋...</div>
+            <div class="text-xs font-bold text-[#6e503b]">載入茶屋爐台與街坊客席中 🏮</div>
+        </div>
+
+
+        <!-- ==================== 頂部 HUD 列 ==================== -->
+        <header class="fixed top-0 left-0 right-0 z-40 max-w-[1440px] mx-auto px-2.5 sm:px-4 pt-2 pb-1.5 bg-[#FCF7F2]/96 backdrop-blur-md border-b-2 border-[#D9C3B8] shadow-[0_4px_14px_rgba(56,40,38,0.10)] space-y-1.5">
+            <!-- 第一排：資金・等級・導覽 -->
+            <div class="flex items-center justify-between gap-1.5">
+                <div class="flex items-center gap-1.5 min-w-0">
+                    <div class="washi-hud-pill px-2 py-0.5 gap-1 shrink-0" title="茶屋資金">
+                        <svg width="16" height="16" viewBox="0 0 28 28" class="shrink-0">
+                            <defs>
+                                <radialGradient id="kobanGold" cx="35%" cy="30%" r="70%">
+                                    <stop offset="0%" stop-color="#fff4b8"/>
+                                    <stop offset="55%" stop-color="#ffd24c"/>
+                                    <stop offset="100%" stop-color="#e39d25"/>
+                                </radialGradient>
+                            </defs>
+                            <circle cx="14" cy="14" r="11.5" fill="url(#kobanGold)" stroke="#593a28" stroke-width="2.4"/>
+                            <rect x="11.3" y="11.3" width="5.4" height="5.4" rx="1" fill="#fff9e2" stroke="#593a28" stroke-width="1.6"/>
+                        </svg>
+                        <span id="teahouseCoinsText" class="font-black text-xs sm:text-sm text-[#452b20] tabular-nums">250</span>
+                    </div>
+
+                    <div class="washi-hud-pill px-2 py-0.5 gap-1.5 min-w-0" title="茶屋等級與經驗">
+                        <span id="teahouseLevelBadge" class="text-[10.5px] px-1.5 py-0.2 rounded-full bg-gradient-to-b from-[#E85D5E] to-[#D94E4F] border border-[#593a28] text-white font-black shrink-0">Lv.1</span>
+                        <div class="w-12 sm:w-20 h-2 rounded-full bg-[#e2cfb0] border border-[#593a28] overflow-hidden shrink-0">
+                            <div id="teahouseExpBar" class="h-full bg-gradient-to-r from-[#E88A93] via-[#D94E4F] to-[#B8393A] transition-all duration-300" style="width: 0%"></div>
+                        </div>
+                        <span id="teahouseExpText" class="text-[10px] font-extrabold text-[#6b422d] tabular-nums truncate">0/450</span>
+                    </div>
+                </div>
+
+                <!-- 右上：單一「前往」下拉選單（點擊後展開僅 2 選項：🌸御花園 / ⛩️主頁） -->
+                <div class="relative shrink-0" id="rsGoNavDropdownWrap">
+                    <button type="button" id="rsGoNavToggleBtn"
+                        onclick="(function(e){ e.stopPropagation(); const m = document.getElementById('rsGoNavMenu'); if (m) m.classList.toggle('hidden'); })(event)"
+                        class="shrine-wood-tab-btn px-2.5 py-1 flex items-center gap-1 text-[11px] font-black text-[#452b20]">
+                        <span>🧭 前往</span><span class="text-[9px] text-[#8C5A3C]">▾</span>
+                    </button>
+                    <div id="rsGoNavMenu"
+                        class="hidden absolute right-0 mt-1.5 w-32 rounded-2xl bg-[#FFFDFB] border-2 border-[#8C5A3C] shadow-[0_6px_18px_rgba(56,40,38,0.2)] p-1 space-y-1 z-50">
+                        <button type="button" id="openCozyHouseHudBtn"
+                            onclick="document.getElementById('rsGoNavMenu')?.classList.add('hidden'); rsNavigateWithPlayerSession('index.html')"
+                            class="w-full px-2.5 py-1.5 rounded-xl hover:bg-[#FBE4E6] flex items-center gap-1.5 text-xs font-black text-[#382826] text-left transition">
+                            <span>🌸</span><span id="rsSwitchViewLabel">御花園</span>
+                        </button>
+                        <a href="../index.html"
+                            onclick="(function(e){ document.getElementById('rsGoNavMenu')?.classList.add('hidden'); const pid = String((window.farmState && window.farmState.playerId) || '').trim(); if (pid && pid !== '__GUEST_VIEWER__') { e.preventDefault(); try { window.name = JSON.stringify({ yuelao_farm_handoff_pid: pid, ts: Date.now() }); } catch(err){} window.location.href = '../index.html?pid=' + encodeURIComponent(pid); } })(event)"
+                            class="w-full px-2.5 py-1.5 rounded-xl hover:bg-[#FBE4E6] flex items-center gap-1.5 text-xs font-black text-[#382826] text-left transition">
+                            <span>⛩️</span><span>主頁</span>
+                        </a>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 第二排：營業狀態＋核心控制列（合在一起置頂不遮擋） -->
+            <div id="rsTopControlDock" class="pt-1 border-t border-[#E5D3CE]"></div>
+        </header>
+
+        <!-- 浮動和紙通知 -->
+        <div id="farmToastBox" class="hidden fixed top-20 left-1/2 -translate-x-1/2 z-50 shrine-modal-card px-5 py-3.5 max-w-md w-[92vw]">
+            <div class="flex items-start justify-between gap-3">
+                <div>
+                    <h4 id="farmToastTitle" class="text-sm font-black text-[#8f4452]">🌸 御花園手札</h4>
+                    <p id="farmToastBody" class="text-xs text-[#5a3e2b] mt-1 leading-relaxed whitespace-pre-line font-bold"></p>
+                </div>
+                <button type="button" onclick="closeFarmToast()" class="text-[#8c6d53] hover:text-[#4a3228] font-black text-base">✕</button>
+            </div>
+        </div>
+
+        <!-- ==================== 未登入：日系神社繪馬登入視窗 ==================== -->
+        <section id="farmLoginSection" class="hidden relative z-10 max-w-md mx-auto mt-10 px-4">
+            <div class="shrine-modal-card overflow-hidden">
+                <div class="bg-gradient-to-r from-[#ffe6ec] via-[#fff2e2] to-[#ffe6ec] border-b-3 border-[#6b4430] px-5 py-4 text-center">
+                    <h2 class="text-lg font-jp-serif font-black tracking-wider text-[#8f4452]">⛩️ 月老御花園・結緣庭園</h2>
+                </div>
+                <div class="p-6 text-center space-y-4">
+                    <svg width="110" height="96" viewBox="0 0 120 105" class="mx-auto anim-float">
+                        <ellipse cx="60" cy="94" rx="34" ry="7" fill="rgba(74,50,40,0.18)"/>
+                        <path d="M34 42 L28 16 L48 30 Z" fill="#f3a858" stroke="#593a28" stroke-width="3" stroke-linejoin="round"/>
+                        <path d="M86 42 L92 16 L72 30 Z" fill="#f3a858" stroke="#593a28" stroke-width="3" stroke-linejoin="round"/>
+                        <path d="M36 37 L33 23 L44 31 Z" fill="#ffd6e0"/>
+                        <path d="M84 37 L87 23 L76 31 Z" fill="#ffd6e0"/>
+                        <ellipse cx="60" cy="56" rx="32" ry="27" fill="#f7be72" stroke="#593a28" stroke-width="3"/>
+                        <circle cx="60" cy="36" r="5" fill="#ff758f" stroke="#593a28" stroke-width="2"/>
+                        <circle cx="48" cy="54" r="3.2" fill="#4a3228"/>
+                        <circle cx="72" cy="54" r="3.2" fill="#4a3228"/>
+                        <circle cx="47" cy="53" r="1.1" fill="#fff"/>
+                        <circle cx="71" cy="53" r="1.1" fill="#fff"/>
+                        <path d="M56 61 Q60 65 64 61" fill="none" stroke="#4a3228" stroke-width="2.6" stroke-linecap="round"/>
+                        <ellipse cx="40" cy="60" rx="5" ry="2.8" fill="#ff8fa3" opacity="0.75"/>
+                        <ellipse cx="80" cy="60" rx="5" ry="2.8" fill="#ff8fa3" opacity="0.75"/>
+                    </svg>
+                    <p class="text-xs text-[#5a3e2b] font-bold leading-relaxed">
+                        輸入你在「月老牽線計畫」的 <strong>5 碼專屬通行碼</strong> 或 <strong>玩家 ID</strong>，<br>
+                        即可推開朱紅鳥居進入你的專屬櫻花庭園！
+                    </p>
+                    <input type="text" id="farmLoginCodeInput" maxlength="10" oninput="this.value = this.value.toUpperCase()"
+                        placeholder="輸入 5 碼通行碼（例：K8M2P）或玩家 ID"
+                        class="w-full px-4 py-3 rounded-2xl border-3 border-[#6b4430] bg-white text-center font-mono font-black text-base tracking-widest text-[#4a3228] outline-none">
+                    <button type="button" id="farmLoginSubmitBtn" onclick="loginFarmByCodeOrId()"
+                        class="w-full py-3 rounded-2xl bg-gradient-to-b from-[#ff9eb5] to-[#e06883] border-3 border-[#6b4430] shadow-[0_4px_0_#4d2f20] text-white font-black text-sm tracking-wider">
+                        🌸 推開朱紅鳥居進入庭園
+                    </button>
+                    <button type="button" onclick="enterFarmAsReadOnlyGuest()"
+                        class="w-full py-2.5 rounded-2xl bg-[#fffdf8] hover:bg-[#fff4d4] border-2.5 border-[#6b4430] text-[#5a3e2b] font-black text-xs tracking-wider">
+                        👀 純訪客參觀（隨機觀賞排行榜前 5 名庭園）
+                    </button>
+                    <p id="farmLoginErrorMsg" class="hidden text-xs text-rose-600 font-bold"></p>
+                </div>
+            </div>
+        </section>
+
+        <!-- ==================== 已登入：Restaurant Streets 主舞台 ＋ 可切換御花園 ==================== -->
+        <main id="farmMainSection" class="hidden relative z-10 space-y-2">
+            <!-- 🍽️ Restaurant Streets 2.5D 等距美食街主舞台（預設直接顯示，完整復刻圖片畫風與玩法） -->
+            <div id="restaurantStreetsMainStage" class="w-full px-1.5 sm:px-3 pt-1 space-y-2.5"></div>
+
+
+        </main>
+
+    </div>
+
+
+
+    <!-- ==================== 🌙 閒置 2 分鐘零流量省電休眠遮罩 ==================== -->
+    <div id="farmIdleSleepMask" onclick="wakeFarmFromSleepMode(event)"
+        class="hidden fixed inset-0 z-[90] bg-[#2a1b14]/75 backdrop-blur-xs items-center justify-center p-4 cursor-pointer select-none">
+        <div class="shrine-modal-card max-w-sm w-full p-6 text-center space-y-3 border-3 border-[#6b4430] bg-[#fffaf0] shadow-2xl"
+            onclick="wakeFarmFromSleepMode(event)">
+            <div class="text-4xl animate-bounce">🌙</div>
+            <h3 class="font-jp-serif font-black text-lg text-[#5a3e2b]">御花園已進入省電休眠模式</h3>
+            <p class="text-xs font-bold text-[#785c46] leading-relaxed">
+                偵測到你已離開超過 2 分鐘，目前已暫停所有背景資料同步以節省流量（0 流量消耗）。
+            </p>
+            <button type="button" onclick="wakeFarmFromSleepMode(event)"
+                class="w-full py-2.5 px-4 rounded-xl bg-gradient-to-b from-[#ffe27a] to-[#f4c44e] hover:opacity-95 border-2 border-[#593a28] text-sm font-black text-[#4a3228] shadow-2xs">
+                ✨ 點擊任意處喚醒庭園
+            </button>
+        </div>
+    </div>
+
+    <script src="../shared/auth.js?v=20261130jp28"></script>
+    <!-- 御花園細粒度模組化載入（核心連線／花盆好友／守護寵物／同心花盆／小牧場／寵物賽跑／地端模擬賽） -->
+    <script src="farm-core.js?v=20261211maint1"></script>
+    <script src="farm-house.js?v=20261210teahouse31"></script>
+
+    <!-- ==================== 彈窗：結緣茶屋新手操作教學 ==================== -->
+    <div id="teahouseTutorialModal" onclick="if(event.target===this) closeModalPanel('teahouseTutorialModal')" class="hidden fixed inset-0 bg-black/55 backdrop-blur-xs z-50 flex items-center justify-center p-3 sm:p-5">
+        <div class="shrine-modal-card max-w-lg w-full overflow-hidden">
+            <div class="bg-gradient-to-r from-[#ffe6ec] to-[#f8e7c8] border-b-2 border-[#8C5A3C] px-4 py-3 flex items-center justify-between">
+                <h3 class="font-jp-serif font-black text-base text-[#382826]">📖 結緣茶屋・新手經營教學</h3>
+                <button type="button" onclick="closeModalPanel('teahouseTutorialModal')" class="text-[#5a3e2b] hover:text-black font-black text-lg">✕</button>
+            </div>
+            <div class="p-4 space-y-2.5 max-h-[75vh] overflow-y-auto text-xs text-[#382826] leading-relaxed">
+                <div class="p-2.5 rounded-xl bg-[#FFFDFB] border border-[#E5D3CE]">
+                    <div class="font-black text-[#D94E4F]">1️⃣ 進貨補倉、研發與售價調整（貨）</div>
+                    <p class="mt-0.5 text-[#5a3e2b]">點擊下方 <strong>「📦 進貨定價」</strong> 可補充各道料理庫存、累積出餐熟練度升級（最高 Lv.10 永久提高售價），並使用「- / +」調整單品售價後點擊左側「保存」生效；頂部 <strong>「貨」</strong> 顯示目前可供應總份數，庫存為 0 時客人將無法點餐。</p>
+                </div>
+                <div class="p-2.5 rounded-xl bg-[#FFFDFB] border border-[#E5D3CE]">
+                    <div class="font-black text-[#D94E4F]">2️⃣ 營業動線：入座點餐 → 烹飪出餐 → 收營與擦桌</div>
+                    <p class="mt-0.5 text-[#5a3e2b]">客人入座（頂部顯示 <strong>「人／總座位」</strong>）點餐後，<strong>內場主廚</strong>烹飪並放上送餐區，<strong>外場接待</strong>自動端菜上桌。用餐結束後請點擊置頂列 <strong>「收營+$」</strong> 領取營業額，並點擊 <strong>「🧹擦桌」</strong> 清理空盤以維持整潔度（<strong>「潔」</strong>）。</p>
+                </div>
+                <div class="p-2.5 rounded-xl bg-[#FFFDFB] border border-[#E5D3CE]">
+                    <div class="font-black text-[#D94E4F]">3️⃣ 商店採購、設備升級與店面擴建</div>
+                    <p class="mt-0.5 text-[#5a3e2b]">點擊下方 <strong>「🛒 商店」</strong> 可購買爐台、餐桌、出餐台與造景，或擴建店面規模（最大 20×20）；營業期間可隨時開啟商店購買擺設，或直接點選場上設備進行移動位置、旋轉方向與升級效率。</p>
+                </div>
+                <div class="p-2.5 rounded-xl bg-[#FFFDFB] border border-[#E5D3CE]">
+                    <div class="font-black text-[#D94E4F]">4️⃣ 員工編制與體力補給（廚⚡ / 侍⚡）</div>
+                    <p class="mt-0.5 text-[#5a3e2b]">工作會消耗內外場員工體力，體力歸零時作業速度將大幅下降。點擊下方 <strong>「⏰ 員工」</strong> 可購買 <strong>元氣咖哩／花見糰子／飯糰便當／御膳大餐</strong> 恢復體力，或解鎖更多主廚與接待人員。若持續無人進店，店名旁會顯示 <strong>「⚠️」</strong> 提示缺貨或定價過高原因。</p>
+                </div>
+                <div class="p-2.5 rounded-xl bg-[#FFFDFB] border border-[#E5D3CE]">
+                    <div class="font-black text-[#D94E4F]">5️⃣ 特色事件與街坊串門互動</div>
+                    <p class="mt-0.5 text-[#5a3e2b]">營業期間會隨機出現 <strong>🪶 神秘美食評論家</strong>（每日 08:30～22:30 隨機排定 1～5 次、每次 1 位且登場後 1 小時內不會重複出現；依整潔度、出餐速度與定價性價比嚴格評鑑，獲得好評立即享 1 小時星級推薦加成）、<strong>🚩 尖峰團客包場</strong>（全員同點同餐完成獲大額紅包）與 <strong>🐾 招財貓／狸貓店長</strong>（點擊撫摸拿紅包、回滿整潔度或補體力）。拜訪街坊門店時，可幫對方 <strong>⚡ 加體力 (+50%)</strong> 或以 2 倍價格請對方員工吃飯。</p>
+                </div>
+                <div class="p-2.5 rounded-xl bg-[#FFFDFB] border border-[#E5D3CE]">
+                    <div class="font-black text-[#D94E4F]">6️⃣ 每日收益報表（00:00 ~ 23:59）</div>
+                    <p class="mt-0.5 text-[#5a3e2b]">點擊置頂列 <strong>「📊報表」</strong> 可隨時檢視昨日 00:00 ~ 23:59 的營收、食材成本、店租與淨利明細。</p>
+                </div>
+                <button type="button" onclick="closeModalPanel('teahouseTutorialModal')"
+                    class="w-full py-2.5 rounded-xl bg-gradient-to-b from-[#E85D5E] to-[#D94E4F] border border-[#73472E] text-white font-black text-xs shadow-xs">
+                    ✨ 開始經營茶屋！
+                </button>
+            </div>
+        </div>
+    </div>
+    <script>
+        document.addEventListener('click', function(e) {
+            const wrap = document.getElementById('rsGoNavDropdownWrap');
+            const menu = document.getElementById('rsGoNavMenu');
+            if (wrap && menu && !wrap.contains(e.target)) {
+                menu.classList.add('hidden');
+            }
+        });
+    </script>
+</body>
+</html>

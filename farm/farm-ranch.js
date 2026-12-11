@@ -1287,22 +1287,21 @@ function checkAndPromptChickenExpiration(forceOpen = false, specificChickenId = 
     const safeChkId = escapeHtml(String(expiredChk.id));
 
     bodyEl.innerHTML = `
-        <div class="flex justify-center">${getChickenMiniSvg(false, true, 72, expiredChk.color, isGold)}</div>
+        <div class="flex justify-center">${getChickenMiniSvg(false, true, 64, expiredChk.color, isGold)}</div>
         <p class="text-xs sm:text-sm text-[#4a3228] font-extrabold leading-relaxed">
-            你的${speciesText}「<strong>${escapeHtml(expiredChk.name)}</strong>」7 天飼養時間已經到了！<br>
-            是否要復活並繼續讓牠留在後山小牧場生蛋？
+            ${speciesText}「<strong>${escapeHtml(expiredChk.name)}</strong>」已到期，是否復活？
         </p>
-        <p class="text-[11px] font-bold text-[#6e503b] bg-[#f5e7cc] px-3 py-2 rounded-xl border border-[#6b4430]">
-            🪙 選擇「是」將花費 <strong>${renewCost.toLocaleString()} 金幣</strong> 復活並延續 <strong>7 天</strong>（目前持有 ${curCoins.toLocaleString()} 金幣）
-        </p>
-        <div class="grid grid-cols-2 gap-2.5 pt-1">
+        <div class="text-[11px] font-bold text-[#6e503b] bg-[#f5e7cc] px-3 py-1.5 rounded-xl border border-[#6b4430] tabular-nums">
+            🪙 持有：${curCoins.toLocaleString()} 金幣
+        </div>
+        <div class="grid grid-cols-2 gap-2 pt-0.5">
             <button type="button" onclick="respondChickenSevenDayRenewal(false, '${safeChkId}')"
-                class="py-2.5 px-3 rounded-2xl bg-[#f5e6c8] hover:bg-[#efe0c2] border-2.5 border-[#6b4430] text-xs font-black text-[#5a3e2b]">
-                否（讓牠離開）
+                class="py-2 px-2.5 rounded-xl bg-[#f5e6c8] hover:bg-[#efe0c2] border-2 border-[#6b4430] text-xs font-black text-[#5a3e2b]">
+                否（離開）
             </button>
             <button type="button" onclick="respondChickenSevenDayRenewal(true, '${safeChkId}')"
-                class="py-2.5 px-3 rounded-2xl bg-gradient-to-b from-[#ff9eb5] to-[#e06883] border-2.5 border-[#593a28] text-xs font-black text-white shadow-xs">
-                💖 是（花 ${renewCost.toLocaleString()} 復活 7 天）
+                class="py-2 px-2.5 rounded-xl bg-gradient-to-b from-[#ff9eb5] to-[#e06883] border-2 border-[#593a28] text-xs font-black text-white shadow-xs whitespace-nowrap">
+                💖 復活（${renewCost.toLocaleString()}金幣/7天）
             </button>
         </div>
     `;
@@ -1636,7 +1635,7 @@ window.feedRanchChicken = feedRanchChicken;
 window.collectChickenEgg = collectChickenEgg;
 window.openGardenBagModal = openGardenBagModal;
 
-// ==================== 📜 每日牧場收蛋委託任務（雞舍下方・每日隨機 1～5 顆新鮮雞蛋 或 10% 機率 1 顆黃金蛋） ====================
+// ==================== 📜 每日牧場收蛋委託任務（雞舍下方・每日隨機 3～10 顆新鮮雞蛋 或 10% 機率 1 顆黃金蛋） ====================
 const EGG_QUEST_BUFF_DURATION_MS = 2 * 24 * 60 * 60 * 1000; // 黃金蛋任務額外獎勵：2 天採花金幣 +5% 加成
 let _lastEggQuestStructSig = '';
 let _isSubmittingEggQuest = false;
@@ -1650,18 +1649,18 @@ function getOrInitTodayEggQuest(farmDoc, persistIfGenerated = true) {
         return {
             date: today,
             type: cur.type === 'golden' ? 'golden' : 'normal',
-            reqCount: cur.type === 'golden' ? 1 : Math.max(1, Math.min(5, Math.floor(Number(cur.reqCount) || 1))),
+            reqCount: cur.type === 'golden' ? 1 : Math.max(3, Math.min(10, Math.floor(Number(cur.reqCount) || 3))),
             completed: Boolean(cur.completed),
             claimedAt: Number(cur.claimedAt || 0)
         };
     }
 
-    // 每日首次開啟時抽出今日委託：10% 機率為「繳交 1 顆黃金蛋」，90% 機率為「繳交 1～5 顆新鮮雞蛋」
+    // 每日首次開啟時抽出今日委託：10% 機率為「繳交 1 顆黃金蛋」，90% 機率為「繳交 3～10 顆新鮮雞蛋」
     const isGoldenQuest = Math.random() < 0.10;
     const nextQuest = {
         date: today,
         type: isGoldenQuest ? 'golden' : 'normal',
-        reqCount: isGoldenQuest ? 1 : (1 + Math.floor(Math.random() * 5)),
+        reqCount: isGoldenQuest ? 1 : (3 + Math.floor(Math.random() * 8)),
         completed: false,
         claimedAt: 0
     };
@@ -1692,13 +1691,18 @@ function getEggQuestRewardPreview(quest) {
             summaryText: '🪙 350 金幣 ＋ ⭐ 25 EXP ＋ 🍖 1 份食物 ＋ ✨ 2天採花金幣 +5% 加成'
         };
     }
-    const n = Math.max(1, Math.min(5, Math.floor(Number(quest.reqCount) || 1)));
+    const n = Math.max(3, Math.min(10, Math.floor(Number(quest.reqCount) || 3)));
     const rewardTable = {
-        1: { coins: 60, exp: 8, snacks: 0 },
-        2: { coins: 120, exp: 12, snacks: 0 },
-        3: { coins: 180, exp: 16, snacks: 0 },
-        4: { coins: 240, exp: 20, snacks: 0 },
-        5: { coins: 300, exp: 25, snacks: 0 }
+        1:  { coins: 60,  exp: 8,  snacks: 0 },
+        2:  { coins: 120, exp: 12, snacks: 0 },
+        3:  { coins: 180, exp: 16, snacks: 0 },
+        4:  { coins: 240, exp: 20, snacks: 0 },
+        5:  { coins: 300, exp: 25, snacks: 0 },
+        6:  { coins: 360, exp: 30, snacks: 0 },
+        7:  { coins: 420, exp: 35, snacks: 0 },
+        8:  { coins: 480, exp: 40, snacks: 0 },
+        9:  { coins: 540, exp: 45, snacks: 0 },
+        10: { coins: 600, exp: 50, snacks: 0 }
     };
     const r = rewardTable[n] || rewardTable[1];
     const snackPart = r.snacks > 0 ? ` ＋ 🍖 ${r.snacks} 份食物` : '';
