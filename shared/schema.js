@@ -400,7 +400,7 @@ const FIELD_SECTIONS = [
         title: 'D. 讓對方更認識你',
         defaultPrivacy: 'open',
         fields: [
-            { key: 'oneSentence', label: '想對未來配對對象說的一句話或一個問題', type: 'text', required: false, alwaysOpen: true, placeholder: '一句話就好，不用想太久' },
+            { key: 'oneSentence', label: '配對後給對方的一句話', type: 'text', required: true, alwaysOpen: true, placeholder: '一句話就好，不用想太久' },
             { key: 'bio', label: '自我介紹', type: 'textarea', required: true, alwaysOpen: true, placeholder: '個性、平常在忙什麼、喜歡怎麼過週末' },
             { key: 'idealPartner', label: '稍微描述一下想像中伴侶的模樣吧！', type: 'textarea', required: false, defaultPrivacy: 'closed', placeholder: '例如：希望對方也喜歡貓、不考慮遠距...' },
             {
