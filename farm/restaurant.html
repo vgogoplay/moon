@@ -558,8 +558,8 @@
 
     <script src="../shared/auth.js?v=20261211moon2"></script>
     <!-- 御花園細粒度模組化載入（核心連線／花盆好友／守護寵物／同心花盆／小牧場／寵物賽跑／地端模擬賽） -->
-    <script src="farm-core.js?v=20261211farmfix3"></script>
-    <script src="farm-house.js?v=20261211teahouse48"></script>
+    <script src="farm-core.js?v=20261211farmfix4"></script>
+    <script src="farm-house.js?v=20261211teahouse53"></script>
 
     <!-- ==================== 彈窗：結緣茶屋新手操作教學 ==================== -->
     <div id="teahouseTutorialModal" onclick="if(event.target===this) closeModalPanel('teahouseTutorialModal')" class="hidden fixed inset-0 bg-black/55 backdrop-blur-xs z-50 flex items-center justify-center p-3 sm:p-5">
@@ -600,6 +600,20 @@
             </div>
         </div>
     </div>
+    <!-- ==================== 📐 彈窗：長壓調整家具／桌子位置（網格選位＋保存） ==================== -->
+    <div id="rsMoveEquipModal" onclick="if(event.target===this) closeRsMoveEquipModal()" class="hidden fixed inset-0 bg-black/55 backdrop-blur-xs z-[75] flex items-center justify-center p-3 sm:p-5">
+        <div class="shrine-modal-card max-w-lg w-full overflow-hidden flex flex-col max-h-[90vh]" onclick="event.stopPropagation()">
+            <div class="bg-gradient-to-r from-[#ffe6ec] via-[#fff5e4] to-[#f8e7c8] border-b-2 border-[#8C5A3C] px-4 py-3 flex items-center justify-between shrink-0">
+                <div>
+                    <h3 id="rsMoveEquipModalTitle" class="font-jp-serif font-black text-base text-[#382826]">📐 調整擺設位置</h3>
+                    <p id="rsMoveEquipModalSub" class="text-[11px] font-bold text-[#7A6563] mt-0.5">點擊下方可擺放的目標空格後，按「💾 保存新位置」即可生效</p>
+                </div>
+                <button type="button" onclick="closeRsMoveEquipModal()" ontouchend="event.preventDefault(); closeRsMoveEquipModal();" class="p-2 -m-1 text-[#5a3e2b] hover:text-black font-black text-lg leading-none">✕</button>
+            </div>
+            <div id="rsMoveEquipModalBody" class="p-3.5 sm:p-4 overflow-y-auto space-y-3 bg-[#FFFDFB]"></div>
+        </div>
+    </div>
+
     <!-- ==================== 🧭 前往選擇彈窗（御花園 / 主頁，與首頁／御花園統一樣式） ==================== -->
     <div id="rsGoNavModal" onclick="if(event.target===this) closeRsGoNavModal()" class="hidden fixed inset-0 bg-black/50 backdrop-blur-xs z-[80] flex items-center justify-center p-4">
         <div class="shrine-modal-card max-w-xs w-full overflow-hidden" onclick="event.stopPropagation()">

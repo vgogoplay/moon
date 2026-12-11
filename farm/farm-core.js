@@ -2169,6 +2169,15 @@ function normalizeFarmDoc(rawDoc, playerId, nickname) {
                 waiterEnergy: Math.max(0, Math.min(100, Math.floor(Number(rawS.waiterEnergy ?? 100)))),
                 unlockedChefs: Math.max(1, Math.min(3, Math.floor(Number(rawS.unlockedChefs ?? 1)))),
                 unlockedWaiters: Math.max(1, Math.min(3, Math.floor(Number(rawS.unlockedWaiters ?? 1)))),
+                staffMeals: (() => {
+                    const rm = (rawS.staffMeals && typeof rawS.staffMeals === 'object') ? rawS.staffMeals : {};
+                    return {
+                        chef_energy_meal: Math.max(0, Math.floor(Number(rm.chef_energy_meal || 0))),
+                        waiter_tea_snack: Math.max(0, Math.floor(Number(rm.waiter_tea_snack || 0))),
+                        onigiri_bento: Math.max(0, Math.floor(Number(rm.onigiri_bento || 0))),
+                        deluxe_feast: Math.max(0, Math.floor(Number(rm.deluxe_feast || 0)))
+                    };
+                })(),
                 popularity: Math.max(0, Math.floor(Number(rawS.popularity ?? 100))),
                 likesCount: Math.max(0, Math.floor(Number(rawS.likesCount ?? 1))),
                 cashNotes: Math.max(0, Math.floor(Number(rawS.cashNotes ?? 5))),
