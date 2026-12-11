@@ -2072,7 +2072,7 @@ function rsHydrateSimFromContext(ctx) {
                         if (typeof showFarmToast === 'function') {
                             showFarmToast(
                                 `🏮 離線營業結算（約 ${minsLabel} 分鐘）`,
-                                `期間共售出 ${estOrders} 份料理，累計營收 +$${offlineEarned} 已存入「收營+$」，記得點擊領取喔！`
+                                `期間共售出 ${estOrders} 份料理，累計營收 +$${offlineEarned} 已存入「老闆結帳+$」，記得點擊領取喔！`
                             );
                         }
                     }, 900);
@@ -4906,7 +4906,7 @@ function renderRestaurantStreetsMainStage() {
                     ${ctx.canEdit ? `
                         <button type="button" onclick="rsCollectCounterTips()"
                             class="shrine-omamori-btn px-2 py-0.5 rounded-full bg-gradient-to-b from-[#FFE699] to-[#E6B450] border border-[#8C5A3C] text-[11px] font-black text-[#382826] tabular-nums">
-                            收營+$<span id="rsCounterTipsValue">${rsRestaurantSim.pendingTipsCoins}</span>
+                            老闆結帳+$<span id="rsCounterTipsValue">${rsRestaurantSim.pendingTipsCoins}</span>
                         </button>
                         <button type="button" onclick="rsCleanAllDirtyTables()"
                             class="shrine-wood-tab-btn px-1.5 py-0.5 text-[11px] font-bold">
@@ -5123,9 +5123,9 @@ async function rsExpandGridSize(targetSize) {
 function rsGetInsufficientFundsHint() {
     const pendingTips = Math.max(0, Math.round(Number((typeof rsRestaurantSim !== 'undefined' && rsRestaurantSim.pendingTipsCoins) || 0)));
     if (pendingTips > 0) {
-        return `💡 櫃檯還有 $${pendingTips} 待領營業額，請點擊上方「收營+$${pendingTips}」領取資金！`;
+        return `💡 櫃檯還有 $${pendingTips} 待領營業額，請點擊上方「老闆結帳+$${pendingTips}」領取資金！`;
     }
-    return '💡 可點擊上方「收營」領取櫃檯營業額，或等待顧客結帳賺取茶屋資金！';
+    return '💡 可點擊上方「老闆結帳+$」領取櫃檯營業額，或等待顧客結帳賺取茶屋資金！';
 }
 
 async function rsUpgradeSelectedEquip() {
