@@ -2157,12 +2157,20 @@ function normalizeFarmDoc(rawDoc, playerId, nickname) {
                 coat: String((st && st.coat) || defObj.coat)
             });
             return {
+                visited: Boolean(rawS.visited),
                 shopName: String(rawS.shopName || '').trim(),
                 awningTheme: String(rawS.awningTheme || 'bistro_red').trim(),
                 interiorTheme: String(rawS.interiorTheme || 'warm_brick').trim(),
+                gridSize: Math.max(8, Math.min(20, Math.floor(Number(rawS.gridSize || 8)))),
+                coins: Math.max(0, Math.floor(Number(rawS.coins ?? 220))),
+                exp: Math.max(0, Math.floor(Number(rawS.exp ?? 0))),
                 stamina: Math.max(0, Math.min(100, Math.floor(Number(rawS.stamina ?? 100)))),
-                popularity: Math.max(0, Math.floor(Number(rawS.popularity ?? 120))),
-                likesCount: Math.max(0, Math.floor(Number(rawS.likesCount ?? 31))),
+                chefEnergy: Math.max(0, Math.min(100, Math.floor(Number(rawS.chefEnergy ?? 100)))),
+                waiterEnergy: Math.max(0, Math.min(100, Math.floor(Number(rawS.waiterEnergy ?? 100)))),
+                unlockedChefs: Math.max(1, Math.min(3, Math.floor(Number(rawS.unlockedChefs ?? 1)))),
+                unlockedWaiters: Math.max(1, Math.min(3, Math.floor(Number(rawS.unlockedWaiters ?? 1)))),
+                popularity: Math.max(0, Math.floor(Number(rawS.popularity ?? 100))),
+                likesCount: Math.max(0, Math.floor(Number(rawS.likesCount ?? 1))),
                 cashNotes: Math.max(0, Math.floor(Number(rawS.cashNotes ?? 5))),
                 activeViewMode: rawS.activeViewMode === 'garden' ? 'garden' : 'restaurant',
                 dishes: {
@@ -2176,8 +2184,20 @@ function normalizeFarmDoc(rawDoc, playerId, nickname) {
                     waiter1: normStaff(rawStaff.waiter1, { role: 'waiter', name: '服務生・阿哲', energy: 88, coat: '#2b2d42' }),
                     waiter2: normStaff(rawStaff.waiter2, { role: 'waiter', name: '外場・晴晴', energy: 85, coat: '#e06883' })
                 },
-                layoutItems: cleanLayout,
+                layoutItems: (rawLayout && rawLayout.length > 0 ? rawLayout : defaultLayout)
+                    .filter(it => it && typeof it === 'object' && it.id)
+                    .map((it, idx) => ({
+                        uid: String(it.uid || `st_${idx}`),
+                        id: String(it.id).trim(),
+                        gx: Math.max(0, Math.min(19, Math.floor(Number(it.gx || 0)))),
+                        gy: Math.max(0, Math.min(19, Math.floor(Number(it.gy || 0)))),
+                        level: Math.max(1, Math.min(5, Math.floor(Number(it.level || 1)))),
+                        rot: Math.max(0, Math.min(3, Math.floor(Number(it.rot || 0))))
+                    }))
+                    .slice(0, 140),
                 decorIds: rawDecor.map(x => String(x || '').trim()).filter(Boolean),
+                simState: (rawS.simState && typeof rawS.simState === 'object') ? rawS.simState : null,
+                simSnapshot: (rawS.simSnapshot && typeof rawS.simSnapshot === 'object') ? rawS.simSnapshot : null,
                 guestbookNotes: rawNotes.filter(n => n && typeof n === 'object' && n.text).slice(0, 12),
                 updatedAt: Number(rawS.updatedAt || 0)
             };
@@ -2246,6 +2266,7 @@ function normalizeFarmDoc(rawDoc, playerId, nickname) {
                 updatedAt: Number(rawH.updatedAt || 0)
             };
         })(),
+        fishingPond: (rawDoc.fishingPond && typeof rawDoc.fishingPond === 'object') ? rawDoc.fishingPond : null,
         logs: cleanedLogs,
         updatedAt: Number(rawDoc.updatedAt || Date.now())
     };

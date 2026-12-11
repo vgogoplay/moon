@@ -10,6 +10,32 @@ const POND_MAX_TICKET_FEE = 500;
 const POND_HANDLING_FEE_RATE = 0.10; // 放魚扣 10% 手續費（例如 100 元扣 110 元）
 const POND_EARLY_CLOSE_WAIT_MS = 24 * 60 * 60 * 1000; // 開放釣魚滿 24 小時後，園主才可自行提早結束並重新設置
 
+const POND_LOCAL_BACKUP_PREFIX = 'yuelao_garden_pond_backup_v1_';
+
+function savePondLocalBackup(ownerId, pondObj) {
+    try {
+        const oid = String(ownerId || '').trim();
+        if (!oid || oid === '__GUEST_VIEWER__' || oid === '__LOCAL_TEST_POND_HOST__') return;
+        localStorage.setItem(`${POND_LOCAL_BACKUP_PREFIX}${oid}`, JSON.stringify({
+            pond: pondObj,
+            savedAt: Date.now()
+        }));
+    } catch (e) {}
+}
+
+function loadPondLocalBackup(ownerId) {
+    try {
+        const oid = String(ownerId || '').trim();
+        if (!oid || oid === '__GUEST_VIEWER__' || oid === '__LOCAL_TEST_POND_HOST__') return null;
+        const raw = localStorage.getItem(`${POND_LOCAL_BACKUP_PREFIX}${oid}`);
+        if (!raw) return null;
+        const parsed = JSON.parse(raw);
+        return (parsed && parsed.pond && typeof parsed.pond === 'object') ? parsed.pond : null;
+    } catch (e) {
+        return null;
+    }
+}
+
 let _isPondActionInFlight = false;
 let _pondDraftFishCount = 1;
 let _pondDraftFishPrize = 100;
@@ -41,9 +67,17 @@ function computePondStockTotalCost(fishCount, fishPrize) {
 }
 
 function getNormalizedGardenPondState(farmDoc, nowTs = Date.now()) {
-    const raw = (farmDoc && farmDoc.fishingPond && typeof farmDoc.fishingPond === 'object')
+    let raw = (farmDoc && farmDoc.fishingPond && typeof farmDoc.fishingPond === 'object')
         ? farmDoc.fishingPond
-        : {};
+        : null;
+    if (!raw && farmDoc && farmDoc.ownerId) {
+        const backup = loadPondLocalBackup(farmDoc.ownerId);
+        if (backup) {
+            raw = backup;
+            farmDoc.fishingPond = backup;
+        }
+    }
+    if (!raw) raw = {};
     const rawTotalFish = Math.max(POND_MIN_FISH_COUNT, Math.min(POND_MAX_FISH_COUNT, Math.floor(Number(raw.totalFish || 1))));
     const rawRemainFish = raw.remainFish !== undefined
         ? Math.max(0, Math.min(rawTotalFish, Math.floor(Number(raw.remainFish))))
@@ -337,6 +371,7 @@ async function stockGardenFishingPond() {
         farmState.myFarm.coins = nextCoins;
         farmState.myFarm.fishingPond = nextPond;
         farmState.myFarm.updatedAt = nowTs;
+        savePondLocalBackup(farmState.playerId, nextPond);
         farmState.viewingFarm = farmState.myFarm;
 
         renderAllFarmUI();
@@ -412,6 +447,7 @@ async function closeGardenFishingPondEarly() {
         farmState.myFarm.coins = nextCoins;
         farmState.myFarm.fishingPond = nextPond;
         farmState.myFarm.updatedAt = nowTs;
+        savePondLocalBackup(farmState.playerId, nextPond);
         farmState.viewingFarm = farmState.myFarm;
 
         renderAllFarmUI();
@@ -994,6 +1030,7 @@ async function debugSimulateVisitorCastOnMyPond() {
     farmState.myFarm.coins = nextHostCoins;
     farmState.myFarm.fishingPond = nextPond;
     farmState.myFarm.updatedAt = nowTs;
+    savePondLocalBackup(farmState.playerId, nextPond);
     const prevLogs = Array.isArray(farmState.myFarm.logs) ? farmState.myFarm.logs.slice(0, 19) : [];
     farmState.myFarm.logs = [gardenLogObj, ...prevLogs];
     farmState.viewingFarm = farmState.myFarm;
@@ -1076,6 +1113,7 @@ async function debugFastForwardPond24h() {
     if (!isPondLocalTestEnv() || !farmState.myFarm || !farmState.myFarm.fishingPond) return;
     const pastTs = Date.now() - POND_EARLY_CLOSE_WAIT_MS - 5000;
     farmState.myFarm.fishingPond.stockedAt = pastTs;
+    savePondLocalBackup(farmState.playerId, farmState.myFarm.fishingPond);
     farmState.viewingFarm = farmState.myFarm;
     renderGardenFishingPondModal();
     if (typeof fbPatch === 'function' && farmState.playerId && farmState.playerId !== '__GUEST_VIEWER__') {

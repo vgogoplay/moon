@@ -1136,7 +1136,19 @@ function rsNormalizeCafeDoc(rawS, allowLocalSnap = false, scopeId = '') {
     const baseObj = (rawS && typeof rawS === 'object') ? rawS : {};
     const localTs = Number((localSnap && (localSnap.updatedAt || localSnap.savedAt || (localSnap.simState && localSnap.simState.savedAtMs))) || 0);
     const cloudTs = Number(baseObj.updatedAt || (baseObj.simState && baseObj.simState.savedAtMs) || 0);
-    const useLocal = Boolean(localSnap && localTs > cloudTs);
+    const localHasSim = Boolean(localSnap && (localSnap.simState || localSnap.simSnapshot));
+    const cloudHasSim = Boolean(baseObj && (baseObj.simState || baseObj.simSnapshot));
+    const localExp = Number((localSnap && localSnap.exp) || 0);
+    const cloudExp = Number(baseObj.exp || 0);
+    const localTips = Number((localSnap && localSnap.simState && localSnap.simState.pendingTipsCoins) || 0);
+    const cloudTips = Number((baseObj.simState && baseObj.simState.pendingTipsCoins) || 0);
+    const useLocal = Boolean(
+        localSnap && localHasSim && (
+            localTs > cloudTs ||
+            !cloudHasSim ||
+            (localTs >= cloudTs - 10000 && (localExp > cloudExp || localTips > cloudTips))
+        )
+    );
     const s = useLocal
         ? { ...baseObj, ...localSnap }
         : baseObj;
@@ -6658,7 +6670,7 @@ setInterval(() => {
     const rsStage = document.getElementById('restaurantStreetsMainStage');
     if (!rsStage || rsStage.classList.contains('hidden')) return;
     rsFlushLocalProgressNow(false, false);
-}, 12000);
+}, 4000);
 
 window.rsVisitAnyPlayerRestaurant = rsVisitAnyPlayerRestaurant;
 window.rsRefreshGlobalLeaderboard = rsRefreshGlobalLeaderboard;
