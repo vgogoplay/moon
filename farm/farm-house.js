@@ -426,6 +426,7 @@ let rsActiveDrawer = 'none';
 let rsStaffRosterExpanded = false;
 let rsShopExpansionExpanded = false;
 let rsShopCatalogExpanded = false;
+let rsPlacedUpgradeExpanded = false;
 let rsSelectedPlaceEquipId = '';
 let _rsConfirmRemoveUid = '';
 let rsSelectedPlacedUid = ''; _rsConfirmRemoveUid = '';
@@ -5146,39 +5147,49 @@ function renderRestaurantStreetsMainStage() {
                         ` : ''}
                     </div>
 
-                    <!-- 2. 已擺放設備快速升級 -->
-                    ${placedList.length > 0 ? `
-                        <div class="pt-2.5 border-t border-[#E5D3CE] space-y-1.5">
-                            <div class="flex items-center justify-between text-[11px]">
-                                <span class="font-black text-[#382826]">⬆️ 已擺放設備升級（最高 Lv.5）</span>
-                                <span class="text-[#7A6563]">共 ${placedList.length} 件</span>
-                            </div>
-                            <div class="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
-                                ${placedList.map((it) => {
-                                    const m = RS_EQUIP_MAP[it.id];
-                                    if (!m) return '';
-                                    const b = rsGetEquipLevelBonus(m, it.level);
-                                    return `
-                                        <div class="shrine-recipe-plaque px-2.5 py-1.5 flex items-center justify-between gap-2">
-                                            <div class="flex items-center gap-2 min-w-0">
-                                                <img src="${m.sprite}" alt="${escapeHtml(m.name)}" class="w-7 h-7 object-contain shrink-0"/>
-                                                <div class="min-w-0">
-                                                    <div class="text-[11px] font-black text-[#382826] truncate">${escapeHtml(m.name)} <span class="text-amber-700">Lv.${b.lv}</span></div>
-                                                    <div class="text-[10px] text-[#7A6563] truncate">${escapeHtml(b.label)}</div>
+                    <!-- 2. 已擺放設備快速升級（預設 2×1 兩格一排，超過 2 件折疊展開） -->
+                    ${placedList.length > 0 ? (() => {
+                        const visiblePlacedList = rsPlacedUpgradeExpanded ? placedList : placedList.slice(0, 2);
+                        const hiddenPlacedCount = Math.max(0, placedList.length - 2);
+                        return `
+                            <div class="pt-2.5 border-t border-[#E5D3CE] space-y-2">
+                                <div class="flex items-center justify-between text-[11px]">
+                                    <span class="font-black text-[#382826]">⬆️ 已擺放設備升級（最高 Lv.5）</span>
+                                    <span class="text-[#7A6563]">共 ${placedList.length} 件</span>
+                                </div>
+                                <div class="grid grid-cols-2 gap-1.5">
+                                    ${visiblePlacedList.map((it) => {
+                                        const m = RS_EQUIP_MAP[it.id];
+                                        if (!m) return '';
+                                        const b = rsGetEquipLevelBonus(m, it.level);
+                                        return `
+                                            <div class="shrine-recipe-plaque p-2 flex items-center justify-between gap-1.5">
+                                                <div class="flex items-center gap-1.5 min-w-0">
+                                                    <img src="${m.sprite}" alt="${escapeHtml(m.name)}" class="w-7 h-7 object-contain shrink-0"/>
+                                                    <div class="min-w-0">
+                                                        <div class="text-[11px] font-black text-[#382826] truncate">${escapeHtml(m.name)} <span class="text-amber-700">Lv.${b.lv}</span></div>
+                                                        <div class="text-[9.5px] text-[#7A6563] truncate">${escapeHtml(b.label)}</div>
+                                                    </div>
                                                 </div>
+                                                ${b.lv < 5
+                                                    ? `<button type="button" onclick="rsUpgradeEquipByUid('${escapeHtml(it.uid)}')"
+                                                        class="px-1.5 py-1 rounded-lg bg-gradient-to-b from-[#FFE699] to-[#E6B450] border border-[#8C5A3C] text-[10px] font-black text-[#382826] shrink-0 tabular-nums">
+                                                        ⬆️$${b.upgradeCost}
+                                                    </button>`
+                                                    : `<span class="px-1.5 py-0.5 rounded bg-[#5F8568] text-white text-[9.5px] font-bold shrink-0">滿級</span>`}
                                             </div>
-                                            ${b.lv < 5
-                                                ? `<button type="button" onclick="rsUpgradeEquipByUid('${escapeHtml(it.uid)}')"
-                                                    class="px-2 py-1 rounded-lg bg-gradient-to-b from-[#FFE699] to-[#E6B450] border border-[#8C5A3C] text-[10.5px] font-black text-[#382826] shrink-0 tabular-nums">
-                                                    ⬆️$${b.upgradeCost}
-                                                </button>`
-                                                : `<span class="px-2 py-0.5 rounded bg-[#5F8568] text-white text-[10px] font-bold shrink-0">滿級</span>`}
-                                        </div>
-                                    `;
-                                }).join('')}
+                                        `;
+                                    }).join('')}
+                                </div>
+                                ${hiddenPlacedCount > 0 ? `
+                                    <button type="button" onclick="rsTogglePlacedUpgradeList()"
+                                        class="w-full py-1.5 rounded-xl bg-[#F8EFEA] border border-[#DFC9C2] text-[11px] font-bold text-[#5a3e2b]">
+                                        ${rsPlacedUpgradeExpanded ? '▲ 收起更多已擺放設備' : `▼ 展開更多已擺放設備（+${hiddenPlacedCount} 件）`}
+                                    </button>
+                                ` : ''}
                             </div>
-                        </div>
-                    ` : ''}
+                        `;
+                    })() : ''}
 
                     <!-- 3. 店面擴建（漸進式折疊） -->
                     <div class="pt-2.5 border-t border-[#E5D3CE] space-y-2">
@@ -7237,6 +7248,12 @@ function rsToggleShopCatalog() {
     rsShopCatalogExpanded = !rsShopCatalogExpanded;
     renderRestaurantStreetsMainStage();
 }
+
+function rsTogglePlacedUpgradeList() {
+    rsPlacedUpgradeExpanded = !rsPlacedUpgradeExpanded;
+    renderRestaurantStreetsMainStage();
+}
+window.rsTogglePlacedUpgradeList = rsTogglePlacedUpgradeList;
 
 async function rsLocalTestAddFriend() {
     if (!rsIsLocalTestEnv() || !farmState.myFarm) return;
