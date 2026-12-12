@@ -2257,9 +2257,9 @@ const rsRestaurantSim = {
         { slot: 3, name: '主廚3號', gx: 5.0, gy: 0.65, targetGx: 5.0, targetGy: 0.65, energy: 100, exhausted: false, state: 'idle', activeOrderId: null, targetPassGx: 4.5, targetPassGy: 1.0, cookTimer: 0, cookTotal: 10.0, carryingDishIcon: '', carryingDishSprite: '', statusBubble: '待命中' }
     ],
     waiters: [
-        { slot: 1, name: '接待1號', gx: 4.5, gy: 1.55, targetGx: 4.5, targetGy: 1.55, energy: 100, exhausted: false, state: 'idle', activeOrderId: null, activeSeatKey: '', workTimer: 0, carryingDishIcon: '', carryingDishSprite: '', statusBubble: '' },
-        { slot: 2, name: '接待2號', gx: 5.5, gy: 1.55, targetGx: 5.5, targetGy: 1.55, energy: 100, exhausted: false, state: 'idle', activeOrderId: null, activeSeatKey: '', workTimer: 0, carryingDishIcon: '', carryingDishSprite: '', statusBubble: '' },
-        { slot: 3, name: '接待3號', gx: 6.5, gy: 1.55, targetGx: 6.5, targetGy: 1.55, energy: 100, exhausted: false, state: 'idle', activeOrderId: null, activeSeatKey: '', workTimer: 0, carryingDishIcon: '', carryingDishSprite: '', statusBubble: '' }
+        { slot: 1, name: '接待1號', gx: 4.5, gy: RS_PASS_ROW + 1.45, targetGx: 4.5, targetGy: RS_PASS_ROW + 1.45, energy: 100, exhausted: false, state: 'idle', activeOrderId: null, activeSeatKey: '', workTimer: 0, carryingDishIcon: '', carryingDishSprite: '', statusBubble: '' },
+        { slot: 2, name: '接待2號', gx: 5.2, gy: RS_PASS_ROW + 1.45, targetGx: 5.2, targetGy: RS_PASS_ROW + 1.45, energy: 100, exhausted: false, state: 'idle', activeOrderId: null, activeSeatKey: '', workTimer: 0, carryingDishIcon: '', carryingDishSprite: '', statusBubble: '' },
+        { slot: 3, name: '接待3號', gx: 5.9, gy: RS_PASS_ROW + 1.45, targetGx: 5.9, targetGy: RS_PASS_ROW + 1.45, energy: 100, exhausted: false, state: 'idle', activeOrderId: null, activeSeatKey: '', workTimer: 0, carryingDishIcon: '', carryingDishSprite: '', statusBubble: '' }
     ],
     chef: {
         gx: 2.2,
@@ -2277,9 +2277,9 @@ const rsRestaurantSim = {
     },
     waiter: {
         gx: 4.5,
-        gy: 1.55,
+        gy: RS_PASS_ROW + 1.45,
         targetGx: 4.5,
-        targetGy: 1.55,
+        targetGy: RS_PASS_ROW + 1.45,
         energy: 100,
         exhausted: false,
         state: 'idle',
@@ -3849,8 +3849,8 @@ function rsStepRestaurantSimulation(dtSec, preCtx = null) {
     for (let i = 0; i < activeWaiterCount; i++) {
         const waiter = rsRestaurantSim.waiters[i];
         const homePass = passSlots[i % passSlots.length];
-        const idleGx = Math.max(0.5, Math.min(gridSize - 0.5, homePass.waiterGx + (i - (activeWaiterCount - 1) * 0.5) * 0.75));
-        const idleGy = RS_DINING_START_ROW + 0.25;
+        const idleGx = Math.max(0.5, Math.min(gridSize - 0.5, homePass.waiterGx + (i - (activeWaiterCount - 1) * 0.5) * 0.65));
+        const idleGy = homePass.waiterGy;
 
         if (waiter.energy <= 0 || waiter.exhausted) {
             waiter.exhausted = true;
