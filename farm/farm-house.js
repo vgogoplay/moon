@@ -1,21 +1,20 @@
 /* farm/farm-house.js - 🍽️ Restaurant City / Restaurant Streets 經典高質感手繪矢量美食街引擎 */
 
-const RS_BASE_GRID_SIZE = 8;
+const RS_BASE_GRID_SIZE = 9;
 const RS_MAX_GRID_SIZE = 20;
 const RS_GRID_EXPANSIONS = [
-    { size: 8, unlockLv: 1, price: 0, label: '8×8 初始' },
-    { size: 9, unlockLv: 2, price: 800, label: '9×9 擴建' },
-    { size: 10, unlockLv: 3, price: 1500, label: '10×10 擴建' },
-    { size: 11, unlockLv: 4, price: 2400, label: '11×11 擴建' },
-    { size: 12, unlockLv: 5, price: 3500, label: '12×12 擴建' },
-    { size: 13, unlockLv: 6, price: 4800, label: '13×13 擴建' },
-    { size: 14, unlockLv: 7, price: 6300, label: '14×14 擴建' },
-    { size: 15, unlockLv: 8, price: 8000, label: '15×15 擴建' },
-    { size: 16, unlockLv: 9, price: 10000, label: '16×16 擴建' },
-    { size: 17, unlockLv: 10, price: 12500, label: '17×17 擴建' },
-    { size: 18, unlockLv: 11, price: 15500, label: '18×18 擴建' },
-    { size: 19, unlockLv: 12, price: 19000, label: '19×19 擴建' },
-    { size: 20, unlockLv: 13, price: 23000, label: '20×20 擴建' }
+    { size: 9, unlockLv: 1, price: 0, label: '9×9 初始' },
+    { size: 10, unlockLv: 2, price: 1200, label: '10×10 擴建' },
+    { size: 11, unlockLv: 3, price: 2000, label: '11×11 擴建' },
+    { size: 12, unlockLv: 4, price: 3000, label: '12×12 擴建' },
+    { size: 13, unlockLv: 5, price: 4200, label: '13×13 擴建' },
+    { size: 14, unlockLv: 6, price: 5600, label: '14×14 擴建' },
+    { size: 15, unlockLv: 7, price: 7200, label: '15×15 擴建' },
+    { size: 16, unlockLv: 8, price: 9000, label: '16×16 擴建' },
+    { size: 17, unlockLv: 9, price: 11200, label: '17×17 擴建' },
+    { size: 18, unlockLv: 10, price: 13800, label: '18×18 擴建' },
+    { size: 19, unlockLv: 11, price: 16800, label: '19×19 擴建' },
+    { size: 20, unlockLv: 12, price: 20500, label: '20×20 擴建' }
 ];
 const RS_COOP_NODE = 'yuelao_streets_coop_cafes';
 const RS_COOP_INVITES_NODE = 'yuelao_streets_coop_invites';
@@ -142,42 +141,59 @@ const RS_DISH_RECIPES = [
     { id: 'rose_latte', unlockLv: 8, icon: '🍕', sprite: `${rsGetAssetSrc('rose_latte_pizza.png')}`, name: '窯烤披薩', baseCoins: 30, unitCost: 20, expPerCook: 5, energyCost: 10, cookSec: 10.0, desc: '現烤瑪格麗特' }
 ];
 
-// 空間分區規則（寬 N × 深 N，起始 8×8，最高 20×20）：
-// - gy === 0 : 內場區 (N × 1，8×1 / 9×1) -> 僅限廚師桌／烹飪爐台
-// - gy === 1 : 禁止區 (N × 1，8×1 / 9×1) -> 禁放隔離走道
-// - gy === 2 : 送餐區 (N × 1，8×1 / 9×1) -> 放置送餐桌，主廚煮完放到送餐區，接待前來取餐送給客人
-// - gy === 3 : 禁止區 (N × 1，8×1 / 9×1) -> 禁放隔離走道
-// - gy >= 4  : 外場區 (N × (N-4)，8×4 / 9×5) -> 僅限客人桌與造景（桌子之間須留有間隔）
+// 空間分區規則（寬 N × 深 N，起始 9×9，最高 20×20）：
+// - gy === 0      : 內場區 (N × 1，9×1) -> 僅限廚師桌／烹飪爐台
+// - gy === 1, 2   : 禁止區 (N × 2，9×2) -> 禁放隔離走道（拉開內場與出餐視覺距離）
+// - gy === 3      : 出餐區 (N × 1，9×1) -> 放置送餐桌，主廚煮完放到出餐區，接待前來取餐送給客人
+// - gy === 4, 5   : 禁止區 (N × 2，9×2) -> 禁放隔離走道（拉開出餐與外場視覺距離）
+// - gy >= 6       : 外場區 (N × (N-6)，9×3 起跳) -> 僅限客人桌與造景（桌子之間須留有間隔）
 const RS_KITCHEN_ROW = 0;
-const RS_BLOCKED_ROW_1 = 1;
-const RS_PASS_START_ROW = 2;
-const RS_PASS_END_ROW = 2;
-const RS_PASS_ROW = 2;
-const RS_BLOCKED_ROW = 3;
-const RS_DINING_START_ROW = 4;
+const RS_BLOCKED_1_START = 1;
+const RS_BLOCKED_1_END = 2;
+const RS_PASS_START_ROW = 3;
+const RS_PASS_END_ROW = 3;
+const RS_PASS_ROW = 3;
+const RS_BLOCKED_2_START = 4;
+const RS_BLOCKED_2_END = 5;
+const RS_DINING_START_ROW = 6;
 
 function rsGetGridRows(gridSize) {
     return gridSize;
 }
 
 function rsIsBlockedRow(gy) {
-    return gy === RS_BLOCKED_ROW_1 || gy === RS_BLOCKED_ROW;
+    return (gy >= RS_BLOCKED_1_START && gy <= RS_BLOCKED_1_END) || (gy >= RS_BLOCKED_2_START && gy <= RS_BLOCKED_2_END);
 }
 
 function rsEquipNeedsSpacing(meta) {
     return Boolean(meta && (meta.role === 'table' || meta.role === 'counter' || meta.role === 'stove'));
 }
 
+// 依據解鎖等級計算桌子／爐台之間須保留的空格數：
+// - 初始 Lv.1 設備（客人桌／廚師桌／送餐桌）：空 1 格
+// - Lv.5 解鎖設備（四人長桌／窯烤壁爐）：空 2 格
+// - Lv.8+ 高階設備（含未來 Lv.8 桌台）：空 3 格
+function rsGetEquipRequiredSpacing(meta) {
+    if (!meta || !rsEquipNeedsSpacing(meta)) return 0;
+    const ulv = Number(meta.unlockLv || 1);
+    if (ulv >= 8) return 3;
+    if (ulv >= 5) return 2;
+    return 1;
+}
+
 function rsHasAdjacentTableConflict(items, targetGx, targetGy, excludeUid = '', targetMeta = null) {
     const targetRole = targetMeta && targetMeta.role ? targetMeta.role : 'table';
     if (targetRole !== 'table' && targetRole !== 'counter' && targetRole !== 'stove') return false;
+    const selfReqGap = rsGetEquipRequiredSpacing(targetMeta) || 1;
     return (items || []).some(it => {
         if (excludeUid && it.uid === excludeUid) return false;
         const meta = RS_EQUIP_MAP[it.id];
         if (!meta || meta.role !== targetRole) return false;
+        const otherReqGap = rsGetEquipRequiredSpacing(meta) || 1;
+        const reqGap = Math.max(selfReqGap, otherReqGap);
         const dx = Math.abs(Number(it.gx) - targetGx);
         const dy = Math.abs(Number(it.gy) - targetGy);
-        return dx <= 1 && dy <= 1;
+        return dx <= reqGap && dy <= reqGap;
     });
 }
 
@@ -526,7 +542,8 @@ function openRsBuyPlaceEquipModal(equipId) {
     const firstSlot = findFirstValidCellForEquip(ctx, meta, '');
     if (!firstSlot) {
         const zoneHint = meta.zone === 'kitchen' ? '內場區' : (meta.zone === 'pass' ? '送餐區' : '外場區');
-        showFarmToast('📐 目前區域已擺滿', `${zoneHint}已經沒有可擺放「${meta.name}」的空格囉（餐桌之間須間隔 1 格），可先在商店「擴建店面」或收回舊設備！`);
+        const reqGap = rsGetEquipRequiredSpacing(meta) || 1;
+        showFarmToast('📐 目前區域已擺滿', `${zoneHint}已經沒有可擺放「${meta.name}」的空格囉（需間隔 ${reqGap} 格），可先在商店「擴建店面」或收回舊設備！`);
         return;
     }
 
@@ -592,7 +609,8 @@ function selectRsMoveTargetCell(gx, gy) {
     if (occupiedByOther) return;
     if (rsEquipNeedsSpacing(meta) && rsHasAdjacentTableConflict(items, nx, ny, excludeUid, meta)) {
         if (typeof showFarmToast === 'function') {
-            showFarmToast('📏 設備需要保留間隔', '同類桌子／爐台之間須隔開至少 1 格，請選擇其他綠色空格！');
+            const reqGap = rsGetEquipRequiredSpacing(meta) || 1;
+            showFarmToast('📏 設備需要保留間隔', `同類桌子／爐台之間須隔開至少 ${reqGap} 格，請選擇其他綠色空格！`);
         }
         return;
     }
@@ -639,7 +657,8 @@ async function confirmSaveRsMoveEquipModal() {
             return;
         }
         if (rsEquipNeedsSpacing(meta) && rsHasAdjacentTableConflict(cafe.layoutItems, nx, ny, '', meta)) {
-            showFarmToast('📏 設備需要保留間隔', '同類桌子／爐台之間須隔開至少 1 格擺放！');
+            const reqGap = rsGetEquipRequiredSpacing(meta) || 1;
+            showFarmToast('📏 設備需要保留間隔', `同類桌子／爐台之間須隔開至少 ${reqGap} 格擺放！`);
             return;
         }
 
@@ -695,7 +714,8 @@ async function confirmSaveRsMoveEquipModal() {
         return;
     }
     if (rsEquipNeedsSpacing(meta) && rsHasAdjacentTableConflict(cafe.layoutItems, nx, ny, movingItem.uid, meta)) {
-        showFarmToast('📏 設備需要保留間隔', '同類桌子／爐台之間須隔開至少 1 格擺放！');
+        const reqGap = rsGetEquipRequiredSpacing(meta) || 1;
+            showFarmToast('📏 設備需要保留間隔', `同類桌子／爐台之間須隔開至少 ${reqGap} 格擺放！`);
         return;
     }
 
@@ -740,7 +760,7 @@ function renderRsMoveEquipModal() {
         if (!movingItem) return;
         meta = RS_EQUIP_MAP[movingItem.id] || { name: '設備', zone: 'dining', role: 'decor' };
     }
-    const zoneLabelMap = { kitchen: '🍳 內場區（第 1 排）', pass: '🛎️ 送餐區（第 3 排）', dining: `🍽️ 外場區（第 5～${gridRows} 排）` };
+    const zoneLabelMap = { kitchen: '🍳 內場區（第 1 排）', pass: '🛎️ 出餐區（第 4 排）', dining: `🍽️ 外場區（第 7～${gridRows} 排）` };
 
     if (titleEl) {
         titleEl.textContent = isBuyMode
@@ -1794,38 +1814,75 @@ function rsNormalizeCafeDoc(rawS, allowLocalSnap = false, scopeId = '') {
         exp: Math.max(0, Math.floor(Number((d && d.exp) || 0)))
     });
 
-    // 起始 8×8：內場 (gy=0, 8×1)；禁止區 (gy=1, 8×1)；送餐區 (gy=2, 8×1)；禁止區 (gy=3, 8×1)；外場 (gy=4..7, 8×4)
+    // 起始 9×9：內場 (gy=0, 9×1)；禁止區 (gy=1..2, 9×2)；出餐區 (gy=3, 9×1)；禁止區 (gy=4..5, 9×2)；外場 (gy=6..8, 9×3)
     const starterLayout = [
         { uid: 'st_stove_1', id: 'grill_station', gx: 2, gy: 0, level: 1, rot: 0 },
-        { uid: 'st_counter_1', id: 'food_display_counter', gx: 4, gy: 2, level: 1, rot: 0 },
-        { uid: 'st_table_1', id: 'bistro_round_table', gx: 3, gy: 5, level: 1, rot: 0 }
+        { uid: 'st_counter_1', id: 'food_display_counter', gx: 4, gy: 3, level: 1, rot: 0 },
+        { uid: 'st_table_1', id: 'bistro_round_table', gx: 4, gy: 7, level: 1, rot: 0 }
     ];
     const rawLayout = Array.isArray(s.layoutItems)
         ? s.layoutItems
         : (s.layoutItems && typeof s.layoutItems === 'object' ? Object.values(s.layoutItems) : null);
     const hasCustomLayout = Array.isArray(rawLayout) && rawLayout.length > 0 && Number(s.updatedAt || 0) > 0;
     const sourceLayout = hasCustomLayout ? rawLayout : starterLayout;
+    const gridRows = rsGetGridRows(gridSize);
+    // 偵測是否為舊版（雙 1 排禁止區，外場起點在 gy=4 或 5）存檔，若是則自動往下平移 2 排以完整保留所有既有家具
+    const needsLegacyBandShift = hasCustomLayout && sourceLayout.some(it => {
+        if (!it || typeof it !== 'object') return false;
+        const m = RS_EQUIP_MAP[String(it.id || '').trim()];
+        const rawY = Math.floor(Number(it.gy || 0));
+        return (m && m.zone === 'pass' && rawY === 2) || (m && m.zone === 'dining' && (rawY === 4 || rawY === 5));
+    });
+
     const usedCells = new Set();
     const cleanLayout = [];
+    const findNearestFallbackCell = (preferGx, preferGy, zoneName) => {
+        const minY = zoneName === 'kitchen' ? RS_KITCHEN_ROW : (zoneName === 'pass' ? RS_PASS_START_ROW : RS_DINING_START_ROW);
+        const maxY = zoneName === 'kitchen' ? RS_KITCHEN_ROW : (zoneName === 'pass' ? RS_PASS_END_ROW : gridRows - 1);
+        let best = null;
+        let bestDist = 999999;
+        for (let y = minY; y <= maxY; y++) {
+            for (let x = 0; x < gridSize; x++) {
+                if (usedCells.has(`${x}_${y}`)) continue;
+                const d = Math.abs(x - preferGx) + Math.abs(y - preferGy);
+                if (d < bestDist) {
+                    bestDist = d;
+                    best = { gx: x, gy: y };
+                }
+            }
+        }
+        return best;
+    };
+
     sourceLayout
         .filter(it => it && typeof it === 'object' && it.id && Boolean(RS_EQUIP_MAP[String(it.id).trim()]))
         .forEach((it, idx) => {
             const eid = String(it.id).trim();
             const meta = RS_EQUIP_MAP[eid];
             let gx = Math.max(0, Math.min(gridSize - 1, Math.floor(Number(it.gx || 0))));
-            const gridRows = rsGetGridRows(gridSize);
             let gy = Math.max(0, Math.min(gridRows - 1, Math.floor(Number(it.gy || 0))));
             if (meta && meta.zone === 'kitchen') {
                 gy = RS_KITCHEN_ROW;
             } else if (meta && meta.zone === 'pass') {
                 if (gy < RS_PASS_START_ROW || gy > RS_PASS_END_ROW) gy = RS_PASS_START_ROW;
             } else if (meta && meta.zone === 'dining') {
-                if (gy < RS_DINING_START_ROW) gy = RS_DINING_START_ROW + 1;
+                if (needsLegacyBandShift) {
+                    gy = Math.min(gridRows - 1, gy + 2);
+                }
+                if (gy < RS_DINING_START_ROW) {
+                    gy = Math.min(gridRows - 1, RS_DINING_START_ROW);
+                }
             } else if (rsIsBlockedRow(gy)) {
-                gy = RS_DINING_START_ROW + 1;
+                gy = Math.min(gridRows - 1, RS_DINING_START_ROW);
             }
-            const cellKey = `${gx}_${gy}`;
-            if (usedCells.has(cellKey)) return;
+            let cellKey = `${gx}_${gy}`;
+            if (usedCells.has(cellKey)) {
+                const fb = findNearestFallbackCell(gx, gy, (meta && meta.zone) || 'dining');
+                if (!fb) return;
+                gx = fb.gx;
+                gy = fb.gy;
+                cellKey = `${gx}_${gy}`;
+            }
             usedCells.add(cellKey);
             cleanLayout.push({
                 uid: String(it.uid || `st_${idx}`),
@@ -2542,7 +2599,7 @@ function rsGetPassCounterSlots(ctx) {
     const items = ctx.cafe.layoutItems || [];
     const counters = items.filter(it => (RS_EQUIP_MAP[it.id] || {}).role === 'counter');
     if (counters.length === 0) {
-        return [{ uid: 'default_pass', gx: 4.5, gy: 2.5, chefGx: 4.5, chefGy: 1.55, waiterGx: 4.5, waiterGy: 3.45 }];
+        return [{ uid: 'default_pass', gx: 4.5, gy: RS_PASS_ROW + 0.5, chefGx: 4.5, chefGy: RS_PASS_ROW - 0.45, waiterGx: 4.5, waiterGy: RS_PASS_ROW + 1.45 }];
     }
     return counters.map(ct => {
         const cGy = RS_PASS_ROW;
@@ -4081,7 +4138,7 @@ function rsRenderPassDishesSvg(ox, oy, tw, th) {
     const passOrders = rsRestaurantSim.orders.filter(o => o.status === 'at_pass' || o.status === 'being_delivered');
     if (passOrders.length === 0) return '';
     return passOrders.map(ord => {
-        const pt = rsIsoPoint(ord.passGx || 4.5, (ord.passGy || 1.0) + 0.45, ox, oy, tw, th);
+        const pt = rsIsoPoint(ord.passGx || 4.5, (ord.passGy || RS_PASS_ROW) + 0.45, ox, oy, tw, th);
         return `
             <g transform="translate(${pt.x.toFixed(1)}, ${(pt.y - 26).toFixed(1)})" pointer-events="none">
                 <ellipse cx="0" cy="3" rx="12" ry="6.5" fill="#FFFDFB" stroke="#2563EB" stroke-width="1.5"/>
@@ -4683,7 +4740,8 @@ function rsBindViewportCameraEvents() {
                             return;
                         }
                     } else if (!dragSnap.valid) {
-                        showRsFloatingNotice('⚠️ 該格不可擺放（須同區域且間隔 1 格）', 'red');
+                        const reqGap = rsGetEquipRequiredSpacing(meta) || 1;
+                        showRsFloatingNotice(`⚠️ 該格不可擺放（須同區域且間隔 ${reqGap} 格）`, 'red');
                     }
                     renderRestaurantStreetsMainStage();
                     return;
@@ -4808,19 +4866,19 @@ function buildFullRestaurantStreetsMainSvg(ctx) {
     // 開啟商店或點選設備佈局時顯示內/外場與禁放隔離帶劃分
     let zoneOverlaySvg = '';
     if (showZones) {
-        const line1Start = rsIsoPoint(0, RS_BLOCKED_ROW_1, ox, oy, tw, th);
-        const line1End = rsIsoPoint(gridSize, RS_BLOCKED_ROW_1, ox, oy, tw, th);
+        const line1Start = rsIsoPoint(0, RS_BLOCKED_1_START, ox, oy, tw, th);
+        const line1End = rsIsoPoint(gridSize, RS_BLOCKED_1_START, ox, oy, tw, th);
         const line2Start = rsIsoPoint(0, RS_PASS_START_ROW, ox, oy, tw, th);
         const line2End = rsIsoPoint(gridSize, RS_PASS_START_ROW, ox, oy, tw, th);
-        const line3Start = rsIsoPoint(0, RS_BLOCKED_ROW, ox, oy, tw, th);
-        const line3End = rsIsoPoint(gridSize, RS_BLOCKED_ROW, ox, oy, tw, th);
+        const line3Start = rsIsoPoint(0, RS_BLOCKED_2_START, ox, oy, tw, th);
+        const line3End = rsIsoPoint(gridSize, RS_BLOCKED_2_START, ox, oy, tw, th);
         const line4Start = rsIsoPoint(0, RS_DINING_START_ROW, ox, oy, tw, th);
         const line4End = rsIsoPoint(gridSize, RS_DINING_START_ROW, ox, oy, tw, th);
         const kitchenBadgePt = rsIsoPoint(0.5, 0.5, ox, oy, tw, th);
-        const blocked1BadgePt = rsIsoPoint(0.5, 1.5, ox, oy, tw, th);
-        const passBadgePt = rsIsoPoint(0.5, 2.5, ox, oy, tw, th);
-        const blocked2BadgePt = rsIsoPoint(0.5, 3.5, ox, oy, tw, th);
-        const diningBadgePt = rsIsoPoint(0.5, 4 + diningDepth * 0.5, ox, oy, tw, th);
+        const blocked1BadgePt = rsIsoPoint(0.5, 2.0, ox, oy, tw, th);
+        const passBadgePt = rsIsoPoint(0.5, 3.5, ox, oy, tw, th);
+        const blocked2BadgePt = rsIsoPoint(0.5, 5.0, ox, oy, tw, th);
+        const diningBadgePt = rsIsoPoint(0.5, RS_DINING_START_ROW + diningDepth * 0.5, ox, oy, tw, th);
         zoneOverlaySvg = `
             <line pointer-events="none" x1="${line1Start.x.toFixed(1)}" y1="${line1Start.y.toFixed(1)}" x2="${line1End.x.toFixed(1)}" y2="${line1End.y.toFixed(1)}"
                   stroke="#B45309" stroke-width="2.0" stroke-dasharray="6 4"/>
@@ -4836,15 +4894,15 @@ function buildFullRestaurantStreetsMainSvg(ctx) {
             </g>
             <g transform="translate(${(blocked1BadgePt.x - 58).toFixed(1)}, ${blocked1BadgePt.y.toFixed(1)})" pointer-events="none">
                 <rect x="-48" y="-10" width="96" height="19" rx="9.5" fill="#FEE2E2" stroke="#DC2626" stroke-width="1.3"/>
-                <text x="0" y="3" text-anchor="middle" font-size="9.5" font-weight="900" fill="#B91C1C">🚫 禁止區 (${gridSize}×1)</text>
+                <text x="0" y="3" text-anchor="middle" font-size="9.5" font-weight="900" fill="#B91C1C">🚫 禁止區 (${gridSize}×2)</text>
             </g>
             <g transform="translate(${(passBadgePt.x - 58).toFixed(1)}, ${passBadgePt.y.toFixed(1)})" pointer-events="none">
                 <rect x="-48" y="-10" width="96" height="19" rx="9.5" fill="#DBEAFE" stroke="#2563EB" stroke-width="1.3"/>
-                <text x="0" y="3" text-anchor="middle" font-size="9.5" font-weight="900" fill="#1D4ED8">🛎️ 送餐區 (${gridSize}×1)</text>
+                <text x="0" y="3" text-anchor="middle" font-size="9.5" font-weight="900" fill="#1D4ED8">🛎️ 出餐區 (${gridSize}×1)</text>
             </g>
             <g transform="translate(${(blocked2BadgePt.x - 58).toFixed(1)}, ${blocked2BadgePt.y.toFixed(1)})" pointer-events="none">
                 <rect x="-48" y="-10" width="96" height="19" rx="9.5" fill="#FEE2E2" stroke="#DC2626" stroke-width="1.3"/>
-                <text x="0" y="3" text-anchor="middle" font-size="9.5" font-weight="900" fill="#B91C1C">🚫 禁止區 (${gridSize}×1)</text>
+                <text x="0" y="3" text-anchor="middle" font-size="9.5" font-weight="900" fill="#B91C1C">🚫 禁止區 (${gridSize}×2)</text>
             </g>
             <g transform="translate(${(diningBadgePt.x - 54).toFixed(1)}, ${diningBadgePt.y.toFixed(1)})" pointer-events="none">
                 <rect x="-44" y="-10" width="88" height="19" rx="9.5" fill="#ECFDF5" stroke="#5F8568" stroke-width="1.3"/>
@@ -5164,7 +5222,7 @@ function renderRestaurantStreetsMainStage() {
                     <div class="space-y-2">
                         <div class="flex items-center justify-between text-[11px]">
                             <span class="font-black text-[#382826]">🛒 購買新設備（點選後開啟網格選位購買）</span>
-                            <span class="text-[#7A6563]">同行設備須間隔1格</span>
+                            <span class="text-[#7A6563]">Lv.1空1格・Lv.5空2格・Lv.8空3格</span>
                         </div>
                         <div class="grid grid-cols-2 gap-2">
                             ${visibleCatalog.map(eq => {
@@ -5796,7 +5854,7 @@ async function rsExpandGridSize(targetSize) {
     }
     const cafe = { ...ctx.cafe, gridSize: exp.size };
     await rsPersistState(cafe, myCoins - exp.price);
-    showFarmToast(`🎉 場地成功擴建至 ${exp.size}×${exp.size}！`, `內場 ${exp.size}×1・送餐區 ${exp.size}×2・禁止區 ${exp.size}×1・外場 ${exp.size}×${exp.size - 3}，進度已自動保存！`);
+    showFarmToast(`🎉 場地成功擴建至 ${exp.size}×${exp.size}！`, `內場 ${exp.size}×1・禁止區 ${exp.size}×2・出餐區 ${exp.size}×1・禁止區 ${exp.size}×2・外場 ${exp.size}×${exp.size - 6}，進度已自動保存！`);
 }
 
 function rsGetInsufficientFundsHint() {
@@ -5898,7 +5956,8 @@ async function rsOnGridTileClick(gx, gy) {
 
             if (inOwnZone) {
                 if (rsEquipNeedsSpacing(meta) && rsHasAdjacentTableConflict(cafe.layoutItems, gx, gy, movingItem.uid, meta)) {
-                    showRsFloatingNotice('📏 同類桌子／爐台之間須隔開至少 1 格', 'red');
+                    const reqGap = rsGetEquipRequiredSpacing(meta) || 1;
+                    showRsFloatingNotice(`📏 同類桌子／爐台之間須隔開至少 ${reqGap} 格`, 'red');
                     return;
                 }
                 cafe.layoutItems[moveIdx] = { ...movingItem, gx, gy };
@@ -5935,7 +5994,8 @@ async function rsOnGridTileClick(gx, gy) {
             return;
         }
         if (rsEquipNeedsSpacing(meta) && rsHasAdjacentTableConflict(cafe.layoutItems, gx, gy, '', meta)) {
-            showRsFloatingNotice('📏 同類桌子／爐台之間須隔開至少 1 格', 'red');
+            const reqGap = rsGetEquipRequiredSpacing(meta) || 1;
+                    showRsFloatingNotice(`📏 同類桌子／爐台之間須隔開至少 ${reqGap} 格`, 'red');
             return;
         }
         if (ctx.stageInfo.lv < meta.unlockLv) {
