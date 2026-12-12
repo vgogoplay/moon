@@ -1593,20 +1593,35 @@ function renderMyPetsInfoModal() {
         const speciesIcon = pet.type === 'dog' ? '🐶' : (pet.type === 'rabbit' ? '🐰' : '🐱');
         const petIdxInList = myPets.findIndex(x => String(x.id) === String(pet.id));
         const petRenewPrice = getPetRenewCost(pet, petIdxInList);
-        const actionBtnHtml = !st.isAlive
-            ? `<button type="button" onclick="closeModalPanel('petInteractModal'); checkAndPromptPetExpiration(true, '${escapeHtml(String(pet.id))}');"
-                   class="w-full py-1.5 px-1.5 rounded-lg bg-gradient-to-b from-[#ff9eb5] to-[#e06883] border-2 border-[#593a28] text-[10px] font-black text-white leading-tight">
+        const safePid = escapeHtml(String(pet.id));
+        const isExpired = !st.isAlive;
+        const actionBtnHtml = isExpired
+            ? `<button type="button" onclick="openExpiredPetActionChoiceModal('${safePid}')"
+                   class="w-full py-1.5 px-1.5 rounded-lg bg-gradient-to-b from-[#ff9eb5] to-[#e06883] border-2 border-[#593a28] text-[10px] font-black text-white leading-tight shadow-2xs">
                    💖 ${petRenewPrice}復活7天
                </button>`
             : '';
 
         return `
-            <div class="p-2 rounded-xl bg-[#fff8eb] border-2 border-[#6b4430] flex flex-col items-center text-center space-y-1">
-                <div class="shrink-0">${getPatrolPetSvg(pet.type, st.isFed, 44, pet.color, pStats.equip)}</div>
+            <div class="relative p-2 rounded-xl ${isExpired ? 'bg-[#f3ece4] border-2 border-dashed border-[#9c826b]' : 'bg-[#fff8eb] border-2 border-[#6b4430]'} flex flex-col items-center text-center space-y-1">
+                ${isExpired ? `
+                    <button type="button" onclick="openExpiredPetActionChoiceModal('${safePid}')"
+                        title="選擇讓牠復活或離開寵物"
+                        class="absolute top-1 right-1 w-5 h-5 rounded-full bg-rose-100 hover:bg-rose-200 border border-rose-400 text-[10px] font-black text-rose-700 flex items-center justify-center leading-none shadow-2xs">
+                        ✕
+                    </button>
+                ` : ''}
+                <div class="shrink-0 ${isExpired ? 'grayscale opacity-70' : ''}">${getPatrolPetSvg(pet.type, st.isFed, 44, pet.color, pStats.equip)}</div>
                 <div class="w-full font-black text-[11px] text-[#4a3228] truncate">${speciesIcon} ${escapeHtml(pet.name)}</div>
-                <div class="w-full px-1 py-0.5 rounded bg-white/90 border border-[#6b4430]/30 text-[9px] font-black text-[#5a3e2b] leading-tight">
-                    ⚡${pStats.speed + pGearBonus.speed} 🏃${pStats.agility + pGearBonus.agility} ❤️${pStats.stamina + pGearBonus.stamina}
-                </div>
+                ${isExpired ? `
+                    <div class="w-full px-1 py-0.5 rounded bg-rose-100/90 border border-rose-300 text-[9px] font-black text-rose-700 leading-tight">
+                        💤 已到期・無法出場
+                    </div>
+                ` : `
+                    <div class="w-full px-1 py-0.5 rounded bg-white/90 border border-[#6b4430]/30 text-[9px] font-black text-[#5a3e2b] leading-tight">
+                        ⚡${pStats.speed + pGearBonus.speed} 🏃${pStats.agility + pGearBonus.agility} ❤️${pStats.stamina + pGearBonus.stamina}
+                    </div>
+                `}
                 ${actionBtnHtml}
             </div>
         `;
@@ -1687,6 +1702,13 @@ function renderMyPetsInfoModal() {
         <div class="grid grid-cols-3 gap-1.5 sm:gap-2 max-h-[38vh] overflow-y-auto pr-0.5">
             ${petsCardsHtml}
         </div>
+
+        ${(typeof isFarmLocalSandboxMode === 'function' && isFarmLocalSandboxMode() && myPets.some(p => getSinglePetRuntimeState(p, nowTs).isAlive)) ? `
+            <button type="button" onclick="localTestExpirePetNow()"
+                class="w-full py-1.5 px-2.5 rounded-xl bg-amber-100 hover:bg-amber-200 border border-dashed border-amber-600 text-[11px] font-black text-amber-900">
+                🧪 地端測試：讓第 1 隻存活寵物立即到期
+            </button>
+        ` : ''}
 
         <button type="button" onclick="closeModalPanel('petInteractModal'); openPetShopModal();"
             class="w-full py-2 px-3 rounded-xl bg-white hover:bg-[#fff8eb] border-2 border-[#6b4430] text-xs font-black text-[#6e503b]">
@@ -2437,13 +2459,16 @@ function checkAndPromptPetExpiration(forceOpen = false, specificPetId = '') {
         <p class="text-xs sm:text-sm text-[#4a3228] font-extrabold leading-relaxed">
             ${speciesText}「<strong>${escapeHtml(expiredPet.name)}</strong>」已到期，是否復活？
         </p>
+        <p class="text-[11px] font-bold text-[#6e503b] leading-relaxed">
+            按「否」會先保留在寵物列表中（暫時無法出場），之後存夠金幣隨時可再讓牠復活，或點寵物卡片右上角 ✕ 選擇離開。
+        </p>
         <div class="text-[11px] font-bold text-[#6e503b] bg-[#f5e7cc] px-3 py-1.5 rounded-xl border border-[#6b4430] tabular-nums">
             🪙 持有：${curCoins.toLocaleString()} 金幣
         </div>
         <div class="grid grid-cols-2 gap-2 pt-0.5">
             <button type="button" onclick="respondPetSevenDayRenewal(false, '${safePetId}')"
                 class="py-2 px-2.5 rounded-xl bg-[#f5e6c8] hover:bg-[#efe0c2] border-2 border-[#6b4430] text-xs font-black text-[#5a3e2b]">
-                否（離開）
+                否（先保留）
             </button>
             <button type="button" onclick="respondPetSevenDayRenewal(true, '${safePetId}')"
                 class="py-2 px-2.5 rounded-xl bg-gradient-to-b from-[#ff9eb5] to-[#e06883] border-2 border-[#593a28] text-xs font-black text-white shadow-xs whitespace-nowrap">
@@ -2452,6 +2477,94 @@ function checkAndPromptPetExpiration(forceOpen = false, specificPetId = '') {
         </div>
     `;
     openModalPanel('petRenewModal');
+}
+
+function openExpiredPetActionChoiceModal(petId, confirmDeleteStep = false) {
+    if (farmState.isReadOnlyGuest || !farmState.myFarm) return;
+    const myPets = getFarmPetsArray(farmState.myFarm);
+    const targetIdx = myPets.findIndex(p => String(p.id) === String(petId));
+    if (targetIdx < 0) return;
+
+    const petObj = myPets[targetIdx];
+    const bodyEl = document.getElementById('petRenewModalBody');
+    if (!bodyEl) return;
+
+    const renewCost = getPetRenewCost(petObj, targetIdx);
+    const speciesText = petObj.type === 'dog' ? '🐶 守護狗狗' : (petObj.type === 'rabbit' ? '🐰 守護兔子' : '🐱 守護貓咪');
+    const curCoins = Math.max(0, Number(farmState.myFarm.coins || 0));
+    const safePetId = escapeHtml(String(petObj.id));
+
+    if (confirmDeleteStep) {
+        bodyEl.innerHTML = `
+            <div class="flex justify-center grayscale opacity-75">${getPatrolPetSvg(petObj.type, false, 60, petObj.color)}</div>
+            <p class="text-xs sm:text-sm text-[#be123c] font-black leading-relaxed">
+                確定要讓 ${speciesText}「<strong>${escapeHtml(petObj.name)}</strong>」永遠離開嗎？
+            </p>
+            <p class="text-[11px] font-bold text-[#6e503b] leading-relaxed">
+                離開後將會從寵物列表中永久刪除，能力與陪伴紀錄無法復原喔！
+            </p>
+            <div class="grid grid-cols-2 gap-2 pt-1">
+                <button type="button" onclick="openExpiredPetActionChoiceModal('${safePetId}', false)"
+                    class="py-2 px-2.5 rounded-xl bg-[#f5e6c8] hover:bg-[#efe0c2] border-2 border-[#6b4430] text-xs font-black text-[#5a3e2b]">
+                    返回重選
+                </button>
+                <button type="button" onclick="confirmPermanentDeletePet('${safePetId}')"
+                    class="py-2 px-2.5 rounded-xl bg-[#dc2626] hover:bg-[#b91c1c] border-2 border-[#593a28] text-xs font-black text-white shadow-xs">
+                    🕊️ 確定離開刪除
+                </button>
+            </div>
+        `;
+        openModalPanel('petRenewModal');
+        return;
+    }
+
+    bodyEl.innerHTML = `
+        <div class="flex justify-center grayscale opacity-80">${getPatrolPetSvg(petObj.type, false, 64, petObj.color)}</div>
+        <p class="text-xs sm:text-sm text-[#4a3228] font-extrabold leading-relaxed">
+            ${speciesText}「<strong>${escapeHtml(petObj.name)}</strong>」目前休養中（無法出場），請選擇後續決定：
+        </p>
+        <div class="text-[11px] font-bold text-[#6e503b] bg-[#f5e7cc] px-3 py-1.5 rounded-xl border border-[#6b4430] tabular-nums">
+            🪙 持有：${curCoins.toLocaleString()} 金幣
+        </div>
+        <div class="grid grid-cols-2 gap-2 pt-0.5">
+            <button type="button" onclick="openExpiredPetActionChoiceModal('${safePetId}', true)"
+                class="py-2 px-2.5 rounded-xl bg-[#fee2e2] hover:bg-[#fecaca] border-2 border-[#dc2626] text-xs font-black text-[#b91c1c]">
+                🕊️ 離開寵物
+            </button>
+            <button type="button" onclick="respondPetSevenDayRenewal(true, '${safePetId}')"
+                class="py-2 px-2.5 rounded-xl bg-gradient-to-b from-[#ff9eb5] to-[#e06883] border-2 border-[#593a28] text-xs font-black text-white shadow-xs whitespace-nowrap">
+                💖 讓牠復活（${renewCost.toLocaleString()}金幣）
+            </button>
+        </div>
+    `;
+    openModalPanel('petRenewModal');
+}
+
+async function confirmPermanentDeletePet(petId = '') {
+    if (!farmState.myFarm || !petId) {
+        closeModalPanel('petRenewModal');
+        return;
+    }
+    const myPets = getFarmPetsArray(farmState.myFarm);
+    const targetIdx = myPets.findIndex(p => String(p.id) === String(petId));
+    if (targetIdx < 0) {
+        closeModalPanel('petRenewModal');
+        return;
+    }
+    const petObj = myPets[targetIdx];
+    const nowTs = Date.now();
+    const remainingPets = myPets.filter((_, i) => i !== targetIdx);
+    farmState.myFarm.pets = remainingPets;
+    farmState.myFarm.pet = null;
+    farmState.myFarm.updatedAt = nowTs;
+    closeModalPanel('petRenewModal');
+    renderAllFarmUI();
+    await fbPatch(`${FARM_ROOT_NODE}/${farmState.playerId}`, {
+        pets: remainingPets,
+        pet: null,
+        updatedAt: nowTs
+    });
+    showFarmToast('🍃 溫馨道別', `「${petObj.name}」已離開御花園，隨時歡迎再來商店領養新夥伴！`);
 }
 
 async function respondPetSevenDayRenewal(accept, petId = '') {
@@ -2474,18 +2587,22 @@ async function respondPetSevenDayRenewal(accept, petId = '') {
     const nowTs = Date.now();
 
     if (!accept) {
-        const remainingPets = myPets.filter((_, i) => i !== targetIdx);
-        farmState.myFarm.pets = remainingPets;
+        // 按「否」保留寵物在列表中，標記為到期休養（無法出場），直到玩家點擊復活或點 X 選擇離開才刪除
+        const pausedPets = myPets.map((p, i) => i === targetIdx
+            ? { ...p, restPaused: true, expiresAt: Math.min(Number(p.expiresAt || nowTs), nowTs - 1000) }
+            : p
+        );
+        farmState.myFarm.pets = pausedPets;
         farmState.myFarm.pet = null;
         farmState.myFarm.updatedAt = nowTs;
         closeModalPanel('petRenewModal');
         renderAllFarmUI();
         await fbPatch(`${FARM_ROOT_NODE}/${farmState.playerId}`, {
-            pets: remainingPets,
+            pets: pausedPets,
             pet: null,
             updatedAt: nowTs
         });
-        showFarmToast('🍃 溫馨道別', `「${petObj.name}」開心地揮揮手離開了御花園，隨時歡迎再來商店領養新夥伴！`);
+        showFarmToast('💤 已先保留寵物', `「${petObj.name}」已留在寵物列表中休養（暫時無法出場），存夠金幣後可隨時點擊復活，或點卡片右上角 ✕ 選擇離開。`);
         return;
     }
 
@@ -2496,7 +2613,7 @@ async function respondPetSevenDayRenewal(accept, petId = '') {
     }
 
     const updatedPets = myPets.map((p, i) => i === targetIdx
-        ? { ...p, adoptCost: renewCost, expiresAt: nowTs + PET_LIFESPAN_MS, lastFedAt: nowTs }
+        ? { ...p, restPaused: false, adoptCost: renewCost, expiresAt: nowTs + PET_LIFESPAN_MS, lastFedAt: nowTs }
         : p
     );
 
@@ -2531,5 +2648,35 @@ window.feedMyPatrolPet = feedMyPatrolPet;
 window.feedAllMyPatrolPets = feedAllMyPatrolPets;
 window.sponsorToriiShrine = sponsorToriiShrine;
 window.respondPetSevenDayRenewal = respondPetSevenDayRenewal;
+async function localTestExpirePetNow() {
+    if (typeof isFarmLocalSandboxMode !== 'function' || !isFarmLocalSandboxMode()) return;
+    if (!farmState.myFarm) return;
+    const myPets = getFarmPetsArray(farmState.myFarm);
+    const nowTs = Date.now();
+    const targetIdx = myPets.findIndex(p => getSinglePetRuntimeState(p, nowTs).isAlive);
+    if (targetIdx < 0) {
+        showFarmToast('🧪 地端測試', '目前沒有存活中的寵物可測試到期喔！');
+        return;
+    }
+    const updatedPets = myPets.map((p, i) => i === targetIdx
+        ? { ...p, expiresAt: nowTs - 1000 }
+        : p
+    );
+    farmState.myFarm.pets = updatedPets;
+    farmState.myFarm.pet = null;
+    farmState.myFarm.updatedAt = nowTs;
+    await fbPatch(`${FARM_ROOT_NODE}/${farmState.playerId}`, {
+        pets: updatedPets,
+        pet: null,
+        updatedAt: nowTs
+    });
+    closeModalPanel('petInteractModal');
+    renderAllFarmUI();
+    checkAndPromptPetExpiration(true, String(updatedPets[targetIdx].id));
+}
+window.localTestExpirePetNow = localTestExpirePetNow;
+
+window.openExpiredPetActionChoiceModal = openExpiredPetActionChoiceModal;
+window.confirmPermanentDeletePet = confirmPermanentDeletePet;
 
 

@@ -59,19 +59,12 @@
             box-shadow: 0 6px 18px rgba(0,0,0,0.42), inset 0 2px 0 #ffffff;
         }
 
-        /* 精緻和紙金邊膠囊 */
+        /* 精緻和紙金邊膠囊（統一輕量化細邊框與柔和陰影） */
         .washi-hud-pill {
-            background:
-                radial-gradient(circle at 20% 20%, rgba(255, 255, 255, 0.95), transparent 70%),
-                linear-gradient(180deg, rgba(255, 251, 242, 0.97) 0%, rgba(245, 232, 208, 0.96) 100%);
-            backdrop-filter: blur(12px);
-            border: 2.5px solid #6b422d;
+            background: linear-gradient(180deg, rgba(255, 253, 251, 0.98) 0%, rgba(248, 239, 234, 0.96) 100%);
+            border: 1px solid #DFC9C2;
             border-radius: 999px;
-            box-shadow:
-                0 3.5px 0 #4a2b1c,
-                0 8px 16px rgba(64, 38, 24, 0.18),
-                inset 0 1.5px 0 #ffffff,
-                inset 0 0 0 1.5px rgba(226, 183, 108, 0.45);
+            box-shadow: 0 1px 4px rgba(56, 40, 38, 0.06), inset 0 1px 0 #ffffff;
             display: inline-flex;
             align-items: center;
             white-space: nowrap;
@@ -258,13 +251,13 @@
             box-shadow: 0 1px 0 #DFC9C2 !important;
         }
 
-        /* 繪馬／和紙籤卡面板（底部好友街道列與抽屜面板） */
+        /* 繪馬／和紙籤卡面板（統一圓角與輕柔陰影） */
         .rs-street-dock,
         .shrine-modal-card {
             background: linear-gradient(180deg, var(--shrine-surface-card) 0%, var(--shrine-surface-soft) 100%) !important;
-            border: 1.5px solid var(--shrine-border-subtle) !important;
-            border-radius: 20px !important;
-            box-shadow: var(--shrine-shadow-card) !important;
+            border: 1px solid var(--shrine-border-subtle) !important;
+            border-radius: 16px !important;
+            box-shadow: 0 6px 20px rgba(56, 40, 38, 0.12) !important;
             color: var(--shrine-text-primary) !important;
         }
 
@@ -316,28 +309,39 @@
         }
 
     
-        /* ==================== 🏮 上下視覺統一：日系繪馬木札 × 和紙卷軸 × 參道茶屋木欄 ==================== */
+        /* ==================== 🏮 Mobile-First 統一視覺規範（輕量細框・統一圓角與間距） ==================== */
         .shrine-stage-frame {
             background:
                 radial-gradient(circle at 50% 18%, rgba(255, 241, 224, 0.96) 0%, rgba(248, 226, 218, 0.85) 55%, rgba(235, 223, 212, 0.92) 100%);
-            border: 2.5px solid #8C5A3C;
-            border-radius: 26px;
-            box-shadow: 0 6px 0 #73472E, 0 14px 32px rgba(56, 40, 38, 0.16), inset 0 1px 0 #FFFDFB;
+            border: 1.5px solid #C9AD9E;
+            border-radius: 16px;
+            box-shadow: 0 4px 16px rgba(56, 40, 38, 0.08), inset 0 1px 0 #FFFDFB;
         }
 
         .shrine-wooden-header {
             background: linear-gradient(180deg, #FFFDFB 0%, #F8EFEA 100%);
-            border-bottom: 2px solid #D9C3B8;
+            border-bottom: 1px solid #E5D3CE;
         }
 
-        /* 和紙卷軸抽屜（菜譜研發 / 家具商店 / 空間擺設 / 團隊切換） */
+        /* 和紙卷軸面板（統一 1.5px 細邊框、16px 圓角與柔和陰影） */
         .shrine-washi-scroll {
-            background:
-                radial-gradient(circle at top right, rgba(232, 138, 147, 0.12), transparent 50%),
-                linear-gradient(180deg, #FFFDFB 0%, #F8EFEA 100%) !important;
-            border: 2px solid #8C5A3C !important;
-            border-radius: 20px !important;
-            box-shadow: 0 4px 0 #73472E, 0 10px 22px rgba(56, 40, 38, 0.11), inset 0 0 0 2px #F5E7DF !important;
+            background: linear-gradient(180deg, #FFFDFB 0%, #F8EFEA 100%) !important;
+            border: 1px solid #DFC9C2 !important;
+            border-radius: 16px !important;
+            box-shadow: 0 3px 12px rgba(56, 40, 38, 0.07) !important;
+        }
+
+        /* Bottom Sheet 抽屜動畫與安全區適配 */
+        @keyframes rsSheetSlideUp {
+            from { opacity: 0; transform: translateY(24px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+        .rs-bottom-sheet-panel {
+            animation: rsSheetSlideUp 200ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+            padding-bottom: max(14px, env(safe-area-inset-bottom));
+        }
+        .rs-bottom-nav-bar {
+            padding-bottom: max(6px, env(safe-area-inset-bottom));
         }
 
         /* 五角形神社繪馬木牌名片（參道鄰居名冊） */
@@ -359,40 +363,37 @@
             transform: translateY(1px);
         }
 
-        /* 御膳木札料理卡片 */
+        /* 御膳木札料理卡片（統一 1px 細邊框與 12px 圓角） */
         .shrine-recipe-plaque {
-            background: linear-gradient(180deg, #FFFDFB 0%, #FBF3EC 100%);
-            border: 1.5px solid #C9AD9E;
-            border-radius: 16px;
-            box-shadow: 0 2.5px 0 #D8C0B4, inset 0 1px 0 #FFFFFF;
-            transition: transform 180ms cubic-bezier(0.22, 1, 0.36, 1), border-color 180ms ease;
+            background: #FFFDFB;
+            border: 1px solid #E5D3CE;
+            border-radius: 12px;
+            box-shadow: 0 1px 4px rgba(56, 40, 38, 0.05);
+            transition: transform 160ms ease, border-color 160ms ease;
         }
         .shrine-recipe-plaque:hover {
-            transform: translateY(-1.5px);
-            border-color: #D94E4F;
+            border-color: #E88A93;
         }
 
-        /* 御守木札工具按鈕 */
+        /* 御守木札工具按鈕（統一 1px 細邊框、12px 圓角與輕柔觸感） */
         .shrine-wood-tab-btn {
-            background: linear-gradient(180deg, #FFFDFB 0%, #F5E8DF 100%);
-            border: 1.5px solid #8C5A3C;
-            border-radius: 14px;
-            box-shadow: 0 2.5px 0 #73472E, inset 0 1px 0 #FFFFFF;
+            background: linear-gradient(180deg, #FFFDFB 0%, #F7ECE6 100%);
+            border: 1px solid #C9AD9E;
+            border-radius: 12px;
+            box-shadow: 0 1px 2px rgba(56, 40, 38, 0.06);
             color: #382826;
-            transition: transform 180ms cubic-bezier(0.22, 1, 0.36, 1), background 180ms ease;
+            transition: transform 150ms ease, background 150ms ease, border-color 150ms ease;
         }
         .shrine-wood-tab-btn:hover {
-            transform: translateY(-1.5px);
             background: linear-gradient(180deg, #FFF9F2 0%, #FBE4E6 100%);
             border-color: #D94E4F;
         }
         .shrine-wood-tab-btn:active {
-            transform: translateY(1px);
-            box-shadow: 0 1px 0 #73472E;
+            transform: scale(0.97);
         }
         .shrine-wood-tab-btn.is-active {
             background: linear-gradient(180deg, #E85D5E 0%, #D94E4F 100%);
-            border-color: #73472E;
+            border-color: #B8393A;
             color: #FFFDFB;
         }
 
@@ -421,7 +422,7 @@
     </script>
 </head>
 <body>
-    <div class="shrine-garden-stage rs-mode-active pt-24 sm:pt-24">
+    <div class="shrine-garden-stage rs-mode-active pt-[78px] sm:pt-[80px] pb-[82px]">
         <!-- ==================== 冷啟動載入遮罩 ==================== -->
         <div id="farmInitLoadingMask" class="fixed inset-0 z-50 bg-gradient-to-b from-[#fde9ee] to-[#f6dce3] backdrop-blur-xs flex flex-col items-center justify-center p-6 text-center space-y-3">
             <div class="text-5xl anim-float">⛩️</div>
@@ -430,8 +431,8 @@
         </div>
 
 
-        <!-- ==================== 頂部 HUD 列 ==================== -->
-        <header class="fixed top-0 left-0 right-0 z-40 max-w-[1440px] mx-auto px-2.5 sm:px-4 pt-2 pb-1.5 bg-[#FCF7F2] border-b-2 border-[#D9C3B8] shadow-[0_4px_14px_rgba(56,40,38,0.10)] space-y-1.5">
+        <!-- ==================== 頂部 HUD 列（精簡雙層・異常高亮） ==================== -->
+        <header class="fixed top-0 left-0 right-0 z-40 max-w-[1440px] mx-auto px-2.5 sm:px-4 pt-1.5 pb-1.5 bg-[#FCF7F2]/96 backdrop-blur-xs border-b border-[#E5D3CE] shadow-[0_2px_10px_rgba(56,40,38,0.06)] space-y-1">
             <!-- 第一排：資金・等級・導覽 -->
             <div class="flex items-center justify-between gap-1.5">
                 <div class="flex items-center gap-1.5 min-w-0">
@@ -459,11 +460,15 @@
                     </div>
                 </div>
 
-                <!-- 右上：「前往」按鈕（點擊彈出居中選擇視窗：🌱御花園 / ⛩️主頁） -->
-                <div class="shrink-0">
+                <!-- 右上：教學 ＋ 前往（精簡統一細框按鈕） -->
+                <div class="flex items-center gap-1.5 shrink-0">
+                    <button type="button" onclick="openModalPanel('teahouseTutorialModal')"
+                        class="px-2 py-1 rounded-full bg-[#FFFDFB] hover:bg-[#F8EFEA] border border-[#DFC9C2] text-[11px] font-bold text-[#7A6563] transition active:scale-95" title="新手經營教學">
+                        📖 教學
+                    </button>
                     <button type="button" id="rsGoNavToggleBtn"
                         onclick="openRsGoNavModal(event)" ontouchend="event.preventDefault(); openRsGoNavModal(event);"
-                        class="px-3 py-1.5 rounded-full bg-gradient-to-b from-[#fffdf8] to-[#f4ebd9] hover:from-[#fff5f7] hover:to-[#ffe6ec] border-2 border-[#6b4430] shadow-[0_2.5px_0_#4a2b1c] text-xs font-black text-[#452b20] flex items-center gap-1 transition active:scale-95">
+                        class="px-2.5 py-1 rounded-full bg-gradient-to-b from-[#FFFDFB] to-[#F7ECE6] hover:from-[#FFF5F7] hover:to-[#FFE6EC] border border-[#C9AD9E] shadow-[0_1px_3px_rgba(56,40,38,0.08)] text-[11px] font-black text-[#382826] flex items-center gap-1 transition active:scale-95">
                         <span>🧭 前往</span>
                     </button>
                 </div>
@@ -559,7 +564,7 @@
     <script src="../shared/auth.js?v=20261211moon2"></script>
     <!-- 御花園細粒度模組化載入（核心連線／花盆好友／守護寵物／同心花盆／小牧場／寵物賽跑／地端模擬賽） -->
     <script src="farm-core.js?v=20261211farmfix6"></script>
-    <script src="farm-house.js?v=20261211teahouse65"></script>
+    <script src="farm-house.js?v=20261211teahouse71"></script>
 
     <!-- ==================== 彈窗：結緣茶屋新手操作教學 ==================== -->
     <div id="teahouseTutorialModal" onclick="if(event.target===this) closeModalPanel('teahouseTutorialModal')" class="hidden fixed inset-0 bg-black/55 backdrop-blur-xs z-50 flex items-center justify-center p-3 sm:p-5">

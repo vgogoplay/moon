@@ -1121,16 +1121,21 @@ function renderChickenRanchModal() {
         const renewCost = getChickenRenewalCostCoins(chk);
         const safeId = escapeHtml(String(chk.id));
         return `
-            <div class="p-2 rounded-2xl bg-[#f5efe6] border-2 border-dashed border-[#a68a72] flex flex-col items-center text-center space-y-1 opacity-90">
-                <div class="w-full flex items-center justify-between text-[9px] font-black text-[#785c46]">
+            <div class="relative p-2 rounded-2xl bg-[#f5efe6] border-2 border-dashed border-[#a68a72] flex flex-col items-center text-center space-y-1 opacity-95">
+                <button type="button" onclick="openExpiredChickenActionChoiceModal('${safeId}')"
+                    title="選擇讓牠復活或離開小雞"
+                    class="absolute top-1 right-1 w-5 h-5 rounded-full bg-rose-100 hover:bg-rose-200 border border-rose-400 text-[10px] font-black text-rose-700 flex items-center justify-center leading-none shadow-2xs">
+                    ✕
+                </button>
+                <div class="w-full flex items-center justify-start gap-1 text-[9px] font-black text-[#785c46] pr-5">
                     <span>${isGold ? '🌟黃金' : '🐔一般'}</span>
-                    <span class="px-1.5 py-0.2 rounded-full bg-rose-100 border border-rose-400 text-rose-700">已到期</span>
+                    <span class="px-1.5 py-0.2 rounded-full bg-rose-100 border border-rose-400 text-rose-700">休養中</span>
                 </div>
                 <div class="shrink-0 my-0.5 grayscale opacity-70">${getChickenMiniSvg(false, false, 48, chk.color, isGold)}</div>
                 <div class="w-full font-black text-[11px] text-[#5a3e2b] truncate">
                     ${escapeHtml(chk.name || `小雞#${idx + 1}`)}
                 </div>
-                <button type="button" onclick="checkAndPromptChickenExpiration(true, '${safeId}')"
+                <button type="button" onclick="openExpiredChickenActionChoiceModal('${safeId}')"
                     class="w-full py-1 px-1 rounded-lg bg-gradient-to-b from-[#ff9eb5] to-[#e06883] border-2 border-[#593a28] text-[10px] font-black text-white shadow-2xs">
                     💖 ${renewCost}復活7天
                 </button>
@@ -1199,6 +1204,12 @@ function renderChickenRanchModal() {
             <span>🍖 食物：${mySnacks} 份</span>
         </div>
         <div class="grid grid-cols-3 gap-1.5 sm:gap-2">${cardsHtml}${expiredCardsHtml}</div>
+        ${(typeof isFarmLocalSandboxMode === 'function' && isFarmLocalSandboxMode() && chickens.length > 0) ? `
+            <button type="button" onclick="localTestExpireChickenNow()"
+                class="w-full py-1.5 px-2.5 rounded-xl bg-amber-100 hover:bg-amber-200 border border-dashed border-amber-600 text-[11px] font-black text-amber-900">
+                🧪 地端測試：讓第 1 隻存活小雞立即到期
+            </button>
+        ` : ''}
         ${adoptChickenBoxHtml}
     `;
 }
@@ -1315,13 +1326,16 @@ function checkAndPromptChickenExpiration(forceOpen = false, specificChickenId = 
         <p class="text-xs sm:text-sm text-[#4a3228] font-extrabold leading-relaxed">
             ${speciesText}「<strong>${escapeHtml(expiredChk.name)}</strong>」已到期，是否復活？
         </p>
+        <p class="text-[11px] font-bold text-[#6e503b] leading-relaxed">
+            按「否」會先保留在小雞列表中（暫時無法出場產蛋），存夠金幣後隨時可再讓牠復活，或點卡片右上角 ✕ 選擇離開。
+        </p>
         <div class="text-[11px] font-bold text-[#6e503b] bg-[#f5e7cc] px-3 py-1.5 rounded-xl border border-[#6b4430] tabular-nums">
             🪙 持有：${curCoins.toLocaleString()} 金幣
         </div>
         <div class="grid grid-cols-2 gap-2 pt-0.5">
             <button type="button" onclick="respondChickenSevenDayRenewal(false, '${safeChkId}')"
                 class="py-2 px-2.5 rounded-xl bg-[#f5e6c8] hover:bg-[#efe0c2] border-2 border-[#6b4430] text-xs font-black text-[#5a3e2b]">
-                否（離開）
+                否（先保留）
             </button>
             <button type="button" onclick="respondChickenSevenDayRenewal(true, '${safeChkId}')"
                 class="py-2 px-2.5 rounded-xl bg-gradient-to-b from-[#ff9eb5] to-[#e06883] border-2 border-[#593a28] text-xs font-black text-white shadow-xs whitespace-nowrap">
@@ -1330,6 +1344,93 @@ function checkAndPromptChickenExpiration(forceOpen = false, specificChickenId = 
         </div>
     `;
     openModalPanel('petRenewModal');
+}
+
+function openExpiredChickenActionChoiceModal(chickenId, confirmDeleteStep = false) {
+    if (farmState.isReadOnlyGuest || !farmState.myFarm) return;
+    const allChickens = Array.isArray(farmState.myFarm.chickens) ? farmState.myFarm.chickens : [];
+    const targetIdx = allChickens.findIndex(c => String(c.id) === String(chickenId));
+    if (targetIdx < 0) return;
+
+    const chkObj = allChickens[targetIdx];
+    const bodyEl = document.getElementById('petRenewModalBody');
+    if (!bodyEl) return;
+
+    const isGold = Boolean(chkObj.isGolden || chkObj.color === 'golden_legend');
+    const renewCost = getChickenRenewalCostCoins(chkObj);
+    const speciesText = isGold ? '🌟 黃金小雞' : '🐔 一般小雞';
+    const curCoins = Math.max(0, Number(farmState.myFarm.coins || 0));
+    const safeChkId = escapeHtml(String(chkObj.id));
+
+    if (confirmDeleteStep) {
+        bodyEl.innerHTML = `
+            <div class="flex justify-center grayscale opacity-75">${getChickenMiniSvg(false, false, 60, chkObj.color, isGold)}</div>
+            <p class="text-xs sm:text-sm text-[#be123c] font-black leading-relaxed">
+                確定要讓 ${speciesText}「<strong>${escapeHtml(chkObj.name)}</strong>」永遠離開嗎？
+            </p>
+            <p class="text-[11px] font-bold text-[#6e503b] leading-relaxed">
+                離開後將會從小牧場列表中永久刪除，無法復原喔！
+            </p>
+            <div class="grid grid-cols-2 gap-2 pt-1">
+                <button type="button" onclick="openExpiredChickenActionChoiceModal('${safeChkId}', false)"
+                    class="py-2 px-2.5 rounded-xl bg-[#f5e6c8] hover:bg-[#efe0c2] border-2 border-[#6b4430] text-xs font-black text-[#5a3e2b]">
+                    返回重選
+                </button>
+                <button type="button" onclick="confirmPermanentDeleteChicken('${safeChkId}')"
+                    class="py-2 px-2.5 rounded-xl bg-[#dc2626] hover:bg-[#b91c1c] border-2 border-[#593a28] text-xs font-black text-white shadow-xs">
+                    🕊️ 確定離開刪除
+                </button>
+            </div>
+        `;
+        openModalPanel('petRenewModal');
+        return;
+    }
+
+    bodyEl.innerHTML = `
+        <div class="flex justify-center grayscale opacity-80">${getChickenMiniSvg(false, false, 64, chkObj.color, isGold)}</div>
+        <p class="text-xs sm:text-sm text-[#4a3228] font-extrabold leading-relaxed">
+            ${speciesText}「<strong>${escapeHtml(chkObj.name)}</strong>」目前休養中（無法出場產蛋），請選擇後續決定：
+        </p>
+        <div class="text-[11px] font-bold text-[#6e503b] bg-[#f5e7cc] px-3 py-1.5 rounded-xl border border-[#6b4430] tabular-nums">
+            🪙 持有：${curCoins.toLocaleString()} 金幣
+        </div>
+        <div class="grid grid-cols-2 gap-2 pt-0.5">
+            <button type="button" onclick="openExpiredChickenActionChoiceModal('${safeChkId}', true)"
+                class="py-2 px-2.5 rounded-xl bg-[#fee2e2] hover:bg-[#fecaca] border-2 border-[#dc2626] text-xs font-black text-[#b91c1c]">
+                🕊️ 離開寵物
+            </button>
+            <button type="button" onclick="respondChickenSevenDayRenewal(true, '${safeChkId}')"
+                class="py-2 px-2.5 rounded-xl bg-gradient-to-b from-[#ff9eb5] to-[#e06883] border-2 border-[#593a28] text-xs font-black text-white shadow-xs whitespace-nowrap">
+                💖 讓牠復活（${renewCost.toLocaleString()}金幣）
+            </button>
+        </div>
+    `;
+    openModalPanel('petRenewModal');
+}
+
+async function confirmPermanentDeleteChicken(chickenId = '') {
+    if (!farmState.myFarm || !chickenId) {
+        closeModalPanel('petRenewModal');
+        return;
+    }
+    const allChickens = Array.isArray(farmState.myFarm.chickens) ? [...farmState.myFarm.chickens] : [];
+    const targetIdx = allChickens.findIndex(c => String(c.id) === String(chickenId));
+    if (targetIdx < 0) {
+        closeModalPanel('petRenewModal');
+        return;
+    }
+    const chkObj = allChickens[targetIdx];
+    const nowTs = Date.now();
+    const remainingChickens = allChickens.filter((_, i) => i !== targetIdx);
+    farmState.myFarm.chickens = remainingChickens;
+    farmState.myFarm.updatedAt = nowTs;
+    closeModalPanel('petRenewModal');
+    renderAllFarmUI();
+    await fbPatch(`${FARM_ROOT_NODE}/${farmState.playerId}`, {
+        chickens: remainingChickens,
+        updatedAt: nowTs
+    });
+    showFarmToast('🍃 溫馨道別', `「${chkObj.name}」已離開小牧場！`);
 }
 
 async function respondChickenSevenDayRenewal(accept, chickenId = '') {
@@ -1351,16 +1452,19 @@ async function respondChickenSevenDayRenewal(accept, chickenId = '') {
     const nowTs = Date.now();
 
     if (!accept) {
-        const remainingChickens = allChickens.filter((_, i) => i !== targetIdx);
-        farmState.myFarm.chickens = remainingChickens;
+        const pausedChickens = allChickens.map((c, i) => i === targetIdx
+            ? { ...c, restPaused: true, expiresAt: Math.min(Number(c.expiresAt || nowTs), nowTs - 1000) }
+            : c
+        );
+        farmState.myFarm.chickens = pausedChickens;
         farmState.myFarm.updatedAt = nowTs;
         closeModalPanel('petRenewModal');
         renderAllFarmUI();
         await fbPatch(`${FARM_ROOT_NODE}/${farmState.playerId}`, {
-            chickens: remainingChickens,
+            chickens: pausedChickens,
             updatedAt: nowTs
         });
-        showFarmToast('🍃 溫馨道別', `「${chkObj.name}」開心地揮揮翅膀離開了小牧場！`);
+        showFarmToast('💤 已先保留小雞', `「${chkObj.name}」已留在小雞列表中休養（暫時無法出場產蛋），存夠金幣後可隨時點擊復活，或點卡片右上角 ✕ 選擇離開。`);
         return;
     }
 
@@ -1399,6 +1503,33 @@ async function respondChickenSevenDayRenewal(accept, chickenId = '') {
 
 window.checkAndPromptChickenExpiration = checkAndPromptChickenExpiration;
 window.respondChickenSevenDayRenewal = respondChickenSevenDayRenewal;
+async function localTestExpireChickenNow() {
+    if (typeof isFarmLocalSandboxMode !== 'function' || !isFarmLocalSandboxMode()) return;
+    if (!farmState.myFarm) return;
+    const allChickens = Array.isArray(farmState.myFarm.chickens) ? [...farmState.myFarm.chickens] : [];
+    const nowTs = Date.now();
+    const targetIdx = allChickens.findIndex(c => Number(c.expiresAt || 0) > nowTs);
+    if (targetIdx < 0) {
+        showFarmToast('🧪 地端測試', '目前沒有存活中的小雞可測試到期喔！');
+        return;
+    }
+    const updatedChickens = allChickens.map((c, i) => i === targetIdx
+        ? { ...c, expiresAt: nowTs - 1000 }
+        : c
+    );
+    farmState.myFarm.chickens = updatedChickens;
+    farmState.myFarm.updatedAt = nowTs;
+    await fbPatch(`${FARM_ROOT_NODE}/${farmState.playerId}`, {
+        chickens: updatedChickens,
+        updatedAt: nowTs
+    });
+    renderAllFarmUI();
+    checkAndPromptChickenExpiration(true, String(updatedChickens[targetIdx].id));
+}
+window.localTestExpireChickenNow = localTestExpireChickenNow;
+
+window.openExpiredChickenActionChoiceModal = openExpiredChickenActionChoiceModal;
+window.confirmPermanentDeleteChicken = confirmPermanentDeleteChicken;
 
 // ==================== 🎒 御花園背包（材料區・含牧場雞蛋＆20小時特訓花材） ====================
 const GARDEN_BAG_MATERIAL_KEYS = new Set(['ranch_egg', 'golden_egg', 'crop_clover']);
