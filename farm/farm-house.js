@@ -547,6 +547,7 @@ function closeRsMoveEquipModal() {
     const modalEl = document.getElementById('rsMoveEquipModal');
     if (modalEl) modalEl.classList.add('hidden');
     _rsMoveModalState = { mode: 'move', uid: '', buyEquipId: '', targetGx: -1, targetGy: -1 };
+    rsSelectedPlaceEquipId = '';
     rsSelectedPlacedUid = ''; _rsConfirmRemoveUid = '';
     rsMovingPlacedUid = '';
     if (rsActiveDrawer === 'layout') rsActiveDrawer = 'none';
@@ -2123,7 +2124,7 @@ const rsRestaurantSim = {
     settledDayNumber: 0,
     showDailyReportModal: false,
     narrowAisleCount: 0,
-    // 1. 神秘美食評論家（VIP 巡店：每日隨機排定 1~5 次，08:30~22:30，單次 1 位且間隔至少 60 分鐘）
+    // 1. 神秘美食評論家（VIP 巡店：每日隨機排定 1~2 次，08:30~22:30，單次 1 位且間隔至少 60 分鐘）
     criticScheduleDay: 0,
     criticScheduleMinutes: [],
     criticSpawnedCountToday: 0,
@@ -3150,13 +3151,13 @@ function rsStepRestaurantSimulation(dtSec, preCtx = null) {
         }
     }
 
-    // 每日排定 1~5 次神秘美食評論家巡店時段（08:30 ~ 22:30，彼此至少間隔 60 分鐘，且一次僅 1 位）
+    // 每日排定 1~2 次神秘美食評論家巡店時段（08:30 ~ 22:30，彼此至少間隔 60 分鐘，且一次僅 1 位）
     if (rsRestaurantSim.criticScheduleDay !== rsRestaurantSim.dayNumber) {
         rsRestaurantSim.criticScheduleDay = rsRestaurantSim.dayNumber;
         rsRestaurantSim.criticSpawnedCountToday = 0;
         const startMin = 8 * 60 + 30;  // 08:30 (510)
-        const endMin = 22 * 60 + 30;   // 22:30 (1350)，總長 840 分鐘，最多可排 5 個間隔 >=60 分鐘時段
-        const dailyVisits = 1 + Math.floor(Math.random() * 5); // 1 ~ 5 次
+        const endMin = 22 * 60 + 30;   // 22:30 (1350)，總長 840 分鐘，排定 1 ~ 2 個間隔 >=60 分鐘時段
+        const dailyVisits = 1 + Math.floor(Math.random() * 2); // 1 ~ 2 次
         const slots = [];
         let attempts = 0;
         while (slots.length < dailyVisits && attempts < 200) {
@@ -5112,7 +5113,7 @@ function renderRestaurantStreetsMainStage() {
                     <!-- 1. 購買新設備（點擊即進入場景綠格放置模式） -->
                     <div class="space-y-2">
                         <div class="flex items-center justify-between text-[11px]">
-                            <span class="font-black text-[#382826]">🛒 購買新設備（點選後直接點場景綠格放置）</span>
+                            <span class="font-black text-[#382826]">🛒 購買新設備（點選後開啟網格選位購買）</span>
                             <span class="text-[#7A6563]">同行設備須間隔1格</span>
                         </div>
                         <div class="grid grid-cols-2 gap-2">
@@ -6636,32 +6637,7 @@ function rsCancelDirectPlaceMode() {
 }
 
 function rsSelectPlaceEquip(equipId) {
-    const ctx = rsGetActiveContext();
-    if (!ctx || !ctx.canEdit) return;
-    const eid = String(equipId || '').trim();
-    const meta = RS_EQUIP_MAP[eid];
-    if (!meta) return;
-    if (ctx.stageInfo.lv < meta.unlockLv) {
-        showRsFloatingNotice(`🔒 「${meta.name}」需達到 Lv.${meta.unlockLv} 解鎖`, 'red');
-        return;
-    }
-    const myCoins = Math.max(0, Number(ctx.coins || 0));
-    if (myCoins < meta.price) {
-        showRsFloatingNotice(`💵 資金不足（需 $${meta.price}）`, 'red');
-        return;
-    }
-    const firstSlot = findFirstValidCellForEquip(ctx, meta, '');
-    if (!firstSlot) {
-        const zoneHint = meta.zone === 'kitchen' ? '內場區' : (meta.zone === 'pass' ? '送餐區' : '外場區');
-        showRsFloatingNotice(`📐 ${zoneHint}已無可用空格（須間隔 1 格）`, 'red');
-        return;
-    }
-    rsSelectedPlacedUid = ''; _rsConfirmRemoveUid = '';
-    rsMovingPlacedUid = '';
-    rsSelectedPlaceEquipId = eid;
-    rsActiveDrawer = 'none';
-    renderRestaurantStreetsMainStage();
-    showRsFloatingNotice(`📍 請直接點擊場景中綠色空格擺放「${meta.name}」`, 'gold');
+    openRsBuyPlaceEquipModal(equipId);
 }
 
 async function rsRefreshCoopMetaState(force = false) {
