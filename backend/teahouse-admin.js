@@ -1,6 +1,6 @@
 /* backend/teahouse-admin.js - 後台結緣茶屋等級排行榜與玩家茶屋金幣／經驗微調模組 */
 
-const ADMIN_TEAHOUSE_LEVEL_EXP_REQ = [0, 1600, 2000, 2400, 2800, 3500, 4500, 5800, 7400, 9200, 11500];
+const ADMIN_TEAHOUSE_LEVEL_EXP_REQ = [0, 1600, 2000, 4500, 6800, 9500, 13000, 17500, 23000, 30000, 38000];
 const ADMIN_TEAHOUSE_STAGES = [
     { stage: 1, minLv: 1, title: '階段一：參道小茶攤' },
     { stage: 2, minLv: 3, title: '階段二：街角結緣屋' },
@@ -56,11 +56,11 @@ function calcAdminTeahouseStageInfo(expVal) {
     let lv = 1;
     let nextReq = ADMIN_TEAHOUSE_LEVEL_EXP_REQ[1] || 1600;
     while (lv < 20) {
-        const req = ADMIN_TEAHOUSE_LEVEL_EXP_REQ[lv] || (450 + (lv - 1) * 950);
+        const req = ADMIN_TEAHOUSE_LEVEL_EXP_REQ[lv] || (38000 + (lv - 10) * 10000);
         if (rem >= req) {
             rem -= req;
             lv += 1;
-            nextReq = ADMIN_TEAHOUSE_LEVEL_EXP_REQ[lv] || (450 + (lv - 1) * 950);
+            nextReq = ADMIN_TEAHOUSE_LEVEL_EXP_REQ[lv] || (38000 + (lv - 10) * 10000);
         } else {
             nextReq = req;
             break;

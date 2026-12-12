@@ -106,18 +106,19 @@ const RS_PROGRESSION_STAGES = [
 ];
 
 // 寫實經營經驗曲線：每天遊玩 3 小時、持續 7 天（共 21 小時）約達成 Lv.5
-const RS_LEVEL_EXP_REQ = [0, 1600, 2000, 2400, 2800, 3500, 4500, 5800, 7400, 9200, 11500];
+// 進階經營經驗曲線：保留 Lv.1~3 新手順暢節奏（1600 / 2000），Lv.3 之後階梯式拉高長線挑戰難度
+const RS_LEVEL_EXP_REQ = [0, 1600, 2000, 4500, 6800, 9500, 13000, 17500, 23000, 30000, 38000];
 
 function rsGetStageInfoByExp(expVal) {
     let rem = Math.max(0, Math.floor(Number(expVal || 0)));
     let lv = 1;
-    let nextReq = RS_LEVEL_EXP_REQ[1] || 450;
+    let nextReq = RS_LEVEL_EXP_REQ[1] || 1600;
     while (lv < 20) {
-        const req = RS_LEVEL_EXP_REQ[lv] || (450 + (lv - 1) * 950);
+        const req = RS_LEVEL_EXP_REQ[lv] || (38000 + (lv - 10) * 10000);
         if (rem >= req) {
             rem -= req;
             lv += 1;
-            nextReq = RS_LEVEL_EXP_REQ[lv] || (450 + (lv - 1) * 950);
+            nextReq = RS_LEVEL_EXP_REQ[lv] || (38000 + (lv - 10) * 10000);
         } else {
             nextReq = req;
             break;
@@ -136,9 +137,9 @@ function rsGetStageInfoByExp(expVal) {
 
 const RS_DISH_RECIPES = [
     { id: 'roll_cake', unlockLv: 1, icon: '🍰', sprite: `${rsGetAssetSrc('roll_cake.png')}`, name: '莓果生乳捲', baseCoins: 12, unitCost: 8, expPerCook: 4, energyCost: 6, cookSec: 10.0, desc: '鮮奶油生乳捲' },
-    { id: 'wagyu_steak', unlockLv: 3, icon: '🥩', sprite: `${rsGetAssetSrc('wagyu_steak.png')}`, name: '戰斧牛排餐', baseCoins: 18, unitCost: 12, expPerCook: 6, energyCost: 8, cookSec: 10.0, desc: '炭烤厚切牛排' },
-    { id: 'truffle_pasta', unlockLv: 5, icon: '🍝', sprite: `${rsGetAssetSrc('truffle_pasta.png')}`, name: '黑松露義麵', baseCoins: 24, unitCost: 16, expPerCook: 8, energyCost: 8, cookSec: 10.0, desc: '松露白醬義麵' },
-    { id: 'rose_latte', unlockLv: 8, icon: '🍕', sprite: `${rsGetAssetSrc('rose_latte_pizza.png')}`, name: '窯烤披薩', baseCoins: 30, unitCost: 20, expPerCook: 10, energyCost: 10, cookSec: 10.0, desc: '現烤瑪格麗特' }
+    { id: 'wagyu_steak', unlockLv: 3, icon: '🥩', sprite: `${rsGetAssetSrc('wagyu_steak.png')}`, name: '戰斧牛排餐', baseCoins: 18, unitCost: 12, expPerCook: 3, energyCost: 8, cookSec: 10.0, desc: '炭烤厚切牛排' },
+    { id: 'truffle_pasta', unlockLv: 5, icon: '🍝', sprite: `${rsGetAssetSrc('truffle_pasta.png')}`, name: '黑松露義麵', baseCoins: 24, unitCost: 16, expPerCook: 4, energyCost: 8, cookSec: 10.0, desc: '松露白醬義麵' },
+    { id: 'rose_latte', unlockLv: 8, icon: '🍕', sprite: `${rsGetAssetSrc('rose_latte_pizza.png')}`, name: '窯烤披薩', baseCoins: 30, unitCost: 20, expPerCook: 5, energyCost: 10, cookSec: 10.0, desc: '現烤瑪格麗特' }
 ];
 
 // 空間分區規則（寬 N × 深 N，起始 8×8，最高 20×20）：
@@ -1397,6 +1398,18 @@ async function rsRefreshGlobalLeaderboard(force = false) {
     }
 }
 
+function rsIsTopOneShowcaseOwner(ownerId) {
+    const targetId = String(ownerId || '').trim();
+    if (!targetId) return false;
+    const selfId = String((typeof farmState !== 'undefined' && farmState.playerId) || '').trim();
+    if (targetId === selfId) return false;
+    const lbState = rsLoadCachedGlobalLeaderboard();
+    const entries = Array.isArray(lbState.entries) ? lbState.entries : [];
+    const topOne = entries.find(e => e && Number(e.rank) === 1) || entries[0];
+    if (!topOne) return false;
+    return String(topOne.id || '').trim() === targetId;
+}
+
 function rsBuildFriendRosterWithGlobalRanks(ctx) {
     const lbState = rsLoadCachedGlobalLeaderboard();
     const allRanked = lbState.entries || [];
@@ -1415,23 +1428,41 @@ function rsBuildFriendRosterWithGlobalRanks(ctx) {
         isFriend: false
     };
 
-    const friends = rsGetFriendsList();
-    const friendEntries = friends.map(f => {
-        const fid = String(f.id);
-        const rObj = rankById.get(fid);
-        return {
-            id: fid,
-            nickname: String((rObj && rObj.nickname) || f.nickname || `好友_${fid.slice(-4)}`),
-            popularity: rObj ? Number(rObj.popularity || 100) : 100,
-            rank: rObj ? Number(rObj.rank) : null,
-            isSelf: false,
-            isFriend: true
-        };
-    });
+    // 固定取出全服第 1 名茶屋（若非本人），置頂於街坊名單提供純參觀觀摩（禁止互動）
+    const topOneRaw = allRanked.find(item => item && Number(item.rank) === 1) || allRanked[0] || null;
+    const topOneId = topOneRaw ? String(topOneRaw.id || '').trim() : '';
+    const hasPinnedTopOne = Boolean(topOneRaw && topOneId && topOneId !== selfIdStr);
+    const topOneEntry = hasPinnedTopOne ? {
+        id: topOneId,
+        nickname: String(topOneRaw.shopName || topOneRaw.nickname || '全服榜首茶屋'),
+        shopName: String(topOneRaw.shopName || topOneRaw.nickname || '全服榜首茶屋'),
+        popularity: Number(topOneRaw.popularity || 100),
+        rank: 1,
+        isSelf: false,
+        isFriend: false,
+        isCoopShop: Boolean(topOneRaw.isCoopShop),
+        isTopOneShowcase: true
+    } : null;
 
-    // 將好友或本人參與的獨立雙人店也加入名冊卡片
+    const friends = rsGetFriendsList();
+    const friendEntries = friends
+        .filter(f => !hasPinnedTopOne || String(f.id) !== topOneId)
+        .map(f => {
+            const fid = String(f.id);
+            const rObj = rankById.get(fid);
+            return {
+                id: fid,
+                nickname: String((rObj && rObj.nickname) || f.nickname || `好友_${fid.slice(-4)}`),
+                popularity: rObj ? Number(rObj.popularity || 100) : 100,
+                rank: rObj ? Number(rObj.rank) : null,
+                isSelf: false,
+                isFriend: true
+            };
+        });
+
+    // 將好友或本人參與的獨立雙人店也加入名冊卡片（排除已置頂的第 1 名）
     const coopRosterEntries = allRanked
-        .filter(item => item && item.isCoopShop && (item.isMyCoop || item.isFriend))
+        .filter(item => item && item.isCoopShop && (item.isMyCoop || item.isFriend) && (!hasPinnedTopOne || String(item.id) !== topOneId))
         .map(item => ({
             id: String(item.id),
             nickname: String(item.shopName || item.nickname || '雙人結緣茶屋'),
@@ -1449,17 +1480,23 @@ function rsBuildFriendRosterWithGlobalRanks(ctx) {
         return b.popularity - a.popularity;
     });
 
+    const combinedRoster = topOneEntry
+        ? [selfEntry, topOneEntry, ...combinedOthers]
+        : [selfEntry, ...combinedOthers];
+
     return {
         allRanked,
         selfEntry,
+        topOneEntry,
         friendEntries,
-        combinedRoster: [selfEntry, ...combinedOthers]
+        combinedRoster
     };
 }
 
 async function rsVisitAnyPlayerRestaurant(targetId, targetNick = '', isFriendFlag = false) {
     const pid = String(targetId || '').trim();
     if (!pid) return;
+    farmState.viewingPureShowcase = rsIsTopOneShowcaseOwner(pid);
     rsResetPlacementSelectionState();
     const selfId = String((typeof farmState !== 'undefined' && farmState.playerId) || '').trim();
     if (pid === selfId) {
@@ -1847,9 +1884,11 @@ function rsGetActiveContext() {
     if (isVisiting && farmState.viewingFarm) {
         const doc = farmState.viewingFarm;
         const cafe = rsNormalizeCafeDoc(doc.streetsCafe, false, `visit:${farmState.viewingOwnerId}`);
+        const isPureShowcase = Boolean(farmState.viewingPureShowcase || rsIsTopOneShowcaseOwner(farmState.viewingOwnerId));
         return {
             mode: 'visit',
             canEdit: false,
+            isPureShowcase,
             ownerId: String(farmState.viewingOwnerId),
             ownerName: String(doc.ownerName || '街坊店長'),
             coins: cafe.coins,
@@ -4147,6 +4186,8 @@ function rsRenderDynamicActorsSvg(ctx, ox, oy, tw, th) {
 }
 
 function rsOnGuestClick(guestId) {
+    const ctx = rsGetActiveContext();
+    if (ctx && ctx.isPureShowcase) return;
     const g = rsRestaurantSim.guests.find(x => x.id === guestId);
     if (!g) return;
     if (g.state === 'waiting_food') {
@@ -4162,12 +4203,13 @@ function rsOnGuestClick(guestId) {
 }
 
 async function rsCleanDirtySeat(seatKey) {
+    const ctx = rsGetActiveContext();
+    if (ctx && ctx.isPureShowcase) return;
     const reg = rsRestaurantSim.seatRegistry.get(seatKey);
     if (!reg || reg.state !== 'dirty') return;
     rsRestaurantSim.seatRegistry.delete(seatKey);
     rsRestaurantSim.cleanliness = Math.min(100, rsRestaurantSim.cleanliness + 6);
     rsRestaurantSim.pendingTipsCoins += 3;
-    const ctx = rsGetActiveContext();
     const seat = rsBuildSeatCatalog(ctx).find(s => s.seatKey === seatKey);
     if (seat) {
         rsAddPopup(seat.chairGx, seat.chairGy, '🧹 擦桌乾淨 +$3', '#5F8568');
@@ -4177,6 +4219,8 @@ async function rsCleanDirtySeat(seatKey) {
 }
 
 function rsCleanAllDirtyTables() {
+    const ctx = rsGetActiveContext();
+    if (ctx && ctx.isPureShowcase) return;
     let cleaned = 0;
     for (const [k, v] of Array.from(rsRestaurantSim.seatRegistry.entries())) {
         if (v.state === 'dirty') {
@@ -4438,7 +4482,8 @@ async function rsCollectCounterTips() {
     rsRestaurantSim.pendingTipsCoins = 0;
     const prevLv = ctx.stageInfo.lv;
     const nextCoins = Math.max(0, Number(ctx.coins || 0)) + gain;
-    const nextExp = Math.max(0, Number(ctx.exp || 0)) + Math.max(2, Math.floor(gain * 0.22));
+    const expRate = prevLv <= 3 ? 0.22 : 0.12;
+    const nextExp = Math.max(0, Number(ctx.exp || 0)) + Math.max(2, Math.floor(gain * expRate));
     const nextCafe = {
         ...ctx.cafe,
         popularity: Number(ctx.cafe.popularity || 0) + Math.max(1, Math.floor(gain / 35))
@@ -5065,8 +5110,9 @@ function renderRestaurantStreetsMainStage() {
                                         </button>
                                     `;
                                 }
+                                const isTopOne = Boolean(item.isTopOneShowcase);
                                 const rankNum = item.rank;
-                                const rankLabel = rankNum == null ? '統計中' : `#${rankNum}`;
+                                const rankLabel = isTopOne ? '👑 第1名・純參觀' : (rankNum == null ? '統計中' : `#${rankNum}`);
                                 const emaAvatarPool = [
                                     `${rsGetAssetSrc('customer_kimono.png')}`,
                                     `${rsGetAssetSrc('customer_casual.png')}`,
@@ -5075,10 +5121,13 @@ function renderRestaurantStreetsMainStage() {
                                     `${rsGetAssetSrc('waitress_avatar.png')}`
                                 ];
                                 const avatarSrc = emaAvatarPool[(rsFriendPageOffset + idx) % emaAvatarPool.length];
+                                const cardClickJs = isTopOne
+                                    ? `rsToggleDrawer('none'); rsVisitAnyPlayerRestaurant('${escapeHtml(item.id)}', '${escapeHtml(item.nickname)}', false)`
+                                    : `rsToggleDrawer('none'); rsVisitFriendRestaurant('${escapeHtml(item.id)}')`;
                                 return `
-                                    <button type="button" onclick="rsToggleDrawer('none'); rsVisitFriendRestaurant('${escapeHtml(item.id)}')"
-                                        class="shrine-ema-plaque p-1.5 flex flex-col items-center text-center ${ctx.mode === 'visit' && String(farmState.viewingOwnerId) === item.id ? 'ring-1 ring-[#D97706]' : ''}">
-                                        <span class="px-1.5 py-0.5 rounded bg-[#6E4E47] text-white text-[9px] font-bold tabular-nums">${rankLabel}</span>
+                                    <button type="button" onclick="${cardClickJs}"
+                                        class="shrine-ema-plaque p-1.5 flex flex-col items-center text-center ${isTopOne ? 'bg-gradient-to-b from-[#FFFBEB] to-[#FEF3C7] border-[#D97706]' : ''} ${ctx.mode === 'visit' && String(farmState.viewingOwnerId) === item.id ? 'ring-1 ring-[#D97706]' : ''}">
+                                        <span class="px-1.5 py-0.5 rounded ${isTopOne ? 'bg-gradient-to-r from-[#D97706] to-[#B45309]' : 'bg-[#6E4E47]'} text-white text-[9px] font-bold tabular-nums">${rankLabel}</span>
                                         <div class="w-11 h-11 mt-1 rounded-full bg-[#FCF7F2] border border-[#E5D3CE] overflow-hidden flex items-center justify-center">
                                             <img src="${avatarSrc}" alt="${escapeHtml(item.nickname)}" class="w-10 h-10 object-contain"/>
                                         </div>
@@ -5451,18 +5500,20 @@ function renderRestaurantStreetsMainStage() {
     ` : '';
 
     const visitBannerHtml = coopStatusBannerHtml + (ctx.mode === 'visit' ? `
-        <div class="shrine-washi-scroll px-2.5 py-1.5 space-y-1.5 bg-[#FFF8F6]">
+        <div class="shrine-washi-scroll px-2.5 py-1.5 space-y-1.5 ${ctx.isPureShowcase ? 'bg-[#FFFBEB] border-[#FCD34D]' : 'bg-[#FFF8F6]'}">
             <div class="flex items-center justify-between gap-2 text-xs">
-                <span class="font-bold text-[#382826] truncate">🏠 拜訪 <strong class="text-[#D94E4F]">${escapeHtml(ctx.ownerName)}</strong> 的家</span>
+                <span class="font-bold text-[#382826] truncate">${ctx.isPureShowcase ? '👑 參觀榜首' : '🏠 拜訪'} <strong class="text-[#D94E4F]">${escapeHtml(ctx.ownerName)}</strong> 的家</span>
                 <div class="flex items-center gap-1 shrink-0">
-                    ${!farmState.isReadOnlyGuest ? `
+                    ${ctx.isPureShowcase ? `
+                        <span class="px-2 py-0.5 rounded-lg bg-[#FEF3C7] border border-[#F59E0B] text-[#92400E] text-[10.5px] font-bold">👀 純參觀（無互動）</span>
+                    ` : (!farmState.isReadOnlyGuest ? `
                         <button type="button" onclick="rsFeedVisitedFriend()" class="px-2 py-0.5 rounded-lg bg-[#D94E4F] text-white text-[11px] font-bold">⚡補體力</button>
                         <button type="button" onclick="rsToggleVisitBuyMeal()" class="px-2 py-0.5 rounded-lg bg-[#FEF3C7] border border-[#F59E0B] text-[#92400E] text-[11px] font-bold">🍱請吃飯</button>
-                    ` : ''}
+                    ` : '')}
                     <button type="button" onclick="switchToMyFarm()" class="shrine-wood-tab-btn px-2 py-0.5 text-[11px] font-bold">回本店</button>
                 </div>
             </div>
-            ${!farmState.isReadOnlyGuest && rsRestaurantSim.visitBuyMealOpen ? `
+            ${!farmState.isReadOnlyGuest && !ctx.isPureShowcase && rsRestaurantSim.visitBuyMealOpen ? `
                 <div class="pt-1.5 border-t border-[#E5D3CE] grid grid-cols-2 sm:grid-cols-4 gap-1.5 text-xs">
                     ${RS_STAFF_MEALS.map(meal => `
                         <button type="button" onclick="rsBuyStaffMealForFriend('${meal.id}')"
@@ -6370,12 +6421,20 @@ function rsPetRoamingMascot() {
 }
 
 function rsToggleVisitBuyMeal() {
+    if (rsIsTopOneShowcaseOwner(farmState.viewingOwnerId) || farmState.viewingPureShowcase) {
+        showFarmToast('👑 全服第 1 名僅供純參觀', '可以自由欣賞店面裝潢與擺設，但無法對第 1 名進行任何互動操作喔！');
+        return;
+    }
     rsRestaurantSim.visitBuyMealOpen = !rsRestaurantSim.visitBuyMealOpen;
     renderRestaurantStreetsMainStage();
 }
 
 async function rsLikeVisitedFriend() {
     if (farmState.isReadOnlyGuest || !farmState.myFarm || !farmState.viewingFarm) return;
+    if (rsIsTopOneShowcaseOwner(farmState.viewingOwnerId) || farmState.viewingPureShowcase) {
+        showFarmToast('👑 全服第 1 名僅供純參觀', '可以自由欣賞店面裝潢與擺設，但無法對第 1 名進行任何互動操作喔！');
+        return;
+    }
     const hostId = String(farmState.viewingOwnerId || '').trim();
     if (!hostId || hostId === String(farmState.playerId || '').trim()) return;
 
@@ -6420,6 +6479,10 @@ async function rsLikeVisitedFriend() {
 
 async function rsBuyStaffMealForFriend(mealId) {
     if (farmState.isReadOnlyGuest || !farmState.myFarm || !farmState.viewingFarm) return;
+    if (rsIsTopOneShowcaseOwner(farmState.viewingOwnerId) || farmState.viewingPureShowcase) {
+        showFarmToast('👑 全服第 1 名僅供純參觀', '可以自由欣賞店面裝潢與擺設，但無法對第 1 名進行任何互動操作喔！');
+        return;
+    }
     const hostId = String(farmState.viewingOwnerId || '').trim();
     if (!hostId || hostId === String(farmState.playerId || '').trim()) return;
 
@@ -6533,6 +6596,10 @@ async function rsBuyStaffMealForFriend(mealId) {
 
 async function rsFeedVisitedFriend() {
     if (farmState.isReadOnlyGuest || !farmState.myFarm || !farmState.viewingFarm) return;
+    if (rsIsTopOneShowcaseOwner(farmState.viewingOwnerId) || farmState.viewingPureShowcase) {
+        showFarmToast('👑 全服第 1 名僅供純參觀', '可以自由欣賞店面裝潢與擺設，但無法對第 1 名進行任何互動操作喔！');
+        return;
+    }
     const hostId = String(farmState.viewingOwnerId || '').trim();
     if (!hostId || hostId === String(farmState.playerId || '').trim()) return;
 
@@ -7688,6 +7755,7 @@ async function bootStandaloneTeahousePage() {
     window.switchToFriendFarm = async function (friendId) {
         const fid = String(friendId || '').trim();
         if (!fid) return;
+        farmState.viewingPureShowcase = rsIsTopOneShowcaseOwner(fid);
         rsResetPlacementSelectionState();
         rsFlushLocalProgressNow();
         try {
@@ -7707,6 +7775,7 @@ async function bootStandaloneTeahousePage() {
     };
 
     window.switchToMyFarm = function () {
+        farmState.viewingPureShowcase = false;
         rsResetPlacementSelectionState();
         rsHydratedOwnerKey = '';
         farmState.viewingOwnerId = '';
@@ -7802,7 +7871,8 @@ function rsFlushLocalProgressNow(alsoPushCloud = false, forceCloud = false) {
                 const pendingGain = Math.floor(rsRestaurantSim.pendingTipsCoins || 0);
                 rsRestaurantSim.pendingTipsCoins = 0;
                 nextCoins += pendingGain;
-                nextExp += Math.max(2, Math.floor(pendingGain * 0.22));
+                const flushExpRate = (ctx.stageInfo && ctx.stageInfo.lv <= 3) ? 0.22 : 0.12;
+                nextExp += Math.max(2, Math.floor(pendingGain * flushExpRate));
                 nextPop += Math.max(1, Math.floor(pendingGain / 35));
             }
             const snapCafe = {
