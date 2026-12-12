@@ -2865,9 +2865,7 @@ function rsTriggerRandomStoreEvent(ctx) {
             gy: stovePt.gy
         };
     }
-    if (typeof showFarmToast === 'function') {
-        showFarmToast(rsRestaurantSim.activeEvent.title, rsRestaurantSim.activeEvent.desc);
-    }
+    rsSyncStoreEventAlertBadge();
 }
 
 function rsResolveActiveStoreEvent() {
@@ -2876,16 +2874,17 @@ function rsResolveActiveStoreEvent() {
     if (ev.type === 'thief') {
         rsRestaurantSim.pendingTipsCoins += 12;
         rsAddPopup(ev.gx, ev.gy, '👮 抓獲小偷 +$12', '#5F8568');
-        if (typeof showFarmToast === 'function') showFarmToast('👮 成功制伏小偷！', '保住收銀機現金並獲得街坊見義勇為獎金 +$12！');
+        showRsFloatingNotice('👮 已制伏小偷！小費獎勵 +$12', 'gold');
     } else if (ev.type === 'unruly') {
         rsRestaurantSim.cleanliness = Math.min(100, rsRestaurantSim.cleanliness + 20);
         rsAddPopup(ev.gx, ev.gy, '🧹 危機解除！', '#5F8568');
-        if (typeof showFarmToast === 'function') showFarmToast('🧹 已妥善處理奧客並清潔地面', '店內清潔度與顧客秩序已恢復！');
+        showRsFloatingNotice('🧹 已安撫奧客並清理地面', 'green');
     } else if (ev.type === 'breakdown') {
         rsAddPopup(ev.gx, ev.gy, '🔧 設備修復完成！', '#5F8568');
-        if (typeof showFarmToast === 'function') showFarmToast('🔧 設備搶修完成！', '爐台與冷藏櫃已恢復全速運轉，避免食材報廢！');
+        showRsFloatingNotice('🔧 設備搶修完成，恢復全速運轉', 'green');
     }
     rsRestaurantSim.activeEvent = null;
+    rsSyncStoreEventAlertBadge();
 }
 
 function rsCloseDailySettlement(ctx) {
@@ -4098,15 +4097,13 @@ function rsCleanAllDirtyTables() {
         }
     }
     if (cleaned === 0) {
-        if (typeof showFarmToast === 'function') showFarmToast('✨ 餐桌都很乾淨', '目前沒有待清理的空盤喔！');
+        showRsFloatingNotice('✨ 餐桌都很乾淨，沒有待清理空盤', 'neutral');
         return;
     }
     const bonus = cleaned * 5;
     rsRestaurantSim.pendingTipsCoins += bonus;
     rsRestaurantSim.cleanliness = Math.min(100, rsRestaurantSim.cleanliness + cleaned * 6);
-    if (typeof showFarmToast === 'function') {
-        showFarmToast(`🧹 已快速擦淨 ${cleaned} 張餐桌！`, `獲得小費獎勵 +$${bonus}（點擊收銀台入帳）！`);
-    }
+    showRsFloatingNotice(`🧹 已擦淨 ${cleaned} 張餐桌・小費 +$${bonus}`, 'green');
     renderRestaurantStreetsMainStage();
 }
 
@@ -4138,6 +4135,7 @@ function rsStartCrowdLoop() {
         const rsStage = getEl('restaurantStreetsMainStage');
         if (!rsStage || rsStage.classList.contains('hidden')) {
             rsRestaurantSim.animId = 0;
+            rsSyncStoreEventAlertBadge();
             return;
         }
         if (document.hidden || window._farmIsSleeping) {
@@ -4202,9 +4200,126 @@ function rsStartCrowdLoop() {
             setTextIfChanged(energyBadge, 'energy', `廚⚡${cE} 接⚡${wE}`);
         }
 
+        const cleanBtn = getEl('rsCleanTablesBtn');
+        if (cleanBtn) {
+            const dirtyCnt = rsGetDirtyTableCount();
+            if (prevHudVals.dirtyCnt !== dirtyCnt) {
+                prevHudVals.dirtyCnt = dirtyCnt;
+                cleanBtn.textContent = dirtyCnt > 0 ? `🧹擦桌(${dirtyCnt})` : '🧹擦桌';
+                cleanBtn.className = dirtyCnt > 0
+                    ? 'px-2 py-0.5 rounded-[14px] bg-gradient-to-b from-[#FDE68A] to-[#F59E0B] border-[1.5px] border-[#B45309] shadow-[0_2px_8px_rgba(245,158,11,0.42)] text-[11px] font-black text-[#451A03] transition'
+                    : 'shrine-wood-tab-btn px-1.5 py-0.5 text-[11px] font-bold';
+            }
+        }
+        rsSyncStoreEventAlertBadge();
+
         rsRestaurantSim.animId = requestAnimationFrame(tick);
     };
     rsRestaurantSim.animId = requestAnimationFrame(tick);
+}
+
+function rsGetDirtyTableCount() {
+    let cnt = 0;
+    if (rsRestaurantSim && rsRestaurantSim.seatRegistry) {
+        for (const v of rsRestaurantSim.seatRegistry.values()) {
+            if (v && v.state === 'dirty') cnt++;
+        }
+    }
+    return cnt;
+}
+
+function showRsFloatingNotice(text, tone = 'neutral') {
+    const msg = String(text || '').trim();
+    if (!msg) return;
+    let host = document.getElementById('rsFloatingNoticeStack');
+    if (!host) {
+        host = document.createElement('div');
+        host.id = 'rsFloatingNoticeStack';
+        host.style.cssText = 'position:fixed;top:84px;left:50%;transform:translateX(-50%);z-index:9500;display:flex;flex-direction:column;align-items:center;gap:5px;pointer-events:none;width:max-content;max-width:92vw;';
+        document.body.appendChild(host);
+    }
+    while (host.children.length >= 3) {
+        host.removeChild(host.firstChild);
+    }
+    const toneColor = tone === 'gold'
+        ? '#FDE68A'
+        : (tone === 'green' ? '#A7F3D0' : (tone === 'red' ? '#FECACA' : '#FFFDFB'));
+    const pill = document.createElement('div');
+    pill.textContent = msg;
+    pill.style.cssText = [
+        'pointer-events:none',
+        'background:rgba(42,27,22,0.78)',
+        'backdrop-filter:blur(4px)',
+        '-webkit-backdrop-filter:blur(4px)',
+        `color:${toneColor}`,
+        'font-size:12px',
+        'font-weight:800',
+        'line-height:1.3',
+        'padding:5px 13px',
+        'border-radius:999px',
+        'white-space:nowrap',
+        'overflow:hidden',
+        'text-overflow:ellipsis',
+        'max-width:90vw',
+        'box-shadow:0 4px 12px rgba(0,0,0,0.18)',
+        'opacity:0',
+        'transform:translateY(6px)',
+        'transition:opacity 180ms ease, transform 220ms ease'
+    ].join(';');
+    host.appendChild(pill);
+    requestAnimationFrame(() => {
+        pill.style.opacity = '1';
+        pill.style.transform = 'translateY(0px)';
+    });
+    setTimeout(() => {
+        pill.style.opacity = '0';
+        pill.style.transform = 'translateY(-10px)';
+        setTimeout(() => {
+            if (pill.parentNode) pill.parentNode.removeChild(pill);
+        }, 220);
+    }, 1450);
+}
+
+let _rsLastEventAlertSig = '';
+function rsSyncStoreEventAlertBadge() {
+    const ev = rsRestaurantSim ? rsRestaurantSim.activeEvent : null;
+    const rsStage = document.getElementById('restaurantStreetsMainStage');
+    const isStageVisible = Boolean(rsStage && !rsStage.classList.contains('hidden'));
+    let badgeWrap = document.getElementById('rsStoreEventAlertWrap');
+
+    if (!ev || !isStageVisible) {
+        if (badgeWrap && !badgeWrap.classList.contains('hidden')) {
+            badgeWrap.classList.add('hidden');
+        }
+        _rsLastEventAlertSig = '';
+        return;
+    }
+
+    if (!badgeWrap) {
+        badgeWrap = document.createElement('div');
+        badgeWrap.id = 'rsStoreEventAlertWrap';
+        badgeWrap.style.cssText = 'position:fixed;top:92px;left:50%;transform:translateX(-50%);z-index:45;pointer-events:none;display:flex;align-items:center;justify-content:center;';
+        document.body.appendChild(badgeWrap);
+    }
+    badgeWrap.classList.remove('hidden');
+
+    const secLeft = Math.max(1, Math.ceil(Number(ev.timer || 0)));
+    const evIcon = ev.type === 'thief' ? '🥷' : (ev.type === 'unruly' ? '💢' : '⚡');
+    const evShort = ev.type === 'thief' ? '抓小偷' : (ev.type === 'unruly' ? '安撫' : '搶修');
+    const sig = `${ev.id}_${secLeft}`;
+    if (_rsLastEventAlertSig === sig) return;
+    _rsLastEventAlertSig = sig;
+
+    badgeWrap.innerHTML = `
+        <button type="button" onclick="rsResolveActiveStoreEvent()"
+            title="${escapeHtml(ev.title || '突發事件')}（點擊處理，或可直接穿透點擊後方操作）"
+            style="pointer-events:auto;background:rgba(220,38,38,0.74);backdrop-filter:blur(3px);-webkit-backdrop-filter:blur(3px);"
+            class="px-3 py-1 rounded-full text-white text-xs font-black tracking-wide shadow-md animate-pulse flex items-center gap-1.5 transition hover:scale-105 active:scale-95">
+            <span class="inline-flex items-center justify-center w-4 h-4 rounded-full bg-white/90 text-[#DC2626] text-[11px] font-black leading-none">!</span>
+            <span>${evIcon} ${evShort}</span>
+            <span class="text-[10.5px] opacity-90 tabular-nums">${secLeft}s</span>
+        </button>
+    `;
 }
 
 async function rsCollectCounterTips() {
@@ -4212,7 +4327,7 @@ async function rsCollectCounterTips() {
     if (!ctx.canEdit) return;
     const gain = Math.max(0, Math.floor(rsRestaurantSim.pendingTipsCoins));
     if (gain <= 0) {
-        showFarmToast('💰 收銀台目前空空的', '等客人享用完餐點後，餐費與小費就會自動累積在收銀台喔！');
+        showRsFloatingNotice('💰 收銀台目前沒有待領金額', 'neutral');
         return;
     }
     rsRestaurantSim.pendingTipsCoins = 0;
@@ -4227,9 +4342,9 @@ async function rsCollectCounterTips() {
 
     const newStageInfo = rsGetStageInfoByExp(nextExp);
     if (newStageInfo.lv > prevLv) {
-        showFarmToast(`🎉 茶屋升級至 Lv.${newStageInfo.lv}！`, `解鎖「${newStageInfo.current.title}」：${newStageInfo.current.desc}`);
+        showRsFloatingNotice(`🎉 茶屋升級至 Lv.${newStageInfo.lv}！解鎖「${newStageInfo.current.title}」`, 'gold');
     } else {
-        showFarmToast('💰 收銀結算入帳！', `已將 +$${gain} 營業收入存入茶屋資金！`);
+        showRsFloatingNotice(`💰 收銀入帳 +$${gain}`, 'gold');
     }
 }
 
@@ -5341,10 +5456,13 @@ function renderRestaurantStreetsMainStage() {
                             class="shrine-omamori-btn px-2 py-0.5 rounded-full bg-gradient-to-b from-[#FFE699] to-[#E6B450] border border-[#8C5A3C] text-[11px] font-black text-[#382826] tabular-nums">
                             老闆結帳+$<span id="rsCounterTipsValue">${rsRestaurantSim.pendingTipsCoins}</span>
                         </button>
-                        <button type="button" onclick="rsCleanAllDirtyTables()"
-                            class="shrine-wood-tab-btn px-1.5 py-0.5 text-[11px] font-bold">
-                            🧹擦桌
-                        </button>
+                        ${(() => {
+                            const dirtyCnt = rsGetDirtyTableCount();
+                            const btnCls = dirtyCnt > 0
+                                ? 'px-2 py-0.5 rounded-[14px] bg-gradient-to-b from-[#FDE68A] to-[#F59E0B] border-[1.5px] border-[#B45309] shadow-[0_2px_8px_rgba(245,158,11,0.42)] text-[11px] font-black text-[#451A03] transition'
+                                : 'shrine-wood-tab-btn px-1.5 py-0.5 text-[11px] font-bold';
+                            return `<button type="button" id="rsCleanTablesBtn" onclick="rsCleanAllDirtyTables()" class="${btnCls}">${dirtyCnt > 0 ? `🧹擦桌(${dirtyCnt})` : '🧹擦桌'}</button>`;
+                        })()}
                     ` : ''}
                     <span id="rsStaffEnergyHudText" class="px-1.5 py-0.5 rounded-full bg-[#F8EFEA] border border-[#C9AD9E] text-[10px] font-black text-[#382826] tabular-nums">
                         廚⚡${Math.round(rsRestaurantSim.chef.energy)} 侍⚡${Math.round(rsRestaurantSim.waiter.energy)}
