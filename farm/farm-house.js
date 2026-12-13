@@ -446,6 +446,8 @@ let rsShopCatalogExpanded = false;
 let rsPlacedUpgradeExpanded = false;
 let rsSelectedPlaceEquipId = '';
 let _rsConfirmRemoveUid = '';
+let _rsConfirmStoreAll = false;
+let _rsSavingMoveModal = false;
 let rsSelectedPlacedUid = ''; _rsConfirmRemoveUid = '';
 let rsMovingPlacedUid = '';
 let _rsLongPressTimer = null;
@@ -456,6 +458,7 @@ function rsResetPlacementSelectionState() {
     rsSelectedPlaceEquipId = '';
     rsSelectedPlacedUid = '';
     _rsConfirmRemoveUid = '';
+    _rsConfirmStoreAll = false;
     rsMovingPlacedUid = '';
     if (typeof _rsDirectDragEquipState === 'object' && _rsDirectDragEquipState) {
         _rsDirectDragEquipState.active = false;
@@ -543,7 +546,7 @@ function openRsBuyPlaceEquipModal(equipId) {
     if (!firstSlot) {
         const zoneHint = meta.zone === 'kitchen' ? '內場區' : (meta.zone === 'pass' ? '送餐區' : '外場區');
         const reqGap = rsGetEquipRequiredSpacing(meta) || 1;
-        showFarmToast('📐 目前區域已擺滿', `${zoneHint}已經沒有可擺放「${meta.name}」的空格囉（需間隔 ${reqGap} 格），可先在商店「擴建店面」或收回舊設備！`);
+        showFarmToast('📐 目前區域已擺滿', `${zoneHint}已經沒有可擺放「${meta.name}」的空格囉（需間隔 ${reqGap} 格），可點選場上舊設備「📦 收進倉庫」或「擴建店面」！`);
         return;
     }
 
@@ -554,6 +557,40 @@ function openRsBuyPlaceEquipModal(equipId) {
         mode: 'buy',
         uid: '',
         buyEquipId: eid,
+        targetGx: firstSlot.gx,
+        targetGy: firstSlot.gy
+    };
+    renderRsMoveEquipModal();
+    const modalEl = document.getElementById('rsMoveEquipModal');
+    if (modalEl) modalEl.classList.remove('hidden');
+}
+
+function openRsPlaceStoredEquipModal(storedUid) {
+    const ctx = rsGetActiveContext();
+    if (!ctx || !ctx.canEdit) return;
+    const suid = String(storedUid || '').trim();
+    const storedList = Array.isArray(ctx.cafe.storedItems) ? ctx.cafe.storedItems : [];
+    const found = storedList.find(it => it && String(it.uid) === suid);
+    if (!found) {
+        showFarmToast('找不到該倉庫家具', '該家具可能已經擺出到場上囉！');
+        return;
+    }
+    const meta = RS_EQUIP_MAP[found.id];
+    if (!meta) return;
+    const firstSlot = findFirstValidCellForEquip(ctx, meta, '');
+    if (!firstSlot) {
+        const zoneHint = meta.zone === 'kitchen' ? '內場區' : (meta.zone === 'pass' ? '送餐區' : '外場區');
+        const reqGap = rsGetEquipRequiredSpacing(meta) || 1;
+        showFarmToast('📐 目前區域已擺滿', `${zoneHint}目前沒有可擺放「${meta.name}」的空格（需間隔 ${reqGap} 格），請先收起部分設備或擴建店面！`);
+        return;
+    }
+    rsSelectedPlacedUid = ''; _rsConfirmRemoveUid = '';
+    rsMovingPlacedUid = '';
+    rsSelectedPlaceEquipId = '';
+    _rsMoveModalState = {
+        mode: 'warehouse',
+        uid: suid,
+        buyEquipId: found.id,
         targetGx: firstSlot.gx,
         targetGy: firstSlot.gy
     };
@@ -577,7 +614,8 @@ function selectRsMoveTargetCell(gx, gy) {
     const ctx = rsGetActiveContext();
     if (!ctx || !ctx.canEdit) return;
     const isBuyMode = _rsMoveModalState.mode === 'buy';
-    if (!isBuyMode && !_rsMoveModalState.uid) return;
+    const isWarehouseMode = _rsMoveModalState.mode === 'warehouse';
+    if (!isBuyMode && !isWarehouseMode && !_rsMoveModalState.uid) return;
 
     const gridSize = rsGetGridSize(ctx);
     const gridRows = rsGetGridRows(gridSize);
@@ -587,7 +625,7 @@ function selectRsMoveTargetCell(gx, gy) {
 
     let meta = null;
     let excludeUid = '';
-    if (isBuyMode) {
+    if (isBuyMode || isWarehouseMode) {
         meta = RS_EQUIP_MAP[_rsMoveModalState.buyEquipId];
     } else {
         const movingItem = items.find(it => it.uid === _rsMoveModalState.uid);
@@ -621,27 +659,48 @@ function selectRsMoveTargetCell(gx, gy) {
 }
 
 async function confirmSaveRsMoveEquipModal() {
+    if (_rsSavingMoveModal) return;
     const ctx = rsGetActiveContext();
     if (!ctx || !ctx.canEdit) return;
     const isBuyMode = _rsMoveModalState.mode === 'buy';
-    const cafe = { ...ctx.cafe, layoutItems: [...(ctx.cafe.layoutItems || [])] };
-    const nx = _rsMoveModalState.targetGx;
-    const ny = _rsMoveModalState.targetGy;
+    const isWarehouseMode = _rsMoveModalState.mode === 'warehouse';
+    const cafe = {
+        ...ctx.cafe,
+        layoutItems: [...(ctx.cafe.layoutItems || [])],
+        storedItems: [...(ctx.cafe.storedItems || [])]
+    };
+    const nx = Number(_rsMoveModalState.targetGx);
+    const ny = Number(_rsMoveModalState.targetGy);
+    if (!Number.isFinite(nx) || !Number.isFinite(ny) || nx < 0 || ny < 0) {
+        showFarmToast('📍 請先點選綠色空格', '請在下方網格中點選一個綠色可擺放空格再按確認喔！');
+        return;
+    }
 
-    if (isBuyMode) {
+    if (isBuyMode || isWarehouseMode) {
         const meta = RS_EQUIP_MAP[_rsMoveModalState.buyEquipId];
         if (!meta) {
             closeRsMoveEquipModal();
             return;
         }
-        if (ctx.stageInfo.lv < meta.unlockLv) {
-            showFarmToast('🔒 尚未解鎖', `需達到 Lv.${meta.unlockLv} 才能購置！`);
-            return;
-        }
-        const myCoins = Math.max(0, Number(ctx.coins || 0));
-        if (myCoins < meta.price) {
-            showFarmToast('💵 茶屋資金不足', `購置「${meta.name}」需要 $${meta.price}！${rsGetInsufficientFundsHint()}`);
-            return;
+        let storedItemObj = null;
+        if (isWarehouseMode) {
+            const sIdx = cafe.storedItems.findIndex(it => it && String(it.uid) === String(_rsMoveModalState.uid));
+            if (sIdx === -1) {
+                closeRsMoveEquipModal();
+                showFarmToast('找不到倉庫家具', '該家具可能已經擺出到場上囉！');
+                return;
+            }
+            storedItemObj = cafe.storedItems[sIdx];
+        } else {
+            if (ctx.stageInfo.lv < meta.unlockLv) {
+                showFarmToast('🔒 尚未解鎖', `需達到 Lv.${meta.unlockLv} 才能購置！`);
+                return;
+            }
+            const myCoins = Math.max(0, Number(ctx.coins || 0));
+            if (myCoins < meta.price) {
+                showFarmToast('💵 茶屋資金不足', `購置「${meta.name}」需要 $${meta.price}！${rsGetInsufficientFundsHint()}`);
+                return;
+            }
         }
         const isKitchen = ny === RS_KITCHEN_ROW;
         const isPassBand = ny >= RS_PASS_START_ROW && ny <= RS_PASS_END_ROW;
@@ -662,31 +721,64 @@ async function confirmSaveRsMoveEquipModal() {
             return;
         }
 
-        cafe.layoutItems.push({
-            uid: `st_${Date.now()}_${Math.random().toString(36).slice(2, 5)}`,
-            id: meta.id,
-            gx: nx,
-            gy: ny,
-            level: 1,
-            rot: 0
-        });
-        const popAdd = Math.max(1, Math.round(Number(meta.charm || 2) * 0.35));
-        cafe.popularity = Number(cafe.popularity || 0) + popAdd;
+        _rsSavingMoveModal = true;
+        try {
+            if (isWarehouseMode && storedItemObj) {
+                cafe.storedItems = cafe.storedItems.filter(it => String(it.uid) !== String(storedItemObj.uid));
+                const putLv = Math.max(1, Math.min(5, Math.floor(Number(storedItemObj.level || 1))));
+                cafe.layoutItems.push({
+                    uid: String(storedItemObj.uid || `st_${Date.now()}_${Math.random().toString(36).slice(2, 5)}`),
+                    id: meta.id,
+                    gx: nx,
+                    gy: ny,
+                    level: putLv,
+                    rot: Math.max(0, Math.min(3, Math.floor(Number(storedItemObj.rot || 0))))
+                });
+                const modalEl = document.getElementById('rsMoveEquipModal');
+                if (modalEl) modalEl.classList.add('hidden');
+                _rsMoveModalState = { mode: 'move', uid: '', buyEquipId: '', targetGx: -1, targetGy: -1 };
+                rsSelectedPlacedUid = ''; _rsConfirmRemoveUid = '';
+                rsMovingPlacedUid = '';
 
-        const modalEl = document.getElementById('rsMoveEquipModal');
-        if (modalEl) modalEl.classList.add('hidden');
-        _rsMoveModalState = { mode: 'move', uid: '', buyEquipId: '', targetGx: -1, targetGy: -1 };
-        rsSelectedPlacedUid = ''; _rsConfirmRemoveUid = '';
-        rsMovingPlacedUid = '';
+                await rsPersistState(cafe, null, null, false, true);
+                if (typeof showFarmToast === 'function') {
+                    showFarmToast(
+                        `📦 已從倉庫擺出「${meta.name}」Lv.${putLv}！`,
+                        `已擺放於第 ${ny + 1} 排・第 ${nx + 1} 格（保留原升級等級）！`
+                    );
+                }
+                return;
+            }
 
-        await rsPersistState(cafe, myCoins - meta.price, null, false, true);
-        if (typeof showFarmToast === 'function') {
-            showFarmToast(
-                `🛒 成功購買「${meta.name}」並擺放！`,
-                meta.seats > 0
-                    ? `花費 $${meta.price} 擺放於第 ${ny + 1} 排・第 ${nx + 1} 格，店內客席座位 +${meta.seats} 位！`
-                    : `花費 $${meta.price} 擺放於第 ${ny + 1} 排・第 ${nx + 1} 格，口碑聲望 +${popAdd}！`
-            );
+            const myCoins = Math.max(0, Number(ctx.coins || 0));
+            cafe.layoutItems.push({
+                uid: `st_${Date.now()}_${Math.random().toString(36).slice(2, 5)}`,
+                id: meta.id,
+                gx: nx,
+                gy: ny,
+                level: 1,
+                rot: 0
+            });
+            const popAdd = Math.max(1, Math.round(Number(meta.charm || 2) * 0.35));
+            cafe.popularity = Number(cafe.popularity || 0) + popAdd;
+
+            const modalEl = document.getElementById('rsMoveEquipModal');
+            if (modalEl) modalEl.classList.add('hidden');
+            _rsMoveModalState = { mode: 'move', uid: '', buyEquipId: '', targetGx: -1, targetGy: -1 };
+            rsSelectedPlacedUid = ''; _rsConfirmRemoveUid = '';
+            rsMovingPlacedUid = '';
+
+            await rsPersistState(cafe, myCoins - meta.price, null, false, true);
+            if (typeof showFarmToast === 'function') {
+                showFarmToast(
+                    `🛒 成功購買「${meta.name}」並擺放！`,
+                    meta.seats > 0
+                        ? `花費 $${meta.price} 擺放於第 ${ny + 1} 排・第 ${nx + 1} 格，店內客席座位 +${meta.seats} 位！`
+                        : `花費 $${meta.price} 擺放於第 ${ny + 1} 排・第 ${nx + 1} 格，口碑聲望 +${popAdd}！`
+                );
+            }
+        } finally {
+            _rsSavingMoveModal = false;
         }
         return;
     }
@@ -746,15 +838,22 @@ function renderRsMoveEquipModal() {
     const ctx = rsGetActiveContext();
     if (!ctx) return;
     const isBuyMode = _rsMoveModalState.mode === 'buy';
+    const isWarehouseMode = _rsMoveModalState.mode === 'warehouse';
     const gridSize = rsGetGridSize(ctx);
     const gridRows = rsGetGridRows(gridSize);
     const items = ctx.cafe.layoutItems || [];
 
     let movingItem = null;
     let meta = null;
+    let storedItemPreview = null;
     if (isBuyMode) {
         meta = RS_EQUIP_MAP[_rsMoveModalState.buyEquipId];
         if (!meta) return;
+    } else if (isWarehouseMode) {
+        const storedList = Array.isArray(ctx.cafe.storedItems) ? ctx.cafe.storedItems : [];
+        storedItemPreview = storedList.find(it => it && String(it.uid) === String(_rsMoveModalState.uid)) || null;
+        meta = RS_EQUIP_MAP[_rsMoveModalState.buyEquipId];
+        if (!meta || !storedItemPreview) return;
     } else {
         movingItem = items.find(it => it.uid === _rsMoveModalState.uid);
         if (!movingItem) return;
@@ -765,12 +864,16 @@ function renderRsMoveEquipModal() {
     if (titleEl) {
         titleEl.textContent = isBuyMode
             ? `🛒 購買並擺放「${meta.name}」（$${meta.price}）`
-            : `📐 調整「${meta.name}」位置（目前店面 ${gridSize}×${gridSize}）`;
+            : (isWarehouseMode
+                ? `📦 從倉庫擺出「${meta.name}」Lv.${Number(storedItemPreview.level || 1)}（免費）`
+                : `📐 調整「${meta.name}」位置（目前店面 ${gridSize}×${gridSize}）`);
     }
     if (subEl) {
         subEl.textContent = isBuyMode
             ? `可擺放區域：${zoneLabelMap[meta.zone] || '外場區'} ・ 點選下方綠色空格後按「💰 確認購買並擺放」`
-            : `可擺放區域：${zoneLabelMap[meta.zone] || '外場區'} ・ 選好目標格後按下方「💾 保存新位置」`;
+            : (isWarehouseMode
+                ? `可擺放區域：${zoneLabelMap[meta.zone] || '外場區'} ・ 點選下方綠色空格後按「📦 確認擺出」`
+                : `可擺放區域：${zoneLabelMap[meta.zone] || '外場區'} ・ 選好目標格後按下方「💾 保存新位置」`);
     }
 
     const itemByCell = new Map();
@@ -787,7 +890,7 @@ function renderRsMoveEquipModal() {
 
         for (let gx = 0; gx < gridSize; gx++) {
             const occ = itemByCell.get(`${gx}_${gy}`);
-            const isOrigin = Boolean(movingItem && gx === Number(movingItem.gx) && gy === Number(movingItem.gy));
+            const isOrigin = Boolean(!isBuyMode && !isWarehouseMode && movingItem && gx === Number(movingItem.gx) && gy === Number(movingItem.gy));
             const isPicked = gx === _rsMoveModalState.targetGx && gy === _rsMoveModalState.targetGy;
             const occOther = Boolean(occ && (!excludeUid || occ.uid !== excludeUid));
             const adjConflict = !occOther && !isBlockedBand && meta.zone === tileZone && rsEquipNeedsSpacing(meta)
@@ -838,20 +941,23 @@ function renderRsMoveEquipModal() {
     }
 
     const myCoins = Math.max(0, Number(ctx.coins || 0));
-    const movedChanged = !isBuyMode && movingItem && ((_rsMoveModalState.targetGx !== Number(movingItem.gx)) || (_rsMoveModalState.targetGy !== Number(movingItem.gy)));
+    const isPlaceNewLike = isBuyMode || isWarehouseMode;
+    const movedChanged = !isPlaceNewLike && movingItem && ((_rsMoveModalState.targetGx !== Number(movingItem.gx)) || (_rsMoveModalState.targetGy !== Number(movingItem.gy)));
 
     bodyEl.innerHTML = `
         <div class="flex flex-wrap items-center justify-between gap-2 text-[11px] font-bold text-[#5a3e2b] bg-[#F8EFEA] px-3 py-2 rounded-xl border border-[#D9C3B8]">
             ${isBuyMode
                 ? `<span>購買費用：<strong class="text-[#8C5A3C]">$${meta.price}</strong>（持有 $${myCoins}）</span>`
-                : `<span>目前位置：<strong>第 ${Number(movingItem.gy) + 1} 排・第 ${Number(movingItem.gx) + 1} 格</strong></span>`}
-            <span>${isBuyMode ? '擺放位置' : '目標位置'}：<strong class="text-[#D94E4F]">第 ${_rsMoveModalState.targetGy + 1} 排・第 ${_rsMoveModalState.targetGx + 1} 格</strong></span>
+                : (isWarehouseMode
+                    ? `<span>倉庫家具：<strong class="text-[#065F46]">${escapeHtml(meta.name)} Lv.${Number(storedItemPreview.level || 1)}（免費擺出）</strong></span>`
+                    : `<span>目前位置：<strong>第 ${Number(movingItem.gy) + 1} 排・第 ${Number(movingItem.gx) + 1} 格</strong></span>`)}
+            <span>${isPlaceNewLike ? '擺放位置' : '目標位置'}：<strong class="text-[#D94E4F]">第 ${_rsMoveModalState.targetGy + 1} 排・第 ${_rsMoveModalState.targetGx + 1} 格</strong></span>
         </div>
 
         <div class="flex flex-wrap items-center gap-2 text-[10px] font-bold text-[#6e503b]">
             <span class="inline-flex items-center gap-1"><span class="w-3 h-3 rounded bg-emerald-100 border border-emerald-500 inline-block"></span>可放置空格</span>
-            <span class="inline-flex items-center gap-1"><span class="w-3 h-3 rounded bg-[#D94E4F] inline-block"></span>${isBuyMode ? '已選擺放格' : '已選新位置'}</span>
-            ${isBuyMode ? '' : `<span class="inline-flex items-center gap-1"><span class="w-3 h-3 rounded bg-amber-100 border border-amber-500 inline-block"></span>原本位置</span>`}
+            <span class="inline-flex items-center gap-1"><span class="w-3 h-3 rounded bg-[#D94E4F] inline-block"></span>${isPlaceNewLike ? '已選擺放格' : '已選新位置'}</span>
+            ${isPlaceNewLike ? '' : `<span class="inline-flex items-center gap-1"><span class="w-3 h-3 rounded bg-amber-100 border border-amber-500 inline-block"></span>原本位置</span>`}
             <span class="inline-flex items-center gap-1"><span class="w-3 h-3 rounded bg-emerald-50 border border-dashed border-emerald-300 inline-block"></span>間隔格(不可放)</span>
             <span class="inline-flex items-center gap-1"><span class="w-3 h-3 rounded bg-rose-50 border border-rose-200 inline-block"></span>🚫禁止區</span>
         </div>
@@ -869,7 +975,11 @@ function renderRsMoveEquipModal() {
             </button>
             <button type="button" onclick="confirmSaveRsMoveEquipModal()"
                 class="py-2.5 px-3 rounded-xl bg-gradient-to-b from-[#E85D5E] to-[#D94E4F] hover:opacity-95 border-2 border-[#73472E] text-xs font-black text-white shadow-sm transition active:scale-95">
-                ${isBuyMode ? `💰 確認購買並擺放（-$${meta.price}）` : `💾 保存新位置${movedChanged ? '' : '（未變更）'}`}
+                ${isBuyMode
+                    ? `💰 確認購買並擺放（-$${meta.price}）`
+                    : (isWarehouseMode
+                        ? `📦 確認從倉庫擺出`
+                        : `💾 保存新位置${movedChanged ? '' : '（未變更）'}`)}
             </button>
         </div>
     `;
@@ -1030,20 +1140,35 @@ let _rsSnapMemCacheKey = '';
 let _rsSnapMemCacheObj = null;
 let _rsSnapMemCacheAt = 0;
 
-function rsSaveLocalSnapshot(cafeDoc) {
+function rsSaveLocalSnapshot(cafeDoc, preserveDocSimState = false) {
     try {
         if (!cafeDoc || typeof cafeDoc !== 'object') return;
+        // 拜訪他人茶屋期間，rsRestaurantSim 載入的是對方的庫存與體力，嚴禁寫入自家本機快照以免覆蓋自家進度
+        const isVisitingOther = Boolean(
+            typeof farmState !== 'undefined' &&
+            farmState.viewingOwnerId &&
+            String(farmState.viewingOwnerId).trim() !== String(farmState.playerId || '').trim()
+        );
+        if (isVisitingOther && !preserveDocSimState) return;
         const nowTs = Date.now();
-        const simStateObj = rsBuildCurrentSimStateObj();
+        const simStateObj = preserveDocSimState && cafeDoc.simState && typeof cafeDoc.simState === 'object'
+            ? { ...cafeDoc.simState, savedAtMs: nowTs }
+            : rsBuildCurrentSimStateObj();
+        const safeChefE = preserveDocSimState
+            ? Math.max(0, Math.min(100, Math.round(Number(cafeDoc.chefEnergy ?? 100))))
+            : Math.max(0, Math.min(100, Math.round(rsRestaurantSim.chef.energy)));
+        const safeWaiterE = preserveDocSimState
+            ? Math.max(0, Math.min(100, Math.round(Number(cafeDoc.waiterEnergy ?? 100))))
+            : Math.max(0, Math.min(100, Math.round(rsRestaurantSim.waiter.energy)));
         const payload = {
             ...cafeDoc,
-            chefEnergy: Math.max(0, Math.min(100, Math.round(rsRestaurantSim.chef.energy))),
-            waiterEnergy: Math.max(0, Math.min(100, Math.round(rsRestaurantSim.waiter.energy))),
+            chefEnergy: safeChefE,
+            waiterEnergy: safeWaiterE,
             simState: simStateObj,
             simSnapshot: {
                 ...simStateObj,
-                chefEnergy: Math.round(rsRestaurantSim.chef.energy),
-                waiterEnergy: Math.round(rsRestaurantSim.waiter.energy)
+                chefEnergy: safeChefE,
+                waiterEnergy: safeWaiterE
             },
             updatedAt: Math.max(nowTs, Number(cafeDoc.updatedAt || 0)),
             savedAt: nowTs
@@ -1802,7 +1927,10 @@ function rsNormalizeCafeDoc(rawS, allowLocalSnap = false, scopeId = '') {
     const rawLayoutArr = Array.isArray(s.layoutItems) ? s.layoutItems : null;
     const rawLayoutLvSig = rawLayoutArr ? rawLayoutArr.map(it => `${(it && it.uid) || ''}:${(it && it.level) || 1}`).join(',') : '';
     const rawNotesLen = Array.isArray(s.guestbookNotes) ? s.guestbookNotes.length : (s.guestbookNotes && typeof s.guestbookNotes === 'object' ? Object.keys(s.guestbookNotes).length : 0);
-    const normCacheKey = `${scopeId}|${allowLocalSnap ? 1 : 0}|${useLocal ? localTs : cloudTs}|${s.coins ?? 220}|${s.exp ?? 0}|${s.gridSize ?? 8}|${s.popularity ?? 100}|${s.likesCount ?? 1}|${rawNotesLen}|${s.unlockedChefs ?? 1}|${s.unlockedWaiters ?? 1}|${s.shopName || ''}|${s.awningTheme || ''}|${rawLayoutArr ? rawLayoutArr.length : -1}|${rawLayoutLvSig}`;
+    const rawStoredArr = Array.isArray(s.storedItems)
+        ? s.storedItems
+        : (s.storedItems && typeof s.storedItems === 'object' ? Object.values(s.storedItems) : []);
+    const normCacheKey = `${scopeId}|${allowLocalSnap ? 1 : 0}|${useLocal ? localTs : cloudTs}|${s.coins ?? 220}|${s.exp ?? 0}|${s.gridSize ?? 8}|${s.popularity ?? 100}|${s.likesCount ?? 1}|${rawNotesLen}|${s.unlockedChefs ?? 1}|${s.unlockedWaiters ?? 1}|${s.shopName || ''}|${s.awningTheme || ''}|${rawLayoutArr ? rawLayoutArr.length : -1}|${rawStoredArr.length}|${rawLayoutLvSig}`;
     if (normCacheKey === _rsNormDocCacheKey && _rsNormDocCacheVal) {
         return _rsNormDocCacheVal;
     }
@@ -1927,6 +2055,15 @@ function rsNormalizeCafeDoc(rawS, allowLocalSnap = false, scopeId = '') {
             truffle_pasta: normDish(rawDishes.truffle_pasta)
         },
         layoutItems: cleanLayout.slice(0, 140),
+        storedItems: rawStoredArr
+            .filter(it => it && typeof it === 'object' && it.id && Boolean(RS_EQUIP_MAP[String(it.id).trim()]))
+            .map((it, idx) => ({
+                uid: String(it.uid || `wh_${idx}_${Date.now()}`),
+                id: String(it.id).trim(),
+                level: Math.max(1, Math.min(5, Math.floor(Number(it.level || 1)))),
+                rot: Math.max(0, Math.min(3, Math.floor(Number(it.rot || 0))))
+            }))
+            .slice(0, 200),
         simState: s.simState || s.simSnapshot || null,
         guestbookNotes: rawNotes.filter(n => n && typeof n === 'object' && n.text).slice(0, 12),
         updatedAt: Number(s.updatedAt || 0)
@@ -3142,9 +3279,25 @@ function rsMoveTowards(actor, tx, ty, speedPerSec, dtSec) {
     return false;
 }
 
+const _rsNoticeCooldownMap = new Map();
+
 function rsAddPopup(gx, gy, text, color = '#D94E4F') {
     const cleanText = String(text || '').trim();
     if (!cleanText) return;
+    // 1. 參觀／純觀摩別人家時，隱藏對方店內自動營運流水提示（已放送餐區、桌面已清、點了XX 等），避免干擾賞店視線
+    if (typeof farmState !== 'undefined' && farmState.viewingOwnerId && String(farmState.viewingOwnerId) !== String(farmState.playerId || '')) {
+        return;
+    }
+    // 2. 高頻重複營運提示節流（同類型提示 4.5 秒內不重複洗版）
+    const catKey = cleanText.includes('已放送餐區') ? 'pass_ready'
+        : (cleanText.includes('桌面已清') || cleanText.includes('擦桌乾淨') ? 'table_clean'
+        : (cleanText.includes('點了') ? 'guest_order'
+        : (cleanText.includes('出餐') ? 'dish_served' : cleanText)));
+    const nowMs = Date.now();
+    const lastAt = _rsNoticeCooldownMap.get(catKey) || 0;
+    if (nowMs - lastAt < 4500) return;
+    _rsNoticeCooldownMap.set(catKey, nowMs);
+
     // 第 3 級次要回饋（奉茶安撫、加快出餐、單桌擦淨等）統一改用無框半透明浮動小字，避免在舞台上重疊遮擋操作
     const tone = (color === '#5F8568' || color === '#16A34A')
         ? 'green'
@@ -4444,7 +4597,10 @@ function showRsFloatingNotice(text, tone = 'neutral') {
         host.style.cssText = 'position:fixed;top:84px;left:50%;transform:translateX(-50%);z-index:9500;display:flex;flex-direction:column;align-items:center;gap:5px;pointer-events:none;width:max-content;max-width:92vw;';
         document.body.appendChild(host);
     }
-    while (host.children.length >= 3) {
+    for (const child of Array.from(host.children)) {
+        if (child.textContent === msg) return;
+    }
+    while (host.children.length >= 2) {
         host.removeChild(host.firstChild);
     }
     const toneColor = tone === 'gold'
@@ -4955,7 +5111,8 @@ function buildFullRestaurantStreetsMainSvg(ctx) {
                         ? `<button type="button" onclick="rsUpgradeSelectedEquip()" class="px-2 py-1 rounded-lg bg-gradient-to-b from-[#FFE699] to-[#E6B450] border border-[#8C5A3C] text-[11px] font-black text-[#382826] tabular-nums">⬆️升級$${selBonus.upgradeCost}</button>`
                         : `<span class="px-1.5 py-0.5 rounded bg-[#5F8568] text-white text-[10px] font-black">滿級</span>`}
                     <button type="button" onclick="openRsMoveEquipModal('${escapeHtml(selObj.uid)}')" class="px-2 py-1 rounded-lg bg-[#F8EFEA] border border-[#C9AD9E] text-[11px] font-bold text-[#382826]">移動</button>
-                    <button type="button" onclick="rsPromptRemoveSelectedEquip()" class="px-2 py-1 rounded-lg bg-[#FEE2E2] border border-[#FCA5A5] text-[11px] font-bold text-[#B91C1C]">收回</button>
+                    <button type="button" onclick="rsStoreSelectedEquip()" class="px-2 py-1 rounded-lg bg-[#ECFDF5] border border-[#6EE7B7] text-[11px] font-bold text-[#065F46]">📦收倉庫</button>
+                    <button type="button" onclick="rsPromptRemoveSelectedEquip()" class="px-2 py-1 rounded-lg bg-[#FEE2E2] border border-[#FCA5A5] text-[11px] font-bold text-[#B91C1C]">變賣</button>
                     <button type="button" onclick="rsClearSelectedEquip(true)" class="px-1.5 py-1 rounded-lg bg-white border border-[#E5D3CE] text-[11px] font-bold text-[#7A6563]">✕</button>
                 `}
             </div>
@@ -5216,6 +5373,7 @@ function renderRestaurantStreetsMainStage() {
             const visibleCatalog = rsShopCatalogExpanded ? orderedCatalog : orderedCatalog.slice(0, 4);
             const hiddenCount = Math.max(0, orderedCatalog.length - 4);
             const placedList = Array.isArray(ctx.cafe.layoutItems) ? ctx.cafe.layoutItems : [];
+            const storedList = Array.isArray(ctx.cafe.storedItems) ? ctx.cafe.storedItems : [];
             innerDrawer = `
                 <div class="space-y-3">
                     <!-- 1. 購買新設備（點擊即進入場景綠格放置模式） -->
@@ -5252,6 +5410,49 @@ function renderRestaurantStreetsMainStage() {
                                 ${rsShopCatalogExpanded ? '▲ 收起更多裝備' : `▼ 展開更多裝備（+${hiddenCount} 件）`}
                             </button>
                         ` : ''}
+                    </div>
+
+                    <!-- 1.5 家具倉庫收納與一鍵全部收進倉庫（重置排列） -->
+                    <div class="pt-2.5 border-t border-[#E5D3CE] space-y-2">
+                        <div class="flex items-center justify-between gap-2 text-[11px]">
+                            <span class="font-black text-[#382826]">📦 家具倉庫（共 ${storedList.length} 件・保留等級）</span>
+                            ${placedList.length > 0 ? (
+                                _rsConfirmStoreAll
+                                    ? `<div class="flex items-center gap-1">
+                                        <button type="button" onclick="rsStoreAllEquipsToWarehouse(true)" class="px-2 py-0.5 rounded-lg bg-[#D94E4F] text-white text-[10px] font-black">確認全收</button>
+                                        <button type="button" onclick="rsCancelStoreAllEquips()" class="px-1.5 py-0.5 rounded-lg bg-white border border-[#DFC9C2] text-[10px] font-bold text-[#5a3e2b]">取消</button>
+                                       </div>`
+                                    : `<button type="button" onclick="rsPromptStoreAllEquips()" class="px-2 py-0.5 rounded-lg bg-[#FEF3C7] hover:bg-[#FDE68A] border border-[#F59E0B] text-[10.5px] font-black text-[#92400E]">🧹 全部收進倉庫（重置）</button>`
+                            ) : `<span class="text-[10px] text-[#7A6563]">場上家具已全數收納</span>`}
+                        </div>
+                        ${storedList.length > 0 ? `
+                            <div class="grid grid-cols-2 gap-1.5">
+                                ${storedList.map((stIt) => {
+                                    const m = RS_EQUIP_MAP[stIt.id];
+                                    if (!m) return '';
+                                    const b = rsGetEquipLevelBonus(m, stIt.level);
+                                    return `
+                                        <div class="shrine-recipe-plaque p-2 flex items-center justify-between gap-1.5 bg-[#F4FBF7] border-[#B7E4C7]">
+                                            <div class="flex items-center gap-1.5 min-w-0">
+                                                <img src="${m.sprite}" alt="${escapeHtml(m.name)}" class="w-7 h-7 object-contain shrink-0"/>
+                                                <div class="min-w-0">
+                                                    <div class="text-[11px] font-black text-[#382826] truncate">${escapeHtml(m.name)} <span class="text-amber-700">Lv.${b.lv}</span></div>
+                                                    <div class="text-[9.5px] text-[#065F46] truncate">${escapeHtml(b.label)}</div>
+                                                </div>
+                                            </div>
+                                            <button type="button" onclick="openRsPlaceStoredEquipModal('${escapeHtml(stIt.uid)}')"
+                                                class="px-2 py-1 rounded-lg bg-[#059669] hover:bg-[#047857] text-white text-[10px] font-black shrink-0">
+                                                擺出
+                                            </button>
+                                        </div>
+                                    `;
+                                }).join('')}
+                            </div>
+                        ` : `
+                            <div class="text-[10.5px] text-[#7A6563] bg-[#F8EFEA] rounded-xl px-3 py-2 border border-[#E5D3CE]">
+                                點選場上任意家具按「📦收倉庫」或點上方「🧹 全部收進倉庫」，即可暫存家具並保留 Lv.1～Lv.5 等級隨時免費重新擺放。
+                            </div>
+                        `}
                     </div>
 
                     <!-- 2. 已擺放設備快速升級（預設 2×1 兩格一排，超過 2 件折疊展開） -->
@@ -6054,6 +6255,80 @@ function rsCancelRemoveConfirm() {
     renderRestaurantStreetsMainStage();
 }
 
+async function rsStoreSelectedEquip() {
+    const ctx = rsGetActiveContext();
+    if (!ctx || !ctx.canEdit || !rsSelectedPlacedUid) return;
+    const cafe = {
+        ...ctx.cafe,
+        layoutItems: [...(ctx.cafe.layoutItems || [])],
+        storedItems: [...(ctx.cafe.storedItems || [])]
+    };
+    const idx = cafe.layoutItems.findIndex(it => it.uid === rsSelectedPlacedUid);
+    if (idx === -1) return;
+    const target = cafe.layoutItems[idx];
+    const meta = RS_EQUIP_MAP[target.id];
+    const lv = Math.max(1, Math.min(5, Math.floor(Number(target.level || 1))));
+    cafe.layoutItems.splice(idx, 1);
+    cafe.storedItems.push({
+        uid: String(target.uid || `wh_${Date.now()}_${Math.random().toString(36).slice(2, 5)}`),
+        id: target.id,
+        level: lv,
+        rot: Math.max(0, Math.min(3, Math.floor(Number(target.rot || 0))))
+    });
+    rsSelectedPlacedUid = '';
+    _rsConfirmRemoveUid = '';
+    rsMovingPlacedUid = '';
+    await rsPersistState(cafe, null, null, false, true);
+    showFarmToast(
+        `📦 已收進倉庫：「${meta ? meta.name : '家具'}」Lv.${lv}`,
+        '完整保留原等級，隨時可至「🛒 商店 → 📦 家具倉庫」免費重新擺放！'
+    );
+}
+
+function rsPromptStoreAllEquips() {
+    _rsConfirmStoreAll = true;
+    renderRestaurantStreetsMainStage();
+}
+
+function rsCancelStoreAllEquips() {
+    _rsConfirmStoreAll = false;
+    renderRestaurantStreetsMainStage();
+}
+
+async function rsStoreAllEquipsToWarehouse(confirmed = false) {
+    const ctx = rsGetActiveContext();
+    if (!ctx || !ctx.canEdit) return;
+    const placed = Array.isArray(ctx.cafe.layoutItems) ? ctx.cafe.layoutItems : [];
+    if (placed.length === 0) {
+        showFarmToast('場上已無擺放家具', '目前所有家具都已經收在倉庫裡囉！');
+        return;
+    }
+    if (!confirmed && !_rsConfirmStoreAll) {
+        rsPromptStoreAllEquips();
+        return;
+    }
+    const cafe = {
+        ...ctx.cafe,
+        layoutItems: [],
+        storedItems: [
+            ...(Array.isArray(ctx.cafe.storedItems) ? ctx.cafe.storedItems : []),
+            ...placed.map((it, idx) => ({
+                uid: String(it.uid || `wh_${Date.now()}_${idx}`),
+                id: it.id,
+                level: Math.max(1, Math.min(5, Math.floor(Number(it.level || 1)))),
+                rot: Math.max(0, Math.min(3, Math.floor(Number(it.rot || 0))))
+            }))
+        ]
+    };
+    _rsConfirmStoreAll = false;
+    rsResetPlacementSelectionState();
+    await rsPersistState(cafe, null, null, false, true);
+    showFarmToast(
+        `🧹 已將 ${placed.length} 件家具全部收進倉庫！`,
+        '所有 Lv.1～Lv.5 等級皆完整保留，可至「📦 家具倉庫」自由重新排列！'
+    );
+}
+
 async function rsRemoveSelectedEquip(confirmed = false) {
     const ctx = rsGetActiveContext();
     if (!ctx.canEdit || !rsSelectedPlacedUid) return;
@@ -6070,11 +6345,10 @@ async function rsRemoveSelectedEquip(confirmed = false) {
     const refund = Math.floor((meta ? meta.price : 120) * (0.5 + (lv - 1) * 0.2));
     cafe.layoutItems.splice(idx, 1);
     rsSelectedPlacedUid = ''; _rsConfirmRemoveUid = '';
-    _rsConfirmRemoveUid = '';
     const myCoins = Math.max(0, Number(ctx.coins || 0));
-    await rsPersistState(cafe, myCoins + refund);
+    await rsPersistState(cafe, myCoins + refund, null, false, true);
     if (typeof showRsFloatingNotice === 'function') {
-        showRsFloatingNotice(`📦 已回收「${meta ? meta.name : '設備'}」，退回 $${refund}`, 'gold');
+        showRsFloatingNotice(`💰 已變賣「${meta ? meta.name : '設備'}」，退回 $${refund}`, 'gold');
     }
 }
 
@@ -6590,13 +6864,13 @@ async function rsBuyStaffMealForFriend(mealId) {
     };
     const timeStr = new Date(nowTs).toLocaleTimeString('zh-TW', { hour: '2-digit', minute: '2-digit' });
 
-    // 扣除自己的金幣（2倍價錢）
+    // 扣除自己的金幣（2倍價錢），完整保留自家原本的 simState（庫存與體力），絕不混入對方的模擬狀態
     const remainCoins = myCoins - doublePrice;
     myCafe.coins = remainCoins;
     myCafe.updatedAt = nowTs;
     farmState.myFarm.streetsCafe = myCafe;
     farmState.myFarm.coins = remainCoins;
-    rsSaveLocalSnapshot(myCafe);
+    rsSaveLocalSnapshot(myCafe, true);
 
     // 同步更新對方角色體力（包含外層 chefEnergy/waiterEnergy 與內層 simState.chefsEnergy/waitersEnergy）
     hostDoc.streetsCafe = {
@@ -7155,6 +7429,11 @@ window.confirmSaveRsMoveEquipModal = confirmSaveRsMoveEquipModal;
 window.rsCancelEquipLongPress = rsCancelEquipLongPress;
 window.rsClearSelectedEquip = rsClearSelectedEquip;
 window.rsRemoveSelectedEquip = rsRemoveSelectedEquip;
+window.rsStoreSelectedEquip = rsStoreSelectedEquip;
+window.rsStoreAllEquipsToWarehouse = rsStoreAllEquipsToWarehouse;
+window.rsPromptStoreAllEquips = rsPromptStoreAllEquips;
+window.rsCancelStoreAllEquips = rsCancelStoreAllEquips;
+window.openRsPlaceStoredEquipModal = openRsPlaceStoredEquipModal;
 window.rsUpgradeSelectedEquip = rsUpgradeSelectedEquip;
 window.rsSelectPlacedEquipByUid = rsSelectPlacedEquipByUid;
 window.rsUpgradeEquipByUid = rsUpgradeEquipByUid;
@@ -7838,6 +8117,8 @@ async function bootStandaloneTeahousePage() {
         farmState.viewingPureShowcase = false;
         rsResetPlacementSelectionState();
         rsHydratedOwnerKey = '';
+        _rsNormDocCacheKey = '';
+        _rsSnapMemCacheKey = '';
         farmState.viewingOwnerId = '';
         farmState.viewingIsFriend = true;
         farmState.viewingFarm = farmState.myFarm || null;
