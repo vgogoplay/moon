@@ -564,7 +564,7 @@
     <script src="../shared/auth.js?v=20261211moon2"></script>
     <!-- 御花園細粒度模組化載入（核心連線／花盆好友／守護寵物／同心花盆／小牧場／寵物賽跑／地端模擬賽） -->
     <script src="farm-core.js?v=20261211farmfix6"></script>
-    <script src="farm-house.js?v=20261214teahouse83"></script>
+    <script src="farm-house.js?v=20261214teahouse87"></script>
 
     <!-- ==================== 彈窗：結緣茶屋新手操作教學 ==================== -->
     <div id="teahouseTutorialModal" onclick="if(event.target===this) closeModalPanel('teahouseTutorialModal')" class="hidden fixed inset-0 bg-black/55 backdrop-blur-xs z-50 flex items-center justify-center p-3 sm:p-5">
@@ -616,6 +616,33 @@
                 <button type="button" onclick="closeRsMoveEquipModal()" ontouchend="event.preventDefault(); closeRsMoveEquipModal();" class="p-2 -m-1 text-[#5a3e2b] hover:text-black font-black text-lg leading-none">✕</button>
             </div>
             <div id="rsMoveEquipModalBody" class="p-3.5 sm:p-4 overflow-y-auto space-y-3 bg-[#FFFDFB]"></div>
+        </div>
+    </div>
+
+    <!-- ==================== 📦 自訂進貨數量彈窗 ==================== -->
+    <div id="rsCustomRestockModal" onclick="if(event.target===this) closeRsCustomRestockModal()" class="hidden fixed inset-0 bg-black/50 backdrop-blur-xs z-[82] flex items-center justify-center p-4">
+        <div class="shrine-modal-card max-w-xs w-full overflow-hidden" onclick="event.stopPropagation()">
+            <div class="bg-gradient-to-r from-[#ffe6ec] to-[#f8e7c8] border-b-3 border-[#6b4430] px-4 py-3 flex items-center justify-between">
+                <h3 id="rsCustomRestockTitle" class="font-jp-serif font-black text-sm text-[#5a3e2b]">📦 自訂進貨數量</h3>
+                <button type="button" onclick="closeRsCustomRestockModal()" class="p-1.5 -m-1 text-[#5a3e2b] hover:text-black font-black text-base leading-none">✕</button>
+            </div>
+            <div class="p-4 space-y-3 bg-[#FFFDFB] text-xs">
+                <div class="space-y-1">
+                    <label class="block font-black text-[#382826]">請輸入要進貨的份數（1～999 份）：</label>
+                    <input type="number" id="rsCustomRestockQtyInput" min="1" max="999" value="20" oninput="syncRsCustomRestockPreview()"
+                        class="w-full px-3 py-2 rounded-xl border-2 border-[#C9AD9E] bg-white text-center font-black text-base text-[#382826]">
+                </div>
+                <div class="grid grid-cols-3 gap-1.5">
+                    <button type="button" onclick="setRsCustomRestockPreset(20)" class="py-1.5 rounded-lg bg-[#F8EFEA] border border-[#C9AD9E] font-black text-[#382826]">+20 份</button>
+                    <button type="button" onclick="setRsCustomRestockPreset(50)" class="py-1.5 rounded-lg bg-[#F8EFEA] border border-[#C9AD9E] font-black text-[#382826]">+50 份</button>
+                    <button type="button" onclick="setRsCustomRestockPreset(100)" class="py-1.5 rounded-lg bg-[#F8EFEA] border border-[#C9AD9E] font-black text-[#382826]">+100 份</button>
+                </div>
+                <p id="rsCustomRestockCostPreview" class="text-[11px] font-bold text-[#8C5A3C] bg-[#F8EFEA] p-2 rounded-xl border border-[#E5D3CE] text-center">計算進貨成本中...</p>
+                <div class="grid grid-cols-2 gap-2 pt-1">
+                    <button type="button" onclick="closeRsCustomRestockModal()" class="py-2 rounded-xl bg-[#F8EFEA] border border-[#8C5A3C] font-black text-[#382826]">取消</button>
+                    <button type="button" onclick="confirmRsCustomRestock()" class="py-2 rounded-xl bg-gradient-to-b from-[#E85D5E] to-[#D94E4F] border border-[#73472E] text-white font-black shadow-xs">確認進貨</button>
+                </div>
+            </div>
         </div>
     </div>
 
