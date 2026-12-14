@@ -6583,27 +6583,30 @@ function rsQuickCookCurrentDish() {
 
 function rsGetStaffAbilityBonus(role, level) {
     const lv = Math.max(1, Math.min(10, Math.floor(Number(level || 1))));
-    const baseCost = role === 'chef' ? 280 : 240;
-    const upgradeCost = lv >= 10 ? 0 : Math.round(baseCost * (1 + (lv - 1) * 0.55));
+    const baseCost = role === 'chef' ? 550 : 450;
+    const upgradeCost = lv >= 10 ? 0 : Math.round(baseCost * (1 + (lv - 1) * 0.85));
     if (role === 'chef') {
-        const cookSpeedMult = 1 + (lv - 1) * 0.06; // 每級烹飪與移動 +6%
-        const energySaveMult = Math.max(0.55, 1 - (lv - 1) * 0.04); // 每級體力消耗 -4%
+        const speedPct = Number(((lv - 1) * 2.5).toFixed(1));
+        const savePct = (lv - 1) * 2;
+        const cookSpeedMult = 1 + (lv - 1) * 0.025; // 每級烹飪與移動 +2.5%（滿級 +22.5%）
+        const energySaveMult = Math.max(0.75, 1 - (lv - 1) * 0.02); // 每級體力消耗 -2%（滿級省力 18%）
         return {
             lv,
             upgradeCost,
             cookSpeedMult,
             energySaveMult,
-            summary: `烹飪+${(lv - 1) * 6}%・省力${(lv - 1) * 4}%`
+            summary: `烹飪+${speedPct}%・省力${savePct}%`
         };
     }
-    const moveSpeedMult = 1 + (lv - 1) * 0.06; // 每級送餐與收盤 +6%
-    const tipBonus = (lv - 1) * 1; // 每級服務小費 +$1
+    const speedPct = Number(((lv - 1) * 2.5).toFixed(1));
+    const moveSpeedMult = 1 + (lv - 1) * 0.025; // 每級送餐與收盤 +2.5%（滿級 +22.5%）
+    const tipBonus = Math.floor((lv - 1) / 2); // 每 2 級服務小費 +$1（滿級 +$4）
     return {
         lv,
         upgradeCost,
         moveSpeedMult,
         tipBonus,
-        summary: `速度+${(lv - 1) * 6}%・小費+$${tipBonus}`
+        summary: `速度+${speedPct}%・小費+$${tipBonus}`
     };
 }
 
@@ -8591,7 +8594,7 @@ if (typeof window !== 'undefined') {
         clearTimeout(window._farmToastTimer);
     };
 
-    const RS_IDLE_SLEEP_TIMEOUT_MS = 120000; // 比照御花園：閒置 2 分鐘進入零流量省電休眠模式
+    const RS_IDLE_SLEEP_TIMEOUT_MS = 60000; // 比照御花園：閒置 1 分鐘進入零流量省電休眠模式
     let _rsIdleSleepLastActiveAt = Date.now();
     let _rsIdleSleepEnteredAt = 0;
 
@@ -8652,7 +8655,7 @@ if (typeof window !== 'undefined') {
         }, { passive: true, capture: true });
     });
 
-    // 每 5 秒檢查是否閒置超過 2 分鐘（僅在獨立茶屋頁面執行，避免與御花園 farm.js 衝突）
+    // 每 5 秒檢查是否閒置超過 1 分鐘（僅在獨立茶屋頁面執行，避免與御花園 farm.js 衝突）
     if (Boolean(document.getElementById('teahouseCoinsText'))) {
         setInterval(() => {
             if (document.hidden || window._farmIsSleeping) return;

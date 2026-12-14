@@ -4404,8 +4404,8 @@ document.addEventListener('DOMContentLoaded', async () => {
         resolvedPid = detectMainSiteLoggedInPlayerId();
     }
 
-    // 閒置 2 分鐘（120,000 ms）無操作自動進入「0 流量省電休眠模式」（不跳轉不重載首頁，點擊即可一鍵喚醒）
-    const FARM_IDLE_SLEEP_MS = 2 * 60 * 1000;
+    // 閒置 1 分鐘（60,000 ms）無操作自動進入「0 流量省電休眠模式」（不跳轉不重載首頁，點擊即可一鍵喚醒）
+    const FARM_IDLE_SLEEP_MS = 1 * 60 * 1000;
     let lastFarmActivityAt = Date.now();
     window._farmIsSleeping = false;
 
