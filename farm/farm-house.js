@@ -3416,6 +3416,35 @@ function rsMoveTowards(actor, tx, ty, speedPerSec, dtSec) {
 }
 
 const _rsNoticeCooldownMap = new Map();
+const RS_POPUP_MODE_STORAGE_KEY = 'yuelao_teahouse_popup_mode_v1'; // 'all' | 'warn' | 'mute'
+
+function rsGetPopupNoticeMode() {
+    try {
+        const v = String(localStorage.getItem(RS_POPUP_MODE_STORAGE_KEY) || 'all').trim();
+        return (v === 'warn' || v === 'mute') ? v : 'all';
+    } catch (e) {
+        return 'all';
+    }
+}
+
+function rsCyclePopupNoticeMode() {
+    const cur = rsGetPopupNoticeMode();
+    const next = cur === 'all' ? 'warn' : (cur === 'warn' ? 'mute' : 'all');
+    try {
+        localStorage.setItem(RS_POPUP_MODE_STORAGE_KEY, next);
+    } catch (e) {}
+    const labelMap = {
+        all: '🔔 已切換為「全部提示」（含日常點餐與營收）',
+        warn: '⚠️ 已切換為「僅重要警告」（隱藏日常點餐／出餐流水）',
+        mute: '🔕 已切換為「靜音模式」（關閉自動飄浮提示）'
+    };
+    if (typeof showRsFloatingNotice === 'function') {
+        showRsFloatingNotice(labelMap[next], 'neutral');
+    }
+    if (typeof renderRestaurantStreetsMainStage === 'function') {
+        renderRestaurantStreetsMainStage();
+    }
+}
 
 function rsAddPopup(gx, gy, text, color = '#D94E4F') {
     const cleanText = String(text || '').trim();
@@ -3424,15 +3453,36 @@ function rsAddPopup(gx, gy, text, color = '#D94E4F') {
     if (typeof farmState !== 'undefined' && farmState.viewingOwnerId && String(farmState.viewingOwnerId) !== String(farmState.playerId || '')) {
         return;
     }
-    // 2. 高頻重複營運提示節流（同類型提示 4.5 秒內不重複洗版）
-    const catKey = cleanText.includes('已放送餐區') ? 'pass_ready'
-        : (cleanText.includes('桌面已清') || cleanText.includes('擦桌乾淨') ? 'table_clean'
-        : (cleanText.includes('點了') ? 'guest_order'
-        : (cleanText.includes('出餐') ? 'dish_served' : cleanText)));
+
+    // 2. 依據玩家選擇的提示模式過濾訊息（手動點擊舞台的即時回饋永遠保留）
+    const isManualTapFeedback = cleanText.includes('奉茶安撫') || cleanText.includes('加快出餐') || cleanText.includes('擦桌乾淨');
+    const isRoutineStream = cleanText.includes('已放送餐區')
+        || cleanText.includes('桌面已清')
+        || cleanText.includes('點了')
+        || cleanText.includes('服務小費')
+        || cleanText.startsWith('♥ +$');
+    const noticeMode = rsGetPopupNoticeMode();
+    if (!isManualTapFeedback) {
+        if (noticeMode === 'mute') return;
+        if (noticeMode === 'warn' && isRoutineStream) return;
+    }
+
+    // 3. 同樣提示字 30 秒內不重複顯示（防洗版冷卻）；日常高頻流水另保留 4.5 秒類別節流
     const nowMs = Date.now();
-    const lastAt = _rsNoticeCooldownMap.get(catKey) || 0;
-    if (nowMs - lastAt < 4500) return;
-    _rsNoticeCooldownMap.set(catKey, nowMs);
+    const exactKey = `exact:${cleanText}`;
+    const lastExactAt = _rsNoticeCooldownMap.get(exactKey) || 0;
+    if (nowMs - lastExactAt < 30000) return;
+
+    const catKey = cleanText.includes('已放送餐區') ? 'cat:pass_ready'
+        : (cleanText.includes('桌面已清') || cleanText.includes('擦桌乾淨') ? 'cat:table_clean'
+        : (cleanText.includes('點了') ? 'cat:guest_order'
+        : (cleanText.includes('出餐') ? 'cat:dish_served' : '')));
+    if (catKey) {
+        const lastCatAt = _rsNoticeCooldownMap.get(catKey) || 0;
+        if (nowMs - lastCatAt < 4500) return;
+        _rsNoticeCooldownMap.set(catKey, nowMs);
+    }
+    _rsNoticeCooldownMap.set(exactKey, nowMs);
 
     // 第 3 級次要回饋（奉茶安撫、加快出餐、單桌擦淨等）統一改用無框半透明浮動小字，避免在舞台上重疊遮擋操作
     const tone = (color === '#5F8568' || color === '#16A34A')
@@ -6040,6 +6090,14 @@ function renderRestaurantStreetsMainStage() {
                                 : 'px-2 py-0.5 rounded-full bg-[#F8EFEA] border border-[#DFC9C2] text-[11px] font-bold text-[#7A6563] transition';
                             return `<button type="button" id="rsCleanTablesBtn" onclick="rsCleanAllDirtyTables()" class="${btnCls}">${dirtyCnt > 0 ? `🧹擦桌(${dirtyCnt})` : '🧹擦桌'}</button>`;
                         })()}
+                        ${(() => {
+                            const pMode = rsGetPopupNoticeMode();
+                            const pLabel = pMode === 'warn' ? '⚠️僅警告' : (pMode === 'mute' ? '🔕關提示' : '🔔全提示');
+                            const pCls = pMode === 'all'
+                                ? 'px-2 py-0.5 rounded-full bg-[#F8EFEA] border border-[#DFC9C2] text-[11px] font-bold text-[#7A6563] transition active:scale-95'
+                                : 'px-2 py-0.5 rounded-full bg-[#FEF3C7] border border-[#F59E0B] text-[11px] font-black text-[#92400E] transition active:scale-95';
+                            return `<button type="button" id="rsPopupModeBtn" onclick="rsCyclePopupNoticeMode()" title="切換上方飄浮提示顯示模式（全部提示 / 僅重要警告 / 關閉提示）" class="${pCls}">${pLabel}</button>`;
+                        })()}
                     ` : ''}
                 </div>
             </div>
@@ -7748,6 +7806,7 @@ window.rsShiftFriendPage = rsShiftFriendPage;
 window.rsCollectCounterTips = rsCollectCounterTips;
 window.rsCleanDirtySeat = rsCleanDirtySeat;
 window.rsCleanAllDirtyTables = rsCleanAllDirtyTables;
+window.rsCyclePopupNoticeMode = rsCyclePopupNoticeMode;
 window.rsOnGuestClick = rsOnGuestClick;
 window.rsZoomStep = rsZoomStep;
 
@@ -8695,6 +8754,7 @@ if (document.readyState === 'loading') {
         rsToggleDrawer: typeof rsToggleDrawer === 'function' ? rsToggleDrawer : null,
         rsCollectCounterTips: typeof rsCollectCounterTips === 'function' ? rsCollectCounterTips : null,
         rsCleanAllDirtyTables: typeof rsCleanAllDirtyTables === 'function' ? rsCleanAllDirtyTables : null,
+        rsCyclePopupNoticeMode: typeof rsCyclePopupNoticeMode === 'function' ? rsCyclePopupNoticeMode : null,
         rsShiftFriendPage: typeof rsShiftFriendPage === 'function' ? rsShiftFriendPage : null,
         rsSelectPlaceEquip: typeof rsSelectPlaceEquip === 'function' ? rsSelectPlaceEquip : null,
         rsUpgradeSelectedEquip: typeof rsUpgradeSelectedEquip === 'function' ? rsUpgradeSelectedEquip : null,
