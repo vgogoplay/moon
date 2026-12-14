@@ -24,9 +24,9 @@ const YuelaoImageHelper = {
             throw new Error('原始圖片檔案過大（超過 15MB），請選擇較小的照片');
         }
 
-        const maxBytes = Number(options.maxBytes) || (28 * 1024); // 預設壓縮後上限 28 KB（節省資料庫下載流量）
-        const startMaxSide = Number(options.maxSide) || 480;
-        const startQuality = Number(options.quality) || 0.42;
+        const maxBytes = Math.min(Number(options.maxBytes) || (18 * 1024), 18 * 1024); // 壓縮後上限 18 KB（大幅降低 Firebase 下載流量）
+        const startMaxSide = Math.min(Number(options.maxSide) || 420, 420);
+        const startQuality = Math.min(Number(options.quality) || 0.36, 0.36);
 
         const objectUrl = URL.createObjectURL(file);
         try {
@@ -45,9 +45,9 @@ const YuelaoImageHelper = {
 
             const steps = [
                 { maxSide: startMaxSide, quality: startQuality },
-                { maxSide: Math.min(startMaxSide, 420), quality: 0.36 },
                 { maxSide: Math.min(startMaxSide, 360), quality: 0.30 },
-                { maxSide: 300, quality: 0.25 }
+                { maxSide: Math.min(startMaxSide, 320), quality: 0.24 },
+                { maxSide: 260, quality: 0.20 }
             ];
 
             let bestDataUrl = '';

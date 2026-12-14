@@ -603,11 +603,11 @@ async function refreshForum() {
                 }
 
                 if (!isSandbox && typeof CloudSync.conditionalGetNode === 'function') {
-                    // 主動開啟或切換討論區時強制向雲端讀取最新索引（略過舊 ETag 304 快取），確保最新留言數與紅點即時同步
-                    let r = await CloudSync.conditionalGetNode(FORUM_INDEX_KEY, { force: true });
+                    // 優先使用 ETag 條件式讀取（無異動時回傳 304 Not Modified，大幅節省 Firebase 下載流量）
+                    let r = await CloudSync.conditionalGetNode(FORUM_INDEX_KEY);
                     if (r.status === 'error') {
                         await new Promise(rDelay => setTimeout(rDelay, 350));
-                        r = await CloudSync.conditionalGetNode(FORUM_INDEX_KEY, { force: true });
+                        r = await CloudSync.conditionalGetNode(FORUM_INDEX_KEY);
                     }
                     if (r.status === 'changed') {
                         CloudSync.applyStreamPatch(FORUM_INDEX_KEY, r.data);

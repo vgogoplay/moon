@@ -126,21 +126,27 @@ async function loadAllActivePondsDirectory(forceRefresh = false, targetPage = 1)
     try {
         const mergedMap = { ...readLocalPondDirectoryMap() };
 
-        // 僅單次讀取輕量索引 yuelao_farm_index 中的 activePond 摘要（1 次請求即可完成）
-        const idxRaw = (typeof fbFetchWithAuthRaw === 'function' && !isFarmLocalSandboxMode())
-            ? await fbFetchWithAuthRaw(FARM_INDEX_NODE, () => ({ method: 'GET', cache: 'no-store' })).catch(() => null)
-            : (typeof fbGet === 'function' ? await fbGet(FARM_INDEX_NODE).catch(() => null) : null);
+        // 優先僅查詢 activePond/hasFish=true 的有效魚池玩家（大幅減少下載整包索引流量；若規則未設索引則自動退回完整索引讀取）
+        let idxRaw = null;
+        if (!isFarmLocalSandboxMode() && typeof fbGetQuery === 'function') {
+            idxRaw = await fbGetQuery(FARM_INDEX_NODE, 'orderBy=%22activePond%2FhasFish%22&equalTo=true').catch(() => null);
+        }
+        if (!idxRaw) {
+            idxRaw = (typeof fbFetchWithAuthRaw === 'function' && !isFarmLocalSandboxMode())
+                ? await fbFetchWithAuthRaw(FARM_INDEX_NODE, () => ({ method: 'GET', cache: 'no-store' })).catch(() => null)
+                : (typeof fbGet === 'function' ? await fbGet(FARM_INDEX_NODE).catch(() => null) : null);
+        }
 
         if (idxRaw && typeof idxRaw === 'object') {
-            const seenIndexIds = new Set();
+            const activeIds = new Set();
             Object.keys(idxRaw).forEach(k => {
                 const item = idxRaw[k];
                 if (!item || typeof item !== 'object') return;
                 const oid = String(item.id || k).trim();
                 if (!oid || oid === '__GUEST_VIEWER__') return;
-                seenIndexIds.add(oid);
                 const ap = item.activePond;
                 if (ap && typeof ap === 'object' && ap.hasFish && Number(ap.remainFish || 0) > 0 && Number(ap.fishPrize || 0) > 0) {
+                    activeIds.add(oid);
                     mergedMap[oid] = {
                         ...ap,
                         ownerId: oid,
@@ -151,7 +157,7 @@ async function loadAllActivePondsDirectory(forceRefresh = false, targetPage = 1)
                 }
             });
             Object.keys(mergedMap).forEach(oid => {
-                if (!seenIndexIds.has(oid) && oid !== String(farmState.playerId || '').trim()) {
+                if (!activeIds.has(oid) && oid !== String(farmState.playerId || '').trim()) {
                     delete mergedMap[oid];
                 }
             });
@@ -964,7 +970,29 @@ async function castVisitorFishingRod(explicitHostId = '') {
         const nowTs = Date.now();
         const isMockHost = hostId === '__LOCAL_TEST_POND_HOST__';
         const isCurrentlyViewingThisHost = String(farmState.viewingOwnerId || '').trim() === hostId;
-        const latestHostRaw = isMockHost ? farmState.viewingFarm : await fbGet(`${FARM_ROOT_NODE}/${hostId}`);
+        let latestHostRaw = null;
+        if (isMockHost) {
+            latestHostRaw = farmState.viewingFarm;
+        } else if (typeof fbGet === 'function') {
+            const [remotePond, remoteCoins, remoteOwnerName, remoteLogs] = await Promise.all([
+                fbGet(`${FARM_ROOT_NODE}/${hostId}/fishingPond`).catch(() => null),
+                fbGet(`${FARM_ROOT_NODE}/${hostId}/coins`).catch(() => null),
+                fbGet(`${FARM_ROOT_NODE}/${hostId}/ownerName`).catch(() => null),
+                fbGet(`${FARM_ROOT_NODE}/${hostId}/logs`).catch(() => null)
+            ]);
+            if (remotePond && typeof remotePond === 'object') {
+                const baseViewing = (isCurrentlyViewingThisHost && farmState.viewingFarm && typeof farmState.viewingFarm === 'object')
+                    ? farmState.viewingFarm
+                    : {};
+                latestHostRaw = {
+                    ...baseViewing,
+                    fishingPond: remotePond,
+                    coins: typeof remoteCoins === 'number' ? remoteCoins : Number(baseViewing.coins || 0),
+                    ownerName: typeof remoteOwnerName === 'string' && remoteOwnerName ? remoteOwnerName : (baseViewing.ownerName || ''),
+                    logs: Array.isArray(remoteLogs) ? remoteLogs : (baseViewing.logs || [])
+                };
+            }
+        }
         const hostDoc = (latestHostRaw && typeof latestHostRaw === 'object')
             ? { ...latestHostRaw, ownerId: hostId }
             : (isCurrentlyViewingThisHost ? farmState.viewingFarm : null);
@@ -2130,17 +2158,32 @@ async function refreshGiantKoiPondState(forceRefresh = false) {
     try {
         const nowMs = Date.now();
         const weeklyList = getWeeklyGiantKoiScheduleList(nowMs);
-        const rawRoot = (typeof fbGet === 'function')
-            ? await fbGet(GIANT_KOI_GLOBAL_NODE).catch(() => null)
-            : null;
-
-        const rootObj = (rawRoot && typeof rawRoot === 'object') ? rawRoot : {};
-        const seasonsMap = (rootObj.seasons && typeof rootObj.seasons === 'object') ? { ...rootObj.seasons } : {};
-        let currentRolloverPool = Math.max(
-            GIANT_KOI_BASE_PRIZE,
-            Math.min(GIANT_KOI_MAX_PRIZE_POOL, Math.floor(Number(rootObj.currentRolloverPool || GIANT_KOI_BASE_PRIZE)))
-        );
-        const latestSettledId = String(rootObj.latestSettledSeasonId || '').trim();
+        let currentRolloverPool = GIANT_KOI_BASE_PRIZE;
+        let latestSettledId = '';
+        const seasonsMap = {};
+        if (typeof fbGet === 'function') {
+            const [poolVal, settledIdVal, ...weeklyDocs] = await Promise.all([
+                fbGet(`${GIANT_KOI_GLOBAL_NODE}/currentRolloverPool`).catch(() => null),
+                fbGet(`${GIANT_KOI_GLOBAL_NODE}/latestSettledSeasonId`).catch(() => null),
+                ...weeklyList.map(w => fbGet(`${GIANT_KOI_GLOBAL_NODE}/seasons/${w.seasonId}`).catch(() => null))
+            ]);
+            currentRolloverPool = Math.max(
+                GIANT_KOI_BASE_PRIZE,
+                Math.min(GIANT_KOI_MAX_PRIZE_POOL, Math.floor(Number(poolVal || GIANT_KOI_BASE_PRIZE)))
+            );
+            latestSettledId = String(settledIdVal || '').trim();
+            weeklyList.forEach((w, idx) => {
+                if (weeklyDocs[idx] && typeof weeklyDocs[idx] === 'object') {
+                    seasonsMap[w.seasonId] = weeklyDocs[idx];
+                }
+            });
+            if (latestSettledId && !seasonsMap[latestSettledId]) {
+                const settledDoc = await fbGet(`${GIANT_KOI_GLOBAL_NODE}/seasons/${latestSettledId}`).catch(() => null);
+                if (settledDoc && typeof settledDoc === 'object') {
+                    seasonsMap[latestSettledId] = settledDoc;
+                }
+            }
+        }
         let latestSettledDoc = (latestSettledId && seasonsMap[latestSettledId] && seasonsMap[latestSettledId].settled)
             ? seasonsMap[latestSettledId]
             : null;

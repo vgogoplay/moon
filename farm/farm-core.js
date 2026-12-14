@@ -1359,6 +1359,26 @@ async function getCachedMainUserIndexMap() {
     return _cachedMainUserIndexMap || {};
 }
 
+async function fbGetQuery(path, queryStr) {
+    let token = await ensureFarmFirebaseAuth(false);
+    const buildUrl = (t) => {
+        const base = `${FARM_FIREBASE_DB_URL}/${encodeFbPath(path)}.json`;
+        const parts = [];
+        if (t) parts.push(`auth=${encodeURIComponent(t)}`);
+        if (queryStr) parts.push(queryStr);
+        return parts.length > 0 ? `${base}?${parts.join('&')}` : base;
+    };
+    let res = await fetch(buildUrl(token), { method: 'GET', cache: 'no-store' });
+    if (res.status === 401 || res.status === 403) {
+        token = await ensureFarmFirebaseAuth(true);
+        res = await fetch(buildUrl(token), { method: 'GET', cache: 'no-store' });
+    }
+    if (!res.ok) {
+        throw new Error(`HTTP ${res.status}`);
+    }
+    return await res.json();
+}
+
 async function fbFetchWithAuthRaw(path, initFactory) {
     let token = await ensureFarmFirebaseAuth(false);
     let res = await fetch(buildFbAuthUrl(path, token), initFactory());
