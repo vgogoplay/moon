@@ -78,24 +78,26 @@ function syncProfileDomToDraft() {
                 const menu = document.getElementById(`ms-menu-${f.key}`);
                 if (menu) {
                     appState.profile[f.key] = Array.from(menu.querySelectorAll('input[type="checkbox"]:checked')).map(cb => cb.value);
-                }
-                if (f.allowOther) {
-                    const otherEl = document.getElementById(`ms-other-${f.key}`);
-                    appState.profile[`${f.key}Other`] = otherEl ? otherEl.value : (fd.get(`${f.key}Other`) ? String(fd.get(`${f.key}Other`)) : '');
+                    if (f.allowOther) {
+                        const otherEl = document.getElementById(`ms-other-${f.key}`);
+                        appState.profile[`${f.key}Other`] = otherEl ? otherEl.value : (fd.get(`${f.key}Other`) ? String(fd.get(`${f.key}Other`)) : '');
+                    }
                 }
             } else {
                 const el = formEl.querySelector(`[name="${f.key}"]`);
-                if (el && !el.disabled) {
-                    appState.profile[f.key] = el.value;
-                } else if (fd.has(f.key)) {
-                    appState.profile[f.key] = String(fd.get(f.key) || '');
-                }
-                if (f.allowOther) {
-                    const otherEl = document.getElementById(`select-other-${f.key}`);
-                    const curVal = appState.profile[f.key];
-                    appState.profile[`${f.key}Other`] = (curVal === '其他' && otherEl)
-                        ? otherEl.value
-                        : '';
+                if (el) {
+                    if (!el.disabled) {
+                        appState.profile[f.key] = el.value;
+                    } else if (fd.has(f.key)) {
+                        appState.profile[f.key] = String(fd.get(f.key) || '');
+                    }
+                    if (f.allowOther) {
+                        const otherEl = document.getElementById(`select-other-${f.key}`);
+                        const curVal = appState.profile[f.key];
+                        appState.profile[`${f.key}Other`] = (curVal === '其他' && otherEl)
+                            ? otherEl.value
+                            : '';
+                    }
                 }
             }
         });
@@ -162,6 +164,224 @@ function isProfileComplete() {
     return getMissingRequiredFields().length === 0;
 }
 
+const PROFILE_FIELD_ICON_MAP = {
+    nickname: '🏷️',
+    ig: '📸',
+    gender: '👤',
+    targetGender: '💞',
+    age: '🎂',
+    minAge: '🔽',
+    maxAge: '🔼',
+    zodiac: '♈',
+    city: '📍',
+    distance: '🧭',
+    status: '🪪',
+    school: '🎓',
+    job: '💼',
+    height: '📏',
+    minHeight: '📐',
+    hasPet: '🐾',
+    smoking: '🚭',
+    acceptSmoking: '🌬️',
+    drinking: '🍷',
+    acceptDrinking: '🥂',
+    lookingFor: '💌',
+    relationshipStatus: '💭',
+    appearancePriority: '✨',
+    contactFrequency: '💬',
+    connectWay: '📱',
+    datingPace: '🐢',
+    loveLanguage: '💝',
+    mbti: '🧠',
+    interests: '🎨',
+    idealType: '🌷',
+    dealBreaker: '🚧',
+    selfIntro: '📝',
+    icebreakerQuestion: '🕯️'
+};
+
+let expandedProfileFieldKeys = new Set();
+let isOptionalProfileSectionExpanded = false;
+let activeRequiredWizardKey = '';
+let forceSummaryListOverview = false;
+
+function isProfileFieldFilled(field) {
+    if (!field || !appState || !appState.profile) return false;
+    const val = appState.profile[field.key];
+    if (field.type === 'regionCity') {
+        const cityVal = String(appState.profile.city || '').trim();
+        const regVal = String(appState.profile.region || inferRegionByCity(cityVal) || '').trim();
+        return Boolean(regVal && cityVal);
+    }
+    if (field.type === 'mbtiTwoStep') {
+        const code = String(appState.profile.mbti || '').trim();
+        const grp = String(appState.profile.mbtiGroup || inferMbtiGroup(code) || '').trim();
+        return Boolean(grp && (grp === '不知道 / 沒測過' || code));
+    }
+    if (field.type === 'petTwoStep') {
+        const petVal = String(appState.profile.hasPet || '').trim();
+        const petStatus = String(appState.profile.hasPetStatus || (typeof inferPetStatus === 'function' ? inferPetStatus(petVal) : '') || '').trim();
+        return Boolean(petStatus && (petStatus === '沒有養寵物' || (petVal && petVal !== '有養寵物')));
+    }
+    if (field.type === 'multiselect') {
+        if (!Array.isArray(val) || val.length === 0) return false;
+        if (field.allowOther && val.includes('其他') && !String(appState.profile[`${field.key}Other`] || '').trim()) return false;
+        return true;
+    }
+    if (val === undefined || val === null || String(val).trim() === '') return false;
+    if (field.type === 'number' && (field.min !== undefined || field.max !== undefined)) {
+        const numVal = Number(val);
+        if (isNaN(numVal) || (field.min !== undefined && numVal < field.min) || (field.max !== undefined && numVal > field.max)) return false;
+    }
+    if (field.allowOther && String(val).trim() === '其他' && !String(appState.profile[`${field.key}Other`] || '').trim()) return false;
+    return true;
+}
+
+function getProfileFieldSummaryText(field) {
+    if (!field || !appState || !appState.profile) return '';
+    const val = appState.profile[field.key];
+    if (field.type === 'regionCity') {
+        const cityVal = String(appState.profile.city || '').trim();
+        const regVal = String(appState.profile.region || inferRegionByCity(cityVal) || '').trim();
+        if (!regVal && !cityVal) return '';
+        return [regVal, cityVal].filter(Boolean).join(' ・ ');
+    }
+    if (field.type === 'mbtiTwoStep') {
+        const code = String(appState.profile.mbti || '').trim();
+        const grp = String(appState.profile.mbtiGroup || inferMbtiGroup(code) || '').trim();
+        if (!grp && !code) return '';
+        if (grp === '不知道 / 沒測過') return '不知道 / 沒測過';
+        return [grp, code].filter(Boolean).join(' ・ ');
+    }
+    if (field.type === 'petTwoStep') {
+        const petVal = String(appState.profile.hasPet || '').trim();
+        const petStatus = String(appState.profile.hasPetStatus || (typeof inferPetStatus === 'function' ? inferPetStatus(petVal) : '') || '').trim();
+        if (!petStatus && !petVal) return '';
+        if (petStatus === '沒有養寵物') return '沒有養寵物';
+        return petVal && petVal !== '有養寵物' ? `有養寵物（${petVal}）` : '有養寵物';
+    }
+    if (field.type === 'multiselect') {
+        const arr = Array.isArray(val) ? val : [];
+        if (arr.length === 0) return '';
+        const otherTxt = String(appState.profile[`${field.key}Other`] || '').trim();
+        return arr.map(v => (v === '其他' && otherTxt) ? `其他（${otherTxt}）` : v).join('、');
+    }
+    const raw = (val === undefined || val === null) ? '' : String(val).trim();
+    if (!raw) return '';
+    if (field.allowOther && raw === '其他') {
+        const otherTxt = String(appState.profile[`${field.key}Other`] || '').trim();
+        return otherTxt ? `其他（${otherTxt}）` : '其他';
+    }
+    if (field.key === 'age' || field.key === 'minAge' || field.key === 'maxAge') return `${raw} 歲`;
+    if (field.key === 'height') return `${raw} cm`;
+    return raw;
+}
+
+function getAllRequiredProfileEntries() {
+    const list = [];
+    FIELD_SECTIONS.forEach(sec => {
+        sec.fields.forEach(f => {
+            if (isFieldRequired(f)) {
+                list.push({ field: f, sectionDefaultPriv: sec.defaultPrivacy, sectionTitle: sec.title });
+            }
+        });
+    });
+    return list;
+}
+
+window.advanceRequiredProfileWizardStep = function(currentKey) {
+    const k = String(currentKey || '').trim();
+    syncProfileDomToDraft();
+    const reqEntries = getAllRequiredProfileEntries();
+    const curIdx = reqEntries.findIndex(e => e.field.key === k);
+    const curEntry = curIdx !== -1 ? reqEntries[curIdx] : null;
+
+    if (curEntry && !isProfileFieldFilled(curEntry.field)) {
+        const cleanLabel = curEntry.field.label.split('（')[0];
+        showMiniNotice('⚠️ 請先完成此必填欄位', `請先填寫或選擇「${cleanLabel}」後，再按「下一步」繼續喔！`);
+        return;
+    }
+
+    // 尋找下一個尚未填寫的必填欄位；若後方都已填寫，再檢查前方是否有漏填；若全部必填皆完成，自動切換為圖示摘要卡片列表
+    let nextEntry = null;
+    for (let i = curIdx + 1; i < reqEntries.length; i++) {
+        if (!isProfileFieldFilled(reqEntries[i].field)) {
+            nextEntry = reqEntries[i];
+            break;
+        }
+    }
+    if (!nextEntry) {
+        nextEntry = reqEntries.find(e => !isProfileFieldFilled(e.field)) || null;
+    }
+
+    if (nextEntry) {
+        activeRequiredWizardKey = nextEntry.field.key;
+        expandedProfileFieldKeys.clear();
+        expandedProfileFieldKeys.add(nextEntry.field.key);
+        renderProfileForm();
+        setTimeout(() => {
+            const card = document.getElementById(`field-card-${nextEntry.field.key}`);
+            if (card) {
+                card.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                const focusable = card.querySelector('input:not([type="hidden"]):not([disabled]), select:not([disabled]), textarea:not([disabled])');
+                if (focusable) focusable.focus();
+            }
+        }, 40);
+    } else {
+        // 全部必填皆已填好！退出逐步引導，呈現圖中清爽摘要卡片列表
+        activeRequiredWizardKey = '';
+        forceSummaryListOverview = false;
+        expandedProfileFieldKeys.clear();
+        renderProfileForm();
+        if (typeof refreshAllUI === 'function') refreshAllUI();
+        showMiniNotice('✨ 必填資料已全部填寫完成！', '已為你整理成卡片總覽，確認無誤後點擊下方「💾 保存個人資料」即可送出！');
+    }
+};
+
+window.prevRequiredProfileWizardStep = function(currentKey) {
+    const k = String(currentKey || '').trim();
+    syncProfileDomToDraft();
+    const reqEntries = getAllRequiredProfileEntries();
+    const curIdx = reqEntries.findIndex(e => e.field.key === k);
+    if (curIdx > 0) {
+        const prevKey = reqEntries[curIdx - 1].field.key;
+        activeRequiredWizardKey = prevKey;
+        expandedProfileFieldKeys.clear();
+        expandedProfileFieldKeys.add(prevKey);
+        renderProfileForm();
+    }
+};
+
+window.toggleProfileFieldEditor = function(fieldKey, forceOpen = null) {
+    const k = String(fieldKey || '').trim();
+    if (!k) return;
+    syncProfileDomToDraft();
+    const shouldOpen = (forceOpen === null) ? !expandedProfileFieldKeys.has(k) : Boolean(forceOpen);
+    if (shouldOpen) {
+        expandedProfileFieldKeys.add(k);
+        const isOpt = FIELD_SECTIONS.some(sec => sec.fields.some(f => f.key === k && !isFieldRequired(f)));
+        if (isOpt) isOptionalProfileSectionExpanded = true;
+    } else {
+        expandedProfileFieldKeys.delete(k);
+    }
+    renderProfileForm();
+    if (shouldOpen) {
+        setTimeout(() => {
+            const card = document.getElementById(`field-card-${k}`);
+            if (card) {
+                const focusable = card.querySelector('input:not([type="hidden"]):not([disabled]), select:not([disabled]), textarea:not([disabled])');
+                if (focusable) focusable.focus();
+            }
+        }, 40);
+    }
+};
+
+window.toggleOptionalProfileSection = function(forceOpen = null) {
+    syncProfileDomToDraft();
+    isOptionalProfileSectionExpanded = (forceOpen === null) ? !isOptionalProfileSectionExpanded : Boolean(forceOpen);
+    renderProfileForm();
+};
+
 function renderProfileForm() {
     const container = document.getElementById('dynamicProfileSections');
     const isTestOptional = (typeof TEST_MODE_OPTIONAL_FIELDS !== 'undefined' && TEST_MODE_OPTIONAL_FIELDS);
@@ -190,7 +410,7 @@ function renderProfileForm() {
         } else if (sysConfig.profileLocked) {
             submitBtn.textContent = '🔒 個人資料已鎖定（不開放修改或新增）';
         } else {
-            submitBtn.textContent = '保存';
+            submitBtn.textContent = '💾 保存個人資料';
         }
     }
 
@@ -204,51 +424,231 @@ function renderProfileForm() {
         `;
     } else if (sysConfig.profileLocked) {
         topNoticeHtml = `
-            <div class="p-4 rounded-2xl bg-gray-100 border border-gray-300 text-xs text-gray-700 font-semibold flex items-center gap-2">
+            <div class="p-4 rounded-2xl bg-gray-100 border-2 border-gray-400 text-xs text-gray-700 font-bold flex items-center gap-2">
                 <span>🔒</span>
-                <span>管理員已開啟「不讓玩家填寫資料」，所有個人資料欄位已反灰鎖定（不可修改或新增），但「個人隱私開放／隱藏」仍可自由調整。</span>
+                <span>管理員已開啟「不讓玩家填寫資料」，所有個人資料欄位已鎖定，但「個人隱私開放／隱藏」仍可展開調整。</span>
             </div>
         `;
     } else if (isTestOptional) {
         topNoticeHtml = `
-            <div class="p-3.5 rounded-2xl bg-pink-50/80 border border-pink-200 text-xs text-[#8f4452] font-medium flex items-center gap-2">
+            <div class="p-3.5 rounded-2xl bg-[#FFEAF0] border-2 border-[#5A2434] text-xs text-[#5A2434] font-bold flex items-center gap-2">
                 <span>🧪</span>
-                <span>測試階段模式：目前所有欄位皆免必填，可直接按「保存」產生玩家 ID 並同步至後台（正式上線時於 shared/schema.js 將 TEST_MODE_OPTIONAL_FIELDS 改為 false 即可恢復必填）。</span>
+                <span>測試階段模式：目前所有欄位皆免必填，可直接按「保存」產生玩家 ID。</span>
+            </div>
+        `;
+    }
+
+    // 將所有欄位拆分為「必填資料」與「選填資料」兩大區塊
+    const requiredEntries = [];
+    const optionalEntries = [];
+    FIELD_SECTIONS.forEach(sec => {
+        sec.fields.forEach(f => {
+            const entry = { field: f, sectionDefaultPriv: sec.defaultPrivacy, sectionTitle: sec.title };
+            if (isFieldRequired(f)) {
+                requiredEntries.push(entry);
+            } else {
+                optionalEntries.push(entry);
+            }
+        });
+    });
+
+    const reqFilledCount = requiredEntries.filter(e => isProfileFieldFilled(e.field)).length;
+    const reqTotalCount = requiredEntries.length;
+    const optFilledCount = optionalEntries.filter(e => isProfileFieldFilled(e.field)).length;
+    const optTotalCount = optionalEntries.length;
+    const hasIncompleteRequired = !isLocked && reqTotalCount > 0 && reqFilledCount < reqTotalCount;
+
+    // 判斷是否進入「必填未填寫逐步引導模式」：
+    // 只要尚有未填寫的必填欄位（且未切換至總覽），進入個人資料頁面就直接顯示當前要填寫的那一題，按「下一步」自動切換下一題！
+    const isGuidedWizardActive = hasIncompleteRequired && !forceSummaryListOverview;
+    if (isGuidedWizardActive) {
+        const validCurrent = requiredEntries.some(e => e.field.key === activeRequiredWizardKey);
+        if (!validCurrent) {
+            const firstUnfilled = requiredEntries.find(e => !isProfileFieldFilled(e.field)) || requiredEntries[0];
+            activeRequiredWizardKey = firstUnfilled ? firstUnfilled.field.key : '';
+        }
+        if (activeRequiredWizardKey) {
+            expandedProfileFieldKeys.clear();
+            expandedProfileFieldKeys.add(activeRequiredWizardKey);
+        }
+    } else if (!hasIncompleteRequired) {
+        activeRequiredWizardKey = '';
+        forceSummaryListOverview = false;
+    }
+
+    let requiredSectionHtml = '';
+    if (isGuidedWizardActive && activeRequiredWizardKey) {
+        const curIdx = requiredEntries.findIndex(e => e.field.key === activeRequiredWizardKey);
+        const curEntry = requiredEntries[curIdx];
+        const stepNum = curIdx + 1;
+        const progressPct = Math.round((reqFilledCount / Math.max(1, reqTotalCount)) * 100);
+        const remainingUnfilled = reqTotalCount - reqFilledCount;
+
+        requiredSectionHtml = `
+            <div class="space-y-3">
+                <!-- 逐步引導進度條卡片 -->
+                <div class="p-4 rounded-[22px] bg-[#FFEAF0] border-2 border-[#5A2434] shadow-[4px_4px_0_#5A2434] space-y-2.5">
+                    <div class="flex flex-wrap items-center justify-between gap-2">
+                        <div class="flex items-center gap-2">
+                            <span class="px-2.5 py-0.5 rounded-full bg-[#C84B6E] border border-[#5A2434] text-white text-[11px] font-black">
+                                必填引導・第 ${stepNum} / ${reqTotalCount} 題
+                            </span>
+                            <span class="text-xs font-black text-[#5A2434]">已完成 ${reqFilledCount} 項（剩 ${remainingUnfilled} 項）</span>
+                        </div>
+                        <button type="button" onclick="forceSummaryListOverview = true; expandedProfileFieldKeys.clear(); renderProfileForm();"
+                            class="journal-pill px-2.5 py-1 rounded-full text-[11px] font-black text-[#5A2434]">
+                            📋 查看全部列表
+                        </button>
+                    </div>
+                    <div class="w-full h-2.5 rounded-full bg-white border border-[#5A2434] overflow-hidden">
+                        <div class="h-full bg-[#C84B6E] transition-all duration-300" style="width: ${progressPct}%"></div>
+                    </div>
+                    <p class="text-[11px] text-[#854B5D] font-bold">
+                        ✨ 填好下方這一題後按「下一步 →」自動切換下一題，全部必填完成後就會自動變成卡片總覽！
+                    </p>
+                </div>
+
+                ${renderSingleFieldCard(curEntry.field, curEntry.sectionDefaultPriv, isLocked, quota, true, {
+                    wizardMode: true,
+                    stepIdx: curIdx,
+                    totalSteps: reqTotalCount
+                })}
+            </div>
+        `;
+    } else {
+        requiredSectionHtml = `
+            <div class="space-y-3">
+                <div class="flex flex-wrap items-center justify-between gap-2 px-1">
+                    <div class="flex items-center gap-2">
+                        <span class="w-7 h-7 rounded-full bg-[#FFEAF0] border-[1.5px] border-[#5A2434] flex items-center justify-center text-sm">🌸</span>
+                        <div>
+                            <h3 class="text-base sm:text-lg font-black font-serif-jp text-[#5A2434]">一、必填資料（完成即可參加配對）</h3>
+                            <p class="text-[11px] text-[#854B5D] font-medium">
+                                ${hasIncompleteRequired
+                                    ? '尚有必填未完成，點擊右側「繼續引導填寫」或任一卡片即可編輯'
+                                    : '已全部填寫完成！點擊任一卡片右側「改」可隨時修改'}
+                            </p>
+                        </div>
+                    </div>
+                    <div class="flex items-center gap-1.5">
+                        ${hasIncompleteRequired ? `
+                            <button type="button" onclick="forceSummaryListOverview = false; renderProfileForm();"
+                                class="btn-sakura px-3 py-1 rounded-full text-xs font-black">
+                                ▶ 繼續引導填寫
+                            </button>
+                        ` : ''}
+                        <span class="text-xs px-3 py-1 rounded-full border-[1.5px] border-[#5A2434] font-black shadow-[2px_2px_0_#5A2434] ${reqFilledCount >= reqTotalCount ? 'bg-[#EBF6EC] text-emerald-900' : 'bg-[#FFEAF0] text-[#5A2434]'}">
+                            ${reqFilledCount >= reqTotalCount ? `✨ 已完成全部 ${reqTotalCount} 項必填` : `進度 ${reqFilledCount} / ${reqTotalCount} 項`}
+                        </span>
+                    </div>
+                </div>
+
+                <div class="space-y-3">
+                    ${requiredEntries.map(e => renderSingleFieldCard(e.field, e.sectionDefaultPriv, isLocked, quota, true)).join('')}
+                </div>
             </div>
         `;
     }
 
     container.innerHTML = `
         ${topNoticeHtml}
-        ${FIELD_SECTIONS.map((sec, sIdx) => `
-            <div class="space-y-4">
-                <h3 class="text-lg font-bold font-serif-jp text-[#8f4452] border-b border-pink-100 pb-2">${sec.title}</h3>
 
-                ${sIdx === 0 ? `
-                    <div class="p-4 rounded-2xl ${isLocked ? 'bg-gray-100 border-gray-300' : 'bg-gradient-to-r from-pink-50 to-rose-50/80 border-pink-200'} border space-y-2">
-                        <label class="text-sm md:text-base font-bold ${isLocked ? 'text-gray-500' : 'text-[#8f4452]'} block">玩家專屬 ID</label>
-                        <input type="text" value="${idDisplay}" readonly class="input-jp font-mono font-bold text-sm ${isLocked ? '!bg-gray-200 !text-gray-500 !border-gray-300' : ''}">
+        <!-- 玩家專屬 ID 精簡小卡（已依需求隱藏） -->
+        <div class="hidden px-3 py-1.5 rounded-2xl ${isLocked ? 'bg-gray-100 border-[1.5px] border-gray-400' : 'bg-[#FFF0EB] border-[1.5px] border-[#5A2434] shadow-[2px_2px_0_#5A2434]'} items-center gap-2 max-w-full" aria-hidden="true">
+            <span class="w-6 h-6 rounded-lg bg-white border border-[#5A2434] flex items-center justify-center text-xs shrink-0">🪪</span>
+            <span class="px-2 py-0.5 rounded-full bg-white border border-[#5A2434]/30 text-[10px] font-black text-[#C84B6E] shrink-0">玩家專屬 ID</span>
+            <span class="font-mono font-black text-xs sm:text-sm text-[#5A2434] truncate">${idDisplay}</span>
+        </div>
+
+        <!-- 第一區塊：必填資料（未填完時直接逐步引導下一題；全部填好後自動變為圖示摘要卡片） -->
+        ${requiredSectionHtml}
+
+        <!-- 第二區塊：選填資料（自由補充，點擊後展開） -->
+        ${optTotalCount > 0 ? `
+            <div class="pt-2 space-y-3">
+                <div onclick="toggleOptionalProfileSection()"
+                    class="cursor-pointer p-4 rounded-[22px] bg-[#F7EAFA] hover:bg-[#F3E0F8] border-2 border-[#5A2434] shadow-[4px_4px_0_#5A2434] flex items-center justify-between gap-3 transition select-none">
+                    <div class="flex items-center gap-3 min-w-0">
+                        <div class="w-11 h-11 rounded-2xl bg-white border-[1.5px] border-[#5A2434] flex items-center justify-center text-xl shrink-0">✨</div>
+                        <div class="min-w-0">
+                            <div class="flex flex-wrap items-center gap-2">
+                                <h3 class="text-base sm:text-lg font-black font-serif-jp text-[#5A2434]">二、選填資料（自由補充）</h3>
+                                <span class="text-[11px] px-2.5 py-0.5 rounded-full bg-white border border-[#5A2434] text-[#C84B6E] font-black">
+                                    已填 ${optFilledCount} / ${optTotalCount} 項
+                                </span>
+                            </div>
+                            <p class="text-[11px] text-[#854B5D] font-medium mt-0.5">
+                                包含年齡範圍、身高、生活習慣、MBTI、興趣、理想型與自我介紹（不填也能參加配對）
+                            </p>
+                        </div>
+                    </div>
+                    <button type="button" onclick="event.stopPropagation(); toggleOptionalProfileSection()"
+                        class="journal-pill px-3.5 py-2 rounded-2xl text-xs font-black text-[#5A2434] shrink-0 whitespace-nowrap">
+                        ${isOptionalProfileSectionExpanded ? '▴ 收合選填' : '▾ 展開選填'}
+                    </button>
+                </div>
+
+                ${isOptionalProfileSectionExpanded ? `
+                    <div class="space-y-3 pt-1">
+                        ${optionalEntries.map(e => renderSingleFieldCard(e.field, e.sectionDefaultPriv, isLocked, quota, false)).join('')}
                     </div>
                 ` : ''}
-
-                <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
-                    ${sec.fields.map(f => renderSingleFieldCard(f, sec.defaultPrivacy, isLocked, quota)).join('')}
-                </div>
             </div>
-        `).join('')}
+        ` : ''}
     `;
 }
 
-function renderSingleFieldCard(field, sectionDefaultPriv, isProfileLocked, quota) {
+function renderSingleFieldCard(field, sectionDefaultPriv, isProfileLocked, quota, isReqFlag, wizardOpts = null) {
     let val = appState.profile[field.key];
     const priv = field.alwaysOpen ? 'open' : (appState.privacy[field.key] || field.defaultPrivacy || sectionDefaultPriv || 'closed');
-    const fullWidthClass = (field.type === 'textarea' || field.type === 'multiselect' || field.type === 'regionCity' || field.type === 'mbtiTwoStep' || field.type === 'petTwoStep') ? 'md:col-span-2' : '';
     const isGenderLocked = (field.key === 'gender' && !!appState.playerId);
     const isNicknameLocked = (field.key === 'nickname' && Boolean(appState && appState.profile && appState.profile.lockNickname));
     const isFieldSelfLocked = isProfileLocked || isNicknameLocked;
     const isInputDisabled = isFieldSelfLocked || isGenderLocked;
     const lockedInputStyle = isFieldSelfLocked ? '!bg-gray-100 !text-gray-400 !border-gray-300 cursor-not-allowed' : '';
+    const isWizardCard = Boolean(wizardOpts && wizardOpts.wizardMode);
+    const isExpanded = isWizardCard || expandedProfileFieldKeys.has(field.key);
+    const isFilled = isProfileFieldFilled(field);
+    const summaryText = getProfileFieldSummaryText(field);
+    const cleanLabel = field.label.split('（')[0];
+    const iconEmoji = PROFILE_FIELD_ICON_MAP[field.key] || (isReqFlag ? '🌸' : '✨');
 
+    const privBadgeShort = field.alwaysOpen
+        ? '🌸 固定開放'
+        : (field.autoOpenAfter7Days
+            ? '🔒 滿7天自動開放'
+            : (priv === 'open' ? '🌸 開放給好友' : '🙈 不開放'));
+
+    // 1. 收合狀態：日系手帳摘要卡片（點擊整張卡片或右側「改 / 填寫」按鈕展開編輯）
+    if (!isExpanded) {
+        return `
+            <div id="field-card-${field.key}" onclick="toggleProfileFieldEditor('${field.key}', true)"
+                class="cursor-pointer p-3.5 sm:p-4 rounded-[20px] ${isFieldSelfLocked ? 'bg-gray-50 border-gray-300' : 'bg-white hover:bg-[#FFF9FB] border-[#5A2434] shadow-[3px_3px_0_#5A2434]'} border-2 flex items-center justify-between gap-3 transition active:translate-x-[1px] active:translate-y-[1px]">
+                <div class="flex items-center gap-3 min-w-0 flex-1">
+                    <div class="w-11 h-11 rounded-2xl ${isFilled ? 'bg-[#FFEAF0]' : 'bg-[#FFF7F9]'} border-[1.5px] border-[#5A2434] flex items-center justify-center text-xl shrink-0">
+                        ${iconEmoji}
+                    </div>
+                    <div class="min-w-0 flex-1 space-y-1">
+                        <div class="flex flex-wrap items-center gap-1.5">
+                            <span class="px-2.5 py-0.5 rounded-full ${isReqFlag ? 'bg-[#FFEAF0] text-[#5A2434]' : 'bg-[#F7EAFA] text-[#5A2434]'} border border-[#5A2434]/25 text-[11px] font-black">
+                                ${isReqFlag ? '必填・' : '選填・'}${cleanLabel}
+                            </span>
+                            <span class="text-[10.5px] font-bold text-[#854B5D]">${privBadgeShort}</span>
+                        </div>
+                        <div class="text-sm sm:text-base font-black truncate ${isFilled ? 'text-[#5A2434]' : 'text-[#854B5D]/70 font-semibold'}">
+                            ${isFilled ? yuelaoEscapeHtml(summaryText) : '尚未填寫（點擊開始填寫）'}
+                        </div>
+                    </div>
+                </div>
+                <button type="button" onclick="event.stopPropagation(); toggleProfileFieldEditor('${field.key}', true)"
+                    class="journal-pill px-3.5 py-2 rounded-2xl text-xs sm:text-sm font-black shrink-0 ${isFilled ? 'bg-white text-[#5A2434]' : 'bg-[#FFEAF0] text-[#C84B6E]'}">
+                    ${isFieldSelfLocked ? '檢視' : (isFilled ? '改' : '填寫')}
+                </button>
+            </div>
+        `;
+    }
+
+    // 2. 展開狀態：顯示完整輸入元件、提示說明、隱私切換與操作按鈕（「下一步 →」或「✓ 完成收合」）
     let inputHtml = '';
     let extraGenderNoticeHtml = '';
 
@@ -265,14 +665,14 @@ function renderSingleFieldCard(field, sectionDefaultPriv, isProfileLocked, quota
         inputHtml = `
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                 <div>
-                    <label class="block text-[11px] text-gray-500 mb-1">步驟 1：先選地區</label>
+                    <label class="block text-[11px] font-bold text-[#854B5D] mb-1">步驟 1：先選地區</label>
                     <select name="region" id="profileRegionSelect" onchange="onProfileRegionChange(this.value)" class="input-jp ${lockedInputStyle}" ${isProfileLocked ? 'disabled' : ''}>
                         <option value="">請先選擇地區...</option>
                         ${REGION_OPTIONS.map(reg => `<option value="${reg}" ${selectedRegion === reg ? 'selected' : ''}>${reg}</option>`).join('')}
                     </select>
                 </div>
                 <div>
-                    <label class="block text-[11px] text-gray-500 mb-1">步驟 2：再選縣市</label>
+                    <label class="block text-[11px] font-bold text-[#854B5D] mb-1">步驟 2：再選縣市</label>
                     <select name="city" id="profileCitySelect" onchange="onProfileCityChange(this.value)" class="input-jp ${lockedInputStyle}" ${(isProfileLocked || !selectedRegion) ? 'disabled' : ''}>
                         <option value="">${selectedRegion ? '請選擇縣市...' : '請先選擇左側地區...'}</option>
                         ${cityList.map(c => `<option value="${c}" ${selectedCity === c ? 'selected' : ''}>${c}</option>`).join('')}
@@ -289,7 +689,7 @@ function renderSingleFieldCard(field, sectionDefaultPriv, isProfileLocked, quota
         inputHtml = `
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                 <div>
-                    <label class="block text-[11px] text-gray-500 mb-1">步驟 1：先選 I人 或 E人</label>
+                    <label class="block text-[11px] font-bold text-[#854B5D] mb-1">步驟 1：先選 I人 或 E人</label>
                     <select name="mbtiGroup" id="profileMbtiGroupSelect" onchange="onProfileMbtiGroupChange(this.value)" class="input-jp ${lockedInputStyle}" ${isProfileLocked ? 'disabled' : ''}>
                         <option value="">請先選擇 I人 或 E人...</option>
                         <option value="I人" ${selectedGroup === 'I人' ? 'selected' : ''}>I人（內向型）</option>
@@ -298,7 +698,7 @@ function renderSingleFieldCard(field, sectionDefaultPriv, isProfileLocked, quota
                     </select>
                 </div>
                 <div>
-                    <label class="block text-[11px] text-gray-500 mb-1">步驟 2：再選具體 MBTI 人格</label>
+                    <label class="block text-[11px] font-bold text-[#854B5D] mb-1">步驟 2：再選具體 MBTI 人格</label>
                     <select name="mbti" id="profileMbtiSelect" onchange="onProfileMbtiChange(this.value)" class="input-jp ${lockedInputStyle}" ${(isProfileLocked || !selectedGroup || isUntested) ? 'disabled' : ''}>
                         ${isUntested
                             ? '<option value="不知道 / 沒測過" selected>不知道 / 沒測過</option>'
@@ -320,7 +720,7 @@ function renderSingleFieldCard(field, sectionDefaultPriv, isProfileLocked, quota
         inputHtml = `
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                 <div>
-                    <label class="block text-[11px] text-gray-500 mb-1">步驟 1：先選是否有養寵物</label>
+                    <label class="block text-[11px] font-bold text-[#854B5D] mb-1">步驟 1：先選是否有養寵物</label>
                     <select name="hasPetStatus" id="profileHasPetStatusSelect" onchange="onProfileHasPetStatusChange(this.value)" class="input-jp ${lockedInputStyle}" ${isProfileLocked ? 'disabled' : ''}>
                         <option value="">請先選擇是否有養寵物...</option>
                         <option value="有養寵物" ${selectedPetStatus === '有養寵物' ? 'selected' : ''}>有養寵物</option>
@@ -328,7 +728,7 @@ function renderSingleFieldCard(field, sectionDefaultPriv, isProfileLocked, quota
                     </select>
                 </div>
                 <div>
-                    <label class="block text-[11px] text-gray-500 mb-1">步驟 2：再選養什麼動物</label>
+                    <label class="block text-[11px] font-bold text-[#854B5D] mb-1">步驟 2：再選養什麼動物</label>
                     <select name="hasPet" id="profileHasPetSelect" onchange="onProfileHasPetChange(this.value)" class="input-jp ${lockedInputStyle}" ${(isProfileLocked || !selectedPetStatus || isNoPet) ? 'disabled' : ''}>
                         ${isNoPet
                             ? '<option value="沒有養寵物" selected>沒有養寵物</option>'
@@ -357,7 +757,7 @@ function renderSingleFieldCard(field, sectionDefaultPriv, isProfileLocked, quota
             }
 
             inputHtml = `
-                <select name="gender" id="profileGenderSelect" onchange="onProfileGenderChange(this.value)" class="input-jp ${lockedInputStyle}" ${isFieldRequired(field) ? 'required' : ''} ${isInputDisabled ? 'disabled' : ''}>
+                <select name="gender" id="profileGenderSelect" onchange="onProfileGenderChange(this.value)" class="input-jp ${lockedInputStyle}" ${isInputDisabled ? 'disabled' : ''}>
                     <option value="">請選擇性別（僅限男 / 女）...</option>
                     <option value="男" ${val === '男' ? 'selected' : ''} ${isMaleBlocked ? 'disabled' : ''}>
                         ${isMaleBlocked ? '男（男生人數已滿，禁止選取）' : '男'}
@@ -374,13 +774,13 @@ function renderSingleFieldCard(field, sectionDefaultPriv, isProfileLocked, quota
             } else if (isFemaleBlocked) {
                 extraGenderNoticeHtml = `<p class="text-xs font-bold text-rose-600">🚫 女生人數已滿（${quota.femaleCount}/${quota.limit} 人），女生禁止選取，性別只能選擇「男」。</p>`;
             } else if (quota.enabled && !appState.playerId && !isProfileLocked) {
-                extraGenderNoticeHtml = `<p class="text-[11px] text-[#8f4452] font-medium">📊 目前男生名額統計：男生 ${quota.maleCount}/${quota.limit} 人</p>`;
+                extraGenderNoticeHtml = `<p class="text-[11px] text-[#5A2434] font-bold">📊 目前男生名額統計：男生 ${quota.maleCount}/${quota.limit} 人</p>`;
             }
         } else {
             const otherText = appState.profile[`${field.key}Other`] || '';
             const hasOther = field.allowOther && val === '其他';
             inputHtml = `
-                <select name="${field.key}" ${field.allowOther ? `onchange="onSelectWithOtherChange('${field.key}', this.value)"` : ''} class="input-jp ${lockedInputStyle}" ${isFieldRequired(field) ? 'required' : ''} ${isInputDisabled ? 'disabled' : ''}>
+                <select name="${field.key}" ${field.allowOther ? `onchange="onSelectWithOtherChange('${field.key}', this.value)"` : ''} class="input-jp ${lockedInputStyle}" ${isInputDisabled ? 'disabled' : ''}>
                     <option value="">請選擇...</option>
                     ${field.options.map(opt => `<option value="${opt}" ${val === opt ? 'selected' : ''}>${opt}</option>`).join('')}
                 </select>
@@ -390,7 +790,7 @@ function renderSingleFieldCard(field, sectionDefaultPriv, isProfileLocked, quota
             `;
         }
     } else if (field.type === 'textarea') {
-        inputHtml = `<textarea name="${field.key}" rows="3" class="input-jp resize-y ${lockedInputStyle}" placeholder="${field.placeholder || ''}" ${isFieldRequired(field) ? 'required' : ''} ${isProfileLocked ? 'disabled' : ''}>${val || ''}</textarea>`;
+        inputHtml = `<textarea name="${field.key}" rows="3" class="input-jp resize-y ${lockedInputStyle}" placeholder="${field.placeholder || ''}" ${isProfileLocked ? 'disabled' : ''}>${val || ''}</textarea>`;
     } else if (field.type === 'multiselect') {
         const arr = Array.isArray(val) ? val : [];
         const otherText = appState.profile[`${field.key}Other`] || '';
@@ -402,13 +802,13 @@ function renderSingleFieldCard(field, sectionDefaultPriv, isProfileLocked, quota
                     <div id="ms-chips-${field.key}" class="flex flex-wrap gap-1.5 flex-1">
                         ${renderMultiSelectChipsHtml(field.key, arr, otherText, isProfileLocked)}
                     </div>
-                    <span class="text-xs ${isProfileLocked ? 'text-gray-400' : 'text-[#c96a7b]'} font-bold shrink-0">▾ 選擇</span>
+                    <span class="text-xs ${isProfileLocked ? 'text-gray-400' : 'text-[#C84B6E]'} font-bold shrink-0">▾ 選擇</span>
                 </div>
                 <div id="ms-menu-${field.key}" class="multiselect-menu hidden">
                     <div class="grid grid-cols-2 sm:grid-cols-3 gap-1.5">
                         ${field.options.map(opt => `
                             <label class="flex items-center gap-2 px-2.5 py-1.5 rounded-lg hover:bg-pink-50 text-xs cursor-pointer">
-                                <input type="checkbox" value="${opt}" ${arr.includes(opt) ? 'checked' : ''} ${isProfileLocked ? 'disabled' : ''} onchange="onMultiSelectChange('${field.key}', ${!!field.allowOther})" class="accent-[#c96a7b]">
+                                <input type="checkbox" value="${opt}" ${arr.includes(opt) ? 'checked' : ''} ${isProfileLocked ? 'disabled' : ''} onchange="onMultiSelectChange('${field.key}', ${!!field.allowOther})" class="accent-[#C84B6E]">
                                 <span>${opt}</span>
                             </label>
                         `).join('')}
@@ -422,36 +822,35 @@ function renderSingleFieldCard(field, sectionDefaultPriv, isProfileLocked, quota
     } else {
         const minAttr = field.min !== undefined ? `min="${field.min}"` : '';
         const maxAttr = field.max !== undefined ? `max="${field.max}"` : '';
-        inputHtml = `<input type="${field.type}" name="${field.key}" value="${val || ''}" ${minAttr} ${maxAttr} class="input-jp ${lockedInputStyle}" placeholder="${field.placeholder || ''}" ${isFieldRequired(field) ? 'required' : ''} ${isFieldSelfLocked ? 'disabled' : ''}>`;
+        inputHtml = `<input type="${field.type}" name="${field.key}" value="${val || ''}" ${minAttr} ${maxAttr} class="input-jp ${lockedInputStyle}" placeholder="${field.placeholder || ''}" ${isFieldSelfLocked ? 'disabled' : ''}>`;
     }
 
     let hintsHtml = '';
     if (Array.isArray(field.hints) && field.hints.length > 0) {
         hintsHtml = `
-            <div class="mt-2 p-3 rounded-xl ${isProfileLocked ? 'bg-gray-100/80 border-gray-200 text-gray-400' : 'bg-pink-50/70 border-pink-100 text-[#7a3b46]'} border text-[11px] space-y-1">
-                <p class="font-semibold ${isProfileLocked ? 'text-gray-500' : 'text-[#8f4452]'}">💡 不知道寫什麼？參考以下 5 個破冰提問舉例：</p>
-                <ul class="list-disc list-inside space-y-0.5 ${isProfileLocked ? 'text-gray-400' : 'text-gray-600'}">
+            <div class="mt-2 p-3 rounded-xl ${isProfileLocked ? 'bg-gray-100/80 border-gray-200 text-gray-400' : 'bg-white border-[#5A2434]/20 text-[#5A2434]'} border text-[11px] space-y-1">
+                <p class="font-black ${isProfileLocked ? 'text-gray-500' : 'text-[#C84B6E]'}">💡 不知道寫什麼？參考以下 5 個破冰提問舉例：</p>
+                <ul class="list-disc list-inside space-y-0.5 ${isProfileLocked ? 'text-gray-400' : 'text-[#854B5D]'}">
                     ${field.hints.map(h => `<li>${h}</li>`).join('')}
                 </ul>
             </div>
         `;
     }
 
-    // 個人隱私「開放 / 隱藏」控制完全不受 isProfileLocked 限制
     let privacyControlHtml = '';
     let privHint = '';
 
     if (field.alwaysOpen) {
         privacyControlHtml = `
-            <span class="text-[11px] px-2.5 py-1 rounded-full bg-pink-100 text-[#8f4452] font-semibold">
+            <span class="text-[11px] px-2.5 py-1 rounded-full bg-white border border-[#5A2434]/30 text-[#5A2434] font-bold">
                 🌸 固定開放（不可隱藏）
             </span>
         `;
         privHint = '🌸 此欄位為固定開放，配對好友可直接看到';
     } else if (field.autoOpenAfter7Days) {
         privacyControlHtml = `
-            <span class="text-[11px] px-2.5 py-1 rounded-full bg-amber-50 border border-amber-200 text-amber-800 font-semibold">
-                若不想開放，請點擊上方"回報"給管理員調整
+            <span class="text-[11px] px-2.5 py-1 rounded-full bg-amber-50 border border-amber-400 text-amber-900 font-bold">
+                若不想開放，請點上方「回報」調整
             </span>
         `;
         privHint = '🔒 前 7 天預設隱藏；滿 7 天雙方皆按下「繼續配對」成為好友時，系統會自動開放給對方';
@@ -471,22 +870,50 @@ function renderSingleFieldCard(field, sectionDefaultPriv, isProfileLocked, quota
             : '🙈 目前不開放（需點選「開放給好友」對方才看得到）';
     }
 
+    const actionButtonsHtml = isWizardCard
+        ? `
+            <div class="flex items-center gap-2 shrink-0">
+                ${wizardOpts.stepIdx > 0 ? `
+                    <button type="button" onclick="prevRequiredProfileWizardStep('${field.key}')"
+                        class="journal-pill px-3.5 py-1.5 rounded-full bg-white text-xs font-black text-[#5A2434]">
+                        ‹ 上一題
+                    </button>
+                ` : ''}
+                <button type="button" onclick="advanceRequiredProfileWizardStep('${field.key}')"
+                    class="btn-sakura px-4 py-1.5 rounded-full text-xs font-black">
+                    ${wizardOpts.stepIdx + 1 >= wizardOpts.totalSteps ? '完成填寫 →' : '下一步 →'}
+                </button>
+            </div>
+        `
+        : `
+            <button type="button" onclick="toggleProfileFieldEditor('${field.key}', false)"
+                class="journal-pill px-3.5 py-1.5 rounded-full bg-[#FFEAF0] text-xs font-black text-[#5A2434] shrink-0">
+                ✓ 完成收合
+            </button>
+        `;
+
     return `
-        <div id="field-card-${field.key}" class="${fullWidthClass} p-3.5 rounded-2xl ${isFieldSelfLocked ? 'bg-gray-50/90 border-gray-200' : 'bg-white/75 border-pink-100/90'} border space-y-2">
+        <div id="field-card-${field.key}" class="p-4 rounded-[22px] ${isFieldSelfLocked ? 'bg-gray-50 border-gray-300' : 'bg-[#FFFDFD] border-[#5A2434] shadow-[4px_4px_0_#5A2434]'} border-2 space-y-3">
             <div class="flex flex-wrap items-center justify-between gap-2">
-                <div>
-                    <label class="text-sm md:text-base font-bold leading-snug ${isFieldSelfLocked ? 'text-gray-400' : 'text-[#5e464a]'}">
-                        ${isFieldRequired(field) ? '<span class="text-rose-500 font-extrabold">(必填)</span> ' : ''}${field.label}
-                        ${isNicknameLocked ? '<span class="ml-1.5 text-[11px] px-2 py-0.5 rounded-full bg-rose-100 text-rose-700 font-bold">🔒 禁止前台修改</span>' : ''}
-                    </label>
-                    ${field.subtitle ? `<p class="text-[11px] text-gray-400">${field.subtitle}</p>` : ''}
+                <div class="flex items-center gap-2.5 min-w-0">
+                    <span class="w-9 h-9 rounded-xl bg-[#FFEAF0] border-[1.5px] border-[#5A2434] flex items-center justify-center text-base shrink-0">${iconEmoji}</span>
+                    <div>
+                        <label class="text-sm md:text-base font-black leading-snug ${isFieldSelfLocked ? 'text-gray-400' : 'text-[#5A2434]'}">
+                            ${isReqFlag ? '<span class="text-[#C84B6E] font-black">(必填)</span> ' : '<span class="text-[#854B5D] font-bold">(選填)</span> '}${field.label}
+                            ${isNicknameLocked ? '<span class="ml-1.5 text-[11px] px-2 py-0.5 rounded-full bg-rose-100 text-rose-700 font-bold">🔒 禁止前台修改</span>' : ''}
+                        </label>
+                        ${field.subtitle ? `<p class="text-[11px] text-[#854B5D]">${field.subtitle}</p>` : ''}
+                    </div>
                 </div>
                 ${privacyControlHtml}
             </div>
             ${inputHtml}
             ${extraGenderNoticeHtml}
             ${hintsHtml}
-            <p id="priv-hint-${field.key}" class="text-[11px] text-gray-400">${privHint}</p>
+            <div class="flex flex-wrap items-center justify-between gap-2 pt-1.5 border-t border-[#5A2434]/15">
+                <p id="priv-hint-${field.key}" class="text-[11px] text-[#854B5D] font-medium">${privHint}</p>
+                ${actionButtonsHtml}
+            </div>
         </div>
     `;
 }
@@ -901,9 +1328,13 @@ document.getElementById('profileForm').addEventListener('submit', async function
                     nextProfile[f.key] = '';
                 }
                 if (f.allowOther) {
-                    nextProfile[`${f.key}Other`] = (nextProfile[f.key] === '其他' && fd.get(`${f.key}Other`))
-                        ? String(fd.get(`${f.key}Other`)).trim()
-                        : '';
+                    if (rawVal !== null) {
+                        nextProfile[`${f.key}Other`] = (nextProfile[f.key] === '其他' && fd.get(`${f.key}Other`))
+                            ? String(fd.get(`${f.key}Other`)).trim()
+                            : '';
+                    } else if (nextProfile[f.key] !== '其他') {
+                        nextProfile[`${f.key}Other`] = '';
+                    }
                 }
             }
         });
@@ -1071,10 +1502,17 @@ document.getElementById('profileForm').addEventListener('submit', async function
 
     const missingFields = getMissingRequiredFields();
     if (missingFields.length > 0) {
+        // 自動展開漏填的第一個必填欄位卡片，讓玩家可直接填寫
+        const rawFirstKey = missingFields[0].key;
+        const targetCardKey = rawFirstKey === 'region'
+            ? 'city'
+            : (rawFirstKey.endsWith('Other') ? rawFirstKey.slice(0, -5) : rawFirstKey);
+        expandedProfileFieldKeys.add(targetCardKey);
+        renderProfileForm();
         Store.save(appState);
         refreshAllUI();
 
-        const firstCard = document.getElementById(`field-card-${missingFields[0].key === 'region' ? 'city' : missingFields[0].key}`);
+        const firstCard = document.getElementById(`field-card-${targetCardKey}`);
         if (firstCard) {
             firstCard.scrollIntoView({ behavior: 'smooth', block: 'center' });
         }

@@ -575,6 +575,69 @@ function updateFriendUnreadDot() {
 }
 
 // ==================== 好友名單與對話（含禁止玩家發話：顯示「請聯繫管理員」） ====================
+let lineFriendSearchKeyword = '';
+let isLineMobileChatViewOpen = false;
+
+function onLineFriendSearchInput(val) {
+    lineFriendSearchKeyword = String(val || '').trim().toLowerCase();
+    renderFriendsSection();
+}
+window.onLineFriendSearchInput = onLineFriendSearchInput;
+
+function syncLineMobileResponsivePanes(hasFriends) {
+    const listPane = document.getElementById('lineFriendsListPane');
+    const workspace = document.getElementById('activeChatWorkspace');
+    if (!listPane || !workspace) return;
+    if (!hasFriends) {
+        listPane.classList.remove('hidden');
+        workspace.classList.add('hidden');
+        return;
+    }
+    const isDesktop = typeof window !== 'undefined' && window.innerWidth >= 1024;
+    if (isDesktop) {
+        listPane.classList.remove('hidden');
+        workspace.classList.remove('hidden');
+    } else if (isLineMobileChatViewOpen) {
+        listPane.classList.add('hidden');
+        workspace.classList.remove('hidden');
+    } else {
+        listPane.classList.remove('hidden');
+        workspace.classList.add('hidden');
+    }
+}
+
+function backToLineFriendsListOnMobile() {
+    isLineMobileChatViewOpen = false;
+    syncLineMobileResponsivePanes(Array.isArray(appState.friends) && appState.friends.length > 0);
+}
+window.backToLineFriendsListOnMobile = backToLineFriendsListOnMobile;
+
+if (typeof window !== 'undefined' && !window._lineFriendsResizeBound) {
+    window._lineFriendsResizeBound = true;
+    window.addEventListener('resize', () => {
+        const hasF = typeof appState !== 'undefined' && Array.isArray(appState.friends) && appState.friends.length > 0;
+        syncLineMobileResponsivePanes(hasF);
+    });
+}
+
+function getLineFriendLastMessagePreview(friend) {
+    const msgs = Array.isArray(friend && friend.messages) ? friend.messages : [];
+    if (msgs.length === 0) {
+        const rawSession = String((friend && friend.sessionLabel) || '七日緣分').replace(/・?強制補齊/g, '').trim();
+        const label = typeof formatSessionDisplayLabel === 'function' ? formatSessionDisplayLabel(rawSession) : rawSession;
+        return { previewText: `🌸 ${label || '七日緣分'}・打個招呼吧`, timeText: '' };
+    }
+    const last = msgs[msgs.length - 1];
+    const isImg = String((last && last.imageData) || '').trim().startsWith('data:image/');
+    const isMe = last && (last.senderId ? String(last.senderId) === String(appState.playerId) : last.sender === 'me');
+    const prefix = (last && (last.senderId === 'system' || last.sender === 'system')) ? '' : (isMe ? '你：' : '');
+    const body = isImg ? '📷 傳送了一張圖片' : String((last && last.text) || '').replace(/\s+/g, ' ').trim();
+    return {
+        previewText: `${prefix}${body || '新訊息'}`,
+        timeText: String((last && last.time) || '')
+    };
+}
+
 function renderFriendsSection() {
     const listEl = document.getElementById('friendsListContainer');
     const countBadge = document.getElementById('friendCountBadge');
@@ -583,12 +646,14 @@ function renderFriendsSection() {
     countBadge.textContent = `${appState.friends.length} 位好友`;
 
     if (appState.friends.length === 0) {
+        isLineMobileChatViewOpen = false;
         listEl.innerHTML = `
-            <div class="md:col-span-2 text-center py-10 text-sm text-gray-400 bg-white/60 rounded-2xl border border-dashed border-pink-200">
-                目前好友名單還是空的 🌸<br>選擇屆數場次並完成報名後，將在該場次 20:00 為你牽起七日緣分。
+            <div class="text-center py-12 px-4 text-xs text-[#854B5D] leading-relaxed">
+                <div class="text-3xl mb-2">💬</div>
+                目前聊天列表還是空的 🌸<br>選擇屆數場次並完成報名後，將在該場次 20:00 為你牽起七日緣分。
             </div>
         `;
-        workspace.classList.add('hidden');
+        syncLineMobileResponsivePanes(false);
         updateFriendUnreadDot();
         return;
     }
@@ -599,7 +664,8 @@ function renderFriendsSection() {
 
     const friendsTabEl = document.getElementById('tab-friends');
     const isFriendsTabOpen = Boolean(friendsTabEl && !friendsTabEl.classList.contains('hidden'));
-    if (isFriendsTabOpen) {
+    const isDesktop = typeof window !== 'undefined' && window.innerWidth >= 1024;
+    if (isFriendsTabOpen && (isDesktop || isLineMobileChatViewOpen)) {
         const activeFriendObj = appState.friends.find(f => String(f.id) === String(appState.activeFriendId));
         if (activeFriendObj) {
             markFriendChatAsRead(activeFriendObj);
@@ -608,49 +674,72 @@ function renderFriendsSection() {
 
     const receiptsMap = loadFriendReadReceiptsMap();
     const nowTs = Date.now();
-    listEl.innerHTML = appState.friends.map(friend => {
-        const isActive = String(friend.id) === String(appState.activeFriendId);
-        const hasCardUnread = !isActive && isFriendUnread(friend, receiptsMap);
-        const remainDays = calcRemainingDays(friend.matchedAt, nowTs);
-        const isMockFriend = String(friend.id).startsWith('MOCK_FRIEND_');
-        const canManualUnfriend = canManuallyUnfriendFriend(friend, nowTs);
-        return `
-            <div onclick="selectFriend('${friend.id}')" class="cursor-pointer p-4 rounded-2xl border transition-all ${isActive ? 'bg-pink-50/90 border-[#c96a7b] shadow-md' : 'bg-white/80 border-pink-100 hover:border-pink-300'}">
-                <div class="flex items-center justify-between gap-2">
-                    <div class="flex items-center gap-3 min-w-0">
-                        <div class="relative w-11 h-11 rounded-full bg-gradient-to-br from-pink-200 to-rose-300 text-white font-bold flex items-center justify-center text-lg shrink-0">
-                            ${friend.nickname.slice(0, 1)}
-                            ${hasCardUnread ? `<span class="absolute -top-0.5 -right-0.5 w-3 h-3 rounded-full bg-rose-500 ring-2 ring-white"></span>` : ''}
-                        </div>
-                        <div class="min-w-0">
+    const filteredFriends = lineFriendSearchKeyword
+        ? appState.friends.filter(f => {
+            const nick = String(f.nickname || '').toLowerCase();
+            const sess = String(f.sessionLabel || '').toLowerCase();
+            return nick.includes(lineFriendSearchKeyword) || sess.includes(lineFriendSearchKeyword);
+        })
+        : appState.friends;
+
+    if (filteredFriends.length === 0) {
+        listEl.innerHTML = `
+            <div class="text-center py-10 px-4 text-xs text-[#854B5D]">
+                找不到符合「${yuelaoEscapeHtml(lineFriendSearchKeyword)}」的好友 🔍
+            </div>
+        `;
+    } else {
+        listEl.innerHTML = filteredFriends.map(friend => {
+            const isActive = String(friend.id) === String(appState.activeFriendId);
+            const hasCardUnread = !(isActive && (isDesktop || isLineMobileChatViewOpen)) && isFriendUnread(friend, receiptsMap);
+            const remainDays = calcRemainingDays(friend.matchedAt, nowTs);
+            const isMockFriend = String(friend.id).startsWith('MOCK_FRIEND_');
+            const canManualUnfriend = canManuallyUnfriendFriend(friend, nowTs);
+            const { previewText, timeText } = getLineFriendLastMessagePreview(friend);
+            const genderStr = friend.profile && friend.profile.gender ? friend.profile.gender : '保密';
+            const avatarBg = genderStr === '男'
+                ? 'from-sky-300 to-indigo-400'
+                : (genderStr === '女' ? 'from-pink-300 to-rose-400' : 'from-amber-200 to-rose-300');
+            return `
+                <div onclick="selectFriend('${friend.id}')" class="line-friend-row cursor-pointer px-3.5 py-3 flex items-center gap-3 select-none ${isActive ? 'active' : ''}">
+                    <div class="relative w-12 h-12 rounded-full bg-gradient-to-br ${avatarBg} border-2 border-[#5A2434] shadow-[2px_2px_0_#5A2434] text-white font-black flex items-center justify-center text-lg shrink-0">
+                        ${yuelaoEscapeHtml(String(friend.nickname || '友').slice(0, 1))}
+                        <span class="absolute -bottom-0.5 -right-0.5 w-3 h-3 rounded-full bg-emerald-400 border-2 border-white"></span>
+                    </div>
+                    <div class="flex-1 min-w-0">
+                        <div class="flex items-center justify-between gap-1.5">
                             <div class="flex items-center gap-1.5 min-w-0">
-                                <h4 class="font-bold text-[#8f4452] text-sm truncate">${friend.nickname} <span class="text-[11px] font-normal text-[#c96a7b]">(${friend.profile.gender || '保密'})</span></h4>
+                                <h4 class="font-black text-[#5A2434] text-sm truncate">${yuelaoEscapeHtml(friend.nickname)}</h4>
+                                <span class="text-[10px] px-1.5 py-0.2 rounded-full bg-white border border-[#5A2434]/30 text-[#854B5D] font-bold shrink-0">${yuelaoEscapeHtml(genderStr)}</span>
+                            </div>
+                            <span class="text-[10px] text-[#854B5D] font-mono shrink-0">${yuelaoEscapeHtml(timeText)}</span>
+                        </div>
+                        <div class="flex items-center justify-between gap-2 mt-1">
+                            <p class="text-xs truncate ${hasCardUnread ? 'font-black text-[#5A2434]' : 'text-[#854B5D] font-medium'}">${yuelaoEscapeHtml(previewText)}</p>
+                            <div class="flex items-center gap-1 shrink-0">
+                                ${hasCardUnread ? `<span class="min-w-[18px] h-[18px] px-1.5 rounded-full bg-[#C84B6E] border border-[#5A2434] text-white text-[10px] font-black flex items-center justify-center">N</span>` : ''}
+                                <span class="text-[10px] px-2 py-0.5 rounded-full font-black border border-[#5A2434]/30 ${remainDays === 0 ? 'bg-rose-100 text-rose-700' : 'bg-white text-[#C84B6E]'}">
+                                    ${remainDays === 0 ? '0天' : `${remainDays}天`}
+                                </span>
                                 ${canManualUnfriend ? `
-                                    <button type="button" onclick="event.stopPropagation(); openManualUnfriendModal('${yuelaoEscapeHtml(friend.id)}')" title="手動解除好友（配對第二天起開放）" aria-label="解除好友 ${friend.nickname}" class="w-5 h-5 rounded-full bg-rose-50 hover:bg-rose-500 text-rose-500 hover:text-white border border-rose-200 hover:border-rose-500 flex items-center justify-center text-[11px] font-bold leading-none transition shrink-0">
+                                    <button type="button" onclick="event.stopPropagation(); openManualUnfriendModal('${yuelaoEscapeHtml(friend.id)}')" title="手動解除好友" class="w-5 h-5 rounded-full bg-white hover:bg-rose-500 text-rose-600 hover:text-white border border-[#5A2434]/40 flex items-center justify-center text-[10px] font-black leading-none transition">
                                         ✕
                                     </button>
                                 ` : ''}
-                                ${hasCardUnread ? `<span class="text-[10px] px-1.5 py-0.2 rounded-full bg-rose-500 text-white font-bold shrink-0">新訊息</span>` : ''}
+                                ${isMockFriend ? `
+                                    <button type="button" onclick="event.stopPropagation(); removeMockTestFriend('${friend.id}')" title="刪除此測試好友" class="w-5 h-5 rounded-full bg-rose-50 border border-rose-400 text-rose-600 flex items-center justify-center text-[10px] font-black">
+                                        🗑️
+                                    </button>
+                                ` : ''}
                             </div>
-                            <p class="text-[11px] text-gray-500 truncate">${yuelaoEscapeHtml((typeof formatSessionDisplayLabel === 'function' ? formatSessionDisplayLabel(String(friend.sessionLabel || '七日緣分').replace(/・?強制補齊/g, '').trim()) : String(friend.sessionLabel || '七日緣分').replace(/・?強制補齊/g, '').trim()) || '七日緣分')}</p>
                         </div>
                     </div>
-                    <div class="flex flex-col items-end gap-1.5 shrink-0">
-                        <span class="text-[11px] px-2.5 py-1 rounded-full ${remainDays === 0 ? 'bg-rose-100 text-rose-700 font-bold' : 'bg-white text-[#c96a7b] border border-pink-200'}">
-                            ${remainDays === 0 ? '⏳ 剩餘 0 天（禁止發話）' : `剩餘 ${remainDays} 天`}
-                        </span>
-                        ${isMockFriend ? `
-                            <button type="button" onclick="event.stopPropagation(); removeMockTestFriend('${friend.id}')" title="刪除此測試好友" class="text-[11px] px-2.5 py-0.5 rounded-full bg-rose-50 border border-rose-300 text-rose-600 font-bold hover:bg-rose-100 transition">
-                                🗑️ 刪除測試好友
-                            </button>
-                        ` : ''}
-                    </div>
                 </div>
-            </div>
-        `;
-    }).join('');
+            `;
+        }).join('');
+    }
 
-    workspace.classList.remove('hidden');
+    syncLineMobileResponsivePanes(true);
     renderActiveFriendWorkspace();
     updateFriendUnreadDot();
 }
@@ -766,6 +855,7 @@ function confirmManualUnfriend() {
 function selectFriend(friendId) {
     const fid = String(friendId);
     appState.activeFriendId = fid;
+    isLineMobileChatViewOpen = true;
     resetChatVisibleBatch(true);
     Store.save(appState, false, true); // 優化：切換好友純本地化，不推雲端
     renderFriendsSection();
@@ -793,7 +883,7 @@ function syncPartnerProfileCardCollapseUI() {
         bodyEl.classList.toggle('hidden', !isPartnerProfileCardExpanded);
     }
     if (hintEl) {
-        hintEl.textContent = isPartnerProfileCardExpanded ? '▴ 點擊收合檔案' : '▾ 點擊展開檔案';
+        hintEl.textContent = isPartnerProfileCardExpanded ? '▴ 收合檔案' : '▾ 對方檔案';
     }
     if (btnEl) {
         btnEl.setAttribute('aria-expanded', isPartnerProfileCardExpanded ? 'true' : 'false');
@@ -1190,26 +1280,66 @@ function renderSingleChatBubbleHtml(m, friend, idx = 0) {
     const quoteHtml = renderChatQuoteHeaderHtml(m.replyTo, isMe);
     const rawImg = String(m.imageData || '').trim();
     const hasValidImg = rawImg.startsWith('data:image/');
+    const friendInitial = yuelaoEscapeHtml(String((friend && friend.nickname) || '友').slice(0, 1));
+    const timeBadge = `<span class="text-[10px] text-[#854B5D] font-mono shrink-0 self-end pb-0.5">${yuelaoEscapeHtml(m.time || '')}</span>`;
+
     if (hasValidImg) {
-        return `
-            <div class="flex flex-col ${isMe ? 'items-end' : 'items-start'}">
-                ${!isMe ? `<span class="text-[10px] text-[#c96a7b] font-semibold mb-0.5 px-1">${yuelaoEscapeHtml(friend.nickname)}</span>` : ''}
-                <div data-chat-bubble-key="${msgDomKey}" title="長按即可指定回覆此訊息" class="max-w-[78%] p-1.5 rounded-2xl shadow-2xs transition-transform duration-150 select-none ${isMe ? 'bg-gradient-to-r from-[#e598a6] to-[#c96a7b] rounded-br-xs' : 'bg-white border border-pink-200 rounded-bl-xs'}">
-                    ${quoteHtml}
-                    <img src="${rawImg}" alt="聊天圖片" loading="lazy" onclick="openImageLightbox(this.src)" title="點擊放大檢視圖片" class="max-w-[210px] sm:max-w-[240px] max-h-[240px] rounded-xl object-cover cursor-zoom-in bg-white">
+        if (isMe) {
+            return `
+                <div class="flex items-end justify-end gap-1.5">
+                    ${timeBadge}
+                    <div data-chat-bubble-key="${msgDomKey}" title="長按即可指定回覆此訊息" class="max-w-[74%] p-1.5 line-bubble-me transition-transform duration-150 select-none">
+                        ${quoteHtml}
+                        <img src="${rawImg}" alt="聊天圖片" loading="lazy" onclick="openImageLightbox(this.src)" title="點擊放大檢視圖片" class="max-w-[200px] sm:max-w-[230px] max-h-[230px] rounded-xl object-cover cursor-zoom-in bg-white">
+                    </div>
                 </div>
-                <span class="text-[10px] text-gray-400 mt-1 px-1">${m.time || ''}</span>
+            `;
+        }
+        return `
+            <div class="flex items-start gap-2">
+                <div class="w-8 h-8 rounded-full bg-gradient-to-br from-pink-300 to-rose-400 border-[1.5px] border-[#5A2434] text-white font-black text-xs flex items-center justify-center shrink-0 mt-0.5">
+                    ${friendInitial}
+                </div>
+                <div class="flex-1 min-w-0">
+                    <div class="text-[10px] text-[#854B5D] font-bold mb-0.5 px-0.5">${yuelaoEscapeHtml(friend.nickname)}</div>
+                    <div class="flex items-end gap-1.5">
+                        <div data-chat-bubble-key="${msgDomKey}" title="長按即可指定回覆此訊息" class="max-w-[74%] p-1.5 line-bubble-other transition-transform duration-150 select-none">
+                            ${quoteHtml}
+                            <img src="${rawImg}" alt="聊天圖片" loading="lazy" onclick="openImageLightbox(this.src)" title="點擊放大檢視圖片" class="max-w-[200px] sm:max-w-[230px] max-h-[230px] rounded-xl object-cover cursor-zoom-in bg-white">
+                        </div>
+                        ${timeBadge}
+                    </div>
+                </div>
+            </div>
+        `;
+    }
+
+    if (isMe) {
+        return `
+            <div class="flex items-end justify-end gap-1.5">
+                ${timeBadge}
+                <div data-chat-bubble-key="${msgDomKey}" title="長按即可指定回覆此訊息" class="max-w-[76%] px-3.5 py-2 text-xs sm:text-[13px] leading-relaxed line-bubble-me transition-transform duration-150 select-none break-words">
+                    ${quoteHtml}
+                    <div>${yuelaoEscapeHtml(m.text)}</div>
+                </div>
             </div>
         `;
     }
     return `
-        <div class="flex flex-col ${isMe ? 'items-end' : 'items-start'}">
-            ${!isMe ? `<span class="text-[10px] text-[#c96a7b] font-semibold mb-0.5 px-1">${yuelaoEscapeHtml(friend.nickname)}</span>` : ''}
-            <div data-chat-bubble-key="${msgDomKey}" title="長按即可指定回覆此訊息" class="max-w-[80%] px-3.5 py-2.5 rounded-2xl text-xs leading-relaxed shadow-2xs transition-transform duration-150 select-none break-words ${isMe ? 'bg-gradient-to-r from-[#e598a6] to-[#c96a7b] text-white rounded-br-xs' : 'bg-white border border-pink-100 text-gray-700 rounded-bl-xs'}">
-                ${quoteHtml}
-                <div>${yuelaoEscapeHtml(m.text)}</div>
+        <div class="flex items-start gap-2">
+            <div class="w-8 h-8 rounded-full bg-gradient-to-br from-pink-300 to-rose-400 border-[1.5px] border-[#5A2434] text-white font-black text-xs flex items-center justify-center shrink-0 mt-0.5">
+                ${friendInitial}
             </div>
-            <span class="text-[10px] text-gray-400 mt-1 px-1">${m.time || ''}</span>
+            <div class="flex-1 min-w-0">
+                <div class="text-[10px] text-[#854B5D] font-bold mb-0.5 px-0.5">${yuelaoEscapeHtml(friend.nickname)}</div>
+                <div class="flex items-end gap-1.5">
+                    <div data-chat-bubble-key="${msgDomKey}" title="長按即可指定回覆此訊息" class="max-w-[76%] px-3.5 py-2 text-xs sm:text-[13px] leading-relaxed line-bubble-other transition-transform duration-150 select-none break-words">
+                        ${quoteHtml}
+                        <div>${yuelaoEscapeHtml(m.text)}</div>
+                    </div>
+                    ${timeBadge}
+                </div>
+            </div>
         </div>
     `;
 }

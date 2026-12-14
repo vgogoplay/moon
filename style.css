@@ -1,44 +1,109 @@
-/* style.css */
+/* style.css - 粉紅系日系手帳・硬邊陰影卡片風（櫻花文具手帳質感） */
+@import url('https://fonts.googleapis.com/css2?family=Noto+Serif+TC:wght@500;700;900&display=swap');
+
+:root {
+    --ink-berry: #5A2434;
+    --ink-sub: #854B5D;
+    --paper-bg: #FFF7F9;
+    --paper-dot: #F0C7D2;
+    --accent-rose: #C84B6E;
+    --card-sakura: #FFEAF0;
+    --card-peach: #FFF0EB;
+    --card-blush: #FCE7F3;
+    --card-lilac-pink: #F7EAFA;
+    --card-cream-rose: #FFF3F6;
+}
+
 body {
     font-family: -apple-system, BlinkMacSystemFont, "PingFang TC", "Microsoft JhengHei", sans-serif;
-    background: radial-gradient(circle at top left, #fff4f6 0%, #ffe6ec 48%, #fdf2f5 100%);
+    background-color: var(--paper-bg);
+    background-image: radial-gradient(var(--paper-dot) 1.35px, transparent 1.35px);
+    background-size: 22px 22px;
     min-height: 100vh;
-    color: #4a3b3c;
+    color: var(--ink-berry);
     overflow-x: hidden;
 }
 
 .font-serif-jp {
-    font-family: 'Noto Serif TC', serif;
+    font-family: 'Noto Serif TC', Georgia, serif;
 }
 
 .glass-header {
-    background: rgba(255, 250, 251, 0.85);
-    backdrop-filter: blur(14px);
-    border-bottom: 1px solid rgba(245, 208, 216, 0.7);
+    background: rgba(255, 247, 249, 0.94);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+    border-bottom: 2px solid var(--ink-berry);
 }
 
-.card-jp {
-    background: rgba(255, 255, 255, 0.96);
-    backdrop-filter: blur(14px);
-    box-shadow: 0 10px 30px rgba(201, 106, 123, 0.1);
+.card-jp,
+.glass-card {
+    background: #FFFFFF;
+    border: 2px solid var(--ink-berry);
+    box-shadow: 4px 4px 0 var(--ink-berry);
+    transition: transform 0.16s ease, box-shadow 0.16s ease;
+}
+
+.journal-card-apricot {
+    background-color: var(--card-sakura) !important;
+}
+
+.journal-card-mint {
+    background-color: var(--card-peach) !important;
+}
+
+.journal-card-sky {
+    background-color: var(--card-blush) !important;
+}
+
+.journal-card-lavender {
+    background-color: var(--card-lilac-pink) !important;
+}
+
+.journal-card-blush {
+    background-color: var(--card-cream-rose) !important;
+}
+
+.journal-pill {
+    background: #FFFFFF;
+    border: 1.5px solid var(--ink-berry);
+    box-shadow: 2px 2px 0 var(--ink-berry);
+    color: var(--ink-berry);
+    transition: transform 0.14s ease, box-shadow 0.14s ease, background-color 0.14s ease;
+}
+
+.journal-pill:hover:not(:disabled) {
+    background: #FFF2F6;
+    transform: translate(-1px, -1px);
+    box-shadow: 3px 3px 0 var(--ink-berry);
+}
+
+.journal-pill:active:not(:disabled) {
+    transform: translate(1px, 1px);
+    box-shadow: 1px 1px 0 var(--ink-berry);
+}
+
+.journal-tag {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.25rem;
+    padding: 0.2rem 0.65rem;
+    border-radius: 9999px;
+    background: rgba(255, 255, 255, 0.94);
+    border: 1.5px solid rgba(90, 36, 52, 0.28);
+    color: var(--ink-berry);
+    font-size: 0.72rem;
+    font-weight: 700;
 }
 
 .shadow-2xs {
-    box-shadow: 0 1px 2px 0 rgba(0, 0, 0, 0.05);
+    box-shadow: 2px 2px 0 rgba(90, 36, 52, 0.18);
 }
 
 .backdrop-blur-xs {
     backdrop-filter: blur(2px);
 }
 
-.glass-card {
-    background: rgba(255, 255, 255, 0.88);
-    backdrop-filter: blur(16px);
-    border: 1px solid rgba(255, 224, 232, 0.95);
-    box-shadow: 0 10px 35px rgba(201, 106, 123, 0.11);
-}
-
-/* 輕量化懸浮小視窗（不覆蓋全螢幕背景） */
+/* 輕量化懸浮小視窗（粉紅手帳硬邊框卡片） */
 .mini-window {
     position: fixed;
     top: 50%;
@@ -47,34 +112,34 @@ body {
     z-index: 50;
     width: 92%;
     max-width: 26rem;
-    background: rgba(255, 255, 255, 0.98);
-    backdrop-filter: blur(16px);
-    border: 1.5px solid #f3c6d0;
+    background: #FFFDFD;
+    border: 2px solid var(--ink-berry);
     border-radius: 1.5rem;
     padding: 1.25rem 1.4rem;
-    box-shadow: 0 18px 45px rgba(143, 68, 82, 0.22), 0 4px 12px rgba(201, 106, 123, 0.12);
-    animation: popIn 0.22s ease-out;
+    box-shadow: 5px 5px 0 var(--ink-berry);
+    animation: popIn 0.2s ease-out;
 }
 
 .input-jp {
     width: 100%;
     padding: 0.65rem 0.85rem;
-    border-radius: 0.75rem;
-    border: 1px solid #f4cfd7;
-    background-color: rgba(255, 255, 255, 0.96);
+    border-radius: 0.85rem;
+    border: 1.5px solid var(--ink-berry);
+    background-color: #FFFFFF;
+    color: var(--ink-berry);
     font-size: 0.9rem;
-    transition: all 0.2s ease;
+    transition: all 0.18s ease;
 }
 
 .input-jp:focus {
     outline: none;
-    border-color: #c96a7b;
-    box-shadow: 0 0 0 3px rgba(201, 106, 123, 0.16);
+    border-color: var(--accent-rose);
+    box-shadow: 3px 3px 0 var(--ink-berry);
 }
 
 .input-jp[readonly] {
-    background-color: #f9f2f4;
-    color: #8f4452;
+    background-color: #FDF2F5;
+    color: var(--ink-sub);
     cursor: not-allowed;
     border-style: dashed;
 }
@@ -90,19 +155,19 @@ body {
 .multiselect-trigger {
     min-height: 44px;
     padding: 0.45rem 0.75rem;
-    border-radius: 0.75rem;
-    border: 1px solid #f4cfd7;
-    background-color: rgba(255, 255, 255, 0.96);
+    border-radius: 0.85rem;
+    border: 1.5px solid var(--ink-berry);
+    background-color: #FFFFFF;
     cursor: pointer;
     display: flex;
     align-items: center;
     justify-content: space-between;
     gap: 0.5rem;
-    transition: all 0.2s ease;
+    transition: all 0.18s ease;
 }
 
 .multiselect-trigger:hover {
-    border-color: #c96a7b;
+    box-shadow: 2px 2px 0 var(--ink-berry);
 }
 
 .multiselect-chip {
@@ -111,11 +176,11 @@ body {
     gap: 0.3rem;
     padding: 0.18rem 0.55rem;
     border-radius: 9999px;
-    background: #ffeef2;
-    border: 1px solid #f5c6d0;
-    color: #9e4756;
+    background: var(--card-sakura);
+    border: 1.5px solid var(--ink-berry);
+    color: var(--ink-berry);
     font-size: 0.76rem;
-    font-weight: 500;
+    font-weight: 700;
 }
 
 .multiselect-menu {
@@ -125,28 +190,37 @@ body {
     top: calc(100% + 4px);
     z-index: 40;
     background: #ffffff;
-    border: 1px solid #f3cdd5;
-    border-radius: 0.85rem;
-    box-shadow: 0 12px 28px rgba(143, 68, 82, 0.16);
+    border: 2px solid var(--ink-berry);
+    border-radius: 0.95rem;
+    box-shadow: 4px 4px 0 var(--ink-berry);
     max-height: 230px;
     overflow-y: auto;
     padding: 0.5rem;
 }
 
 .btn-sakura {
-    background: linear-gradient(135deg, #e79aa8 0%, #c96a7b 100%);
-    color: white;
-    transition: all 0.25s ease;
+    background: linear-gradient(135deg, #EC789A 0%, #C84B6E 100%);
+    color: #FFFFFF;
+    border: 2px solid var(--ink-berry);
+    box-shadow: 3px 3px 0 var(--ink-berry);
+    transition: transform 0.15s ease, box-shadow 0.15s ease, filter 0.15s ease;
 }
 
 .btn-sakura:hover:not(:disabled) {
-    transform: translateY(-1px);
-    box-shadow: 0 6px 20px rgba(201, 106, 123, 0.35);
+    filter: brightness(1.03);
+    transform: translate(-1px, -1px);
+    box-shadow: 4px 4px 0 var(--ink-berry);
+}
+
+.btn-sakura:active:not(:disabled) {
+    transform: translate(1px, 1px);
+    box-shadow: 1px 1px 0 var(--ink-berry);
 }
 
 .btn-sakura:disabled {
-    background: #e5d5d8;
-    color: #9e8a8e;
+    background: #EFE2E6;
+    border-color: #C7AEB6;
+    color: #9A7D86;
     cursor: not-allowed;
     box-shadow: none;
 }
@@ -156,25 +230,33 @@ body {
     flex-direction: column;
     align-items: center;
     justify-content: center;
-    padding: 0.35rem 0;
-    border-radius: 0.9rem;
-    color: #8c7377;
-    transition: all 0.2s ease;
+    padding: 0.38rem 0;
+    border-radius: 1rem;
+    border: 1.5px solid transparent;
+    color: var(--ink-sub);
+    transition: all 0.16s ease;
+}
+
+.nav-btn:hover {
+    background: #FFFFFF;
+    color: var(--ink-berry);
 }
 
 .nav-btn.active {
-    background: #fff0f4;
-    color: #b54d60;
-    font-weight: 700;
+    background: linear-gradient(135deg, #EC789A 0%, #C84B6E 100%);
+    border-color: var(--ink-berry);
+    color: #FFFFFF;
+    font-weight: 800;
+    box-shadow: 2px 2px 0 var(--ink-berry);
 }
 
 .privacy-pill {
     font-size: 0.72rem;
     padding: 0.24rem 0.65rem;
     border-radius: 9999px;
-    border: 1px solid #edd5da;
+    border: 1.5px solid var(--ink-berry);
     background: #fff;
-    color: #7d676b;
+    color: var(--ink-berry);
     cursor: pointer;
     transition: all 0.15s ease;
 }
@@ -187,15 +269,62 @@ body {
 }
 
 .privacy-pill.active-open {
-    background: #fce7f3;
-    border-color: #db2777;
-    color: #9d174d;
-    font-weight: 600;
+    background: var(--card-sakura);
+    border-color: var(--ink-berry);
+    color: var(--ink-berry);
+    font-weight: 700;
+}
+
+/* 統一轉換粉紅手帳莓果深色文字與邊框層次 */
+.text-\[\#233442\],
+.text-\[\#8f4452\],
+.text-\[\#7a2e3d\],
+.text-\[\#6e3a43\],
+.text-\[\#6d3b43\] {
+    color: #5A2434 !important;
+}
+
+.text-\[\#8C5319\],
+.text-\[\#c96a7b\],
+.text-\[\#b55868\] {
+    color: #C84B6E !important;
+}
+
+.text-\[\#536471\] {
+    color: #854B5D !important;
+}
+
+.border-\[\#233442\] {
+    border-color: #5A2434 !important;
+}
+
+.bg-\[\#233442\] {
+    background-color: #C84B6E !important;
+}
+
+.shadow-\[2px_2px_0_\#233442\] {
+    box-shadow: 2px 2px 0 #5A2434 !important;
+}
+
+.shadow-\[3px_3px_0_\#233442\] {
+    box-shadow: 3px 3px 0 #5A2434 !important;
+}
+
+.shadow-\[4px_4px_0_\#233442\] {
+    box-shadow: 4px 4px 0 #5A2434 !important;
+}
+
+.border-pink-100,
+.border-pink-200,
+.border-pink-200\/80,
+.border-pink-200\/90,
+.border-pink-300 {
+    border-color: rgba(90, 36, 52, 0.25) !important;
 }
 
 @keyframes pulseSlow {
     0%, 100% { transform: scale(1); }
-    50% { transform: scale(1.12); }
+    50% { transform: scale(1.08); }
 }
 
 .animate-pulse-slow {
@@ -207,34 +336,10 @@ body {
     to { opacity: 1; transform: translate(-50%, -50%) scale(1); }
 }
 
-.sakura-bg {
-    position: fixed;
-    inset: 0;
-    pointer-events: none;
-    z-index: 1;
-    overflow: hidden;
-}
-
+.sakura-bg,
 .petal {
-    position: absolute;
-    top: -10%;
-    background: radial-gradient(circle at 30% 30%, #ffd6e0, #f7a8b8);
-    border-radius: 150% 0 150% 0;
-    opacity: 0.55;
-    animation: fall linear infinite;
-    will-change: transform;
+    display: none !important;
 }
-
-.sakura-bg.sakura-paused .petal {
-    animation-play-state: paused;
-}
-
-@keyframes fall {
-    0% { transform: translateY(0) rotate(0deg) translateX(0); opacity: 0.65; }
-    50% { transform: translateY(50vh) rotate(180deg) translateX(25px); }
-    100% { transform: translateY(110vh) rotate(360deg) translateX(-15px); opacity: 0.1; }
-}
-
 
 /* ==================== 後台左側固定選單（Sidebar）與多頁面佈局 ==================== */
 .admin-shell {
@@ -325,7 +430,6 @@ body {
     }
 }
 
-/* ==================== 後台選項與表格「格子欄位框框」統一強化樣式 ==================== */
 .admin-grid-table {
     width: 100%;
     border-collapse: collapse;
@@ -451,4 +555,35 @@ body {
     100% {
         transform: translate3d(-50%, 0, 0);
     }
+}
+
+/* ==================== 💬 LINE 風格好友列表與對話氣泡樣式 ==================== */
+.line-bubble-me {
+    position: relative;
+    background: linear-gradient(135deg, #F28BA8 0%, #D95B7F 100%);
+    color: #FFFFFF;
+    border: 1.5px solid #5A2434;
+    border-radius: 1.15rem 1.15rem 0.25rem 1.15rem;
+    box-shadow: 2px 2px 0 #5A2434;
+}
+
+.line-bubble-other {
+    position: relative;
+    background: #FFFFFF;
+    color: #5A2434;
+    border: 1.5px solid #5A2434;
+    border-radius: 1.15rem 1.15rem 1.15rem 0.25rem;
+    box-shadow: 2px 2px 0 rgba(90, 36, 52, 0.22);
+}
+
+.line-friend-row {
+    transition: background-color 0.14s ease;
+}
+
+.line-friend-row:hover {
+    background-color: #FFF4F7;
+}
+
+.line-friend-row.active {
+    background-color: #FFEAF0;
 }
