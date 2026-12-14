@@ -2,7 +2,7 @@
 <html lang="zh-TW">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
     <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
     <meta http-equiv="Pragma" content="no-cache">
     <meta http-equiv="Expires" content="0">
@@ -10,7 +10,7 @@
     <link rel="preconnect" href="https://moon-8b627-default-rtdb.asia-southeast1.firebasedatabase.app" crossorigin>
     <link rel="preconnect" href="https://identitytoolkit.googleapis.com" crossorigin>
     <script src="https://cdn.tailwindcss.com"></script>
-    <link rel="stylesheet" href="style.css?v=20261214linefriends1">
+    <link rel="stylesheet" href="style.css?v=20261214mobilechat2">
     <script>
         (function(){
             try {
@@ -492,7 +492,7 @@
                 </aside>
 
                 <!-- 右欄：LINE 對話視窗與可折疊對方檔案抽屜 -->
-                <div id="activeChatWorkspace" class="hidden lg:col-span-8 flex flex-col bg-[#FFF7F9] h-[600px] sm:h-[630px]">
+                <div id="activeChatWorkspace" class="hidden lg:col-span-8 flex flex-col bg-[#FFF7F9] h-[540px] sm:h-[630px] max-w-full overflow-x-hidden">
                     <!-- LINE 聊天室頂部導覽列 -->
                     <div class="px-3.5 py-2.5 bg-white border-b-2 border-[#5A2434] flex items-center justify-between gap-2 shrink-0">
                         <div class="flex items-center gap-2 min-w-0">
@@ -561,11 +561,11 @@
                         <button type="button" onclick="cancelChatReplyQuote()" title="取消回覆" class="w-6 h-6 rounded-full bg-[#FFEAF0] border border-[#5A2434] text-[#5A2434] flex items-center justify-center text-xs font-black shrink-0">✕</button>
                     </div>
 
-                    <!-- LINE 底部輸入區（輸入框獨立一行＋下方功能與傳送按鈕列） -->
-                    <form id="chatSendForm" onclick="handleLockedChatClick()" class="p-2.5 bg-white border-t-2 border-[#5A2434] flex flex-col gap-2 shrink-0">
-                        <input type="text" id="chatInput" class="w-full min-w-0 px-3.5 py-2 rounded-full bg-[#FFF7F9] border-[1.5px] border-[#5A2434] text-xs sm:text-sm text-[#5A2434] placeholder-[#854B5D]/70 focus:outline-none focus:bg-white transition" placeholder="寫下想對他說的話..." required>
-                        <div class="flex items-center justify-between gap-2">
-                            <div class="flex items-center gap-1.5">
+                    <!-- LINE 底部輸入區（輸入框獨立一行＋下方功能與傳送按鈕列；16px 字級防止 iOS Safari 點擊放大跑版） -->
+                    <form id="chatSendForm" onclick="handleLockedChatClick()" class="p-2.5 bg-white border-t-2 border-[#5A2434] flex flex-col gap-2 shrink-0 w-full max-w-full overflow-x-hidden">
+                        <input type="text" id="chatInput" onfocus="handleChatInputMobileFocus()" class="w-full min-w-0 px-3.5 py-2 rounded-full bg-[#FFF7F9] border-[1.5px] border-[#5A2434] text-[16px] leading-snug text-[#5A2434] placeholder-[#854B5D]/70 focus:outline-none focus:bg-white transition" placeholder="寫下想對他說的話..." required>
+                        <div class="w-full flex items-center justify-between gap-1.5">
+                            <div class="flex items-center gap-1.5 shrink-0">
                                 <button type="button" id="randomTopicBtn" onclick="openRandomTopicModal()" title="選擇互動題目（冷卻 5 秒）"
                                     class="px-3 py-1.5 rounded-full bg-[#FFEAF0] border-[1.5px] border-[#5A2434] text-[#5A2434] hover:bg-[#FCE7F3] disabled:opacity-50 disabled:cursor-not-allowed inline-flex items-center gap-1 text-xs font-black shrink-0 transition">
                                     <span>🎲</span>
@@ -578,7 +578,7 @@
                                 </button>
                                 <input type="file" id="chatImageInput" accept="image/*" class="hidden" onchange="handleChatImageSelected(this)">
                             </div>
-                            <button type="submit" id="chatSendBtn" class="btn-sakura px-5 py-1.5 rounded-full text-xs sm:text-sm font-black shrink-0 whitespace-nowrap">
+                            <button type="submit" id="chatSendBtn" class="btn-sakura px-4 sm:px-5 py-1.5 rounded-full text-xs sm:text-sm font-black shrink-0 whitespace-nowrap">
                                 傳送 ➤
                             </button>
                         </div>
@@ -1611,7 +1611,25 @@
         });
     </script>
     <script>
-        function scrollForumCategoryBar(deltaX) {
+                function handleChatInputMobileFocus() {
+            const keepChatAligned = () => {
+                if (window.scrollX !== 0) {
+                    window.scrollTo(0, window.scrollY);
+                }
+                const box = document.getElementById('chatMessagesBox');
+                if (box) {
+                    box.scrollTop = box.scrollHeight;
+                }
+                const formEl = document.getElementById('chatSendForm');
+                if (formEl && window.innerWidth < 1024) {
+                    formEl.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+                }
+            };
+            requestAnimationFrame(keepChatAligned);
+            setTimeout(keepChatAligned, 280);
+        }
+        window.handleChatInputMobileFocus = handleChatInputMobileFocus;
+function scrollForumCategoryBar(deltaX) {
             const box = document.getElementById('forumCategoryScrollContainer');
             if (!box) return;
             box.scrollBy({ left: Number(deltaX) || 160, behavior: 'smooth' });
