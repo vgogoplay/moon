@@ -377,6 +377,7 @@ function renderForumList() {
     } else if (currentForumFilter === '最新') {
         filtered = activePosts.slice();
         filtered.sort((a, b) => Number(b.createdAt || 0) - Number(a.createdAt || 0));
+        filtered = filtered.slice(0, 5); // 只顯示最新的 5 則
     } else if (currentForumFilter === '熱門') {
         const cutoffTs = Date.now() - FORUM_RETENTION_MS; // 近60天內
         filtered = activePosts.filter(p => !isBackendForumPost(p) && Number(p.createdAt || 0) >= cutoffTs).sort((a, b) => {
