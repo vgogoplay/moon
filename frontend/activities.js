@@ -1819,9 +1819,9 @@ function refreshAllUI() {
     } else if (appState.isWarnedAccount) {
         compText.innerHTML = '<span class="text-rose-600 font-bold">⚠️ 目前警告帳號 不提供配對</span>';
     } else if (complete) {
-        compText.innerHTML = `✨ <strong>個人資料已準備就緒（玩家 ID：${appState.playerId}）</strong>`;
+        compText.innerHTML = '<span class="text-rose-600 font-black">⚠️填寫/修改⚠️需要點擊保存⚠️</span>';
     } else {
-        compText.innerHTML = '⚠️ <strong>尚有必填資料未完成（填完按保存後產生 ID）</strong>';
+        compText.innerHTML = '⚠️ <strong>尚有必填資料未完成（填完後請按保存）</strong>';
     }
 
     if (appState.isWarnedAccount) {

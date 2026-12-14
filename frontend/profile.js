@@ -386,7 +386,7 @@ function renderProfileForm() {
     const container = document.getElementById('dynamicProfileSections');
     const isTestOptional = (typeof TEST_MODE_OPTIONAL_FIELDS !== 'undefined' && TEST_MODE_OPTIONAL_FIELDS);
     const idDisplay = appState.playerId
-        ? appState.playerId
+        ? '已建立專屬檔案'
         : (isTestOptional ? '尚未產生（測試階段免必填，可直接按保存產生）' : '尚未產生（填完必填並保存後自動產生）');
     const sysConfig = Store.getSystemConfig();
     const quota = Store.getGenderQuotaStatus();
@@ -631,9 +631,11 @@ function renderSingleFieldCard(field, sectionDefaultPriv, isProfileLocked, quota
                     <div class="min-w-0 flex-1 space-y-1">
                         <div class="flex flex-wrap items-center gap-1.5">
                             <span class="px-2.5 py-0.5 rounded-full ${isReqFlag ? 'bg-[#FFEAF0] text-[#5A2434]' : 'bg-[#F7EAFA] text-[#5A2434]'} border border-[#5A2434]/25 text-[11px] font-black">
-                                ${isReqFlag ? '必填・' : '選填・'}${cleanLabel}
+                                ${cleanLabel}
                             </span>
-                            <span class="text-[10.5px] font-bold text-[#854B5D]">${privBadgeShort}</span>
+                            <span class="px-2.5 py-0.5 rounded-full bg-[#E6CAFF] text-[#5A2434] border border-[#5A2434]/25 text-[11px] font-black">
+                                ${privBadgeShort}
+                            </span>
                         </div>
                         <div class="text-sm sm:text-base font-black truncate ${isFilled ? 'text-[#5A2434]' : 'text-[#854B5D]/70 font-semibold'}">
                             ${isFilled ? yuelaoEscapeHtml(summaryText) : '尚未填寫（點擊開始填寫）'}
@@ -1632,11 +1634,11 @@ document.getElementById('profileForm').addEventListener('submit', async function
 
     const compText = document.getElementById('profileCompletenessText');
     if (compText) {
-        compText.innerHTML = `✨ <strong>已保存（玩家專屬 ID：${appState.playerId}，已同步至後台）</strong>`;
+        compText.innerHTML = '✨ <strong>個人資料已保存並同步至後台</strong>';
     }
     showMiniNotice(
         '✨ 保存成功',
-        `玩家專屬 ID：${appState.playerId}\n5 碼專屬通行碼：${appState.backupCode || ''}\n（換手機或瀏覽器時輸入此 5 碼即可讀取紀錄）\n\n現在可前往「緣分首頁」勾選場次報名配對。`
+        `5 碼專屬通行碼：${appState.backupCode || ''}\n（換手機或瀏覽器時輸入此 5 碼即可讀取紀錄）\n\n現在可前往「緣分首頁」勾選場次報名配對。`
     );
 });
 

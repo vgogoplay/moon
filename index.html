@@ -588,7 +588,7 @@
         </section>
 
         <!-- ==================== 分頁 3：我的個人檔案與隱私設定 ==================== -->
-        <section id="tab-profile" class="tab-view hidden space-y-5">
+        <section id="tab-profile" class="tab-view hidden space-y-5 pb-36">
             <div class="glass-card rounded-3xl p-4 sm:p-6">
                 <div class="space-y-3 border-b-2 border-[#5A2434]/15 pb-4 mb-4">
                     <div>
@@ -621,13 +621,15 @@
                 <form id="profileForm" class="space-y-8" novalidate>
                     <div id="dynamicProfileSections" class="space-y-8"></div>
 
-                    <div class="sticky bottom-20 md:bottom-4 z-20 glass-card p-4 rounded-2xl border border-pink-200 flex flex-col sm:flex-row items-center justify-between gap-3">
-                        <span id="profileCompletenessText" class="text-xs font-medium text-[#8f4452]">
-                            尚未完成所有必填資料
-                        </span>
-                        <button type="submit" class="w-full sm:w-auto btn-sakura px-8 py-3 rounded-xl font-bold text-sm shadow-md">
-                            保存
-                        </button>
+                    <div class="fixed bottom-[54px] sm:bottom-[58px] inset-x-0 z-25 pointer-events-none px-3 sm:px-4">
+                        <div class="max-w-4xl mx-auto pointer-events-auto bg-[#FFFDFD]/95 backdrop-blur-md px-3.5 py-2 rounded-2xl border-2 border-[#5A2434] shadow-[0_-4px_14px_rgba(90,36,52,0.14),3px_3px_0_#5A2434] flex items-center justify-between gap-2">
+                            <span id="profileCompletenessText" class="text-[11px] sm:text-xs font-bold text-[#5A2434] truncate min-w-0">
+                                尚未完成所有必填資料
+                            </span>
+                            <button type="submit" class="btn-sakura px-4 sm:px-6 py-2 rounded-xl font-black text-xs sm:text-sm shrink-0 whitespace-nowrap">
+                                💾 保存個人資料
+                            </button>
+                        </div>
                     </div>
                 </form>
             </div>
@@ -1377,7 +1379,7 @@
 
     <!-- 前後台共用核心層（首屏核心僅載入必要模組，其餘分頁模組於切換或閒置時按需動態載入） -->
     <script defer src="shared/schedule.js?v=20261203opt2"></script>
-    <script defer src="shared/schema.js?v=20261211onesentence2"></script>
+    <script defer src="shared/schema.js?v=20261214icebreakerreq1"></script>
     <script defer src="shared/auth.js?v=20261211moon2"></script>
     <script defer src="shared/cloud-store.js?v=20261211forumlimit1"></script>
     <script defer src="shared/cloud-domain-stores.js?v=20261211malequota3"></script>
@@ -1388,7 +1390,7 @@
             const inflight = Object.create(null);
             const VERSION_MAP = {
                 'frontend/forum.js': '20261214latest5',
-                'frontend/profile.js': '20261214journalcompact4',
+                'frontend/profile.js': '20261214journalcompact6',
                 'frontend/activities-lucky-auto.js': '20261208split2',
                 'frontend/friends-chat.js': '20261214linefriends2',
                 'frontend/friends-chat-extras.js': '20261208split3',
@@ -1537,7 +1539,7 @@
     </script>
     <!-- 前台首屏核心模組 -->
     <script defer src="frontend/state.js?v=20261208lazy3"></script>
-    <script defer src="frontend/activities.js?v=20261211malequota3"></script>
+    <script defer src="frontend/activities.js?v=20261214savehint2"></script>
     <script defer src="frontend/activities-daily-widgets.js?v=20261211moon2"></script>
     <script>
         function scrollToHomeSection(targetId) {

@@ -407,7 +407,7 @@ const FIELD_SECTIONS = [
                 key: 'icebreakerQuestion',
                 label: '破冰提問（第一句話你希望對方問你什麼？）',
                 type: 'textarea',
-                required: false,
+                required: true,
                 alwaysOpen: true,
                 placeholder: '',
                 hints: [
