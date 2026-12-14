@@ -52,14 +52,14 @@
                 </div>
             </div>
 
-            <!-- 頂部固定快捷列（手帳分段膠囊：🔢 幸運數字 🎮 遊樂區 📋 討論區 🏮 祈願牆） -->
+            <!-- 頂部固定快捷列（手帳分段膠囊：🔢 幸運數 🎮 遊樂區 📋 討論區 🏮 祈願牆） -->
             <div id="homeQuickJumpBar" class="flex items-center gap-1.5 sm:gap-2 pt-1.5 border-t border-[#5A2434]/20">
-                <span class="text-xs sm:text-[13px] font-black text-[#5A2434] whitespace-nowrap shrink-0">地圖集：</span>
+                <span class="text-xs sm:text-[13px] font-black text-[#5A2434] whitespace-nowrap shrink-0">列表：</span>
                 <div class="flex-1 min-w-0 grid grid-cols-4 gap-1.5 sm:gap-2">
                     <button type="button" onclick="closeBottomMoreMenu(); switchTab('lucky-number');" data-top-tab="lucky-number"
                         class="journal-pill inline-flex items-center justify-center gap-0.5 sm:gap-1 px-1.5 sm:px-2.5 py-1.5 rounded-full text-[10px] sm:text-[13px] font-extrabold tracking-tight sm:tracking-wide truncate">
                         <span id="topLuckyNumDot" class="hidden w-1.5 h-1.5 sm:w-2 sm:h-2 rounded-full bg-rose-500 shrink-0"></span>
-                        <span class="truncate">🔢 幸運數字</span>
+                        <span class="truncate">🔢 幸運數</span>
                     </button>
                     <button type="button" onclick="openPlaygroundZoneMenu(event)" data-top-tab="shrine-garden"
                         class="journal-pill px-1.5 sm:px-2.5 py-1.5 rounded-full text-[10px] sm:text-[13px] font-extrabold tracking-tight sm:tracking-wide truncate">
@@ -108,7 +108,7 @@
 
             <!-- 即時緣分動態牆（公告通知跑馬燈） -->
             <div id="homeFateWallCard" class="glass-card bg-[#FFF9FB] rounded-2xl px-3.5 py-2.5 md:px-4 md:py-3 flex items-center gap-2.5 md:gap-3 overflow-hidden">
-                <span class="px-2.5 py-0.5 rounded-full bg-[#C84B6E] text-white text-[10px] font-black tracking-wider shrink-0">動態</span>
+                
                 <div id="homeFateWallMarqueeBox" class="flex-1 min-w-0">
                     <div class="flex items-center justify-between gap-2 min-w-0">
                         <span class="text-xs md:text-sm text-[#5A2434] font-bold truncate">
@@ -1390,7 +1390,7 @@
                 'frontend/forum.js': '20261203opt1',
                 'frontend/profile.js': '20261214journalcompact4',
                 'frontend/activities-lucky-auto.js': '20261208split2',
-                'frontend/friends-chat.js': '20261214linefriends1',
+                'frontend/friends-chat.js': '20261214linefriends2',
                 'frontend/friends-chat-extras.js': '20261208split3',
                 'frontend/wishes.js': '20261208lite1'
             };

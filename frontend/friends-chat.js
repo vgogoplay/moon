@@ -42,6 +42,37 @@ function closeMailboxModal() {
     document.getElementById('mailboxModal').classList.add('hidden');
 }
 
+function formatShortMonthDayTime(rawVal, fallbackTs = 0) {
+    const str = String(rawVal || '').trim();
+    if (str) {
+        // 支援台灣中文格式如「2026/12/14 上午10:58:59」、「2026/12/14 下午02:30:15」或「2026/12/14 10:58:59」
+        const m = str.match(/(?:\d{4}[\/\-])?(\d{1,2})[\/\-](\d{1,2})(?:[\s,T]+(上午|下午|AM|PM)?)?\s*(\d{1,2}):(\d{2})(?::\d{2})?/i);
+        if (m) {
+            const mm = String(parseInt(m[1], 10)).padStart(2, '0');
+            const dd = String(parseInt(m[2], 10)).padStart(2, '0');
+            const meridiem = String(m[3] || '').toUpperCase();
+            let hhNum = parseInt(m[4], 10);
+            const min = String(m[5]).padStart(2, '0');
+            if ((meridiem === '下午' || meridiem === 'PM') && hhNum < 12) hhNum += 12;
+            if ((meridiem === '上午' || meridiem === 'AM') && hhNum === 12) hhNum = 0;
+            const hh = String(hhNum).padStart(2, '0');
+            return `${mm}/${dd} ${hh}:${min}`;
+        }
+    }
+    const ts = Number(fallbackTs || 0);
+    if (ts > 0) {
+        const d = new Date(ts);
+        if (!isNaN(d.getTime())) {
+            const mm = String(d.getMonth() + 1).padStart(2, '0');
+            const dd = String(d.getDate()).padStart(2, '0');
+            const hh = String(d.getHours()).padStart(2, '0');
+            const min = String(d.getMinutes()).padStart(2, '0');
+            return `${mm}/${dd} ${hh}:${min}`;
+        }
+    }
+    return str;
+}
+
 function renderMailboxList() {
     const listEl = document.getElementById('mailboxListView');
     const mails = getPlayerMails();
@@ -67,7 +98,7 @@ function renderMailboxList() {
                         </span>
                         <h4 class="text-xs font-bold text-[#8f4452] truncate">${m.title || '管理員通知信件'}</h4>
                     </div>
-                    <span class="text-[10px] text-gray-400 shrink-0">${m.createdAt || ''}</span>
+                    <span class="text-[10px] text-gray-400 shrink-0">${formatShortMonthDayTime(m.createdAt, m.ts)}</span>
                 </div>
                 <p class="text-[11px] text-gray-500 truncate mt-1">${m.content || ''}</p>
             </div>
@@ -145,7 +176,8 @@ function viewMailDetail(mailId) {
     recordSinglePlayerMailReadReceipt(mail);
 
     document.getElementById('mailDetailTitle').textContent = mail.title || '管理員通知信件';
-    document.getElementById('mailDetailTime').textContent = mail.updatedAt ? `${mail.createdAt || ''}（已更新）` : (mail.createdAt || '');
+    const fmtMailTime = formatShortMonthDayTime(mail.createdAt, mail.ts);
+    document.getElementById('mailDetailTime').textContent = mail.updatedAt ? `${fmtMailTime}（已更新）` : fmtMailTime;
     document.getElementById('mailDetailBody').textContent = mail.content || '';
 
     document.getElementById('mailboxListView').classList.add('hidden');
@@ -174,7 +206,8 @@ function syncOpenMailboxModalView() {
             return;
         }
         document.getElementById('mailDetailTitle').textContent = latestMail.title || '管理員通知信件';
-        document.getElementById('mailDetailTime').textContent = latestMail.updatedAt ? `${latestMail.createdAt || ''}（已更新）` : (latestMail.createdAt || '');
+        const fmtLatestMailTime = formatShortMonthDayTime(latestMail.createdAt, latestMail.ts);
+        document.getElementById('mailDetailTime').textContent = latestMail.updatedAt ? `${fmtLatestMailTime}（已更新）` : fmtLatestMailTime;
         document.getElementById('mailDetailBody').textContent = latestMail.content || '';
     }
 }
