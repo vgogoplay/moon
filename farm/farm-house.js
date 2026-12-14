@@ -3144,6 +3144,7 @@ function rsSpawnNewCustomer(ctx) {
 
 function rsTriggerRandomStoreEvent(ctx) {
     if (rsRestaurantSim.activeEvent) return;
+    if (ctx && (ctx.mode === 'visit' || !ctx.canEdit)) return;
     const gridSize = rsGetGridSize(ctx);
     const roll = Math.random();
     if (roll < 0.36) {
@@ -4364,7 +4365,12 @@ function rsRenderDynamicActorsSvg(ctx, ox, oy, tw, th) {
         }
     }
 
-    if (rsRestaurantSim.activeEvent) {
+    const isVisitingOtherHouse = Boolean(
+        typeof farmState !== 'undefined' &&
+        farmState.viewingOwnerId &&
+        String(farmState.viewingOwnerId).trim() !== String(farmState.playerId || '').trim()
+    );
+    if (rsRestaurantSim.activeEvent && !isVisitingOtherHouse) {
         const ev = rsRestaurantSim.activeEvent;
         const ept = rsIsoPoint(ev.gx, ev.gy, ox, oy, tw, th);
         const evEmoji = ev.type === 'thief' ? '🥷' : (ev.type === 'unruly' ? '💢' : '⚡');
@@ -4647,9 +4653,14 @@ function rsSyncStoreEventAlertBadge() {
     const ev = rsRestaurantSim ? rsRestaurantSim.activeEvent : null;
     const rsStage = document.getElementById('restaurantStreetsMainStage');
     const isStageVisible = Boolean(rsStage && !rsStage.classList.contains('hidden'));
+    const isVisitingOther = Boolean(
+        typeof farmState !== 'undefined' &&
+        farmState.viewingOwnerId &&
+        String(farmState.viewingOwnerId).trim() !== String(farmState.playerId || '').trim()
+    );
     let badgeWrap = document.getElementById('rsStoreEventAlertWrap');
 
-    if (!ev || !isStageVisible) {
+    if (!ev || !isStageVisible || isVisitingOther) {
         if (badgeWrap && !badgeWrap.classList.contains('hidden')) {
             badgeWrap.classList.add('hidden');
         }
