@@ -482,13 +482,17 @@ const RS_EQUIPMENT_CATALOG = [
 const RS_CHEF_UNLOCK_TIERS = [
     { slot: 1, name: '主廚 1 號', unlockLv: 1, price: 0, desc: '初始配置主廚' },
     { slot: 2, name: '主廚 2 號', unlockLv: 3, price: 320, desc: '雙爐並行烹飪' },
-    { slot: 3, name: '主廚 3 號', unlockLv: 6, price: 850, desc: '三廚全速出餐' }
+    { slot: 3, name: '主廚 3 號', unlockLv: 6, price: 850, desc: '三廚全速出餐' },
+    { slot: 4, name: '主廚 4 號', unlockLv: 10, price: 1850, desc: '四廚豪華內場' },
+    { slot: 5, name: '主廚 5 號', unlockLv: 14, price: 3200, desc: '五廚御膳巔峰團隊' }
 ];
 
 const RS_WAITER_UNLOCK_TIERS = [
     { slot: 1, name: '接待 1 號', unlockLv: 1, price: 0, desc: '初始配置接待' },
     { slot: 2, name: '接待 2 號', unlockLv: 2, price: 240, desc: '雙接待同步送餐' },
-    { slot: 3, name: '接待 3 號', unlockLv: 5, price: 680, desc: '三接待極速收桌' }
+    { slot: 3, name: '接待 3 號', unlockLv: 5, price: 680, desc: '三接待極速收桌' },
+    { slot: 4, name: '接待 4 號', unlockLv: 9, price: 1500, desc: '四接待全場巡迴' },
+    { slot: 5, name: '接待 5 號', unlockLv: 13, price: 2600, desc: '五接待零延遲外場' }
 ];
 
 const RS_STAFF_MEALS = [
@@ -2143,15 +2147,15 @@ function rsNormalizeCafeDoc(rawS, allowLocalSnap = false, scopeId = '') {
         stamina: Math.max(0, Math.min(100, Math.floor(Number(s.stamina ?? 100)))),
         chefEnergy: Math.max(0, Math.min(100, Math.floor(Number(s.chefEnergy ?? 100)))),
         waiterEnergy: Math.max(0, Math.min(100, Math.floor(Number(s.waiterEnergy ?? 100)))),
-        unlockedChefs: Math.max(1, Math.min(3, Math.floor(Number(s.unlockedChefs ?? 1)))),
-        unlockedWaiters: Math.max(1, Math.min(3, Math.floor(Number(s.unlockedWaiters ?? 1)))),
+        unlockedChefs: Math.max(1, Math.min(5, Math.floor(Number(s.unlockedChefs ?? 1)))),
+        unlockedWaiters: Math.max(1, Math.min(5, Math.floor(Number(s.unlockedWaiters ?? 1)))),
         chefLevels: (() => {
             const arr = Array.isArray(s.chefLevels) ? s.chefLevels : [];
-            return [0, 1, 2].map(idx => Math.max(1, Math.min(10, Math.floor(Number(arr[idx] ?? 1)))));
+            return [0, 1, 2, 3, 4].map(idx => Math.max(1, Math.min(10, Math.floor(Number(arr[idx] ?? 1)))));
         })(),
         waiterLevels: (() => {
             const arr = Array.isArray(s.waiterLevels) ? s.waiterLevels : [];
-            return [0, 1, 2].map(idx => Math.max(1, Math.min(10, Math.floor(Number(arr[idx] ?? 1)))));
+            return [0, 1, 2, 3, 4].map(idx => Math.max(1, Math.min(10, Math.floor(Number(arr[idx] ?? 1)))));
         })(),
         staffMeals: (() => {
             const rm = (s.staffMeals && typeof s.staffMeals === 'object') ? s.staffMeals : {};
@@ -2515,12 +2519,16 @@ const rsRestaurantSim = {
     chefs: [
         { slot: 1, name: '主廚1號', gx: 2.2, gy: 0.65, targetGx: 2.2, targetGy: 0.65, energy: 100, exhausted: false, state: 'idle', activeOrderId: null, targetPassGx: 4.5, targetPassGy: 1.0, cookTimer: 0, cookTotal: 10.0, carryingDishIcon: '', carryingDishSprite: '', statusBubble: '待命中' },
         { slot: 2, name: '主廚2號', gx: 3.6, gy: 0.65, targetGx: 3.6, targetGy: 0.65, energy: 100, exhausted: false, state: 'idle', activeOrderId: null, targetPassGx: 4.5, targetPassGy: 1.0, cookTimer: 0, cookTotal: 10.0, carryingDishIcon: '', carryingDishSprite: '', statusBubble: '待命中' },
-        { slot: 3, name: '主廚3號', gx: 5.0, gy: 0.65, targetGx: 5.0, targetGy: 0.65, energy: 100, exhausted: false, state: 'idle', activeOrderId: null, targetPassGx: 4.5, targetPassGy: 1.0, cookTimer: 0, cookTotal: 10.0, carryingDishIcon: '', carryingDishSprite: '', statusBubble: '待命中' }
+        { slot: 3, name: '主廚3號', gx: 5.0, gy: 0.65, targetGx: 5.0, targetGy: 0.65, energy: 100, exhausted: false, state: 'idle', activeOrderId: null, targetPassGx: 4.5, targetPassGy: 1.0, cookTimer: 0, cookTotal: 10.0, carryingDishIcon: '', carryingDishSprite: '', statusBubble: '待命中' },
+        { slot: 4, name: '主廚4號', gx: 6.4, gy: 0.65, targetGx: 6.4, targetGy: 0.65, energy: 100, exhausted: false, state: 'idle', activeOrderId: null, targetPassGx: 4.5, targetPassGy: 1.0, cookTimer: 0, cookTotal: 10.0, carryingDishIcon: '', carryingDishSprite: '', statusBubble: '待命中' },
+        { slot: 5, name: '主廚5號', gx: 7.8, gy: 0.65, targetGx: 7.8, targetGy: 0.65, energy: 100, exhausted: false, state: 'idle', activeOrderId: null, targetPassGx: 4.5, targetPassGy: 1.0, cookTimer: 0, cookTotal: 10.0, carryingDishIcon: '', carryingDishSprite: '', statusBubble: '待命中' }
     ],
     waiters: [
         { slot: 1, name: '接待1號', gx: 4.5, gy: RS_PASS_ROW + 1.45, targetGx: 4.5, targetGy: RS_PASS_ROW + 1.45, energy: 100, exhausted: false, state: 'idle', activeOrderId: null, activeSeatKey: '', workTimer: 0, carryingDishIcon: '', carryingDishSprite: '', statusBubble: '' },
         { slot: 2, name: '接待2號', gx: 5.2, gy: RS_PASS_ROW + 1.45, targetGx: 5.2, targetGy: RS_PASS_ROW + 1.45, energy: 100, exhausted: false, state: 'idle', activeOrderId: null, activeSeatKey: '', workTimer: 0, carryingDishIcon: '', carryingDishSprite: '', statusBubble: '' },
-        { slot: 3, name: '接待3號', gx: 5.9, gy: RS_PASS_ROW + 1.45, targetGx: 5.9, targetGy: RS_PASS_ROW + 1.45, energy: 100, exhausted: false, state: 'idle', activeOrderId: null, activeSeatKey: '', workTimer: 0, carryingDishIcon: '', carryingDishSprite: '', statusBubble: '' }
+        { slot: 3, name: '接待3號', gx: 5.9, gy: RS_PASS_ROW + 1.45, targetGx: 5.9, targetGy: RS_PASS_ROW + 1.45, energy: 100, exhausted: false, state: 'idle', activeOrderId: null, activeSeatKey: '', workTimer: 0, carryingDishIcon: '', carryingDishSprite: '', statusBubble: '' },
+        { slot: 4, name: '接待4號', gx: 6.6, gy: RS_PASS_ROW + 1.45, targetGx: 6.6, targetGy: RS_PASS_ROW + 1.45, energy: 100, exhausted: false, state: 'idle', activeOrderId: null, activeSeatKey: '', workTimer: 0, carryingDishIcon: '', carryingDishSprite: '', statusBubble: '' },
+        { slot: 5, name: '接待5號', gx: 7.3, gy: RS_PASS_ROW + 1.45, targetGx: 7.3, targetGy: RS_PASS_ROW + 1.45, energy: 100, exhausted: false, state: 'idle', activeOrderId: null, activeSeatKey: '', workTimer: 0, carryingDishIcon: '', carryingDishSprite: '', statusBubble: '' }
     ],
     chef: {
         gx: 2.2,
@@ -2581,8 +2589,8 @@ function rsHydrateSimFromContext(ctx) {
     rsRestaurantSim.tourGroups = {};
     rsRestaurantSim.criticPassedToday = false;
     if (typeof rsSyncTopHudMetrics === 'function') rsSyncTopHudMetrics();
-    rsRestaurantSim.unlockedChefs = Math.max(1, Math.min(3, Math.floor(Number(ctx.cafe.unlockedChefs ?? 1))));
-    rsRestaurantSim.unlockedWaiters = Math.max(1, Math.min(3, Math.floor(Number(ctx.cafe.unlockedWaiters ?? 1))));
+    rsRestaurantSim.unlockedChefs = Math.max(1, Math.min(5, Math.floor(Number(ctx.cafe.unlockedChefs ?? 1))));
+    rsRestaurantSim.unlockedWaiters = Math.max(1, Math.min(5, Math.floor(Number(ctx.cafe.unlockedWaiters ?? 1))));
     const stPreview = (ctx.cafe.simState && typeof ctx.cafe.simState === 'object') ? ctx.cafe.simState : null;
     const savedChefsArr = (stPreview && Array.isArray(stPreview.chefsEnergy)) ? stPreview.chefsEnergy : null;
     const savedWaitersArr = (stPreview && Array.isArray(stPreview.waitersEnergy)) ? stPreview.waitersEnergy : null;
@@ -3898,8 +3906,8 @@ function rsStepRestaurantSimulation(dtSec, preCtx = null) {
     }
 
     // 員工能量與疲勞停工邏輯（最多 3 廚師＋3 接待；主廚煮完放到 8×1 送餐區，接待前往送餐區取餐送給客人）
-    const activeChefCount = Math.max(1, Math.min(3, Number(ctx.cafe.unlockedChefs || rsRestaurantSim.unlockedChefs || 1)));
-    const activeWaiterCount = Math.max(1, Math.min(3, Number(ctx.cafe.unlockedWaiters || rsRestaurantSim.unlockedWaiters || 1)));
+    const activeChefCount = Math.max(1, Math.min(5, Number(ctx.cafe.unlockedChefs || rsRestaurantSim.unlockedChefs || 1)));
+    const activeWaiterCount = Math.max(1, Math.min(5, Number(ctx.cafe.unlockedWaiters || rsRestaurantSim.unlockedWaiters || 1)));
     rsRestaurantSim.unlockedChefs = activeChefCount;
     rsRestaurantSim.unlockedWaiters = activeWaiterCount;
 
@@ -3977,7 +3985,7 @@ function rsStepRestaurantSimulation(dtSec, preCtx = null) {
                 continue;
             }
         }
-        const chefLvArr = (ctx && ctx.cafe && Array.isArray(ctx.cafe.chefLevels)) ? ctx.cafe.chefLevels : [1, 1, 1];
+        const chefLvArr = (ctx && ctx.cafe && Array.isArray(ctx.cafe.chefLevels)) ? ctx.cafe.chefLevels : [1, 1, 1, 1, 1];
         const chefBonus = rsGetStaffAbilityBonus('chef', chefLvArr[i] || 1);
         const curChefSpeedMult = staffSpeedMult * chefBonus.cookSpeedMult;
         if (chef.state !== 'idle' && chef.state !== 'waiting_for_stove') {
@@ -4147,7 +4155,7 @@ function rsStepRestaurantSimulation(dtSec, preCtx = null) {
                 continue;
             }
         }
-        const waiterLvArr = (ctx && ctx.cafe && Array.isArray(ctx.cafe.waiterLevels)) ? ctx.cafe.waiterLevels : [1, 1, 1];
+        const waiterLvArr = (ctx && ctx.cafe && Array.isArray(ctx.cafe.waiterLevels)) ? ctx.cafe.waiterLevels : [1, 1, 1, 1, 1];
         const waiterBonus = rsGetStaffAbilityBonus('waiter', waiterLvArr[i] || 1);
         const curWaiterSpeedMult = activeShift.speedMult * waiterBonus.moveSpeedMult;
         // 接待緩慢消耗體力（值勤待機每秒消耗 0.22%，移動/點餐/送餐/收盤每秒消耗 0.48%）
@@ -4444,8 +4452,8 @@ const _rsDynDrawBuffer = [];
 function rsRenderDynamicActorsSvg(ctx, ox, oy, tw, th) {
     const drawList = _rsDynDrawBuffer;
     drawList.length = 0;
-    const activeChefs = Math.max(1, Math.min(3, Number(ctx.cafe.unlockedChefs || rsRestaurantSim.unlockedChefs || 1)));
-    const activeWaiters = Math.max(1, Math.min(3, Number(ctx.cafe.unlockedWaiters || rsRestaurantSim.unlockedWaiters || 1)));
+    const activeChefs = Math.max(1, Math.min(5, Number(ctx.cafe.unlockedChefs || rsRestaurantSim.unlockedChefs || 1)));
+    const activeWaiters = Math.max(1, Math.min(5, Number(ctx.cafe.unlockedWaiters || rsRestaurantSim.unlockedWaiters || 1)));
     const chefAvatarSrc = rsGetAssetSrc('chef_avatar.png');
     const waiterAvatarSrc = rsGetAssetSrc('waitress_avatar.png');
 
@@ -5733,8 +5741,8 @@ function renderRestaurantStreetsMainStage() {
                 </div>
             `;
         } else if (rsActiveDrawer === 'staff') {
-            const curChefs = Math.max(1, Math.min(3, Number(ctx.cafe.unlockedChefs || rsRestaurantSim.unlockedChefs || 1)));
-            const curWaiters = Math.max(1, Math.min(3, Number(ctx.cafe.unlockedWaiters || rsRestaurantSim.unlockedWaiters || 1)));
+            const curChefs = Math.max(1, Math.min(5, Number(ctx.cafe.unlockedChefs || rsRestaurantSim.unlockedChefs || 1)));
+            const curWaiters = Math.max(1, Math.min(5, Number(ctx.cafe.unlockedWaiters || rsRestaurantSim.unlockedWaiters || 1)));
             const myPersonalLv = rsGetStageInfoByExp((ctx.personalCafe && ctx.personalCafe.exp) || 0).lv;
             const isCoopUnlocked = myPersonalLv >= RS_COOP_UNLOCK_LV;
             innerDrawer = `
@@ -5774,7 +5782,7 @@ function renderRestaurantStreetsMainStage() {
                     <div class="pt-2.5 border-t border-[#E5D3CE] space-y-2">
                         <button type="button" onclick="rsToggleStaffRoster()"
                             class="w-full flex items-center justify-between px-3 py-2 rounded-xl bg-[#F8EFEA] border border-[#DFC9C2] text-xs font-black text-[#382826]">
-                            <span>👥 廚師 ${curChefs}/3 ・ 接待 ${curWaiters}/3 編制</span>
+                            <span>👥 廚師 ${curChefs}/5 ・ 接待 ${curWaiters}/5 編制</span>
                             <span class="text-[11px] text-[#8C5A3C]">${rsStaffRosterExpanded ? '收起 ▲' : '展開 ▼'}</span>
                         </button>
                         ${rsStaffRosterExpanded ? `
@@ -6613,17 +6621,17 @@ function rsGetStaffAbilityBonus(role, level) {
 async function rsUpgradeStaffAbility(role, slot) {
     const ctx = rsGetActiveContext();
     if (!ctx || !ctx.canEdit) return;
-    const idx = Math.max(0, Math.min(2, Math.floor(Number(slot || 1)) - 1));
+    const idx = Math.max(0, Math.min(4, Math.floor(Number(slot || 1)) - 1));
     const unlockedCount = role === 'chef'
-        ? Math.max(1, Math.min(3, Number(ctx.cafe.unlockedChefs || 1)))
-        : Math.max(1, Math.min(3, Number(ctx.cafe.unlockedWaiters || 1)));
+        ? Math.max(1, Math.min(5, Number(ctx.cafe.unlockedChefs || 1)))
+        : Math.max(1, Math.min(5, Number(ctx.cafe.unlockedWaiters || 1)));
     if (idx + 1 > unlockedCount) {
         showFarmToast('🔒 尚未解鎖此員工', '請先解鎖該名員工後再進行能力升級！');
         return;
     }
     const levelsKey = role === 'chef' ? 'chefLevels' : 'waiterLevels';
-    const curLevels = Array.isArray(ctx.cafe[levelsKey]) ? [...ctx.cafe[levelsKey]] : [1, 1, 1];
-    while (curLevels.length < 3) curLevels.push(1);
+    const curLevels = Array.isArray(ctx.cafe[levelsKey]) ? [...ctx.cafe[levelsKey]] : [1, 1, 1, 1, 1];
+    while (curLevels.length < 5) curLevels.push(1);
     const curLv = Math.max(1, Math.min(10, Math.floor(Number(curLevels[idx] || 1))));
     if (curLv >= 10) {
         showFarmToast('👑 已達最高能力等級（Lv.10）', '該員工已精通所有茶屋絕技！');
@@ -6705,8 +6713,8 @@ async function rsUnlockStaffSlot(role, slot) {
     const tier = tiers.find(t => t.slot === slot);
     if (!tier) return;
     const curCount = role === 'chef'
-        ? Math.max(1, Math.min(3, Number(ctx.cafe.unlockedChefs || 1)))
-        : Math.max(1, Math.min(3, Number(ctx.cafe.unlockedWaiters || 1)));
+        ? Math.max(1, Math.min(5, Number(ctx.cafe.unlockedChefs || 1)))
+        : Math.max(1, Math.min(5, Number(ctx.cafe.unlockedWaiters || 1)));
     if (curCount >= slot) return;
     if (ctx.stageInfo.lv < tier.unlockLv) {
         showFarmToast('🔒 等級尚未達標', `解鎖「${tier.name}」需要茶屋達到 Lv.${tier.unlockLv}！`);
