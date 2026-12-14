@@ -3516,6 +3516,7 @@ function rsStepRestaurantSimulation(dtSec, preCtx = null) {
                 rsAddPopup(ev.gx, ev.gy, '🧊 食材報廢 -$10', '#DC2626');
             }
             rsRestaurantSim.activeEvent = null;
+            rsSyncStoreEventAlertBadge();
         }
     } else {
         rsRestaurantSim.eventCooldown -= simDt;
@@ -4807,8 +4808,10 @@ function rsSyncStoreEventAlertBadge() {
     let badgeWrap = document.getElementById('rsStoreEventAlertWrap');
 
     if (!ev || !isStageVisible || isVisitingOther) {
-        if (badgeWrap && !badgeWrap.classList.contains('hidden')) {
+        if (badgeWrap) {
             badgeWrap.classList.add('hidden');
+            badgeWrap.style.display = 'none';
+            badgeWrap.innerHTML = '';
         }
         _rsLastEventAlertSig = '';
         return;
@@ -4821,6 +4824,7 @@ function rsSyncStoreEventAlertBadge() {
         document.body.appendChild(badgeWrap);
     }
     badgeWrap.classList.remove('hidden');
+    badgeWrap.style.display = 'flex';
 
     const secLeft = Math.max(1, Math.ceil(Number(ev.timer || 0)));
     const evIcon = ev.type === 'thief' ? '🥷' : (ev.type === 'unruly' ? '💢' : '⚡');
