@@ -10,7 +10,7 @@
     <link rel="preconnect" href="https://moon-8b627-default-rtdb.asia-southeast1.firebasedatabase.app" crossorigin>
     <link rel="preconnect" href="https://identitytoolkit.googleapis.com" crossorigin>
     <script src="https://cdn.tailwindcss.com"></script>
-    <link rel="stylesheet" href="style.css?v=20261214mobilechat2">
+    <link rel="stylesheet" href="style.css?v=20261214compactui3">
     <script>
         (function(){
             try {
@@ -22,55 +22,55 @@
         })();
     </script>
 </head>
-<body class="pb-28 md:pb-28">
+<body class="pb-20 md:pb-22">
     <!-- 已停止櫻花飄落動畫 -->
     <style>#sakuraContainer, .sakura-petal, .sakura-bg { display: none !important; animation: none !important; }
 </style>
 
-    <!-- 頂部品牌與狀態列（日系手帳膠囊導覽列，往下滑動永遠固定在頂部） -->
-    <header class="sticky top-0 z-30 glass-header px-3 py-2.5">
-        <div class="max-w-4xl mx-auto space-y-2">
-            <div class="flex items-center justify-between gap-2">
+    <!-- 頂部品牌與狀態列（精簡緊湊版，省出更多可視閱讀高度） -->
+    <header class="sticky top-0 z-30 glass-header px-2.5 py-1.5">
+        <div class="max-w-4xl mx-auto space-y-1.5">
+            <div class="flex items-center justify-between gap-1.5">
                 <button type="button" onclick="closeBottomMoreMenu(); switchTab('home');"
-                    class="journal-pill inline-flex items-center gap-1.5 text-[11px] px-3 py-1.5 rounded-full font-bold text-[#5A2434]">
+                    class="journal-pill inline-flex items-center gap-1 text-[11px] px-2.5 py-1 rounded-full font-bold text-[#5A2434]">
                     <span>🧭</span>
                     <h1 class="text-[11px] font-black font-serif-jp text-[#5A2434] leading-none whitespace-nowrap">月老牽線計畫</h1>
-                    <span class="hidden sm:inline text-[10px] font-bold text-[#C84B6E] tracking-wider leading-none whitespace-nowrap">THREADS 七日紅線手帳</span>
+                    <span class="hidden sm:inline text-[9.5px] font-bold text-[#C84B6E] tracking-wider leading-none whitespace-nowrap">THREADS 七日紅線手帳</span>
                 </button>
-                <div class="flex items-center gap-1.5 sm:gap-2">
-                    <button type="button" onclick="openMailboxModal()" class="journal-pill relative text-[11px] px-3 py-1.5 rounded-full font-bold text-[#5A2434]">
+                <div class="flex items-center gap-1.5">
+                    <button type="button" onclick="openMailboxModal()" class="journal-pill relative text-[11px] px-2.5 py-1 rounded-full font-bold text-[#5A2434]">
                         ✉️ 信件
-                        <span id="mailboxUnreadBadge" class="hidden -top-1.5 -right-1.5 absolute min-w-[16px] h-[16px] px-1 rounded-full bg-rose-500 border border-[#5A2434] text-white text-[9px] font-bold flex items-center justify-center">0</span>
+                        <span id="mailboxUnreadBadge" class="hidden -top-1.5 -right-1.5 absolute min-w-[15px] h-[15px] px-1 rounded-full bg-rose-500 border border-[#5A2434] text-white text-[9px] font-bold flex items-center justify-center">0</span>
                     </button>
-                    <button type="button" onclick="openReportModal()" class="journal-pill relative text-[11px] px-3 py-1.5 rounded-full font-bold text-[#5A2434]">
+                    <button type="button" onclick="openReportModal()" class="journal-pill relative text-[11px] px-2.5 py-1 rounded-full font-bold text-[#5A2434]">
                         📮 回報
-                        <span id="reportReplyUnreadBadge" class="hidden -top-1.5 -right-1.5 absolute min-w-[16px] h-[16px] px-1 rounded-full bg-rose-500 border border-[#5A2434] text-white text-[9px] font-bold flex items-center justify-center">0</span>
+                        <span id="reportReplyUnreadBadge" class="hidden -top-1.5 -right-1.5 absolute min-w-[15px] h-[15px] px-1 rounded-full bg-rose-500 border border-[#5A2434] text-white text-[9px] font-bold flex items-center justify-center">0</span>
                     </button>
-                    <div id="headerStatusBadge" class="hidden sm:block text-[11px] px-3 py-1.5 rounded-full bg-[#FFEAF0] border-2 border-[#5A2434] text-[#5A2434] font-bold shadow-[2px_2px_0_#5A2434]">
+                    <div id="headerStatusBadge" class="hidden sm:block text-[10.5px] px-2.5 py-1 rounded-full bg-[#FFEAF0] border-[1.5px] border-[#5A2434] text-[#5A2434] font-bold shadow-[2px_2px_0_#5A2434]">
                         讀取緣分狀態中...
                     </div>
                 </div>
             </div>
 
-            <!-- 頂部固定快捷列（手帳分段膠囊：🔢 幸運數 🎮 遊樂區 📋 討論區 🏮 祈願牆） -->
-            <div id="homeQuickJumpBar" class="flex items-center gap-1.5 sm:gap-2 pt-1.5 border-t border-[#5A2434]/20">
-                <span class="text-xs sm:text-[13px] font-black text-[#5A2434] whitespace-nowrap shrink-0">列表：</span>
-                <div class="flex-1 min-w-0 grid grid-cols-4 gap-1.5 sm:gap-2">
+            <!-- 頂部固定快捷列（緊湊單列膠囊） -->
+            <div id="homeQuickJumpBar" class="flex items-center gap-1 sm:gap-1.5 pt-1 border-t border-[#5A2434]/15">
+                <span class="text-[11px] sm:text-xs font-black text-[#5A2434] whitespace-nowrap shrink-0">列表：</span>
+                <div class="flex-1 min-w-0 grid grid-cols-4 gap-1 sm:gap-1.5">
                     <button type="button" onclick="closeBottomMoreMenu(); switchTab('lucky-number');" data-top-tab="lucky-number"
-                        class="journal-pill inline-flex items-center justify-center gap-0.5 sm:gap-1 px-1.5 sm:px-2.5 py-1.5 rounded-full text-[10px] sm:text-[13px] font-extrabold tracking-tight sm:tracking-wide truncate">
-                        <span id="topLuckyNumDot" class="hidden w-1.5 h-1.5 sm:w-2 sm:h-2 rounded-full bg-rose-500 shrink-0"></span>
+                        class="journal-pill inline-flex items-center justify-center gap-0.5 px-1 sm:px-2 py-1 rounded-full text-[10px] sm:text-xs font-extrabold tracking-tight truncate">
+                        <span id="topLuckyNumDot" class="hidden w-1.5 h-1.5 rounded-full bg-rose-500 shrink-0"></span>
                         <span class="truncate">🔢 幸運數</span>
                     </button>
                     <button type="button" onclick="openPlaygroundZoneMenu(event)" data-top-tab="shrine-garden"
-                        class="journal-pill px-1.5 sm:px-2.5 py-1.5 rounded-full text-[10px] sm:text-[13px] font-extrabold tracking-tight sm:tracking-wide truncate">
+                        class="journal-pill px-1 sm:px-2 py-1 rounded-full text-[10px] sm:text-xs font-extrabold tracking-tight truncate">
                         🎮 遊樂區
                     </button>
                     <button type="button" onclick="closeBottomMoreMenu(); switchTab('forum');" data-top-tab="forum"
-                        class="journal-pill px-1.5 sm:px-2.5 py-1.5 rounded-full text-[10px] sm:text-[13px] font-extrabold tracking-tight sm:tracking-wide truncate">
+                        class="journal-pill px-1 sm:px-2 py-1 rounded-full text-[10px] sm:text-xs font-extrabold tracking-tight truncate">
                         📋 討論區
                     </button>
                     <button type="button" onclick="closeBottomMoreMenu(); switchTab('wishes');" data-top-tab="wishes"
-                        class="journal-pill px-1.5 sm:px-2.5 py-1.5 rounded-full text-[10px] sm:text-[13px] font-extrabold tracking-tight sm:tracking-wide truncate">
+                        class="journal-pill px-1 sm:px-2 py-1 rounded-full text-[10px] sm:text-xs font-extrabold tracking-tight truncate">
                         🏮 祈願牆
                     </button>
                 </div>
@@ -95,7 +95,7 @@
     </div>
 
     <!-- 主內容區 -->
-    <main class="max-w-4xl mx-auto px-4 pt-6 relative z-10">
+    <main class="max-w-4xl mx-auto px-3 sm:px-4 pt-3 sm:pt-4 relative z-10">
 
         <!-- 警告帳號橫幅 -->
         <div id="warningAccountBanner" class="hidden mb-6 p-4 rounded-2xl bg-rose-50 border-2 border-rose-400 text-center space-y-1 shadow-sm">
@@ -104,10 +104,10 @@
         </div>
 
         <!-- ==================== 分頁 1：緣分首頁與報名（日系手帳硬邊陰影卡片風） ==================== -->
-        <section id="tab-home" class="tab-view active space-y-5">
+        <section id="tab-home" class="tab-view active space-y-3">
 
             <!-- 即時緣分動態牆（公告通知跑馬燈） -->
-            <div id="homeFateWallCard" class="glass-card bg-[#FFF9FB] rounded-2xl px-3.5 py-2.5 md:px-4 md:py-3 flex items-center gap-2.5 md:gap-3 overflow-hidden">
+            <div id="homeFateWallCard" class="glass-card bg-[#FFF9FB] rounded-2xl px-3 py-1.5 md:px-3.5 md:py-2 flex items-center gap-2.5 md:gap-3 overflow-hidden">
                 
                 <div id="homeFateWallMarqueeBox" class="flex-1 min-w-0">
                     <div class="flex items-center justify-between gap-2 min-w-0">
@@ -119,7 +119,7 @@
             </div>
 
             <!-- 卡片 1（奶油杏）：報名與活動排程主控制台 -->
-            <div id="homeMainConsoleCard" class="glass-card journal-card-apricot rounded-[22px] p-5 sm:p-6 text-center space-y-4 relative overflow-hidden">
+            <div id="homeMainConsoleCard" class="glass-card journal-card-apricot rounded-[18px] p-3.5 sm:p-4 text-center space-y-2.5 relative overflow-hidden">
                 <div class="flex flex-wrap items-center justify-center sm:justify-start gap-1.5 text-left">
                     <div class="flex flex-wrap gap-1.5">
                         <span class="journal-tag"># 七日紅線</span>
@@ -129,7 +129,7 @@
                 </div>
 
                 <div class="space-y-1.5">
-                    <h2 class="text-xl sm:text-2xl font-black font-serif-jp text-[#5A2434] tracking-wide">
+                    <h2 class="text-lg sm:text-xl font-black font-serif-jp text-[#5A2434] tracking-wide">
                         月老牽線・當期報名出發
                     </h2>
                     <p class="text-xs sm:text-sm font-semibold text-[#854B5D]">
@@ -137,17 +137,17 @@
                     </p>
                 </div>
 
-                <div class="inline-block px-5 py-2.5 rounded-2xl bg-white border-2 border-[#5A2434] shadow-[3px_3px_0_#5A2434]">
+                <div class="inline-block px-4 py-1.5 rounded-xl bg-white border-2 border-[#5A2434] shadow-[3px_3px_0_#5A2434]">
                     <p class="text-[11px] font-bold text-[#854B5D] mb-0.5">距離下一次月老牽線開獎還有</p>
                     <div id="nextMatchCountdown" class="text-base sm:text-lg md:text-xl font-black font-serif-jp text-[#C84B6E] tracking-wider">
                         計算中...
                     </div>
                 </div>
 
-                <div id="registrationAlertBox" class="max-w-lg mx-auto p-3.5 rounded-2xl bg-white/95 border-[1.5px] border-[#5A2434] text-xs text-[#5A2434] font-medium leading-relaxed"></div>
+                <div id="registrationAlertBox" class="max-w-lg mx-auto p-2.5 rounded-xl bg-white/95 border-[1.5px] border-[#5A2434] text-xs text-[#5A2434] font-medium leading-relaxed"></div>
 
                 <div class="pt-0.5 flex justify-center">
-                    <button id="mainApplyBtn" type="button" onclick="handleApplyClick()" class="btn-sakura px-7 py-3 rounded-full font-black text-xs sm:text-sm tracking-wider inline-flex items-center gap-2">
+                    <button id="mainApplyBtn" type="button" onclick="handleApplyClick()" class="btn-sakura px-6 py-2 rounded-full font-black text-xs sm:text-sm tracking-wider inline-flex items-center gap-2">
                         <span>🌸 我要報名參加配對</span>
                         <span>→</span>
                     </button>
@@ -162,7 +162,7 @@
             </div>
 
             <!-- 卡片 2（薄荷綠）：前台「紅線企劃・人數統計」 -->
-            <div id="homeStatsCard" class="glass-card journal-card-mint rounded-[22px] p-4 sm:p-5 space-y-3">
+            <div id="homeStatsCard" class="glass-card journal-card-mint rounded-[18px] p-3 sm:p-4 space-y-2">
                 <div class="flex flex-wrap items-center justify-between gap-2 border-b-[1.5px] border-[#5A2434]/20 pb-2.5">
                     <div class="min-w-0">
                         <h3 class="text-base sm:text-lg font-black font-serif-jp text-[#5A2434] flex flex-wrap items-center gap-2">
@@ -330,7 +330,7 @@
             </div>
 
             <!-- 卡片 3（晴空藍）：🌸 每日緣分小互動（🌱 御花園 / 💘 每日題目 / 🎋 每日詩籤） -->
-            <div id="homeDailyInteractiveGrid" class="glass-card journal-card-sky rounded-[22px] p-4 sm:p-5 flex flex-col justify-between space-y-3 relative overflow-hidden">
+            <div id="homeDailyInteractiveGrid" class="glass-card journal-card-sky rounded-[18px] p-3 sm:p-4 flex flex-col justify-between space-y-2 relative overflow-hidden">
                 <div class="flex items-center justify-between gap-2 border-b-[1.5px] border-[#5A2434]/20 pb-2.5">
                     <div class="inline-flex items-center gap-1.5 shrink-0 flex-wrap" role="group" aria-label="切換每日互動功能">
                         <button type="button" id="dailySwitchBtn_garden" onclick="switchHomeDailyInteractiveMode('garden')"
@@ -396,7 +396,7 @@
             </div>
 
             <!-- 卡片 4（薰衣草紫）：原創暖心語錄與紅線小約定 -->
-            <div class="glass-card journal-card-lavender rounded-[22px] p-5 sm:p-7 space-y-5">
+            <div class="glass-card journal-card-lavender rounded-[18px] p-3.5 sm:p-5 space-y-3">
                 <div class="space-y-2.5">
                     <div class="flex flex-wrap items-center justify-between gap-2">
                         <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white border-[1.5px] border-[#5A2434] text-xs font-black text-[#5A2434]">
@@ -424,22 +424,22 @@
                     </div>
 
                     <div class="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs md:text-sm text-[#5A2434]">
-                        <div class="p-4 rounded-2xl bg-white border-[1.5px] border-[#5A2434] shadow-[3px_3px_0_#5A2434] flex items-start gap-3">
+                        <div class="p-3 rounded-xl bg-white border-[1.5px] border-[#5A2434] shadow-[3px_3px_0_#5A2434] flex items-start gap-3">
                             <span class="w-6 h-6 rounded-full bg-[#FFEAF0] border-[1.5px] border-[#5A2434] text-[#5A2434] font-black text-xs flex items-center justify-center shrink-0 mt-0.5">1</span>
                             <p class="leading-relaxed"><strong class="text-[#5A2434]">一人一封紅線：</strong>請由本人真誠填寫資料，若重複註冊或填寫異常資訊，系統將列入警告帳號並取消配對資格。</p>
                         </div>
 
-                        <div class="p-4 rounded-2xl bg-white border-[1.5px] border-[#5A2434] shadow-[3px_3px_0_#5A2434] flex items-start gap-3">
+                        <div class="p-3 rounded-xl bg-white border-[1.5px] border-[#5A2434] shadow-[3px_3px_0_#5A2434] flex items-start gap-3">
                             <span class="w-6 h-6 rounded-full bg-[#FFF0EB] border-[1.5px] border-[#5A2434] text-[#5A2434] font-black text-xs flex items-center justify-center shrink-0 mt-0.5">2</span>
                             <p class="leading-relaxed"><strong class="text-[#5A2434]">七日限定的溫柔：</strong>每一次牽線都是難得的相遇，請帶著尊重與禮貌開啟第一句破冰對話。</p>
                         </div>
 
-                        <div class="p-4 rounded-2xl bg-white border-[1.5px] border-[#5A2434] shadow-[3px_3px_0_#5A2434] flex items-start gap-3">
+                        <div class="p-3 rounded-xl bg-white border-[1.5px] border-[#5A2434] shadow-[3px_3px_0_#5A2434] flex items-start gap-3">
                             <span class="w-6 h-6 rounded-full bg-[#FCE7F3] border-[1.5px] border-[#5A2434] text-[#5A2434] font-black text-xs flex items-center justify-center shrink-0 mt-0.5">3</span>
                             <p class="leading-relaxed"><strong class="text-[#5A2434]">守護彼此的安全：</strong>若決定從線上走到線下見面，請務必約在明亮人多的公共場所，並讓親友知道行程。</p>
                         </div>
 
-                        <div class="p-4 rounded-2xl bg-white border-[1.5px] border-[#5A2434] shadow-[3px_3px_0_#5A2434] flex items-start gap-3">
+                        <div class="p-3 rounded-xl bg-white border-[1.5px] border-[#5A2434] shadow-[3px_3px_0_#5A2434] flex items-start gap-3">
                             <span class="w-6 h-6 rounded-full bg-[#FFE8F2] border-[1.5px] border-[#5A2434] text-[#5A2434] font-black text-xs flex items-center justify-center shrink-0 mt-0.5">4</span>
                             <p class="leading-relaxed"><strong class="text-[#5A2434]">把步調交給時間：</strong>七天後無論選擇繼續同行或各自祝福，每一次真誠交流都是更認識自己的過程。</p>
                         </div>
@@ -492,7 +492,7 @@
                 </aside>
 
                 <!-- 右欄：LINE 對話視窗與可折疊對方檔案抽屜 -->
-                <div id="activeChatWorkspace" class="hidden lg:col-span-8 flex flex-col bg-[#FFF7F9] h-[540px] sm:h-[630px] max-w-full overflow-x-hidden">
+                <div id="activeChatWorkspace" class="hidden lg:col-span-8 flex flex-col bg-[#FFF7F9] h-[calc(100dvh-146px)] min-h-[400px] max-h-[520px] lg:h-[620px] lg:max-h-none max-w-full overflow-x-hidden">
                     <!-- LINE 聊天室頂部導覽列 -->
                     <div class="px-3.5 py-2.5 bg-white border-b-2 border-[#5A2434] flex items-center justify-between gap-2 shrink-0">
                         <div class="flex items-center gap-2 min-w-0">
@@ -805,27 +805,27 @@
         </div>
     </div>
 
-    <!-- 底部導航列（4 欄：首頁 / 討論區 / 好友清單 / 功能列表） -->
-    <nav class="fixed bottom-0 inset-x-0 z-30 glass-header border-t border-pink-200/80 px-2 sm:px-4 py-2">
-        <div class="max-w-lg mx-auto grid grid-cols-4 gap-1.5 sm:gap-2">
+    <!-- 底部導航列（精簡緊湊版：首頁 / 討論區 / 好友清單 / 功能列表） -->
+    <nav class="fixed bottom-0 inset-x-0 z-30 glass-header border-t border-pink-200/80 px-2 sm:px-4 py-1">
+        <div class="max-w-lg mx-auto grid grid-cols-4 gap-1 sm:gap-1.5">
             <button type="button" onclick="closeBottomMoreMenu(); switchTab('home');" data-tab-btn="home" class="nav-btn active">
-                <span class="text-lg">🌸</span>
-                <span class="text-xs font-medium leading-tight mt-0.5">首頁</span>
+                <span class="text-base leading-none">🌸</span>
+                <span class="text-[11px] font-bold leading-tight mt-0.5">首頁</span>
             </button>
             <button type="button" onclick="closeBottomMoreMenu(); switchTab('forum');" data-tab-btn="forum" class="nav-btn relative">
-                <span class="text-lg">📋</span>
-                <span class="text-xs font-medium leading-tight mt-0.5">討論區</span>
-                <span id="navForumDot" class="hidden absolute top-1.5 right-4 sm:right-8 w-2 h-2 rounded-full bg-rose-500"></span>
+                <span class="text-base leading-none">📋</span>
+                <span class="text-[11px] font-bold leading-tight mt-0.5">討論區</span>
+                <span id="navForumDot" class="hidden absolute top-1 right-4 sm:right-8 w-2 h-2 rounded-full bg-rose-500"></span>
             </button>
             <button type="button" onclick="closeBottomMoreMenu(); switchTab('friends');" data-tab-btn="friends" class="nav-btn relative">
-                <span class="text-lg">💌</span>
-                <span class="text-xs font-medium leading-tight mt-0.5">好友清單</span>
-                <span id="navFriendDot" class="hidden absolute top-1.5 right-4 sm:right-8 w-2 h-2 rounded-full bg-rose-500"></span>
+                <span class="text-base leading-none">💌</span>
+                <span class="text-[11px] font-bold leading-tight mt-0.5">好友清單</span>
+                <span id="navFriendDot" class="hidden absolute top-1 right-4 sm:right-8 w-2 h-2 rounded-full bg-rose-500"></span>
             </button>
             <button type="button" id="bottomMoreMenuBtn" onclick="toggleBottomMoreMenu()" data-tab-btn="more" class="nav-btn relative" aria-expanded="false">
-                <span class="text-lg">✨</span>
-                <span class="text-xs font-medium leading-tight mt-0.5">功能列表</span>
-                <span id="navMoreDot" class="hidden absolute top-1.5 right-4 sm:right-8 w-2 h-2 rounded-full bg-rose-500"></span>
+                <span class="text-base leading-none">✨</span>
+                <span class="text-[11px] font-bold leading-tight mt-0.5">功能列表</span>
+                <span id="navMoreDot" class="hidden absolute top-1 right-4 sm:right-8 w-2 h-2 rounded-full bg-rose-500"></span>
             </button>
         </div>
     </nav>
@@ -1620,13 +1620,14 @@
                 if (box) {
                     box.scrollTop = box.scrollHeight;
                 }
-                const formEl = document.getElementById('chatSendForm');
-                if (formEl && window.innerWidth < 1024) {
-                    formEl.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+                const inputEl = document.getElementById('chatInput');
+                if (inputEl && window.innerWidth < 1024) {
+                    inputEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
                 }
             };
             requestAnimationFrame(keepChatAligned);
-            setTimeout(keepChatAligned, 280);
+            setTimeout(keepChatAligned, 260);
+            setTimeout(keepChatAligned, 480);
         }
         window.handleChatInputMobileFocus = handleChatInputMobileFocus;
 function scrollForumCategoryBar(deltaX) {
