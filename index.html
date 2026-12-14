@@ -561,21 +561,27 @@
                         <button type="button" onclick="cancelChatReplyQuote()" title="取消回覆" class="w-6 h-6 rounded-full bg-[#FFEAF0] border border-[#5A2434] text-[#5A2434] flex items-center justify-center text-xs font-black shrink-0">✕</button>
                     </div>
 
-                    <!-- LINE 底部緊湊單行輸入工具列 -->
-                    <form id="chatSendForm" onclick="handleLockedChatClick()" class="p-2.5 bg-white border-t-2 border-[#5A2434] flex items-center gap-1.5 sm:gap-2 shrink-0">
-                        <button type="button" id="randomTopicBtn" onclick="openRandomTopicModal()" title="選擇互動題目（冷卻 5 秒）"
-                            class="w-9 h-9 rounded-full bg-[#FFEAF0] border-[1.5px] border-[#5A2434] text-[#5A2434] hover:bg-[#FCE7F3] disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center text-sm font-black shrink-0 transition">
-                            🎲
-                        </button>
-                        <button type="button" id="chatImageBtn" onclick="triggerChatImageUpload()" title="傳送圖片（每 2 秒限 1 張）"
-                            class="w-9 h-9 rounded-full bg-[#FFEAF0] border-[1.5px] border-[#5A2434] text-[#5A2434] hover:bg-[#FCE7F3] disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center text-sm font-black shrink-0 transition">
-                            📷
-                        </button>
-                        <input type="file" id="chatImageInput" accept="image/*" class="hidden" onchange="handleChatImageSelected(this)">
-                        <input type="text" id="chatInput" class="flex-1 min-w-0 px-3.5 py-2 rounded-full bg-[#FFF7F9] border-[1.5px] border-[#5A2434] text-xs sm:text-sm text-[#5A2434] placeholder-[#854B5D]/70 focus:outline-none focus:bg-white transition" placeholder="輸入訊息..." required>
-                        <button type="submit" id="chatSendBtn" class="btn-sakura px-4 py-2 rounded-full text-xs sm:text-sm font-black shrink-0 whitespace-nowrap">
-                            傳送 ➤
-                        </button>
+                    <!-- LINE 底部輸入區（輸入框獨立一行＋下方功能與傳送按鈕列） -->
+                    <form id="chatSendForm" onclick="handleLockedChatClick()" class="p-2.5 bg-white border-t-2 border-[#5A2434] flex flex-col gap-2 shrink-0">
+                        <input type="text" id="chatInput" class="w-full min-w-0 px-3.5 py-2 rounded-full bg-[#FFF7F9] border-[1.5px] border-[#5A2434] text-xs sm:text-sm text-[#5A2434] placeholder-[#854B5D]/70 focus:outline-none focus:bg-white transition" placeholder="寫下想對他說的話..." required>
+                        <div class="flex items-center justify-between gap-2">
+                            <div class="flex items-center gap-1.5">
+                                <button type="button" id="randomTopicBtn" onclick="openRandomTopicModal()" title="選擇互動題目（冷卻 5 秒）"
+                                    class="px-3 py-1.5 rounded-full bg-[#FFEAF0] border-[1.5px] border-[#5A2434] text-[#5A2434] hover:bg-[#FCE7F3] disabled:opacity-50 disabled:cursor-not-allowed inline-flex items-center gap-1 text-xs font-black shrink-0 transition">
+                                    <span>🎲</span>
+                                    <span>互動</span>
+                                </button>
+                                <button type="button" id="chatImageBtn" onclick="triggerChatImageUpload()" title="傳送圖片（每 2 秒限 1 張）"
+                                    class="px-3 py-1.5 rounded-full bg-[#FFEAF0] border-[1.5px] border-[#5A2434] text-[#5A2434] hover:bg-[#FCE7F3] disabled:opacity-50 disabled:cursor-not-allowed inline-flex items-center gap-1 text-xs font-black shrink-0 transition">
+                                    <span>📷</span>
+                                    <span>圖片</span>
+                                </button>
+                                <input type="file" id="chatImageInput" accept="image/*" class="hidden" onchange="handleChatImageSelected(this)">
+                            </div>
+                            <button type="submit" id="chatSendBtn" class="btn-sakura px-5 py-1.5 rounded-full text-xs sm:text-sm font-black shrink-0 whitespace-nowrap">
+                                傳送 ➤
+                            </button>
+                        </div>
                     </form>
                 </div>
             </div>
