@@ -310,16 +310,21 @@ function rsBuildFriendRosterWithGlobalRanks(ctx) {
     const friends = rsGetFriendsList();
     const friendIdSet = new Set(friends.map(f => String(f.id || '').trim()).filter(Boolean));
 
-    // 固定取出全服前 3 名茶屋（第 1～3 名置頂於最前方，開放直接互動）
-    const topThreeRaw = allRanked
-        .filter(item => item && String(item.id || '').trim())
-        .slice(0, 3);
+    // 固定置頂：雙人第 1 名 ＋ 單人第 1 名 ＋ 單人第 2 名（開放直接互動）
+    const isCoopRankItem = (it) => Boolean(it && (it.isCoopShop || String(it.id || '').trim().startsWith('coop__')));
+    const topCoopOneRaw = allRanked.filter(it => it && String(it.id || '').trim() && isCoopRankItem(it)).slice(0, 1);
+    const topSoloTwoRaw = allRanked.filter(it => it && String(it.id || '').trim() && !isCoopRankItem(it)).slice(0, 2);
+    const topThreeRaw = [
+        ...topCoopOneRaw.map(it => ({ ...it, _pinnedCat: 'coop', _catRank: 1 })),
+        ...topSoloTwoRaw.map((it, i) => ({ ...it, _pinnedCat: 'solo', _catRank: i + 1 }))
+    ];
     const pinnedTopThreeIds = new Set(topThreeRaw.map(item => String(item.id || '').trim()));
     const isSelfInTopThree = Boolean(selfIdStr && pinnedTopThreeIds.has(selfIdStr));
     const topThreeEntries = topThreeRaw.map((item, idx) => {
         const tid = String(item.id || '').trim();
         const rNum = Number(item.rank) > 0 ? Number(item.rank) : (idx + 1);
         const isMe = Boolean(selfIdStr && tid === selfIdStr);
+        const isCoopIt = isCoopRankItem(item);
         return {
             id: tid,
             nickname: isMe ? selfNick : String(item.shopName || item.nickname || `全服第${rNum}名茶屋`),
@@ -327,9 +332,11 @@ function rsBuildFriendRosterWithGlobalRanks(ctx) {
             lv: isMe ? selfLv : Math.max(1, Math.floor(Number(item.lv || rsGetStageInfoByExp(Number(item.exp || 0)).lv || 1))),
             popularity: isMe ? selfEntry.popularity : Number(item.popularity || 100),
             rank: rNum,
+            pinnedCategory: item._pinnedCat || (isCoopIt ? 'coop' : 'solo'),
+            categoryRank: Number(item._catRank || 1),
             isSelf: isMe,
             isFriend: !isMe && friendIdSet.has(tid),
-            isCoopShop: Boolean(item.isCoopShop || tid.startsWith('coop__')),
+            isCoopShop: isCoopIt,
             pairNames: String(item.pairNames || (item.member1Name && item.member2Name ? `${item.member1Name}×${item.member2Name}` : '')).trim(),
             isTopThree: true,
             isTopOneShowcase: false
@@ -356,7 +363,7 @@ function rsBuildFriendRosterWithGlobalRanks(ctx) {
             };
         });
 
-    // 將好友或本人參與的獨立雙人店也加入名冊卡片（排除已置頂的前 3 名）
+    // 將好友或本人參與的獨立雙人店也加入名冊卡片（排除已置頂的雙人第1名）
     const coopRosterEntries = allRanked
         .filter(item => item && item.isCoopShop && (item.isMyCoop || item.isFriend) && !pinnedTopThreeIds.has(String(item.id || '').trim()))
         .map(item => ({

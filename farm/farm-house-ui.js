@@ -741,19 +741,17 @@ function renderRestaurantStreetsMainStage() {
                             ${visibleRosterSlice.map((item, idx) => {
                                 if (item.isSelf) {
                                     const rNumSelf = item.rank != null ? Number(item.rank) : null;
-                                    const myRankText = rNumSelf === 1
-                                        ? '👑 第1名・本人'
-                                        : (rNumSelf === 2
-                                            ? '🥈 第2名・本人'
-                                            : (rNumSelf === 3
-                                                ? '🥉 第3名・本人'
-                                                : (rNumSelf != null ? `本人・#${rNumSelf}` : '本人')));
-                                    const myBadgeCls = rNumSelf === 1
-                                        ? 'bg-gradient-to-r from-[#D97706] to-[#B45309]'
-                                        : (rNumSelf === 2
-                                            ? 'bg-gradient-to-r from-[#64748B] to-[#475569]'
-                                            : (rNumSelf === 3 ? 'bg-gradient-to-r from-[#B45309] to-[#92400E]' : 'bg-[#D94E4F]'));
-                                    const myCardBg = (rNumSelf != null && rNumSelf >= 1 && rNumSelf <= 3)
+                                    const isPinnedSoloSelf = Boolean(item.isTopThree && item.pinnedCategory === 'solo');
+                                    const catRankSelf = Number(item.categoryRank || 0);
+                                    const myRankText = isPinnedSoloSelf
+                                        ? (catRankSelf === 1 ? '👑 單人第1名・本人' : '🥈 單人第2名・本人')
+                                        : (rNumSelf != null ? `本人・#${rNumSelf}` : '本人');
+                                    const myBadgeCls = isPinnedSoloSelf
+                                        ? (catRankSelf === 1
+                                            ? 'bg-gradient-to-r from-[#D97706] to-[#B45309]'
+                                            : 'bg-gradient-to-r from-[#64748B] to-[#475569]')
+                                        : 'bg-[#D94E4F]';
+                                    const myCardBg = isPinnedSoloSelf
                                         ? 'bg-gradient-to-b from-[#FFFBEB] to-[#FEF3C7] border-[#D97706]'
                                         : '';
                                     return `
@@ -768,20 +766,26 @@ function renderRestaurantStreetsMainStage() {
                                         </button>
                                     `;
                                 }
-                                const isTopThree = Boolean(item.isTopThree || (item.rank != null && Number(item.rank) >= 1 && Number(item.rank) <= 3));
+                                const isTopThree = Boolean(item.isTopThree);
                                 const rankNum = item.rank != null ? Number(item.rank) : null;
-                                const rankLabel = rankNum === 1
-                                    ? '👑 第1名'
-                                    : (rankNum === 2
-                                        ? '🥈 第2名'
-                                        : (rankNum === 3 ? '🥉 第3名' : (rankNum == null ? '統計中' : `#${rankNum}`)));
-                                const badgeCls = rankNum === 1
-                                    ? 'bg-gradient-to-r from-[#D97706] to-[#B45309]'
-                                    : (rankNum === 2
-                                        ? 'bg-gradient-to-r from-[#64748B] to-[#475569]'
-                                        : (rankNum === 3 ? 'bg-gradient-to-r from-[#B45309] to-[#92400E]' : 'bg-[#6E4E47]'));
+                                const pinnedCat = String(item.pinnedCategory || '');
+                                const catRank = Number(item.categoryRank || 0);
+                                const rankLabel = isTopThree
+                                    ? (pinnedCat === 'coop'
+                                        ? '💞 雙人第1名'
+                                        : (catRank === 1 ? '👑 單人第1名' : '🥈 單人第2名'))
+                                    : (rankNum == null ? '統計中' : `#${rankNum}`);
+                                const badgeCls = isTopThree
+                                    ? (pinnedCat === 'coop'
+                                        ? 'bg-gradient-to-r from-[#D94E4F] to-[#B91C1C]'
+                                        : (catRank === 1
+                                            ? 'bg-gradient-to-r from-[#D97706] to-[#B45309]'
+                                            : 'bg-gradient-to-r from-[#64748B] to-[#475569]'))
+                                    : 'bg-[#6E4E47]';
                                 const cardHighlightCls = isTopThree
-                                    ? 'bg-gradient-to-b from-[#FFFBEB] to-[#FEF3C7] border-[#D97706]'
+                                    ? (pinnedCat === 'coop'
+                                        ? 'bg-gradient-to-b from-[#FFF5F5] to-[#FFE4E6] border-[#E88A93]'
+                                        : 'bg-gradient-to-b from-[#FFFBEB] to-[#FEF3C7] border-[#D97706]')
                                     : '';
                                 const emaAvatarPool = [
                                     `${rsGetAssetSrc('customer_kimono.png')}`,
