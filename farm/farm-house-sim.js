@@ -1,0 +1,2965 @@
+// ==================== 🍳 神社茶屋經營模擬與動態演出引擎 (farm-house-sim.js) ====================
+// ==================== 🍳 Restaurant City 真實餐廳經營模擬引擎 ====================
+
+const RS_DISH_TAGS = {
+    roll_cake: { tags: ['甜點', '流行', '下午茶'], impulseAppeal: 0.85, shelfLifeHrs: 12 },
+    wagyu_steak: { tags: ['飽足', '高單價', '招牌'], impulseAppeal: 0.45, shelfLifeHrs: 8 },
+    truffle_pasta: { tags: ['飽足', '流行', '約會'], impulseAppeal: 0.60, shelfLifeHrs: 8 },
+    rose_latte: { tags: ['分享', '熱食', '夜宵'], impulseAppeal: 0.72, shelfLifeHrs: 10 },
+    matcha_parfait: { tags: ['甜點', '下午茶', '約會'], impulseAppeal: 0.82, shelfLifeHrs: 10 },
+    sukiyaki_pot: { tags: ['飽足', '高單價', '熱食'], impulseAppeal: 0.55, shelfLifeHrs: 8 },
+    salmon_don: { tags: ['招牌', '高單價', '約會'], impulseAppeal: 0.65, shelfLifeHrs: 8 },
+    sakura_wagashi_set: { tags: ['甜點', '招牌', '流行'], impulseAppeal: 0.90, shelfLifeHrs: 12 }
+};
+
+const RS_CROWD_GUEST_PROFILES = [
+    {
+        id: 'customer_student',
+        archetype: 'student',
+        label: '學生族',
+        name: '見習書生・若葉',
+        sprite: `${rsGetAssetSrc('customer_student.png')}`,
+        minStage: 1,
+        priceAlpha: 1.65,
+        comfortMarkupPct: 45,
+        maxMarkupPct: 65,
+        patienceBase: 30,
+        preferredTags: ['甜點', '流行', '夜宵']
+    },
+    {
+        id: 'customer_casual',
+        archetype: 'casual',
+        label: '街坊客',
+        name: '參道鄰居・阿澈',
+        sprite: `${rsGetAssetSrc('customer_casual.png')}`,
+        minStage: 1,
+        priceAlpha: 1.25,
+        comfortMarkupPct: 55,
+        maxMarkupPct: 90,
+        patienceBase: 28,
+        preferredTags: ['甜點', '分享', '下午茶']
+    },
+    {
+        id: 'customer_kimono',
+        archetype: 'housewife',
+        label: '採買主婦',
+        name: '和服少女・小葵',
+        sprite: `${rsGetAssetSrc('customer_kimono.png')}`,
+        minStage: 1,
+        priceAlpha: 1.45,
+        comfortMarkupPct: 50,
+        maxMarkupPct: 80,
+        patienceBase: 32,
+        preferredTags: ['分享', '下午茶', '招牌']
+    },
+    {
+        id: 'customer_business',
+        archetype: 'business',
+        label: '上班族',
+        name: '趕路商旅・蒼真',
+        sprite: `${rsGetAssetSrc('customer_business.png')}`,
+        minStage: 1,
+        priceAlpha: 0.65,
+        comfortMarkupPct: 85,
+        maxMarkupPct: 145,
+        patienceBase: 24,
+        preferredTags: ['飽足', '高單價', '招牌']
+    },
+    {
+        id: 'customer_elderly',
+        archetype: 'elderly',
+        label: '銀髮長者',
+        name: '品茶長者・梅子',
+        sprite: `${rsGetAssetSrc('customer_elderly.png')}`,
+        minStage: 2,
+        priceAlpha: 1.35,
+        comfortMarkupPct: 55,
+        maxMarkupPct: 85,
+        patienceBase: 35,
+        preferredTags: ['下午茶', '熱食', '甜點']
+    }
+];
+
+const rsRestaurantSim = {
+    animId: 0,
+    lastTs: 0,
+    hydratedFromSave: false,
+    paused: false,
+    simSpeed: 1,
+    dayNumber: 1,
+    clockMinutes: 8 * 60,
+    shiftName: '早班 (08:00-16:00)',
+    cleanliness: 96,
+    securityLevel: 1,
+    promoDishId: 'roll_cake',
+    priceMultiplier: {
+        roll_cake: 1.0,
+        wagyu_steak: 1.0,
+        truffle_pasta: 1.0,
+        rose_latte: 1.0
+    },
+    stock: {
+        roll_cake: 16,
+        wagyu_steak: 12,
+        truffle_pasta: 12,
+        rose_latte: 12
+    },
+    shifts: {
+        morning: { label: '早班侍應 (08-16)', unlockLv: 5, hired: false, active: true, wage: 35, speedMult: 1.15, charm: 3 },
+        evening: { label: '晚班侍應 (16-24)', unlockLv: 5, hired: false, active: true, wage: 48, speedMult: 1.10, charm: 4 },
+        night: { label: '大夜店員 (24-08)', unlockLv: 8, hired: false, active: false, wage: 60, speedMult: 1.0, charm: 2 }
+    },
+    activeEvent: null,
+    eventCooldown: 26,
+    rivalStatus: {
+        name: '黑心連鎖超商',
+        priceWarActive: false,
+        priceWarTimer: 0,
+        flyerBoostTimer: 0
+    },
+    dailyStats: {
+        revenue: 0,
+        cogs: 0,
+        wages: 0,
+        rent: 45,
+        spoilageLoss: 0,
+        theftLoss: 0,
+        servedCount: 0,
+        impulseCount: 0,
+        complaints: {
+            outOfStock: 0,
+            tooExpensive: 0,
+            impatient: 0,
+            dirtyOrEvent: 0
+        },
+        salesByDish: {
+            roll_cake: 0,
+            wagyu_steak: 0,
+            truffle_pasta: 0,
+            rose_latte: 0
+        }
+    },
+    lastDailyReport: null,
+    settledDayNumber: 0,
+    showDailyReportModal: false,
+    narrowAisleCount: 0,
+    // 1. 神秘美食評論家（VIP 巡店：每日隨機排定 1~2 次，08:30~22:30，單次 1 位且間隔至少 60 分鐘）
+    criticScheduleDay: 0,
+    criticScheduleMinutes: [],
+    criticSpawnedCountToday: 0,
+    lastCriticSpawnDay: 0,
+    lastCriticSpawnMinute: -999,
+    criticPassedToday: false,
+    starPlaqueActive: false,
+    starPlaqueExpiresDay: 0,
+    starPlaqueExpiresMinute: 0,
+    // 2. 尖峰團客／預約包場（每 2~3 天中午或晚餐出現 3~4 人同點同餐）
+    tourGroupSpawnedDay: 0,
+    tourGroupTargetMinute: 0,
+    tourGroupNextDay: 2,
+    tourGroups: {},
+    // 3. 貓咪／招財狸貓店長巡店
+    mascotPet: null,
+    mascotCooldown: 24,
+    // 4. 拜訪別人家購買員工食物面板展開狀態
+    visitBuyMealOpen: false,
+    spawnCooldown: 1.5,
+    zeroGuestDurationSec: 0,
+    zeroGuestReason: '',
+    lastNoGuestHint: '',
+    pendingTipsCoins: 0,
+    servedTodayCount: 0,
+    dirtyPlatesCount: 0,
+    liveCustomerCount: 0,
+    unlockedChefs: 1,
+    unlockedWaiters: 1,
+    chefs: [
+        { slot: 1, name: '主廚1號', gx: 2.2, gy: 0.65, targetGx: 2.2, targetGy: 0.65, energy: 100, exhausted: false, state: 'idle', activeOrderId: null, targetPassGx: 4.5, targetPassGy: 1.0, cookTimer: 0, cookTotal: 10.0, carryingDishIcon: '', carryingDishSprite: '', statusBubble: '待命中' },
+        { slot: 2, name: '主廚2號', gx: 3.6, gy: 0.65, targetGx: 3.6, targetGy: 0.65, energy: 100, exhausted: false, state: 'idle', activeOrderId: null, targetPassGx: 4.5, targetPassGy: 1.0, cookTimer: 0, cookTotal: 10.0, carryingDishIcon: '', carryingDishSprite: '', statusBubble: '待命中' },
+        { slot: 3, name: '主廚3號', gx: 5.0, gy: 0.65, targetGx: 5.0, targetGy: 0.65, energy: 100, exhausted: false, state: 'idle', activeOrderId: null, targetPassGx: 4.5, targetPassGy: 1.0, cookTimer: 0, cookTotal: 10.0, carryingDishIcon: '', carryingDishSprite: '', statusBubble: '待命中' },
+        { slot: 4, name: '主廚4號', gx: 6.4, gy: 0.65, targetGx: 6.4, targetGy: 0.65, energy: 100, exhausted: false, state: 'idle', activeOrderId: null, targetPassGx: 4.5, targetPassGy: 1.0, cookTimer: 0, cookTotal: 10.0, carryingDishIcon: '', carryingDishSprite: '', statusBubble: '待命中' },
+        { slot: 5, name: '主廚5號', gx: 7.8, gy: 0.65, targetGx: 7.8, targetGy: 0.65, energy: 100, exhausted: false, state: 'idle', activeOrderId: null, targetPassGx: 4.5, targetPassGy: 1.0, cookTimer: 0, cookTotal: 10.0, carryingDishIcon: '', carryingDishSprite: '', statusBubble: '待命中' }
+    ],
+    waiters: [
+        { slot: 1, name: '接待1號', gx: 4.5, gy: RS_PASS_ROW + 1.45, targetGx: 4.5, targetGy: RS_PASS_ROW + 1.45, energy: 100, exhausted: false, state: 'idle', activeOrderId: null, activeSeatKey: '', workTimer: 0, carryingDishIcon: '', carryingDishSprite: '', statusBubble: '' },
+        { slot: 2, name: '接待2號', gx: 5.2, gy: RS_PASS_ROW + 1.45, targetGx: 5.2, targetGy: RS_PASS_ROW + 1.45, energy: 100, exhausted: false, state: 'idle', activeOrderId: null, activeSeatKey: '', workTimer: 0, carryingDishIcon: '', carryingDishSprite: '', statusBubble: '' },
+        { slot: 3, name: '接待3號', gx: 5.9, gy: RS_PASS_ROW + 1.45, targetGx: 5.9, targetGy: RS_PASS_ROW + 1.45, energy: 100, exhausted: false, state: 'idle', activeOrderId: null, activeSeatKey: '', workTimer: 0, carryingDishIcon: '', carryingDishSprite: '', statusBubble: '' },
+        { slot: 4, name: '接待4號', gx: 6.6, gy: RS_PASS_ROW + 1.45, targetGx: 6.6, targetGy: RS_PASS_ROW + 1.45, energy: 100, exhausted: false, state: 'idle', activeOrderId: null, activeSeatKey: '', workTimer: 0, carryingDishIcon: '', carryingDishSprite: '', statusBubble: '' },
+        { slot: 5, name: '接待5號', gx: 7.3, gy: RS_PASS_ROW + 1.45, targetGx: 7.3, targetGy: RS_PASS_ROW + 1.45, energy: 100, exhausted: false, state: 'idle', activeOrderId: null, activeSeatKey: '', workTimer: 0, carryingDishIcon: '', carryingDishSprite: '', statusBubble: '' }
+    ],
+    chef: {
+        gx: 2.2,
+        gy: 0.65,
+        targetGx: 2.2,
+        targetGy: 0.65,
+        energy: 100,
+        exhausted: false,
+        state: 'idle',
+        activeOrderId: null,
+        cookTimer: 0,
+        cookTotal: 10.0,
+        carryingDishIcon: '',
+        statusBubble: '待命中'
+    },
+    waiter: {
+        gx: 4.5,
+        gy: RS_PASS_ROW + 1.45,
+        targetGx: 4.5,
+        targetGy: RS_PASS_ROW + 1.45,
+        energy: 100,
+        exhausted: false,
+        state: 'idle',
+        activeOrderId: null,
+        activeSeatKey: '',
+        workTimer: 0,
+        carryingDishIcon: '',
+        statusBubble: ''
+    },
+    orders: [],
+    seatRegistry: new Map(),
+    guests: [],
+    popups: [],
+    nextEntityId: 1
+};
+
+let rsHydratedOwnerKey = '';
+function rsHydrateSimFromContext(ctx) {
+    if (!ctx || !ctx.cafe) return;
+    const curOwnerKey = `${ctx.mode || 'personal'}:${ctx.ownerId || ''}:${ctx.roomId || ''}`;
+    if (rsRestaurantSim.hydratedFromSave && rsHydratedOwnerKey === curOwnerKey) return;
+    rsRestaurantSim.hydratedFromSave = true;
+    rsHydratedOwnerKey = curOwnerKey;
+
+    // 切換自家與別人家時清空動態實體與擺設選取狀態，避免跨店殘留
+    rsResetPlacementSelectionState();
+    rsRestaurantSim.guests = [];
+    rsRestaurantSim.orders = [];
+    rsRestaurantSim.seatRegistry.clear();
+    rsRestaurantSim.cleanPlates = [];
+    rsRestaurantSim.dirtyPlates = [];
+    rsRestaurantSim.passDishes = [];
+    rsRestaurantSim.activeEvent = null;
+    rsRestaurantSim.mascotPet = null;
+    rsRestaurantSim.visitBuyMealOpen = false;
+    rsRestaurantSim.visitInteractMenuOpen = false;
+    rsRestaurantSim.zeroGuestReason = '';
+    rsRestaurantSim.popups = [];
+    rsRestaurantSim.tourGroups = {};
+    rsRestaurantSim.criticPassedToday = false;
+    rsRestaurantSim.pendingTipsCoins = 0;
+    rsRestaurantSim.cleanliness = 100;
+    rsRestaurantSim.securityLevel = 1;
+    rsRestaurantSim.dayNumber = 1;
+    rsRestaurantSim.clockMinutes = 8 * 60;
+    rsRestaurantSim.promoDishId = '';
+    rsRestaurantSim.priceMultiplier = { roll_cake: 1.0, wagyu_steak: 1.0, truffle_pasta: 1.0, rose_latte: 1.0 };
+    const defaultInitStock = {};
+    RS_DISH_RECIPES.forEach(r => { defaultInitStock[r.id] = r.unlockLv === 1 ? 8 : 0; });
+    rsRestaurantSim.stock = defaultInitStock;
+    if (typeof rsSyncTopHudMetrics === 'function') rsSyncTopHudMetrics();
+    const minStaffForMode = ctx.mode === 'coop' ? 2 : 1;
+    rsRestaurantSim.unlockedChefs = Math.max(minStaffForMode, Math.min(5, Math.floor(Number(ctx.cafe.unlockedChefs ?? minStaffForMode))));
+    rsRestaurantSim.unlockedWaiters = Math.max(minStaffForMode, Math.min(5, Math.floor(Number(ctx.cafe.unlockedWaiters ?? minStaffForMode))));
+    const stPreview = (ctx.cafe.simState && typeof ctx.cafe.simState === 'object') ? ctx.cafe.simState : null;
+    const savedChefsArr = (stPreview && Array.isArray(stPreview.chefsEnergy)) ? stPreview.chefsEnergy : null;
+    const savedWaitersArr = (stPreview && Array.isArray(stPreview.waitersEnergy)) ? stPreview.waitersEnergy : null;
+    const initChefE = Math.max(0, Math.min(100, Number(ctx.cafe.chefEnergy ?? 100)));
+    const initWaiterE = Math.max(0, Math.min(100, Number(ctx.cafe.waiterEnergy ?? 100)));
+    const initStoves = rsGetKitchenStoveSlots(ctx);
+    const initPasses = rsGetPassCounterSlots(ctx);
+    const initGridW = rsGetGridSize(ctx);
+    rsRestaurantSim.chefs.forEach((c, idx) => {
+        const eVal = (savedChefsArr && typeof savedChefsArr[idx] === 'number')
+            ? Math.max(0, Math.min(100, Number(savedChefsArr[idx])))
+            : initChefE;
+        c.energy = eVal;
+        c.exhausted = c.energy <= 0;
+        c.statusBubble = '';
+        c.state = 'idle';
+        c.activeOrderId = null;
+        c.activeStoveUid = '';
+        c.assignedStoveUid = '';
+        c.carryingDishIcon = '';
+        c.carryingDishSprite = '';
+        if (initStoves.length > 0) {
+            const stSlot = initStoves[idx % initStoves.length];
+            c.assignedStoveUid = stSlot.uid;
+            const stackRank = Math.floor(idx / initStoves.length);
+            const sx = Math.max(0.45, Math.min(initGridW - 0.45, stSlot.gx + stackRank * 0.55));
+            c.gx = sx;
+            c.gy = stSlot.gy;
+            c.targetGx = sx;
+            c.targetGy = stSlot.gy;
+        }
+    });
+    rsRestaurantSim.waiters.forEach((w, idx) => {
+        const eVal = (savedWaitersArr && typeof savedWaitersArr[idx] === 'number')
+            ? Math.max(0, Math.min(100, Number(savedWaitersArr[idx])))
+            : initWaiterE;
+        w.energy = eVal;
+        w.exhausted = w.energy <= 0;
+        w.statusBubble = '';
+        w.state = 'idle';
+        w.activeOrderId = null;
+        w.activeGuestId = null;
+        w.activeSeatKey = '';
+        w.activePassUid = '';
+        w.assignedPassUid = '';
+        w.carryingDishIcon = '';
+        w.carryingDishSprite = '';
+        if (initPasses.length > 0) {
+            const psSlot = initPasses[idx % initPasses.length];
+            w.assignedPassUid = psSlot.uid;
+            const stackRank = Math.floor(idx / initPasses.length);
+            const wx = Math.max(0.45, Math.min(initGridW - 0.45, psSlot.waiterGx + stackRank * 0.55));
+            w.gx = wx;
+            w.gy = psSlot.waiterGy;
+            w.targetGx = wx;
+            w.targetGy = psSlot.waiterGy;
+        }
+    });
+    rsRestaurantSim.chef.energy = rsRestaurantSim.chefs[0].energy;
+    rsRestaurantSim.waiter.energy = rsRestaurantSim.waiters[0].energy;
+    rsRestaurantSim.chef.exhausted = rsRestaurantSim.chef.energy <= 0;
+    rsRestaurantSim.waiter.exhausted = rsRestaurantSim.waiter.energy <= 0;
+
+    const st = ctx.cafe.simState;
+    if (st && typeof st === 'object') {
+        if (st.dayNumber) rsRestaurantSim.dayNumber = Math.max(1, Math.floor(Number(st.dayNumber)));
+        if (typeof st.clockMinutes === 'number') rsRestaurantSim.clockMinutes = Number(st.clockMinutes);
+        if (typeof st.cleanliness === 'number') rsRestaurantSim.cleanliness = Math.max(20, Math.min(100, Number(st.cleanliness)));
+        if (typeof st.securityLevel === 'number') rsRestaurantSim.securityLevel = Math.max(1, Math.min(3, Number(st.securityLevel)));
+        if (st.promoDishId) rsRestaurantSim.promoDishId = String(st.promoDishId);
+        if (Number(st.schemaVer || 0) >= 3 && st.priceMultiplier && typeof st.priceMultiplier === 'object') {
+            rsRestaurantSim.priceMultiplier = { ...rsRestaurantSim.priceMultiplier, ...st.priceMultiplier };
+        } else {
+            rsRestaurantSim.priceMultiplier = { roll_cake: 1.0, wagyu_steak: 1.0, truffle_pasta: 1.0, rose_latte: 1.0 };
+        }
+        if (st.stock && typeof st.stock === 'object') {
+            rsRestaurantSim.stock = { ...rsRestaurantSim.stock, ...st.stock };
+        }
+        if (st.shifts && typeof st.shifts === 'object') {
+            Object.keys(rsRestaurantSim.shifts).forEach(k => {
+                if (st.shifts[k]) rsRestaurantSim.shifts[k] = { ...rsRestaurantSim.shifts[k], ...st.shifts[k] };
+            });
+        }
+        if (typeof st.pendingTipsCoins === 'number') {
+            rsRestaurantSim.pendingTipsCoins = Math.max(0, Math.floor(Number(st.pendingTipsCoins)));
+        }
+        if (st.lastDailyReport) {
+            rsRestaurantSim.lastDailyReport = st.lastDailyReport;
+        }
+        if (typeof st.settledDayNumber === 'number') {
+            rsRestaurantSim.settledDayNumber = Math.max(0, Math.floor(Number(st.settledDayNumber)));
+        }
+        rsRestaurantSim.starPlaqueActive = Boolean(st.starPlaqueActive);
+        if (typeof st.starPlaqueExpiresDay === 'number') {
+            rsRestaurantSim.starPlaqueExpiresDay = Math.max(0, Math.floor(Number(st.starPlaqueExpiresDay)));
+        }
+        if (typeof st.starPlaqueExpiresMinute === 'number') {
+            rsRestaurantSim.starPlaqueExpiresMinute = Math.max(0, Number(st.starPlaqueExpiresMinute));
+        }
+        if (typeof st.criticScheduleDay === 'number') {
+            rsRestaurantSim.criticScheduleDay = Math.max(0, Math.floor(Number(st.criticScheduleDay)));
+        }
+        if (Array.isArray(st.criticScheduleMinutes)) {
+            rsRestaurantSim.criticScheduleMinutes = st.criticScheduleMinutes.map(m => Math.floor(Number(m) || 0));
+        }
+        if (typeof st.criticSpawnedCountToday === 'number') {
+            rsRestaurantSim.criticSpawnedCountToday = Math.max(0, Math.floor(Number(st.criticSpawnedCountToday)));
+        }
+        if (typeof st.lastCriticSpawnDay === 'number') {
+            rsRestaurantSim.lastCriticSpawnDay = Math.max(0, Math.floor(Number(st.lastCriticSpawnDay)));
+        }
+        if (typeof st.lastCriticSpawnMinute === 'number') {
+            rsRestaurantSim.lastCriticSpawnMinute = Math.floor(Number(st.lastCriticSpawnMinute));
+        }
+        if (Array.isArray(st.chefsEnergy)) {
+            rsRestaurantSim.chefs.forEach((c, idx) => {
+                if (typeof st.chefsEnergy[idx] === 'number') {
+                    c.energy = Math.max(0, Math.min(100, Number(st.chefsEnergy[idx])));
+                    c.exhausted = c.energy <= 0;
+                }
+            });
+        }
+        if (Array.isArray(st.waitersEnergy)) {
+            rsRestaurantSim.waiters.forEach((w, idx) => {
+                if (typeof st.waitersEnergy[idx] === 'number') {
+                    w.energy = Math.max(0, Math.min(100, Number(st.waitersEnergy[idx])));
+                    w.exhausted = w.energy <= 0;
+                }
+            });
+        }
+        if (typeof st.tourGroupNextDay === 'number') {
+            rsRestaurantSim.tourGroupNextDay = Math.max(1, Math.floor(Number(st.tourGroupNextDay)));
+        }
+        if (st.dailyStats && typeof st.dailyStats === 'object') {
+            rsRestaurantSim.dailyStats = {
+                ...rsRestaurantSim.dailyStats,
+                ...st.dailyStats
+            };
+        }
+        if (typeof st.simSpeed === 'number' && st.simSpeed > 0) {
+            rsRestaurantSim.simSpeed = st.simSpeed;
+        }
+
+        // 比照農場機制：依真實離線經過時間（savedAtMs -> Date.now()）推算連續營業時鐘、星級時效、離線收益與跨日結算
+        const lastSavedMs = Number(st.savedAtMs || ctx.cafe.updatedAt || 0);
+        const nowMs = Date.now();
+        if (ctx.canEdit && lastSavedMs > 0 && nowMs > lastSavedMs + 3000) {
+            const elapsedSec = Math.min(8 * 3600, (nowMs - lastSavedMs) / 1000); // 單次離線最多連續推演 8 小時
+            const prevDay = rsRestaurantSim.dayNumber;
+            const totalNextMin = rsRestaurantSim.clockMinutes + elapsedSec * 4.0 * (rsRestaurantSim.simSpeed || 1);
+            const addedDays = Math.floor(totalNextMin / (24 * 60));
+            rsRestaurantSim.dayNumber += addedDays;
+            rsRestaurantSim.clockMinutes = totalNextMin % (24 * 60);
+
+            // 檢查星級推薦 1 小時時效是否已過期
+            if (rsRestaurantSim.starPlaqueActive) {
+                const expDay = Number(rsRestaurantSim.starPlaqueExpiresDay || 0);
+                const expMin = Number(rsRestaurantSim.starPlaqueExpiresMinute || 0);
+                if (rsRestaurantSim.dayNumber > expDay || (rsRestaurantSim.dayNumber === expDay && rsRestaurantSim.clockMinutes >= expMin)) {
+                    rsRestaurantSim.starPlaqueActive = false;
+                }
+            }
+
+            // 離線期間若有庫存與座位，按離線分鐘數結算穩健離線小費與營業額（最多計算 240 分鐘離線收益）
+            const offlineActiveMin = Math.min(240, elapsedSec / 60);
+            const curLv = ctx.stageInfo ? ctx.stageInfo.lv : 1;
+            const unlockedDishes = RS_DISH_RECIPES.filter(r => curLv >= r.unlockLv && Math.max(0, Number(rsRestaurantSim.stock[r.id] || 0)) > 0);
+            if (offlineActiveMin >= 1 && unlockedDishes.length > 0) {
+                const avgOfflineTraffic = unlockedDishes.reduce((s, r) => s + rsGetPricingImpactSummary(ctx, r).trafficMult, 0) / unlockedDishes.length;
+                const estOrders = Math.min(
+                    unlockedDishes.reduce((s, r) => s + Math.max(0, Number(rsRestaurantSim.stock[r.id] || 0)), 0),
+                    Math.max(0, Math.floor(offlineActiveMin * 0.45 * avgOfflineTraffic))
+                );
+                let offlineEarned = 0;
+                for (let k = 0; k < estOrders; k++) {
+                    const pick = unlockedDishes[k % unlockedDishes.length];
+                    if ((rsRestaurantSim.stock[pick.id] || 0) > 0) {
+                        rsRestaurantSim.stock[pick.id] -= 1;
+                        const earnOne = Math.max(1, rsGetUnitSellPrice(ctx, pick));
+                        offlineEarned += earnOne;
+                        rsRestaurantSim.dailyStats.revenue += earnOne;
+                        rsRestaurantSim.dailyStats.cogs += rsGetUnitCostPrice(pick);
+                        rsRestaurantSim.dailyStats.servedCount += 1;
+                    }
+                }
+                if (offlineEarned > 0 && estOrders > 0) {
+                    rsRestaurantSim.pendingTipsCoins += offlineEarned;
+                    // 同步反映離線營業的體力與整潔度消耗（保留下限避免一上線就全體罷工）
+                    const energyDrain = Math.min(45, Math.max(2, Math.round(estOrders * 1.6)));
+                    rsRestaurantSim.chefs.forEach(c => {
+                        c.energy = Math.max(25, Math.round(Number(c.energy ?? 100) - energyDrain));
+                    });
+                    rsRestaurantSim.waiters.forEach(w => {
+                        w.energy = Math.max(25, Math.round(Number(w.energy ?? 100) - energyDrain));
+                    });
+                    rsRestaurantSim.chef.energy = rsRestaurantSim.chefs[0].energy;
+                    rsRestaurantSim.waiter.energy = rsRestaurantSim.waiters[0].energy;
+                    rsRestaurantSim.cleanliness = Math.max(65, Math.round(rsRestaurantSim.cleanliness - Math.min(22, estOrders * 1.2)));
+
+                    const minsLabel = Math.floor(offlineActiveMin);
+                    setTimeout(() => {
+                        if (typeof showFarmToast === 'function') {
+                            showFarmToast(
+                                `🏮 離線營業結算（約 ${minsLabel} 分鐘）`,
+                                `期間共售出 ${estOrders} 份料理，累計營收 +$${offlineEarned} 已存入「老闆結帳+$」，記得點擊領取喔！`
+                            );
+                        }
+                    }, 900);
+                }
+            }
+
+            // 若離線跨越了 00:00 結算線，補執行每日結算
+            if (rsRestaurantSim.dayNumber > prevDay && rsRestaurantSim.settledDayNumber < rsRestaurantSim.dayNumber - 1) {
+                rsCloseDailySettlement(ctx);
+            }
+            rsScheduleAutoSave(true);
+        }
+    } else {
+        rsRestaurantSim.dayNumber = 1;
+        rsRestaurantSim.clockMinutes = 8 * 60;
+        rsRestaurantSim.cleanliness = 96;
+        rsRestaurantSim.pendingTipsCoins = 0;
+        rsRestaurantSim.lastDailyReport = null;
+        rsRestaurantSim.starPlaqueActive = false;
+        rsRestaurantSim.stock = { roll_cake: 16, wagyu_steak: 12, truffle_pasta: 12, rose_latte: 12 };
+        rsRestaurantSim.priceMultiplier = { roll_cake: 1.0, wagyu_steak: 1.0, truffle_pasta: 1.0, rose_latte: 1.0 };
+    }
+}
+
+let _rsSeatCatalogCacheSig = '';
+let _rsSeatCatalogCacheVal = [];
+let _rsAStarPathCacheSig = '';
+const _rsAStarPathCacheMap = new Map();
+
+function rsGetLayoutCacheSig(ctx) {
+    const gridSize = rsGetGridSize(ctx);
+    const items = ctx.cafe.layoutItems || [];
+    let h = `${gridSize}|${items.length}`;
+    for (let i = 0; i < items.length; i++) {
+        const it = items[i];
+        h += `;${it.uid}:${it.id}:${it.gx},${it.gy}:L${it.level || 1}:R${it.rot || 0}`;
+    }
+    return h;
+}
+
+function rsBuildSeatCatalog(ctx) {
+    const sig = rsGetLayoutCacheSig(ctx);
+    if (sig === _rsSeatCatalogCacheSig) return _rsSeatCatalogCacheVal;
+    const seats = [];
+    const gridSize = rsGetGridSize(ctx);
+    const items = ctx.cafe.layoutItems || [];
+    items.forEach(it => {
+        const meta = RS_EQUIP_MAP[it.id];
+        if (!meta || meta.role !== 'table' || !Array.isArray(meta.seatAnchors)) return;
+        const tableBonus = rsGetEquipLevelBonus(meta, it.level);
+        const centerGx = Number(it.gx) + 0.5;
+        const centerGy = Number(it.gy) + 0.5;
+        meta.seatAnchors.forEach(anc => {
+            const seatKey = `${it.uid}_${anc.id}`;
+            seats.push({
+                seatKey,
+                tableUid: it.uid,
+                tableLevel: tableBonus.lv,
+                tableCoinMult: tableBonus.coinMult,
+                tableGx: Number(it.gx),
+                tableGy: Number(it.gy),
+                anchorId: anc.id,
+                chairGx: Math.max(0.4, Math.min(gridSize - 0.5, centerGx + anc.dgx)),
+                chairGy: Math.max(RS_DINING_START_ROW + 0.1, Math.min(rsGetGridRows(gridSize) - 0.5, centerGy + anc.dgy)),
+                serviceGx: Math.max(0.4, Math.min(gridSize - 0.4, centerGx + anc.dgx * 1.6)),
+                serviceGy: Math.max(RS_DINING_START_ROW + 0.1, Math.min(rsGetGridRows(gridSize) - 0.4, centerGy + anc.dgy * 1.6)),
+                seatScreenDx: anc.seatScreenDx || 0,
+                seatScreenDy: anc.seatScreenDy || 0,
+                dishScreenDx: anc.dishScreenDx || 0,
+                dishScreenDy: anc.dishScreenDy || -14
+            });
+        });
+    });
+    _rsSeatCatalogCacheSig = sig;
+    _rsSeatCatalogCacheVal = seats;
+    return seats;
+}
+
+function rsGetKitchenStoveSlots(ctx) {
+    const gridSize = rsGetGridSize(ctx);
+    const items = ctx.cafe.layoutItems || [];
+    const stoves = items.filter(it => (RS_EQUIP_MAP[it.id] || {}).role === 'stove');
+    if (stoves.length === 0) {
+        return [{ uid: 'default_stove', gx: 2.45, gy: 0.62, cookSec: 10.0, level: 1 }];
+    }
+    return stoves
+        .slice()
+        .sort((a, b) => Number(a.gx || 0) - Number(b.gx || 0))
+        .map(st => {
+            const b = rsGetEquipLevelBonus(RS_EQUIP_MAP[st.id], st.level);
+            return {
+                uid: st.uid,
+                gx: Math.max(0.45, Math.min(gridSize - 0.45, Number(st.gx) + 0.45)),
+                gy: 0.62,
+                cookSec: b.cookSec,
+                level: b.lv
+            };
+        });
+}
+
+function rsGetBestStoveInfo(ctx) {
+    const slots = rsGetKitchenStoveSlots(ctx);
+    let best = slots[0];
+    slots.forEach(s => { if (s.cookSec < best.cookSec) best = s; });
+    return best;
+}
+
+function rsGetPassCounterSlots(ctx) {
+    const gridSize = rsGetGridSize(ctx);
+    const items = ctx.cafe.layoutItems || [];
+    const counters = items.filter(it => (RS_EQUIP_MAP[it.id] || {}).role === 'counter');
+    if (counters.length === 0) {
+        return [{ uid: 'default_pass', gx: 4.5, gy: RS_PASS_ROW + 0.5, chefGx: 4.5, chefGy: RS_PASS_ROW - 0.45, waiterGx: 4.5, waiterGy: RS_PASS_ROW + 1.45 }];
+    }
+    return counters
+        .slice()
+        .sort((a, b) => Number(a.gx || 0) - Number(b.gx || 0))
+        .map(ct => {
+            const cGy = RS_PASS_ROW;
+            return {
+                uid: ct.uid,
+                gx: Math.max(0.45, Math.min(gridSize - 0.45, Number(ct.gx) + 0.5)),
+                gy: cGy + 0.5,
+                chefGx: Math.max(0.45, Math.min(gridSize - 0.45, Number(ct.gx) + 0.45)),
+                chefGy: cGy - 0.45,
+                waiterGx: Math.max(0.45, Math.min(gridSize - 0.45, Number(ct.gx) + 0.45)),
+                waiterGy: cGy + 1.45
+            };
+        });
+}
+
+function rsGetCounterTipBonus(ctx) {
+    const items = ctx.cafe.layoutItems || [];
+    let tipAdd = 0;
+    items.forEach(it => {
+        const meta = RS_EQUIP_MAP[it.id];
+        if (!meta) return;
+        const b = rsGetEquipLevelBonus(meta, it.level);
+        if (b.tipAdd) tipAdd += b.tipAdd;
+    });
+    return tipAdd;
+}
+
+function rsFindFreeCleanSeat(ctx) {
+    const allSeats = rsBuildSeatCatalog(ctx);
+    const validKeys = new Set(allSeats.map(s => s.seatKey));
+    for (const k of rsRestaurantSim.seatRegistry.keys()) {
+        if (!validKeys.has(k)) rsRestaurantSim.seatRegistry.delete(k);
+    }
+    const squatterSeat = rsGetPrankSquatterSeat(ctx);
+    const squatterSeatKey = squatterSeat ? squatterSeat.seatKey : '';
+    const available = allSeats.filter(s => s.seatKey !== squatterSeatKey && !rsRestaurantSim.seatRegistry.has(s.seatKey));
+    if (available.length === 0) return null;
+    return available[Math.floor(Math.random() * available.length)];
+}
+
+function rsFormatClock(minsFloat) {
+    const total = Math.floor(minsFloat) % (24 * 60);
+    const hh = String(Math.floor(total / 60)).padStart(2, '0');
+    const mm = String(total % 60).padStart(2, '0');
+    return `${hh}:${mm}`;
+}
+
+function rsGetActiveShiftInfo() {
+    return {
+        key: 'all_day',
+        label: '24H 全天候營業',
+        isStaffed: true,
+        active: true,
+        speedMult: 1.1,
+        charm: 3,
+        wage: 0
+    };
+}
+
+let _rsGridMetricsCacheSig = '';
+let _rsGridMetricsCacheVal = null;
+
+function rsComputeGridLayoutMetrics(ctx) {
+    const sig = rsGetLayoutCacheSig(ctx);
+    if (sig === _rsGridMetricsCacheSig && _rsGridMetricsCacheVal) {
+        rsRestaurantSim.narrowAisleCount = _rsGridMetricsCacheVal.narrowCount;
+        rsRestaurantSim.narrowAisleCoords = _rsGridMetricsCacheVal.narrowCoords;
+        return _rsGridMetricsCacheVal;
+    }
+    const gridSize = rsGetGridSize(ctx);
+    const items = ctx.cafe.layoutItems || [];
+    const blocked = new Set();
+    items.forEach(it => {
+        blocked.add(`${Number(it.gx)}_${Number(it.gy)}`);
+    });
+    let narrowCount = 0;
+    const narrowCoords = [];
+    const gridRows = rsGetGridRows(gridSize);
+    for (let gx = 1; gx < gridSize - 1; gx++) {
+        for (let gy = RS_DINING_START_ROW; gy < gridRows - 1; gy++) {
+            if (blocked.has(`${gx}_${gy}`)) continue;
+            const lrBlocked = blocked.has(`${gx - 1}_${gy}`) && blocked.has(`${gx + 1}_${gy}`);
+            const udBlocked = blocked.has(`${gx}_${gy - 1}`) && blocked.has(`${gx}_${gy + 1}`);
+            if (lrBlocked || udBlocked) {
+                narrowCount++;
+                narrowCoords.push(`(${gx + 1},${gy - RS_DINING_START_ROW + 1})`);
+            }
+        }
+    }
+    rsRestaurantSim.narrowAisleCount = narrowCount;
+    rsRestaurantSim.narrowAisleCoords = narrowCoords;
+    const res = { blocked, narrowCount, narrowCoords, gridSize, gridRows };
+    _rsGridMetricsCacheSig = sig;
+    _rsGridMetricsCacheVal = res;
+    if (_rsAStarPathCacheSig !== sig) {
+        _rsAStarPathCacheSig = sig;
+        _rsAStarPathCacheMap.clear();
+    }
+    return res;
+}
+
+function rsShowNarrowAisleAlert() {
+    const cnt = Number(rsRestaurantSim.narrowAisleCount || 0);
+    const coords = Array.isArray(rsRestaurantSim.narrowAisleCoords) ? rsRestaurantSim.narrowAisleCoords : [];
+    const coordStr = coords.length > 0 ? `（位置：${coords.slice(0, 4).join('、')}${coords.length > 4 ? ' 等' : ''}）` : '';
+    showFarmToast(
+        `⚠️ 外場走道過窄（${cnt} 處僅剩 1 格寬）`,
+        `餐桌或擺設兩側夾住走道${coordStr}，導致客人與接待移動速度變慢！可直接點選場上餐桌拉開桌距。`
+    );
+}
+
+function rsFindAStarPath(startGx, startGy, goalGx, goalGy, blockedSet, gridSize = RS_BASE_GRID_SIZE) {
+    const gridRows = rsGetGridRows(gridSize);
+    const maxIdxX = gridSize - 1;
+    const maxIdxY = gridRows - 1;
+    const sx = Math.max(0, Math.min(maxIdxX, Math.round(startGx)));
+    const sy = Math.max(0, Math.min(maxIdxY, Math.round(startGy)));
+    const tx = Math.max(0, Math.min(maxIdxX, Math.round(goalGx)));
+    const ty = Math.max(0, Math.min(maxIdxY, Math.round(goalGy)));
+    if (sx === tx && sy === ty) return [{ gx: goalGx, gy: goalGy }];
+
+    const startKey = `${sx}_${sy}`;
+    const goalKey = `${tx}_${ty}`;
+    const cacheKey = `${gridSize}:${startKey}->${goalKey}`;
+    const cachedWaypoints = _rsAStarPathCacheMap.get(cacheKey);
+    if (cachedWaypoints) {
+        return [...cachedWaypoints, { gx: goalGx, gy: goalGy }];
+    }
+
+    const open = [{ x: sx, y: sy, g: 0, f: Math.abs(tx - sx) + Math.abs(ty - sy) }];
+    const cameFrom = new Map();
+    const gScore = new Map([[startKey, 0]]);
+    const dirs = [[1, 0], [-1, 0], [0, 1], [0, -1]];
+
+    let iter = 0;
+    while (open.length > 0 && iter++ < 360) {
+        let bestIdx = 0;
+        for (let i = 1; i < open.length; i++) {
+            if (open[i].f < open[bestIdx].f) bestIdx = i;
+        }
+        const cur = open[bestIdx];
+        open[bestIdx] = open[open.length - 1];
+        open.pop();
+
+        const cKey = `${cur.x}_${cur.y}`;
+        if (cKey === goalKey) {
+            const midWaypoints = [];
+            let trace = cKey;
+            while (cameFrom.has(trace)) {
+                const prev = cameFrom.get(trace);
+                midWaypoints.unshift({ gx: prev.x + 0.5, gy: prev.y + 0.5 });
+                trace = `${prev.x}_${prev.y}`;
+            }
+            const trimmedMid = midWaypoints.slice(1);
+            if (_rsAStarPathCacheMap.size < 256) {
+                _rsAStarPathCacheMap.set(cacheKey, trimmedMid);
+            }
+            return [...trimmedMid, { gx: goalGx, gy: goalGy }];
+        }
+        for (const [dx, dy] of dirs) {
+            const nx = cur.x + dx;
+            const ny = cur.y + dy;
+            if (nx < 0 || nx >= gridSize || ny < 0 || ny >= gridRows) continue;
+            const nKey = `${nx}_${ny}`;
+            if (nKey !== goalKey && blockedSet.has(nKey)) continue;
+            const tentG = cur.g + 1;
+            if (tentG < (gScore.get(nKey) ?? Infinity)) {
+                cameFrom.set(nKey, cur);
+                gScore.set(nKey, tentG);
+                const h = Math.abs(tx - nx) + Math.abs(ty - ny);
+                open.push({ x: nx, y: ny, g: tentG, f: tentG + h });
+            }
+        }
+    }
+    return [{ gx: goalGx, gy: goalGy }];
+}
+
+function rsGetUnitCostPrice(dish) {
+    return Math.max(1, Math.round(Number((dish && dish.unitCost) ?? Math.round((dish ? dish.baseCoins : 10) / 1.5))));
+}
+
+function rsGetDishPriceBounds(ctx, dish) {
+    const cost = rsGetUnitCostPrice(dish);
+    const dishStat = (ctx && ctx.cafe && ctx.cafe.dishes && ctx.cafe.dishes[dish.id]) || { level: 1 };
+    const dishLv = Math.max(1, Math.min(15, Math.floor(Number(dishStat.level || 1))));
+    // 隨著料理熟悉度（熟練等級 Lv.1~Lv.15）提高，每升 1 級永久增加單盤售價紅利（至少 +$2 或成本的 14%）
+    const perLvAdd = Math.max(2, Math.round(cost * 0.14));
+    const lvBonus = (dishLv - 1) * perLvAdd;
+    // 成本加價區間：最低賺 10%、初始預設賺 50%、最高賺 150%，再疊加熟練度售價紅利
+    const minSell = Math.max(cost + 1, Math.ceil(cost * 1.10)) + lvBonus;
+    const defaultSell = Math.round(cost * 1.50) + lvBonus;
+    const maxSell = Math.max(defaultSell + 1, Math.round(cost * 2.50)) + lvBonus;
+    return { cost, minSell, defaultSell, maxSell, lvBonus, dishLv, perLvAdd };
+}
+
+function rsGetUnitSellPrice(ctx, dish, overrideMult = null) {
+    const { cost, minSell, defaultSell, maxSell, lvBonus } = rsGetDishPriceBounds(ctx, dish);
+    const mult = overrideMult !== null
+        ? Number(overrideMult)
+        : Number(rsRestaurantSim.priceMultiplier[dish.id] || 1.0);
+    // 預設 mult = 1.0 對應 defaultSell（成本 +50%）；依比例換算後限制在 [minSell (+10%), maxSell (+150%)]
+    const baseRef = Math.max(1, Math.round(cost * 1.50));
+    const raw = Math.round(baseRef * mult + lvBonus);
+    return Math.max(minSell, Math.min(maxSell, raw));
+}
+
+function rsGetPricingImpactSummary(ctx, dish, overrideMult = null) {
+    const sellPrice = rsGetUnitSellPrice(ctx, dish, overrideMult);
+    const { cost, lvBonus } = rsGetDishPriceBounds(ctx, dish);
+    // 扣除等級加值後計算相對成本的加價率 markupPct（10% ~ 150%，初始為 50%）
+    const effectiveSell = Math.max(cost + 1, sellPrice - lvBonus);
+    const markupRatio = (effectiveSell - cost) / Math.max(1, cost);
+    const markupPct = Math.round(markupRatio * 100);
+    const ratio = effectiveSell / Math.max(1, cost * 1.50);
+
+    if (markupPct <= 25) {
+        return {
+            ratio,
+            markupPct,
+            affinityScore: 98,
+            affinityLabel: '極度親民',
+            acceptBonus: 0.24,
+            trafficMult: 1.38,
+            patienceMult: 1.25,
+            popDelta: 1,
+            badgeText: `🔥 親民薄利（+${markupPct}%）：極度親民・客流+38%・搶購熱銷`,
+            badgeCls: 'text-[#15803D]'
+        };
+    }
+    if (markupPct <= 55) {
+        return {
+            ratio,
+            markupPct,
+            affinityScore: 85,
+            affinityLabel: '合理親民',
+            acceptBonus: 0.08,
+            trafficMult: 1.10,
+            patienceMult: 1.08,
+            popDelta: 1,
+            badgeText: `⚖️ 標準親民（+${markupPct}%）：接受度高・客流+10%・口碑穩升`,
+            badgeCls: 'text-[#5F8568]'
+        };
+    }
+    if (markupPct <= 95) {
+        return {
+            ratio,
+            markupPct,
+            affinityScore: 60,
+            affinityLabel: '略顯偏貴',
+            acceptBonus: -0.16,
+            trafficMult: 0.80,
+            patienceMult: 0.86,
+            popDelta: 0,
+            badgeText: `💰 溢價偏高（+${markupPct}%）：親民度下降・部分客人猶豫拒買`,
+            badgeCls: 'text-[#B45309]'
+        };
+    }
+    if (markupPct <= 125) {
+        return {
+            ratio,
+            markupPct,
+            affinityScore: 35,
+            affinityLabel: '高價奢華',
+            acceptBonus: -0.38,
+            trafficMult: 0.58,
+            patienceMult: 0.75,
+            popDelta: -1,
+            badgeText: `💸 高價門檻（+${markupPct}%）：很不親民・常被嫌貴拒買・耐心-25%`,
+            badgeCls: 'text-[#DC2626]'
+        };
+    }
+    return {
+        ratio,
+        markupPct,
+        affinityScore: 15,
+        affinityLabel: '天價勸退',
+        acceptBonus: -0.62,
+        trafficMult: 0.40,
+        patienceMult: 0.65,
+        popDelta: -1,
+        badgeText: `🚨 暴利天價（+${markupPct}%）：極不親民・極易遭客人拒絕購買！`,
+        badgeCls: 'text-[#991B1B]'
+    };
+}
+
+function rsPickWeightedCustomerProfile(curStage) {
+    const eligible = RS_CROWD_GUEST_PROFILES.filter(p => p.minStage <= curStage);
+    return eligible[Math.floor(Math.random() * eligible.length)] || RS_CROWD_GUEST_PROFILES[0];
+}
+
+function rsGetWaitingAreaBonus(ctx) {
+    const items = (ctx && ctx.cafe && Array.isArray(ctx.cafe.layoutItems)) ? ctx.cafe.layoutItems : [];
+    let queueBonus = 0;
+    let patienceBonus = 0;
+    let tipBonusPct = 0;
+    let noPopPenalty = false;
+    for (let i = 0; i < items.length; i++) {
+        const it = items[i];
+        const meta = it && RS_EQUIP_MAP[it.id];
+        if (!meta || meta.role !== 'waiting') continue;
+        const lvMult = 1 + Math.max(0, Math.floor(Number(it.level || 1)) - 1) * 0.25;
+        queueBonus += Math.round(Number(meta.queueBonus || 0));
+        patienceBonus += Math.round(Number(meta.queuePatienceBonus || 0) * lvMult);
+        tipBonusPct += Math.round(Number(meta.queueTipBonusPct || 0) * lvMult);
+        if (meta.noQueuePopPenalty) noPopPenalty = true;
+    }
+    return { queueBonus, patienceBonus, tipBonusPct, noPopPenalty };
+}
+
+function rsGetMaxDoorQueueCap(lv, ctx = null) {
+    const level = Math.max(1, Math.floor(Number(lv || 1)));
+    const waitBonus = rsGetWaitingAreaBonus(ctx);
+    if (level <= 1 && waitBonus.queueBonus <= 0) return 0; // Lv.1 未擺放候位區時維持新手保護期不排隊
+    const baseCap = level <= 1 ? 0 : (level === 2 ? 2 : (level <= 4 ? 3 : 4));
+    return Math.min(8, baseCap + waitBonus.queueBonus);
+}
+
+function rsBuildWaitingAreaSlots(ctx) {
+    const gridSize = rsGetGridSize(ctx);
+    const gridRows = rsGetGridRows(gridSize);
+    const items = (ctx && ctx.cafe && Array.isArray(ctx.cafe.layoutItems)) ? ctx.cafe.layoutItems : [];
+    const waitingItems = items
+        .map(it => ({ it, meta: it && RS_EQUIP_MAP[it.id] }))
+        .filter(x => x.meta && x.meta.role === 'waiting')
+        .sort((a, b) => Number(b.meta.queueBonus || 0) - Number(a.meta.queueBonus || 0));
+
+    const slots = [];
+    const offsets = [
+        { dgx: -0.45, dgy: 0.55 },
+        { dgx: 0.45, dgy: 0.55 },
+        { dgx: -0.62, dgy: -0.15 },
+        { dgx: 0.62, dgy: -0.15 }
+    ];
+    for (let i = 0; i < waitingItems.length; i++) {
+        const { it, meta } = waitingItems[i];
+        const cap = Math.max(1, Math.min(4, Math.round(Number(meta.queueBonus || 1))));
+        const baseGx = Number(it.gx || 0);
+        const baseGy = Number(it.gy || 6);
+        for (let k = 0; k < cap; k++) {
+            const off = offsets[k % offsets.length];
+            const sx = Math.max(0.35, Math.min(gridSize - 0.45, baseGx + off.dgx));
+            const sy = Math.max(6.25, Math.min(gridRows - 0.35, baseGy + off.dgy));
+            slots.push({ gx: sx, gy: sy, isFurnitureSlot: true, equipUid: it.uid || '' });
+        }
+    }
+    return slots;
+}
+
+function rsGetDoorQueueSlotCoords(ctx, slotIdx = 0) {
+    const gridSize = rsGetGridSize(ctx);
+    const gridRows = rsGetGridRows(gridSize);
+    const idx = Math.max(0, Math.floor(Number(slotIdx || 0)));
+    const waitSlots = rsBuildWaitingAreaSlots(ctx);
+    if (idx < waitSlots.length) {
+        return waitSlots[idx];
+    }
+    const doorIdx = idx - waitSlots.length;
+    return {
+        gx: gridSize + 0.35 + doorIdx * 0.72,
+        gy: gridRows - 0.85 + doorIdx * 0.14,
+        isFurnitureSlot: false
+    };
+}
+
+function rsSpawnNewCustomer(ctx) {
+    const gridSize = rsGetGridSize(ctx);
+    const curLv = ctx.stageInfo.lv;
+    const baseMaxGuests = ctx.stageInfo.current.maxGuests + Math.max(0, gridSize - RS_BASE_GRID_SIZE);
+    // 動態客人上限波動：依據基礎上限給予 +0 ~ +2 人的動態客流彈性（例如階段一 2~4 人、階段二 4~6 人、階段三 6~8 人、階段四 8~10 人）
+    const nowSlot10m = Math.floor(Date.now() / 600000);
+    const waveSeed = Math.abs(Math.sin(nowSlot10m * 12.9898 + ctx.stageInfo.current.stage * 78.233));
+    const dynamicBonus = waveSeed < 0.34 ? 0 : (waveSeed < 0.72 ? 1 : 2);
+    const stageCap = baseMaxGuests + dynamicBonus;
+    const insideCount = rsRestaurantSim.guests.filter(g => g.state !== 'leaving' && g.state !== 'queuing').length;
+    const queueCount = rsRestaurantSim.guests.filter(g => g.state === 'queuing').length;
+
+    const allSeats = rsBuildSeatCatalog(ctx);
+    if (allSeats.length === 0) {
+        rsRestaurantSim.lastNoGuestHint = '外場沒有擺放任何餐桌客席，請至「🛒 商店」購買餐桌！';
+        return;
+    }
+    const freeSeat = rsFindFreeCleanSeat(ctx);
+    const isShopBusyOrFull = (insideCount >= stageCap) || !freeSeat;
+    if (isShopBusyOrFull) {
+        if (!freeSeat) {
+            rsRestaurantSim.lastNoGuestHint = '客席滿座或桌面留有髒盤，新客人正在門口排隊候位（請點「🧹擦桌」或加速出餐）！';
+        }
+        const maxQueue = rsGetMaxDoorQueueCap(curLv, ctx);
+        if (maxQueue <= 0 || queueCount >= maxQueue) return;
+
+        const waitBonus = rsGetWaitingAreaBonus(ctx);
+        const curStage = ctx.stageInfo.current.stage;
+        const prof = rsPickWeightedCustomerProfile(curStage);
+        const slotPt = rsGetDoorQueueSlotCoords(ctx, queueCount);
+        const gridRows = rsGetGridRows(gridSize);
+        const doorStartGx = gridSize + 0.45;
+        const doorStartGy = gridRows - 0.85;
+        const { blocked: qBlocked } = rsComputeGridLayoutMetrics(ctx);
+        const qPath = slotPt.isFurnitureSlot
+            ? rsFindAStarPath(gridSize - 0.7, doorStartGy, slotPt.gx, slotPt.gy, qBlocked, gridSize)
+            : [{ gx: slotPt.gx, gy: slotPt.gy }];
+        const guestId = rsRestaurantSim.nextEntityId++;
+        rsRestaurantSim.guests.push({
+            id: guestId,
+            profile: prof,
+            state: 'queuing',
+            gx: doorStartGx,
+            gy: doorStartGy,
+            path: qPath,
+            lastQueueSlotIdx: queueCount,
+            seat: null,
+            timer: 0,
+            patience: 24 + Math.min(8, curLv) + waitBonus.patienceBonus,
+            queueIndex: queueCount,
+            dish: null,
+            unitPrice: 0,
+            impulseBonus: 0,
+            walkCells: 4,
+            emotion: `⏳#${queueCount + 1}`
+        });
+        return;
+    }
+
+    const curStage = ctx.stageInfo.current.stage;
+    const prof = rsPickWeightedCustomerProfile(curStage);
+
+    const unlockedDishes = RS_DISH_RECIPES.filter(d => curLv >= d.unlockLv);
+    const scoredDishes = unlockedDishes.map(d => {
+        const tagMeta = RS_DISH_TAGS[d.id] || { tags: [] };
+        const matchCnt = tagMeta.tags.filter(t => prof.preferredTags.includes(t)).length;
+        return { d, score: 1 + matchCnt * 1.8 };
+    });
+    const totalScore = scoredDishes.reduce((acc, x) => acc + x.score, 0);
+    let pickRoll = Math.random() * totalScore;
+    let pickedDish = unlockedDishes[0] || RS_DISH_RECIPES[0];
+    for (const s of scoredDishes) {
+        pickRoll -= s.score;
+        if (pickRoll <= 0) {
+            pickedDish = s.d;
+            break;
+        }
+    }
+
+    const curStock = Math.max(0, Number(rsRestaurantSim.stock[pickedDish.id] ?? 0));
+    if (curStock <= 0) {
+        rsRestaurantSim.dailyStats.complaints.outOfStock += 1;
+        if (ctx.canEdit && ctx.cafe) {
+            ctx.cafe.popularity = Math.max(1, Number(ctx.cafe.popularity || 100) - 1);
+            rsScheduleAutoSave(false);
+        }
+        rsRestaurantSim.lastNoGuestHint = `料理「${pickedDish.name}」庫存已售完（貨 0），請點下方「📦 進貨定價」補貨！`;
+        rsAddPopup(gridSize - 1.5, gridSize - 1.5, `？ ${pickedDish.name}缺貨 (-1口碑)`, '#3B82F6');
+        return;
+    }
+
+    const sellPrice = rsGetUnitSellPrice(ctx, pickedDish);
+    const pSummary = rsGetPricingImpactSummary(ctx, pickedDish);
+    const markupPct = pSummary.markupPct;
+    const comfortPct = Number(prof.comfortMarkupPct ?? 55);
+    const maxPct = Number(prof.maxMarkupPct ?? 95);
+
+    // 超過客人最高承受溢價直接拒絕購買；介於舒適線與上限之間則依親民度機率猶豫拒買
+    let rejectedByPrice = false;
+    if (markupPct > maxPct) {
+        rejectedByPrice = true;
+    } else if (markupPct > comfortPct) {
+        const overRatio = (markupPct - comfortPct) / Math.max(1, maxPct - comfortPct);
+        const rejectProb = Math.min(0.88, 0.22 + overRatio * 0.62);
+        if (Math.random() < rejectProb) rejectedByPrice = true;
+    }
+
+    if (rejectedByPrice) {
+        rsRestaurantSim.dailyStats.complaints.tooExpensive += 1;
+        if (ctx.canEdit && ctx.cafe) {
+            ctx.cafe.popularity = Math.max(1, Number(ctx.cafe.popularity || 100) - 1);
+            rsScheduleAutoSave(false);
+        }
+        rsRestaurantSim.lastNoGuestHint = `「${pickedDish.name}」定價 $${sellPrice}（加價 +${markupPct}%，親民度 ${pSummary.affinityScore}%），${prof.label}覺得太貴拒絕購買！請至「📦 進貨定價」調降售價。`;
+        rsAddPopup(gridSize - 1.5, gridSize - 1.5, `＄❌ ${prof.label}嫌貴拒買 (-1口碑)`, '#DC2626');
+        return;
+    }
+    rsRestaurantSim.lastNoGuestHint = '';
+
+    rsRestaurantSim.stock[pickedDish.id] = curStock - 1;
+    const { blocked } = rsComputeGridLayoutMetrics(ctx);
+    const doorGx = gridSize - 0.8;
+    const doorGy = rsGetGridRows(gridSize) - 1.0;
+    const path = rsFindAStarPath(doorGx, doorGy, freeSeat.chairGx, freeSeat.chairGy, blocked, gridSize);
+
+    const guestId = rsRestaurantSim.nextEntityId++;
+    rsRestaurantSim.seatRegistry.set(freeSeat.seatKey, {
+        state: 'occupied',
+        guestId,
+        dishIcon: '',
+        dishSprite: ''
+    });
+
+    const pricingImpact = rsGetPricingImpactSummary(ctx, pickedDish);
+    const aislePenalty = rsRestaurantSim.narrowAisleCount * 1.2;
+    const eventPenalty = rsRestaurantSim.activeEvent ? 3.5 : 0;
+    const initPatience = Math.max(14, Math.round((prof.patienceBase - aislePenalty - eventPenalty) * pricingImpact.patienceMult));
+
+    rsRestaurantSim.guests.push({
+        id: guestId,
+        profile: prof,
+        state: 'entering',
+        gx: doorGx,
+        gy: doorGy,
+        path,
+        seat: freeSeat,
+        timer: 0,
+        patience: initPatience,
+        dish: pickedDish,
+        unitPrice: sellPrice,
+        impulseBonus: 0,
+        walkCells: path.length,
+        emotion: '💭'
+    });
+}
+
+function rsTriggerRandomStoreEvent(ctx) {
+    if (rsRestaurantSim.activeEvent) return;
+    if (ctx && (ctx.mode === 'visit' || !ctx.canEdit)) return;
+    const gridSize = rsGetGridSize(ctx);
+    const roll = Math.random();
+    if (roll < 0.36) {
+        if (rsRestaurantSim.securityLevel >= 3 && Math.random() < 0.7) {
+            rsAddPopup(gridSize - 1.5, gridSize - 1.5, '📹 監視器嚇阻小偷！', '#5F8568');
+            return;
+        }
+        rsRestaurantSim.activeEvent = {
+            id: `ev_${Date.now()}`,
+            type: 'thief',
+            title: '🚨 店內小偷扒手出沒！',
+            desc: '快點擊場上小偷抓賊，否則將竊取收銀機現金！',
+            timer: 14,
+            gx: Math.min(gridSize - 1.5, 5.2),
+            gy: Math.min(gridSize - 1.5, 5.4)
+        };
+    } else if (roll < 0.72) {
+        rsRestaurantSim.cleanliness = Math.max(20, rsRestaurantSim.cleanliness - 22);
+        rsRestaurantSim.activeEvent = {
+            id: `ev_${Date.now()}`,
+            type: 'unruly',
+            title: '💢 奧客在走道鬧事打翻飲料！',
+            desc: '清潔度大幅下降並影響顧客心情，點擊現場立即安撫清理！',
+            timer: 15,
+            gx: 4.0,
+            gy: 4.2
+        };
+    } else {
+        const stovePt = rsGetBestStoveInfo(ctx);
+        rsRestaurantSim.activeEvent = {
+            id: `ev_${Date.now()}`,
+            type: 'breakdown',
+            title: '⚡ 爐台／冷藏櫃跳電故障！',
+            desc: '出餐速度減半且有食材報廢風險，點擊設備立即搶修！',
+            timer: 15,
+            gx: stovePt.gx,
+            gy: stovePt.gy
+        };
+    }
+    rsSyncStoreEventAlertBadge();
+}
+
+function rsResolveActiveStoreEvent() {
+    const ev = rsRestaurantSim.activeEvent;
+    if (!ev) return;
+    if (ev.type === 'thief') {
+        rsRestaurantSim.pendingTipsCoins += 12;
+        rsAddPopup(ev.gx, ev.gy, '👮 抓獲小偷 +$12', '#5F8568');
+        showRsFloatingNotice('👮 已制伏小偷！小費獎勵 +$12', 'gold');
+    } else if (ev.type === 'unruly') {
+        rsRestaurantSim.cleanliness = Math.min(100, rsRestaurantSim.cleanliness + 20);
+        rsAddPopup(ev.gx, ev.gy, '🧹 危機解除！', '#5F8568');
+        showRsFloatingNotice('🧹 已安撫奧客並清理地面', 'green');
+    } else if (ev.type === 'breakdown') {
+        rsAddPopup(ev.gx, ev.gy, '🔧 設備修復完成！', '#5F8568');
+        showRsFloatingNotice('🔧 設備搶修完成，恢復全速運轉', 'green');
+    }
+    rsRestaurantSim.activeEvent = null;
+    rsSyncStoreEventAlertBadge();
+}
+
+function rsCloseDailySettlement(ctx) {
+    const ds = rsRestaurantSim.dailyStats;
+    const s = rsRestaurantSim.shifts;
+    const curLv = ctx.stageInfo.lv;
+    const totalWages = 0;
+    const totalRent = 45;
+
+    let spoilage = 0;
+    RS_DISH_RECIPES.forEach(r => {
+        const rem = Math.max(0, Number(rsRestaurantSim.stock[r.id] || 0));
+        if (rem > 8) {
+            const spoiledUnits = Math.floor((rem - 8) * 0.3);
+            if (spoiledUnits > 0) {
+                rsRestaurantSim.stock[r.id] = rem - spoiledUnits;
+                spoilage += spoiledUnits * Math.round(r.baseCoins * 0.4);
+            }
+        }
+    });
+
+    const settledDay = Math.max(1, rsRestaurantSim.dayNumber - 1);
+    const netProfit = ds.revenue - ds.cogs - totalWages - totalRent - spoilage - ds.theftLoss;
+    rsRestaurantSim.settledDayNumber = settledDay;
+    rsRestaurantSim.lastDailyReport = {
+        day: settledDay,
+        revenue: ds.revenue,
+        cogs: ds.cogs,
+        wages: totalWages,
+        rent: totalRent,
+        spoilageLoss: spoilage,
+        theftLoss: ds.theftLoss,
+        netProfit,
+        servedCount: ds.servedCount,
+        impulseCount: ds.impulseCount,
+        complaints: { ...ds.complaints },
+        salesByDish: { ...ds.salesByDish }
+    };
+
+    if (netProfit > 0) {
+        rsRestaurantSim.pendingTipsCoins += netProfit;
+    }
+
+    rsRestaurantSim.dailyStats = {
+        revenue: 0,
+        cogs: 0,
+        wages: 0,
+        rent: totalRent,
+        spoilageLoss: 0,
+        theftLoss: 0,
+        servedCount: 0,
+        impulseCount: 0,
+        complaints: { outOfStock: 0, tooExpensive: 0, impatient: 0, dirtyOrEvent: 0 },
+        salesByDish: { roll_cake: 0, wagyu_steak: 0, truffle_pasta: 0, rose_latte: 0 }
+    };
+    rsScheduleAutoSave(true);
+    if (rsActiveDrawer === 'report' && typeof renderRestaurantStreetsMainStage === 'function') {
+        renderRestaurantStreetsMainStage();
+    }
+}
+
+function rsMoveTowards(actor, tx, ty, speedPerSec, dtSec) {
+    const dx = tx - actor.gx;
+    const dy = ty - actor.gy;
+    const dist = Math.hypot(dx, dy);
+    if (dist <= 0.06) {
+        actor.gx = tx;
+        actor.gy = ty;
+        return true;
+    }
+    const step = Math.min(dist, speedPerSec * dtSec);
+    actor.gx += (dx / dist) * step;
+    actor.gy += (dy / dist) * step;
+    return false;
+}
+
+const _rsNoticeCooldownMap = new Map();
+const RS_POPUP_MODE_STORAGE_KEY = 'yuelao_teahouse_popup_mode_v3'; // 'mute' (default) | 'all' | 'warn'
+
+function rsGetPopupNoticeMode() {
+    try {
+        const v = String(localStorage.getItem(RS_POPUP_MODE_STORAGE_KEY) || 'mute').trim();
+        return (v === 'all' || v === 'warn') ? v : 'mute';
+    } catch (e) {
+        return 'mute';
+    }
+}
+
+function rsCyclePopupNoticeMode() {
+    const cur = rsGetPopupNoticeMode();
+    const next = cur === 'all' ? 'warn' : (cur === 'warn' ? 'mute' : 'all');
+    try {
+        localStorage.setItem(RS_POPUP_MODE_STORAGE_KEY, next);
+    } catch (e) {}
+    const labelMap = {
+        all: '🔔 已切換為「全部提示」（含日常點餐、擦桌與收銀）',
+        warn: '⚠️ 已切換為「僅重要警告」（隱藏日常點餐／擦桌／收銀流水）',
+        mute: '🔕 已切換為「靜音模式」（關閉所有飄浮提示，含擦桌與收銀）'
+    };
+    if (typeof showRsFloatingNotice === 'function') {
+        showRsFloatingNotice(labelMap[next], 'neutral', true);
+    }
+    if (typeof renderRestaurantStreetsMainStage === 'function') {
+        renderRestaurantStreetsMainStage();
+    }
+}
+
+function rsAddPopup(gx, gy, text, color = '#D94E4F') {
+    const cleanText = String(text || '').trim();
+    if (!cleanText) return;
+    // 1. 參觀／純觀摩別人家時，隱藏對方店內自動營運流水提示（已放送餐區、桌面已清、點了XX 等），避免干擾賞店視線
+    if (typeof farmState !== 'undefined' && farmState.viewingOwnerId && String(farmState.viewingOwnerId) !== String(farmState.playerId || '')) {
+        return;
+    }
+
+    // 2. 依據玩家選擇的提示模式過濾訊息（切換為「🔕關提示」時包含擦桌、收銀小費與所有自動／手動浮字皆一併靜音）
+    const noticeMode = rsGetPopupNoticeMode();
+    if (noticeMode === 'mute') return;
+    const isManualTapFeedback = cleanText.includes('奉茶安撫') || cleanText.includes('加快出餐');
+    const isRoutineStream = cleanText.includes('已放送餐區')
+        || cleanText.includes('桌面已清')
+        || cleanText.includes('擦桌乾淨')
+        || cleanText.includes('點了')
+        || cleanText.includes('服務小費')
+        || cleanText.includes('收銀')
+        || cleanText.startsWith('♥ +$');
+    if (!isManualTapFeedback && noticeMode === 'warn' && isRoutineStream) return;
+
+    // 3. 同樣提示字 30 秒內不重複顯示（防洗版冷卻）；日常高頻流水另保留 4.5 秒類別節流
+    const nowMs = Date.now();
+    const exactKey = `exact:${cleanText}`;
+    const lastExactAt = _rsNoticeCooldownMap.get(exactKey) || 0;
+    if (nowMs - lastExactAt < 30000) return;
+
+    const catKey = cleanText.includes('已放送餐區') ? 'cat:pass_ready'
+        : (cleanText.includes('桌面已清') || cleanText.includes('擦桌乾淨') ? 'cat:table_clean'
+        : (cleanText.includes('點了') ? 'cat:guest_order'
+        : (cleanText.includes('出餐') ? 'cat:dish_served' : '')));
+    if (catKey) {
+        const lastCatAt = _rsNoticeCooldownMap.get(catKey) || 0;
+        if (nowMs - lastCatAt < 4500) return;
+        _rsNoticeCooldownMap.set(catKey, nowMs);
+    }
+    _rsNoticeCooldownMap.set(exactKey, nowMs);
+
+    // 第 3 級次要回饋（奉茶安撫、加快出餐、單桌擦淨等）統一改用無框半透明浮動小字，避免在舞台上重疊遮擋操作
+    const tone = (color === '#5F8568' || color === '#16A34A')
+        ? 'green'
+        : ((color === '#D97706' || color === '#B45309') ? 'gold' : ((color === '#DC2626') ? 'red' : 'neutral'));
+    if (typeof showRsFloatingNotice === 'function') {
+        showRsFloatingNotice(cleanText, tone);
+    }
+}
+
+function rsDiagnoseZeroGuestReason(ctx) {
+    const curLv = (ctx && ctx.stageInfo) ? ctx.stageInfo.lv : 1;
+    const unlockedDishes = RS_DISH_RECIPES.filter(r => curLv >= r.unlockLv);
+    const totalStock = unlockedDishes.reduce((acc, r) => acc + Math.max(0, Number(rsRestaurantSim.stock[r.id] ?? 0)), 0);
+    if (totalStock <= 0) {
+        return '倉庫庫存已全數售完（貨 0），客人點不到餐！請點下方「📦 進貨定價」補貨。';
+    }
+    const allSeats = rsBuildSeatCatalog(ctx);
+    if (allSeats.length === 0) {
+        return '外場尚未擺放任何餐桌！請點下方「🛒 商店」購買並放置雙人圓桌。';
+    }
+    const freeSeat = rsFindFreeCleanSeat(ctx);
+    if (!freeSeat) {
+        return '所有餐桌都留著髒盤子（無乾淨座位），請點置頂列「🧹擦桌」清理桌面！';
+    }
+    if (rsRestaurantSim.chef.exhausted || rsRestaurantSim.chef.energy <= 0) {
+        return '主廚體力耗盡（⚡0）正在停工休息！請點下方「⏰ 員工」購買員工餐補充體力。';
+    }
+    if (rsRestaurantSim.lastNoGuestHint) {
+        return rsRestaurantSim.lastNoGuestHint;
+    }
+    const avgMarkup = unlockedDishes.reduce((acc, r) => acc + rsGetPricingImpactSummary(ctx, r).markupPct, 0) / Math.max(1, unlockedDishes.length);
+    if (avgMarkup >= 85) {
+        return `目前菜單平均加價達 +${Math.round(avgMarkup)}%（親民度偏低），客人容易拒絕購買！請點下方「📦 進貨定價」適度調降。`;
+    }
+    if (rsRestaurantSim.cleanliness < 55) {
+        return '店內整潔度過低（潔 ' + Math.round(rsRestaurantSim.cleanliness) + '%），影響路人進店意願，請點「🧹擦桌」清潔！';
+    }
+    return '目前路人較少或正準備進店中；可至「📦 進貨定價」調整定價或保持桌面整潔以吸引客流。';
+}
+
+function rsStepRestaurantSimulation(dtSec, preCtx = null) {
+    rsRestaurantSim.paused = false;
+    const simDt = dtSec * (rsRestaurantSim.simSpeed || 1);
+
+    const ctx = preCtx || rsGetActiveContext();
+    rsHydrateSimFromContext(ctx);
+    const gridSize = rsGetGridSize(ctx);
+    const doorGx = gridSize - 0.7;
+    const doorGy = rsGetGridRows(gridSize) - 0.9;
+    const stageCfg = ctx.stageInfo.current;
+    const stoveInfo = rsGetBestStoveInfo(ctx);
+    const allSeats = rsBuildSeatCatalog(ctx);
+    const seatByKey = new Map(allSeats.map(s => [s.seatKey, s]));
+    const { blocked, narrowCount } = rsComputeGridLayoutMetrics(ctx);
+
+    const prevClock = rsRestaurantSim.clockMinutes;
+    rsRestaurantSim.clockMinutes += simDt * 4.0;
+    if (prevClock < 24 * 60 && rsRestaurantSim.clockMinutes >= 24 * 60) {
+        rsRestaurantSim.clockMinutes -= 24 * 60;
+        rsRestaurantSim.dayNumber += 1;
+    }
+    if (rsRestaurantSim.dayNumber > 1 && rsRestaurantSim.clockMinutes >= 1 && rsRestaurantSim.settledDayNumber < rsRestaurantSim.dayNumber - 1) {
+        rsCloseDailySettlement(ctx);
+    }
+    const activeShift = rsGetActiveShiftInfo(rsRestaurantSim.clockMinutes);
+    rsRestaurantSim.shiftName = activeShift.label;
+
+
+    if (rsRestaurantSim.activeEvent) {
+        rsRestaurantSim.activeEvent.timer -= simDt;
+        if (rsRestaurantSim.activeEvent.timer <= 0) {
+            const ev = rsRestaurantSim.activeEvent;
+            if (ev.type === 'thief') {
+                const stolen = Math.min(rsRestaurantSim.pendingTipsCoins, 15);
+                rsRestaurantSim.pendingTipsCoins -= stolen;
+                rsRestaurantSim.dailyStats.theftLoss += stolen;
+                rsAddPopup(ev.gx, ev.gy, `💸 失竊 -$${stolen}`, '#DC2626');
+            } else if (ev.type === 'breakdown') {
+                rsRestaurantSim.dailyStats.spoilageLoss += 10;
+                rsAddPopup(ev.gx, ev.gy, '🧊 食材報廢 -$10', '#DC2626');
+            }
+            rsRestaurantSim.activeEvent = null;
+            rsSyncStoreEventAlertBadge();
+        }
+    } else {
+        rsRestaurantSim.eventCooldown -= simDt;
+        if (rsRestaurantSim.eventCooldown <= 0) {
+            rsTriggerRandomStoreEvent(ctx);
+            rsRestaurantSim.eventCooldown = 28 + Math.random() * 18;
+        }
+    }
+
+    // 檢查「星級推薦」1 小時時效
+    if (rsRestaurantSim.starPlaqueActive) {
+        const expDay = Number(rsRestaurantSim.starPlaqueExpiresDay || 0);
+        const expMin = Number(rsRestaurantSim.starPlaqueExpiresMinute || 0);
+        if (rsRestaurantSim.dayNumber > expDay || (rsRestaurantSim.dayNumber === expDay && rsRestaurantSim.clockMinutes >= expMin)) {
+            rsRestaurantSim.starPlaqueActive = false;
+            if (typeof showFarmToast === 'function') {
+                showFarmToast('🏅 星級推薦效果結束（1小時）', '期待下次神秘美食評論家再次蒞臨給出好評！');
+            }
+        }
+    }
+
+    // 每日排定 1~2 次神秘美食評論家巡店時段（08:30 ~ 22:30，彼此至少間隔 60 分鐘，且一次僅 1 位）
+    if (rsRestaurantSim.criticScheduleDay !== rsRestaurantSim.dayNumber) {
+        rsRestaurantSim.criticScheduleDay = rsRestaurantSim.dayNumber;
+        rsRestaurantSim.criticSpawnedCountToday = 0;
+        const startMin = 8 * 60 + 30;  // 08:30 (510)
+        const endMin = 22 * 60 + 30;   // 22:30 (1350)，總長 840 分鐘，排定 1 ~ 2 個間隔 >=60 分鐘時段
+        const dailyVisits = 1 + Math.floor(Math.random() * 2); // 1 ~ 2 次
+        const slots = [];
+        let attempts = 0;
+        while (slots.length < dailyVisits && attempts < 200) {
+            attempts += 1;
+            const cand = startMin + Math.floor(Math.random() * (endMin - startMin + 1));
+            if (slots.every(s => Math.abs(s - cand) >= 60)) {
+                slots.push(cand);
+            }
+        }
+        if (slots.length === 0) {
+            slots.push(startMin + Math.floor(Math.random() * (endMin - startMin + 1)));
+        }
+        slots.sort((a, b) => a - b);
+        rsRestaurantSim.criticScheduleMinutes = slots;
+    }
+    if (Array.isArray(rsRestaurantSim.criticScheduleMinutes) && rsRestaurantSim.criticScheduleMinutes.length > 0) {
+        const nextCriticMin = rsRestaurantSim.criticScheduleMinutes[0];
+        const hasCriticOnStage = Array.isArray(rsRestaurantSim.guests) && rsRestaurantSim.guests.some(g => g.isVipCritic);
+        const minsSinceLastCritic = (rsRestaurantSim.lastCriticSpawnDay === rsRestaurantSim.dayNumber)
+            ? (rsRestaurantSim.clockMinutes - Number(rsRestaurantSim.lastCriticSpawnMinute ?? -999))
+            : ((rsRestaurantSim.dayNumber - Number(rsRestaurantSim.lastCriticSpawnDay || 0)) * 24 * 60 + rsRestaurantSim.clockMinutes - Number(rsRestaurantSim.lastCriticSpawnMinute ?? -999));
+
+        if (!hasCriticOnStage && minsSinceLastCritic >= 60 && rsRestaurantSim.clockMinutes >= nextCriticMin && rsRestaurantSim.clockMinutes <= 22 * 60 + 30) {
+            const spawnedCritic = rsTrySpawnVipCritic(ctx);
+            if (spawnedCritic) {
+                const nowMin = Math.floor(rsRestaurantSim.clockMinutes);
+                rsRestaurantSim.lastCriticSpawnDay = rsRestaurantSim.dayNumber;
+                rsRestaurantSim.lastCriticSpawnMinute = nowMin;
+                rsRestaurantSim.criticScheduleMinutes.shift();
+                rsRestaurantSim.criticSpawnedCountToday = Number(rsRestaurantSim.criticSpawnedCountToday || 0) + 1;
+                // 若後續排程距離本次出現不足 60 分鐘，自動順延至至少 +60 分鐘後
+                for (let idx = 0; idx < rsRestaurantSim.criticScheduleMinutes.length; idx++) {
+                    const minAllowed = idx === 0 ? (nowMin + 60) : (rsRestaurantSim.criticScheduleMinutes[idx - 1] + 60);
+                    if (rsRestaurantSim.criticScheduleMinutes[idx] < minAllowed) {
+                        rsRestaurantSim.criticScheduleMinutes[idx] = minAllowed;
+                    }
+                }
+                rsRestaurantSim.criticScheduleMinutes = rsRestaurantSim.criticScheduleMinutes.filter(m => m <= 22 * 60 + 30);
+            } else {
+                // 若當下滿座或缺貨，延後 12 分鐘再嘗試入場（不超過 22:30）
+                if (rsRestaurantSim.clockMinutes + 12 <= 22 * 60 + 30) {
+                    rsRestaurantSim.criticScheduleMinutes[0] = Math.floor(rsRestaurantSim.clockMinutes) + 12;
+                } else {
+                    rsRestaurantSim.criticScheduleMinutes.shift();
+                }
+            }
+        }
+    }
+
+    // 每隔 2~3 天中午（11:30~13:30）或晚餐（17:30~20:00）出現 3~4 人「尖峰團客／預約包場」
+    if (rsRestaurantSim.dayNumber >= rsRestaurantSim.tourGroupNextDay && rsRestaurantSim.tourGroupSpawnedDay < rsRestaurantSim.dayNumber) {
+        const m = rsRestaurantSim.clockMinutes;
+        const isPeakMeal = (m >= 11 * 60 + 30 && m <= 13 * 60 + 30) || (m >= 17 * 60 + 30 && m <= 20 * 60);
+        if (isPeakMeal) {
+            const spawnedGroup = rsTrySpawnTourGroup(ctx);
+            if (spawnedGroup) {
+                rsRestaurantSim.tourGroupSpawnedDay = rsRestaurantSim.dayNumber;
+                rsRestaurantSim.tourGroupNextDay = rsRestaurantSim.dayNumber + 2 + (Math.random() < 0.5 ? 0 : 1);
+            }
+        }
+    }
+
+    // 貓咪／招財狸貓店長巡店（外場散步，點擊撫摸拿獎勵）
+    if (rsRestaurantSim.mascotPet) {
+        const pet = rsRestaurantSim.mascotPet;
+        pet.timer -= simDt;
+        const arrived = rsMoveTowards(pet, pet.targetGx, pet.targetGy, 0.95, simDt);
+        if (arrived || Math.random() < simDt * 0.4) {
+            const { blocked } = rsComputeGridLayoutMetrics(ctx);
+            const gridRows = rsGetGridRows(gridSize);
+            for (let attempt = 0; attempt < 10; attempt++) {
+                const rx = 0.6 + Math.random() * (gridSize - 1.4);
+                const ry = RS_DINING_START_ROW + 0.3 + Math.random() * Math.max(1, gridRows - RS_DINING_START_ROW - 0.8);
+                if (!blocked.has(`${Math.round(rx)}_${Math.round(ry)}`)) {
+                    pet.targetGx = rx;
+                    pet.targetGy = ry;
+                    break;
+                }
+            }
+        }
+        if (pet.timer <= 0) {
+            rsRestaurantSim.mascotPet = null;
+        }
+    } else {
+        rsRestaurantSim.mascotCooldown -= simDt;
+        if (rsRestaurantSim.mascotCooldown <= 0) {
+            rsSpawnRoamingMascot(ctx);
+            rsRestaurantSim.mascotCooldown = 32 + Math.random() * 20;
+        }
+    }
+
+    if (rsRestaurantSim.rivalStatus.flyerBoostTimer > 0) {
+        rsRestaurantSim.rivalStatus.flyerBoostTimer = Math.max(0, rsRestaurantSim.rivalStatus.flyerBoostTimer - simDt);
+    }
+
+    // 營業期間每 8 秒刷新本地快照、每 24 秒同步雲端進度（大幅降低資料庫寫入流量）
+    rsRestaurantSim.localFlushAcc = (rsRestaurantSim.localFlushAcc || 0) + simDt;
+    if (rsRestaurantSim.localFlushAcc >= 8.0) {
+        rsRestaurantSim.localFlushAcc = 0;
+        rsFlushLocalProgressNow();
+    }
+    rsRestaurantSim.periodicSaveAcc = (rsRestaurantSim.periodicSaveAcc || 0) + simDt;
+    const isAuthoritativeSimHost = rsIsCoopSimHost(ctx);
+    if (rsRestaurantSim.periodicSaveAcc >= (ctx.mode === 'coop' ? 10.0 : 30.0)) {
+        rsRestaurantSim.periodicSaveAcc = 0;
+        if (ctx.mode === 'coop') {
+            if (isAuthoritativeSimHost) {
+                rsFlushLocalProgressNow(true, false);
+            } else {
+                rsTouchCoopPresenceOnly();
+            }
+        } else {
+            rsFlushLocalProgressNow(false, false);
+        }
+    }
+    rsRestaurantSim.rivalStatus.priceWarActive = false;
+
+    if (isAuthoritativeSimHost) {
+        rsRestaurantSim.spawnCooldown -= simDt;
+        if (rsRestaurantSim.spawnCooldown <= 0) {
+            rsSpawnNewCustomer(ctx);
+        const signFactor = 1 + (ctx.stageInfo.lv - 1) * 0.08 + (gridSize - RS_BASE_GRID_SIZE) * 0.06;
+        const cleanFactor = 0.65 + (rsRestaurantSim.cleanliness / 100) * 0.55;
+        const unlockedForTraffic = RS_DISH_RECIPES.filter(d => ctx.stageInfo.lv >= d.unlockLv);
+        const avgPriceTrafficFactor = unlockedForTraffic.length > 0
+            ? unlockedForTraffic.reduce((acc, d) => acc + rsGetPricingImpactSummary(ctx, d).trafficMult, 0) / unlockedForTraffic.length
+            : 1.0;
+        const plaqueTrafficFactor = rsRestaurantSim.starPlaqueActive ? 1.45 : 1.0;
+        const shiftTraffic = 1.08;
+        const lvRushFactor = 1 + Math.min(0.48, Math.max(0, ctx.stageInfo.lv - 1) * 0.06);
+        const mult = Math.max(0.45, signFactor * cleanFactor * avgPriceTrafficFactor * plaqueTrafficFactor * shiftTraffic * lvRushFactor);
+
+        const span = Math.max(0.5, stageCfg.spawnMax - stageCfg.spawnMin);
+        rsRestaurantSim.spawnCooldown = (stageCfg.spawnMin + Math.random() * span) / mult;
+        }
+    }
+
+    const baseMaxGuestsLoop = stageCfg.maxGuests + Math.max(0, gridSize - RS_BASE_GRID_SIZE);
+    const nowSlotLoop = Math.floor(Date.now() / 600000);
+    const waveSeedLoop = Math.abs(Math.sin(nowSlotLoop * 12.9898 + stageCfg.stage * 78.233));
+    const dynBonusLoop = waveSeedLoop < 0.34 ? 0 : (waveSeedLoop < 0.72 ? 1 : 2);
+    const loopStageCap = baseMaxGuestsLoop + dynBonusLoop;
+    let currentInsideCount = rsRestaurantSim.guests.filter(g => g.state !== 'leaving' && g.state !== 'queuing').length;
+    let activeQueueRank = 0;
+
+    const nextGuests = [];
+    for (const g of rsRestaurantSim.guests) {
+        if (g.state === 'queuing') {
+            g.queueIndex = activeQueueRank;
+            const slotPt = rsGetDoorQueueSlotCoords(ctx, activeQueueRank);
+            if (g.lastQueueSlotIdx !== activeQueueRank) {
+                g.lastQueueSlotIdx = activeQueueRank;
+                g.path = slotPt.isFurnitureSlot
+                    ? rsFindAStarPath(g.gx, g.gy, slotPt.gx, slotPt.gy, blocked, gridSize)
+                    : [{ gx: slotPt.gx, gy: slotPt.gy }];
+            }
+            if (Array.isArray(g.path) && g.path.length > 0) {
+                const qWp = g.path[0];
+                if (rsMoveTowards(g, qWp.gx, qWp.gy, 1.65, simDt)) {
+                    g.path.shift();
+                }
+            } else {
+                rsMoveTowards(g, slotPt.gx, slotPt.gy, 1.55, simDt);
+            }
+
+            // 若排在第一位且店內空出乾淨座位，直接從候位區走去餐桌入座點餐
+            if (activeQueueRank === 0 && currentInsideCount < loopStageCap) {
+                const freedSeat = rsFindFreeCleanSeat(ctx);
+                if (freedSeat) {
+                    const curLvNow = ctx.stageInfo.lv;
+                    const unlockedDishes = RS_DISH_RECIPES.filter(d => curLvNow >= d.unlockLv);
+                    const pickedDish = unlockedDishes.find(d => Math.max(0, Number(rsRestaurantSim.stock[d.id] ?? 0)) > 0) || unlockedDishes[0] || RS_DISH_RECIPES[0];
+                    const curStock = Math.max(0, Number(rsRestaurantSim.stock[pickedDish.id] ?? 0));
+                    if (curStock > 0) {
+                        const sellPrice = rsGetUnitSellPrice(ctx, pickedDish);
+                        const pricingImpact = rsGetPricingImpactSummary(ctx, pickedDish);
+                        rsRestaurantSim.stock[pickedDish.id] = curStock - 1;
+                        rsRestaurantSim.seatRegistry.set(freedSeat.seatKey, {
+                            state: 'occupied',
+                            guestId: g.id,
+                            dishIcon: '',
+                            dishSprite: ''
+                        });
+                        const path = rsFindAStarPath(g.gx, g.gy, freedSeat.chairGx, freedSeat.chairGy, blocked, gridSize);
+                        const aislePenalty = rsRestaurantSim.narrowAisleCount * 1.2;
+                        const eventPenalty = rsRestaurantSim.activeEvent ? 3.5 : 0;
+                        const waitBonusEnter = rsGetWaitingAreaBonus(ctx);
+                        const qTipExtra = waitBonusEnter.tipBonusPct > 0 ? Math.max(2, Math.round(sellPrice * (waitBonusEnter.tipBonusPct / 100))) : 0;
+                        g.state = 'entering';
+                        g.seat = freedSeat;
+                        g.path = path;
+                        g.dish = pickedDish;
+                        g.unitPrice = sellPrice;
+                        g.impulseBonus = Number(g.impulseBonus || 0) + qTipExtra;
+                        g.walkCells = path.length;
+                        g.patience = Math.max(14, Math.round((g.profile.patienceBase - aislePenalty - eventPenalty) * pricingImpact.patienceMult));
+                        g.emotion = '💭';
+                        currentInsideCount++;
+                        nextGuests.push(g);
+                        continue;
+                    }
+                }
+            }
+
+            g.patience -= simDt;
+            if (g.patience <= 0) {
+                const waitBonusLeave = rsGetWaitingAreaBonus(ctx);
+                if (!waitBonusLeave.noPopPenalty) {
+                    rsRestaurantSim.dailyStats.complaints.impatient += 1;
+                    if (ctx.canEdit && ctx.cafe) {
+                        ctx.cafe.popularity = Math.max(1, Number(ctx.cafe.popularity || 100) - 1);
+                        rsScheduleAutoSave(false);
+                    }
+                    rsAddPopup(g.gx, g.gy, '！ 門口排隊太久離去 (-1口碑)', '#DC2626');
+                } else {
+                    rsAddPopup(g.gx, g.gy, '🌸 貴賓候位久候離去（口碑保護）', '#D97706');
+                }
+                g.state = 'leaving';
+                g.emotion = '！';
+                g.path = [{ gx: g.gx + 1.4, gy: g.gy + 0.3 }];
+            } else {
+                g.emotion = g.patience < 8 ? `！⏳#${activeQueueRank + 1}` : `⏳#${activeQueueRank + 1}`;
+                activeQueueRank++;
+            }
+            nextGuests.push(g);
+            continue;
+        }
+
+        const liveSeat = (g.seat && seatByKey.get(g.seat.seatKey)) || g.seat;
+        g.seat = liveSeat;
+
+        if (g.state === 'entering') {
+            const wp = (Array.isArray(g.path) && g.path.length > 0) ? g.path[0] : { gx: liveSeat.chairGx, gy: liveSeat.chairGy };
+            const speed = narrowCount > 0 ? 1.45 : 1.85;
+            const arrivedWp = rsMoveTowards(g, wp.gx, wp.gy, speed, simDt);
+            if (arrivedWp) {
+                if (Array.isArray(g.path) && g.path.length > 0) g.path.shift();
+                if (!g.path || g.path.length === 0) {
+                    const tagMeta = RS_DISH_TAGS[g.dish.id] || { impulseAppeal: 0.5 };
+                    const impulseProb = Math.min(0.65, tagMeta.impulseAppeal * (0.06 * Math.max(2, g.walkCells || 4)));
+                    if (Math.random() < impulseProb) {
+                        g.impulseBonus = Math.round(g.unitPrice * 0.35);
+                        rsRestaurantSim.dailyStats.impulseCount += 1;
+                        rsAddPopup(g.gx, g.gy, `✨ 順手加購 +$${g.impulseBonus}`, '#E6B450');
+                    }
+                    g.state = 'needs_order';
+                    g.orderTakenBy = null;
+                    g.emotion = '🙋';
+                }
+            }
+            nextGuests.push(g);
+        } else if (g.state === 'needs_order') {
+            const charmMitigation = 1 - Math.min(0.35, activeShift.charm * 0.05);
+            const dirtyMult = rsRestaurantSim.cleanliness < 60 ? 1.35 : 1.0;
+            g.patience -= simDt * charmMitigation * dirtyMult;
+
+            if (g.patience <= 0) {
+                if (g.tourGroupId && rsRestaurantSim.tourGroups[g.tourGroupId]) {
+                    rsRestaurantSim.tourGroups[g.tourGroupId].failed = true;
+                }
+                rsRestaurantSim.dailyStats.complaints.impatient += 1;
+                if (ctx.canEdit && ctx.cafe) {
+                    ctx.cafe.popularity = Math.max(1, Number(ctx.cafe.popularity || 100) - 2);
+                    rsScheduleAutoSave(false);
+                }
+                rsRestaurantSim.seatRegistry.delete(liveSeat.seatKey);
+                rsAddPopup(g.gx, g.gy, '！ 等太久無人點餐離店 (-2口碑)', '#DC2626');
+                g.state = 'leaving';
+                g.emotion = '！';
+                g.path = rsFindAStarPath(g.gx, g.gy, doorGx, doorGy, blocked, gridSize);
+            } else if (g.patience < 9) {
+                g.emotion = '！🙋';
+            } else {
+                g.emotion = '🙋';
+            }
+            nextGuests.push(g);
+        } else if (g.state === 'waiting_food') {
+            const charmMitigation = 1 - Math.min(0.35, activeShift.charm * 0.05);
+            const dirtyMult = rsRestaurantSim.cleanliness < 60 ? 1.35 : 1.0;
+            g.patience -= simDt * charmMitigation * dirtyMult;
+
+            if (g.patience <= 0) {
+                rsRestaurantSim.dailyStats.complaints.impatient += 1;
+                if (ctx.canEdit && ctx.cafe) {
+                    ctx.cafe.popularity = Math.max(1, Number(ctx.cafe.popularity || 100) - 2);
+                    rsScheduleAutoSave(false);
+                }
+                rsRestaurantSim.orders = rsRestaurantSim.orders.filter(o => o.guestId !== g.id);
+                rsRestaurantSim.seatRegistry.delete(liveSeat.seatKey);
+                rsAddPopup(g.gx, g.gy, '！ 等太久生氣離店 (-2口碑)', '#DC2626');
+                g.state = 'leaving';
+                g.emotion = '！';
+                g.path = rsFindAStarPath(g.gx, g.gy, doorGx, doorGy, blocked, gridSize);
+            } else if (g.patience < 9) {
+                g.emotion = `！${g.dish.icon}`;
+            } else {
+                g.emotion = g.dish.icon;
+            }
+            nextGuests.push(g);
+        } else if (g.state === 'eating') {
+            g.timer -= simDt;
+            g.emotion = g.timer < 2.0 ? '♥' : '🍽️';
+            if (g.timer <= 0) {
+                const liveSeat = (g.seat && g.seat.seatKey) ? (seatByKey.get(g.seat.seatKey) || g.seat) : null;
+                const tableMult = Math.max(1, Number((liveSeat && liveSeat.tableCoinMult) || 1.0));
+                const unitSell = Math.max(1, Math.round(Number(g.unitPrice || rsGetUnitSellPrice(ctx, g.dish))));
+                const plaqueMult = rsRestaurantSim.starPlaqueActive ? 1.25 : 1.0;
+                const earned = Math.max(1, Math.round(unitSell * tableMult * plaqueMult) + Math.round(Number(g.impulseBonus || 0)));
+                const cost = rsGetUnitCostPrice(g.dish);
+
+                // 定價與環境影響口碑（緩步累積，若環境髒亂或定價偏高則扣減口碑）
+                if (ctx.canEdit && ctx.cafe) {
+                    const pImpact = rsGetPricingImpactSummary(ctx, g.dish);
+                    const isDirtyNow = Math.round(rsRestaurantSim.cleanliness) < 65;
+                    if (isDirtyNow && Math.random() < 0.45) {
+                        ctx.cafe.popularity = Math.max(1, Number(ctx.cafe.popularity || 100) - 1);
+                    } else if (pImpact.popDelta > 0 && Math.random() < 0.18) {
+                        ctx.cafe.popularity = Math.max(1, Number(ctx.cafe.popularity || 100) + 1);
+                    } else if (pImpact.popDelta < 0 && Math.random() < 0.45) {
+                        ctx.cafe.popularity = Math.max(1, Number(ctx.cafe.popularity || 100) - 1);
+                    }
+                }
+
+                // 神秘美食評論家嚴格評鑑（不一定每次都給好評；依整潔度、剩餘耐心、定價與料理等級綜合判定）
+                if (g.isVipCritic) {
+                    const cleanVal = Math.round(rsRestaurantSim.cleanliness);
+                    const maxPat = Math.max(1, Number(g.maxPatience || 22));
+                    const patRatio = Math.max(0, Math.min(1, Number(g.patience || 0) / maxPat));
+                    const dishStat = (ctx.cafe.dishes && ctx.cafe.dishes[g.dish.id]) || { level: 1 };
+                    const dishLv = Math.max(1, Number(dishStat.level || 1));
+                    const pCriticSummary = rsGetPricingImpactSummary(ctx, g.dish);
+                    const cMarkup = pCriticSummary.markupPct;
+
+                    let passChance = 0.42;
+                    if (cleanVal < 85) passChance -= 0.25;
+                    else if (cleanVal >= 95) passChance += 0.12;
+                    if (patRatio < 0.35) passChance -= 0.22;
+                    else if (patRatio >= 0.6) passChance += 0.12;
+                    if (cMarkup > 90) passChance -= 0.24;
+                    else if (cMarkup > 65) passChance -= 0.10;
+                    else if (cMarkup <= 35) passChance += 0.12;
+                    else if (cMarkup <= 55) passChance += 0.05;
+                    passChance += Math.min(0.16, (dishLv - 1) * 0.02);
+                    passChance = Math.max(0.10, Math.min(0.78, passChance));
+
+                    if (cleanVal >= 80 && Math.random() < passChance) {
+                        rsRestaurantSim.criticPassedToday = true;
+                        rsActivateStarPlaqueOneHour();
+                        rsAddPopup(g.gx, g.gy, '🏅 獲頒星級好評！(1小時)', '#D97706');
+                        if (typeof showFarmToast === 'function') {
+                            showFarmToast(
+                                '🏅 評論家給出星級好評！',
+                                '獲得「星級推薦」效果（持續 1 小時）：全店客流量與小費大幅提升！'
+                            );
+                        }
+                    } else {
+                        const failReason = cleanVal < 85
+                            ? '環境整潔度不夠完美'
+                            : (pMult > 1.25
+                                ? '覺得定價偏高性價比一般'
+                                : (patRatio < 0.35 ? '等餐時間略久' : '認為料理火候仍有進步空間'));
+                        rsAddPopup(g.gx, g.gy, '🪶 評論家給出普通評價', '#7A6563');
+                        if (typeof showFarmToast === 'function') {
+                            showFarmToast('🪶 評論家未給出星級好評', `評論家表示「${failReason}」，本次未頒發星級推薦效果。`);
+                        }
+                    }
+                }
+
+                // 尖峰團客／預約包場結算
+                if (g.tourGroupId && rsRestaurantSim.tourGroups && rsRestaurantSim.tourGroups[g.tourGroupId]) {
+                    const grp = rsRestaurantSim.tourGroups[g.tourGroupId];
+                    grp.completed += 1;
+                    if (!grp.failed && grp.completed >= grp.total) {
+                        const redEnvelope = 45 + grp.total * 10;
+                        rsRestaurantSim.pendingTipsCoins += redEnvelope;
+                        rsRestaurantSim.dailyStats.revenue += redEnvelope;
+                        rsAddPopup(g.gx, g.gy, `🧧 團客包場圓滿 +$${redEnvelope}紅包!`, '#DC2626');
+                        if (typeof showFarmToast === 'function') {
+                            showFarmToast(`🧧 尖峰團客（${grp.total}人）全數完成！`, `獲得額外大額紅包小費 +$${redEnvelope}！`);
+                        }
+                        delete rsRestaurantSim.tourGroups[g.tourGroupId];
+                    }
+                }
+
+                rsRestaurantSim.pendingTipsCoins += earned;
+                rsRestaurantSim.servedTodayCount += 1;
+                rsRestaurantSim.dailyStats.revenue += earned;
+                rsRestaurantSim.dailyStats.cogs += cost;
+                rsRestaurantSim.dailyStats.servedCount += 1;
+                rsRestaurantSim.dailyStats.salesByDish[g.dish.id] = (rsRestaurantSim.dailyStats.salesByDish[g.dish.id] || 0) + 1;
+                rsRestaurantSim.cleanliness = Math.max(30, rsRestaurantSim.cleanliness - 1.5);
+
+                // 依客人用餐盤數自動累積料理熟練度（每滿 Lv×30 盤自動升一級，最高 Lv.10）
+                if (ctx.canEdit && ctx.cafe) {
+                    const dishes = { ...(ctx.cafe.dishes || {}) };
+                    const curStat = dishes[g.dish.id] || { level: 1, exp: 0 };
+                    let nextLv = Math.max(1, Math.min(15, Math.floor(Number(curStat.level || 1))));
+                    let nextPlates = Math.max(0, Math.floor(Number(curStat.exp || 0))) + 1;
+                    const reqPlates = nextLv * 30;
+                    if (nextLv < 15 && nextPlates >= reqPlates) {
+                        nextLv += 1;
+                        nextPlates -= reqPlates;
+                        if (typeof showFarmToast === 'function') {
+                            showFarmToast(`✨ 料理熟練升級！${g.dish.name} Lv.${nextLv}`, `累積用餐達標，出餐售價永久提升！`);
+                        }
+                    }
+                    dishes[g.dish.id] = { level: nextLv, exp: nextPlates };
+                    ctx.cafe.dishes = dishes;
+                    if (ctx.mode === 'coop' && rsCachedCoopDoc) {
+                        rsCachedCoopDoc.dishes = dishes;
+                    } else if (farmState.myFarm && farmState.myFarm.streetsCafe) {
+                        farmState.myFarm.streetsCafe.dishes = dishes;
+                    }
+                }
+
+                const multTag = tableMult > 1 ? ` (桌x${tableMult.toFixed(1)})` : '';
+                rsAddPopup(g.gx, g.gy, `♥ +$${earned}${multTag}`, '#D94E4F');
+
+                if (liveSeat && liveSeat.seatKey) {
+                    rsRestaurantSim.seatRegistry.set(liveSeat.seatKey, {
+                        state: 'dirty',
+                        guestId: null,
+                        dishIcon: '🍽️',
+                        dishSprite: ''
+                    });
+                }
+
+                g.state = 'leaving';
+                g.emotion = '♥';
+                g.path = rsFindAStarPath(g.gx, g.gy, doorGx, doorGy, blocked, gridSize);
+                rsScheduleAutoSave(false);
+            }
+            nextGuests.push(g);
+        } else if (g.state === 'leaving') {
+            const wp = (Array.isArray(g.path) && g.path.length > 0) ? g.path[0] : { gx: doorGx, gy: doorGy };
+            const arrivedWp = rsMoveTowards(g, wp.gx, wp.gy, 1.9, simDt);
+            if (arrivedWp) {
+                if (Array.isArray(g.path) && g.path.length > 0) g.path.shift();
+                if (!g.path || g.path.length === 0) continue;
+            }
+            nextGuests.push(g);
+        }
+    }
+    rsRestaurantSim.guests = nextGuests;
+    rsRestaurantSim.liveCustomerCount = nextGuests.filter(g => g.state !== 'leaving').length;
+    const _curLvForAlert = (ctx && ctx.stageInfo) ? ctx.stageInfo.lv : 1;
+    const _totalUnlockedStock = RS_DISH_RECIPES
+        .filter(r => _curLvForAlert >= r.unlockLv)
+        .reduce((acc, r) => acc + Math.max(0, Number(rsRestaurantSim.stock[r.id] ?? 0)), 0);
+
+    if (_totalUnlockedStock <= 0) {
+        rsRestaurantSim.zeroGuestReason = rsDiagnoseZeroGuestReason(ctx);
+    } else if (rsRestaurantSim.liveCustomerCount === 0) {
+        rsRestaurantSim.zeroGuestDurationSec += dtSec;
+        if (rsRestaurantSim.zeroGuestDurationSec >= 12) {
+            rsRestaurantSim.zeroGuestReason = rsDiagnoseZeroGuestReason(ctx);
+        }
+    } else {
+        rsRestaurantSim.zeroGuestDurationSec = 0;
+        rsRestaurantSim.zeroGuestReason = '';
+    }
+
+    // 員工能量與疲勞停工邏輯（最多 3 廚師＋3 接待；主廚煮完放到 8×1 送餐區，接待前往送餐區取餐送給客人）
+    const activeChefCount = Math.max(1, Math.min(5, Number(ctx.cafe.unlockedChefs || rsRestaurantSim.unlockedChefs || 1)));
+    const activeWaiterCount = Math.max(1, Math.min(5, Number(ctx.cafe.unlockedWaiters || rsRestaurantSim.unlockedWaiters || 1)));
+    rsRestaurantSim.unlockedChefs = activeChefCount;
+    rsRestaurantSim.unlockedWaiters = activeWaiterCount;
+
+    const stoveSlots = rsGetKitchenStoveSlots(ctx);
+    const passSlots = rsGetPassCounterSlots(ctx);
+    const breakdownSlow = (rsRestaurantSim.activeEvent && rsRestaurantSim.activeEvent.type === 'breakdown') ? 0.5 : 1.0;
+    const staffSpeedMult = activeShift.speedMult * breakdownSlow;
+
+    // 1-to-1 穩定專屬桌台認領機制（只依據邏輯認領狀態，不因移動過程中的暫時距離造成兩人互相搶桌來回震盪）
+    const stoveUidSet = new Set(stoveSlots.map(s => s.uid));
+    const isStoveClaimedByOtherChef = (stove, selfIdx) => {
+        if (!stove) return true;
+        for (let k = 0; k < activeChefCount; k++) {
+            if (k === selfIdx) continue;
+            const other = rsRestaurantSim.chefs[k];
+            if (!other || other.exhausted || other.energy <= 0) continue;
+            if (other.activeStoveUid === stove.uid || other.assignedStoveUid === stove.uid) return true;
+        }
+        return false;
+    };
+
+    // 先為每位在崗主廚確保各自獨立的專屬廚師桌（若有空桌必定一人一桌）
+    for (let k = 0; k < activeChefCount; k++) {
+        const c = rsRestaurantSim.chefs[k];
+        if (!c || c.exhausted || c.energy <= 0) continue;
+        if (c.activeStoveUid && stoveUidSet.has(c.activeStoveUid)) {
+            c.assignedStoveUid = c.activeStoveUid;
+        }
+        if (!c.assignedStoveUid || !stoveUidSet.has(c.assignedStoveUid) || isStoveClaimedByOtherChef({ uid: c.assignedStoveUid }, k)) {
+            const pref = stoveSlots[k % stoveSlots.length];
+            const freeOne = (pref && !isStoveClaimedByOtherChef(pref, k))
+                ? pref
+                : (stoveSlots.find(s => !isStoveClaimedByOtherChef(s, k)) || null);
+            c.assignedStoveUid = freeOne ? freeOne.uid : '';
+        }
+    }
+
+    // 追蹤目前已有盤子（等待接待取走）或正有廚師端菜前往放置的送餐桌（每張送餐桌一次僅容納 1 盤）
+    const occupiedPassUids = new Set();
+    for (let oIdx = 0; oIdx < rsRestaurantSim.orders.length; oIdx++) {
+        const o = rsRestaurantSim.orders[oIdx];
+        if (!o) continue;
+        if (o.status === 'at_pass' || o.status === 'being_delivered' || o.status === 'carrying_to_pass') {
+            const slotId = o.passSlotUid || (passSlots[0] && passSlots[0].uid);
+            if (slotId) occupiedPassUids.add(slotId);
+        }
+    }
+
+    const passUidSet = new Set(passSlots.map(p => p.uid));
+    const isPassClaimedByOtherWaiter = (passSlot, selfIdx) => {
+        if (!passSlot) return true;
+        for (let k = 0; k < activeWaiterCount; k++) {
+            if (k === selfIdx) continue;
+            const otherW = rsRestaurantSim.waiters[k];
+            if (!otherW || otherW.exhausted || otherW.energy <= 0) continue;
+            if (otherW.activePassUid === passSlot.uid || otherW.assignedPassUid === passSlot.uid) return true;
+        }
+        return false;
+    };
+
+    // 先為每位在崗接待員確保各自獨立的專屬送餐桌（若有空送餐桌必定一人一桌駐守）
+    for (let k = 0; k < activeWaiterCount; k++) {
+        const w = rsRestaurantSim.waiters[k];
+        if (!w || w.exhausted || w.energy <= 0) continue;
+        if (!w.assignedPassUid || !passUidSet.has(w.assignedPassUid) || isPassClaimedByOtherWaiter({ uid: w.assignedPassUid }, k)) {
+            const prefP = passSlots[k % passSlots.length];
+            const freeP = (prefP && !isPassClaimedByOtherWaiter(prefP, k))
+                ? prefP
+                : (passSlots.find(p => !isPassClaimedByOtherWaiter(p, k)) || null);
+            w.assignedPassUid = freeP ? freeP.uid : '';
+        }
+    }
+
+    const pickFreePassSlot = (preferIdx, selfChefIdx = -1) => {
+        if (passSlots.length === 0) return null;
+        // 優先使用該主廚對應索引的送餐桌（例如左主廚優先放左送餐桌、右主廚優先放右送餐桌）
+        const pref = passSlots[preferIdx % passSlots.length];
+        if (pref && !occupiedPassUids.has(pref.uid)) return pref;
+        return passSlots.find(p => !occupiedPassUids.has(p.uid)) || null;
+    };
+
+    const pickFreeStoveSlot = (preferIdx, selfIdx = -1) => {
+        if (stoveSlots.length === 0) return null;
+        const selfChef = selfIdx >= 0 ? rsRestaurantSim.chefs[selfIdx] : null;
+        if (selfChef && selfChef.assignedStoveUid) {
+            const assigned = stoveSlots.find(s => s.uid === selfChef.assignedStoveUid);
+            if (assigned && !isStoveClaimedByOtherChef(assigned, selfIdx)) return assigned;
+        }
+        const pref = stoveSlots[preferIdx % stoveSlots.length];
+        if (pref && !isStoveClaimedByOtherChef(pref, selfIdx)) return pref;
+        return stoveSlots.find(s => !isStoveClaimedByOtherChef(s, selfIdx)) || null;
+    };
+
+    for (let i = 0; i < activeChefCount; i++) {
+        const chef = rsRestaurantSim.chefs[i];
+        const freeIdleStove = pickFreeStoveSlot(i, i);
+        const homeStove = freeIdleStove || stoveSlots[i % stoveSlots.length];
+        const waitOffset = freeIdleStove ? 0 : ((i % 2 === 0 ? -1 : 1) * 0.62);
+        const idleStandGx = Math.max(0.45, Math.min(gridSize - 0.45, homeStove.gx + waitOffset));
+        const standGy = 0.62;
+
+        if (chef.energy <= 0 || chef.exhausted) {
+            if (chef.activeStoveUid) {
+                chef.activeStoveUid = '';
+            }
+            if (chef.activeOrderId) {
+                const dropOrd = rsRestaurantSim.orders.find(o => o.id === chef.activeOrderId);
+                if (dropOrd && (dropOrd.status === 'cooking' || dropOrd.status === 'carrying_to_pass' || dropOrd.status === 'waiting_for_pass')) {
+                    if (dropOrd.passSlotUid) occupiedPassUids.delete(dropOrd.passSlotUid);
+                    dropOrd.status = 'ordered';
+                    dropOrd.chefSlot = null;
+                    dropOrd.passSlotUid = '';
+                }
+                chef.activeOrderId = null;
+                chef.carryingDishIcon = '';
+                chef.carryingDishSprite = '';
+                chef.state = 'idle';
+            }
+            chef.exhausted = true;
+            chef.energy = Math.min(100, Number(chef.energy || 0) + simDt * 0.1);
+            if (chef.energy >= 1) {
+                chef.exhausted = false;
+                chef.statusBubble = '';
+            } else {
+                chef.statusBubble = `💤 休養中(${Math.floor(chef.energy * 10)}s)`;
+                continue;
+            }
+        }
+        const chefLvArr = (ctx && ctx.cafe && Array.isArray(ctx.cafe.chefLevels)) ? ctx.cafe.chefLevels : [1, 1, 1, 1, 1];
+        const chefBonus = rsGetStaffAbilityBonus('chef', chefLvArr[i] || 1);
+        const curChefSpeedMult = staffSpeedMult * chefBonus.cookSpeedMult;
+        if (chef.state !== 'idle' && chef.state !== 'waiting_for_stove') {
+            chef.energy = Math.max(0, chef.energy - simDt * 0.18 * chefBonus.energySaveMult);
+            if (chef.energy <= 0) {
+                chef.energy = 0;
+                chef.exhausted = true;
+                if (chef.activeStoveUid) {
+                        chef.activeStoveUid = '';
+                }
+                if (chef.activeOrderId) {
+                    const dropOrd = rsRestaurantSim.orders.find(o => o.id === chef.activeOrderId);
+                    if (dropOrd && (dropOrd.status === 'cooking' || dropOrd.status === 'carrying_to_pass' || dropOrd.status === 'waiting_for_pass')) {
+                        if (dropOrd.passSlotUid) occupiedPassUids.delete(dropOrd.passSlotUid);
+                        dropOrd.status = 'ordered';
+                        dropOrd.chefSlot = null;
+                        dropOrd.passSlotUid = '';
+                    }
+                    chef.activeOrderId = null;
+                    chef.carryingDishIcon = '';
+                    chef.carryingDishSprite = '';
+                }
+                chef.state = 'idle';
+                chef.statusBubble = '💤 體力歸0停工(每10秒+1%)';
+                rsScheduleAutoSave(false);
+                continue;
+            }
+        }
+
+        if (chef.state === 'idle' || chef.state === 'waiting_for_stove') {
+            const nextOrder = rsRestaurantSim.orders.find(o => o.status === 'ordered');
+            if (nextOrder) {
+                const freeStove = pickFreeStoveSlot(i, i);
+                if (!freeStove) {
+                    // 所有廚師桌皆有人使用中，在旁等候直到有空餘廚師桌
+                    chef.state = 'waiting_for_stove';
+                    rsMoveTowards(chef, idleStandGx, standGy, 1.75 * staffSpeedMult, simDt);
+                    chef.statusBubble = '⏳ 等候空廚師桌';
+                } else {
+                    chef.activeStoveUid = freeStove.uid;
+                    chef.targetStoveGx = freeStove.gx;
+                    nextOrder.status = 'cooking';
+                    nextOrder.chefSlot = chef.slot;
+                    chef.activeOrderId = nextOrder.id;
+                    const liveCookSec = freeStove.cookSec;
+                    chef.cookTotal = liveCookSec;
+                    chef.cookTimer = liveCookSec;
+                    chef.state = 'cooking';
+                    chef.statusBubble = `🍳 烹飪${nextOrder.dishIcon}(${liveCookSec}s)`;
+                }
+            } else {
+                chef.state = 'idle';
+                chef.activeStoveUid = freeIdleStove ? freeIdleStove.uid : '';
+                rsMoveTowards(chef, idleStandGx, standGy, 1.75 * staffSpeedMult, simDt);
+                chef.statusBubble = chef.energy < 25 ? '😓 快沒力了' : '';
+            }
+        } else if (chef.state === 'cooking') {
+            const targetGx = Number.isFinite(Number(chef.targetStoveGx)) ? Number(chef.targetStoveGx) : homeStove.gx;
+            const atStove = rsMoveTowards(chef, targetGx, standGy, 2.1 * curChefSpeedMult, simDt);
+            if (atStove) {
+                chef.cookTimer -= simDt * curChefSpeedMult;
+                const ord = rsRestaurantSim.orders.find(o => o.id === chef.activeOrderId);
+                if (!ord) {
+                    if (chef.activeStoveUid)     chef.activeStoveUid = '';
+                    chef.state = 'idle';
+                    chef.activeOrderId = null;
+                } else if (chef.cookTimer <= 0) {
+                    // 料理煮好，釋放廚師桌讓下一位廚師使用
+                    if (chef.activeStoveUid) {
+                                chef.activeStoveUid = '';
+                    }
+                    chef.carryingDishIcon = ord.dishIcon;
+                    chef.carryingDishSprite = ord.dishSprite;
+
+                    const freePass = pickFreePassSlot(i);
+                    if (!freePass) {
+                        // 所有送餐桌都有盤子尚未被外場取走，端著菜在送餐區前等候
+                        ord.status = 'waiting_for_pass';
+                        ord.passSlotUid = '';
+                        chef.state = 'waiting_for_pass';
+                        chef.statusBubble = `⏳ 端著${ord.dishIcon}等空送餐桌`;
+                    } else {
+                        occupiedPassUids.add(freePass.uid);
+                        ord.status = 'carrying_to_pass';
+                        ord.passSlotUid = freePass.uid;
+                        ord.passGx = freePass.gx;
+                        ord.passGy = freePass.gy;
+                        ord.passChefGx = freePass.chefGx;
+                        ord.passChefGy = freePass.chefGy;
+                        ord.passWaiterGx = freePass.waiterGx;
+                        ord.passWaiterGy = freePass.waiterGy;
+                        chef.state = 'delivering_to_pass';
+                        chef.statusBubble = `🍽️ 放送餐區${ord.dishIcon}`;
+                    }
+                    rsScheduleAutoSave(false);
+                }
+            }
+        } else if (chef.state === 'waiting_for_pass') {
+            const ord = rsRestaurantSim.orders.find(o => o.id === chef.activeOrderId);
+            if (!ord) {
+                chef.state = 'idle';
+                chef.carryingDishIcon = '';
+                chef.carryingDishSprite = '';
+                chef.activeOrderId = null;
+            } else {
+                const prefPass = passSlots[i % passSlots.length] || { chefGx: 4.5, chefGy: 1.55 };
+                const holdGx = Math.max(0.45, Math.min(gridSize - 0.45, prefPass.chefGx + (i - (activeChefCount - 1) * 0.5) * 0.45));
+                rsMoveTowards(chef, holdGx, prefPass.chefGy, 2.0 * staffSpeedMult, simDt);
+                const freePass = pickFreePassSlot(i);
+                if (freePass) {
+                    occupiedPassUids.add(freePass.uid);
+                    ord.status = 'carrying_to_pass';
+                    ord.passSlotUid = freePass.uid;
+                    ord.passGx = freePass.gx;
+                    ord.passGy = freePass.gy;
+                    ord.passChefGx = freePass.chefGx;
+                    ord.passChefGy = freePass.chefGy;
+                    ord.passWaiterGx = freePass.waiterGx;
+                    ord.passWaiterGy = freePass.waiterGy;
+                    chef.state = 'delivering_to_pass';
+                    chef.statusBubble = `🍽️ 放送餐區${ord.dishIcon}`;
+                } else {
+                    chef.statusBubble = `⏳ 端著${ord.dishIcon}等空送餐桌`;
+                }
+            }
+        } else if (chef.state === 'delivering_to_pass') {
+            const ord = rsRestaurantSim.orders.find(o => o.id === chef.activeOrderId);
+            if (!ord) {
+                chef.state = 'idle';
+                chef.carryingDishIcon = '';
+                chef.carryingDishSprite = '';
+                chef.activeOrderId = null;
+            } else {
+                const arrivedPass = rsMoveTowards(chef, ord.passChefGx, ord.passChefGy, 2.15 * staffSpeedMult, simDt);
+                if (arrivedPass) {
+                    ord.status = 'at_pass';
+                    rsAddPopup(ord.passGx, ord.passGy, `🛎️ ${ord.dishIcon}已放送餐區`, '#2563EB');
+                    chef.carryingDishIcon = '';
+                    chef.carryingDishSprite = '';
+                    chef.activeOrderId = null;
+                    chef.state = 'idle';
+                    chef.statusBubble = '';
+                    rsScheduleAutoSave(false);
+                }
+            }
+        }
+    }
+
+    for (let i = 0; i < activeWaiterCount; i++) {
+        const waiter = rsRestaurantSim.waiters[i];
+        const assignedPass = waiter.assignedPassUid ? passSlots.find(p => p.uid === waiter.assignedPassUid) : null;
+        const prefPass = assignedPass || passSlots[i % passSlots.length];
+        const freeIdlePass = (prefPass && !isPassClaimedByOtherWaiter(prefPass, i))
+            ? prefPass
+            : (passSlots.find(p => !isPassClaimedByOtherWaiter(p, i)) || null);
+        if (freeIdlePass) waiter.assignedPassUid = freeIdlePass.uid;
+        const homePass = freeIdlePass || prefPass;
+        const waiterIdleOffset = freeIdlePass ? 0 : ((i % 2 === 0 ? -1 : 1) * 0.65);
+        const idleGx = Math.max(0.5, Math.min(gridSize - 0.5, homePass.waiterGx + waiterIdleOffset));
+        const idleGy = homePass.waiterGy;
+
+        if (waiter.energy <= 0 || waiter.exhausted) {
+            waiter.activePassUid = '';
+            waiter.exhausted = true;
+            waiter.energy = Math.min(100, Number(waiter.energy || 0) + simDt * 0.1);
+            if (waiter.energy >= 1) {
+                waiter.exhausted = false;
+                waiter.statusBubble = '';
+            } else {
+                waiter.statusBubble = `💤 休養中(${Math.floor(waiter.energy * 10)}s)`;
+                continue;
+            }
+        }
+        const waiterLvArr = (ctx && ctx.cafe && Array.isArray(ctx.cafe.waiterLevels)) ? ctx.cafe.waiterLevels : [1, 1, 1, 1, 1];
+        const waiterBonus = rsGetStaffAbilityBonus('waiter', waiterLvArr[i] || 1);
+        const curWaiterSpeedMult = activeShift.speedMult * waiterBonus.moveSpeedMult;
+        // 接待緩慢消耗體力（值勤待機每秒消耗 0.22%，移動/點餐/送餐/收盤每秒消耗 0.48%）
+        const waiterDrainRate = waiter.state === 'idle' ? 0.08 : 0.18;
+        waiter.energy = Math.max(0, waiter.energy - simDt * waiterDrainRate);
+        if (waiter.energy <= 0) {
+            waiter.energy = 0;
+            waiter.exhausted = true;
+            waiter.activePassUid = '';
+            waiter.statusBubble = '💤 體力歸0停工(每10秒+1%)';
+            rsScheduleAutoSave(false);
+            continue;
+        }
+
+        if (waiter.state === 'idle') {
+            const passOrd = (waiter.assignedPassUid && rsRestaurantSim.orders.find(o => o.status === 'at_pass' && o.passSlotUid === waiter.assignedPassUid))
+                || rsRestaurantSim.orders.find(o => o.status === 'at_pass');
+            const needOrderGuest = !passOrd
+                ? rsRestaurantSim.guests.find(g => g.state === 'needs_order' && !g.orderTakenBy)
+                : null;
+            if (passOrd) {
+                passOrd.status = 'being_delivered';
+                passOrd.waiterSlot = waiter.slot;
+                waiter.activeOrderId = passOrd.id;
+                waiter.activePassUid = passOrd.passSlotUid || '';
+                waiter.state = 'fetching_from_pass';
+                waiter.statusBubble = `🛎️ 送餐區取${passOrd.dishIcon}`;
+            } else if (needOrderGuest) {
+                needOrderGuest.orderTakenBy = waiter.slot;
+                waiter.activeGuestId = needOrderGuest.id;
+                waiter.activePassUid = '';
+                waiter.state = 'taking_order';
+                waiter.statusBubble = '📝 前往點餐';
+            } else {
+                const dirtyEntry = Array.from(rsRestaurantSim.seatRegistry.entries()).find(([, v]) => v.state === 'dirty' && !v.cleaningBy);
+                if (dirtyEntry) {
+                    dirtyEntry[1].cleaningBy = waiter.slot;
+                    waiter.activeSeatKey = dirtyEntry[0];
+                    waiter.activePassUid = '';
+                    waiter.state = 'going_to_clean';
+                    waiter.statusBubble = '🧹 收盤中';
+                } else {
+                    waiter.activePassUid = freeIdlePass ? freeIdlePass.uid : '';
+                    rsMoveTowards(waiter, idleGx, idleGy, 1.7 * activeShift.speedMult, simDt);
+                    waiter.statusBubble = waiter.energy < 25 ? '😓 快沒力了' : '';
+                }
+            }
+        } else if (waiter.state === 'taking_order') {
+            const guest = rsRestaurantSim.guests.find(g => g.id === waiter.activeGuestId);
+            const seat = guest ? (seatByKey.get(guest.seat.seatKey) || guest.seat) : null;
+            if (!guest || guest.state !== 'needs_order' || !seat) {
+                if (guest && guest.orderTakenBy === waiter.slot) guest.orderTakenBy = null;
+                waiter.activeGuestId = null;
+                waiter.state = 'idle';
+                waiter.statusBubble = '';
+            } else {
+                const arrivedGuest = rsMoveTowards(waiter, seat.serviceGx, seat.serviceGy, 2.25 * curWaiterSpeedMult, simDt);
+                if (arrivedGuest) {
+                    guest.orderTakenBy = null;
+                    guest.state = 'waiting_food';
+                    guest.emotion = guest.dish.icon;
+                    rsRestaurantSim.orders.push({
+                        id: rsRestaurantSim.nextEntityId++,
+                        guestId: guest.id,
+                        seatKey: seat.seatKey,
+                        dishId: guest.dish.id,
+                        dishIcon: guest.dish.icon,
+                        dishSprite: guest.dish.sprite,
+                        dishName: guest.dish.name,
+                        dishCoins: guest.unitPrice + (guest.impulseBonus || 0),
+                        expGain: guest.dish.expPerCook,
+                        cookSec: stoveInfo.cookSec,
+                        status: 'ordered'
+                    });
+                    rsAddPopup(guest.gx, guest.gy, `📝 點了${guest.dish.name}`, '#1D4ED8');
+                    waiter.activeGuestId = null;
+                    waiter.state = 'idle';
+                    waiter.statusBubble = '';
+                }
+            }
+        } else if (waiter.state === 'fetching_from_pass') {
+            const ord = rsRestaurantSim.orders.find(o => o.id === waiter.activeOrderId);
+            if (!ord) {
+                waiter.state = 'idle';
+            } else {
+                const arrivedPass = rsMoveTowards(waiter, ord.passWaiterGx, ord.passWaiterGy, 2.25 * curWaiterSpeedMult, simDt);
+                if (arrivedPass) {
+                    ord.status = 'in_hand';
+                    ord.passSlotUid = '';
+                    waiter.carryingDishIcon = ord.dishIcon;
+                    waiter.carryingDishSprite = ord.dishSprite;
+                    waiter.state = 'serving_guest';
+                    waiter.statusBubble = `🍽️ 送餐${ord.dishIcon}`;
+                }
+            }
+        } else if (waiter.state === 'serving_guest') {
+            const ord = rsRestaurantSim.orders.find(o => o.id === waiter.activeOrderId);
+            const guest = ord ? rsRestaurantSim.guests.find(g => g.id === ord.guestId) : null;
+            const seat = ord ? seatByKey.get(ord.seatKey) : null;
+            if (!ord || !guest || !seat) {
+                waiter.state = 'idle';
+                waiter.carryingDishIcon = '';
+                waiter.carryingDishSprite = '';
+                waiter.activeOrderId = null;
+            } else {
+                const arrived = rsMoveTowards(waiter, seat.serviceGx, seat.serviceGy, 2.25 * curWaiterSpeedMult, simDt);
+                if (arrived) {
+                    guest.state = 'eating';
+                    guest.timer = 4.6;
+                    rsRestaurantSim.seatRegistry.set(seat.seatKey, {
+                        state: 'occupied',
+                        guestId: guest.id,
+                        dishIcon: ord.dishIcon,
+                        dishSprite: ord.dishSprite
+                    });
+                    if (waiterBonus.tipBonus > 0) {
+                        rsRestaurantSim.pendingTipsCoins += waiterBonus.tipBonus;
+                        rsRestaurantSim.dailyStats.revenue += waiterBonus.tipBonus;
+                        rsAddPopup(seat.chairGx, seat.chairGy - 0.35, `💖 服務小費 +$${waiterBonus.tipBonus}`, '#D94E4F');
+                    }
+                    rsRestaurantSim.orders = rsRestaurantSim.orders.filter(o => o.id !== ord.id);
+                    waiter.carryingDishIcon = '';
+                    waiter.carryingDishSprite = '';
+                    waiter.activeOrderId = null;
+                    waiter.state = 'idle';
+                    waiter.statusBubble = '';
+                }
+            }
+        } else if (waiter.state === 'going_to_clean') {
+            const seat = seatByKey.get(waiter.activeSeatKey);
+            if (!seat || !rsRestaurantSim.seatRegistry.has(waiter.activeSeatKey)) {
+                waiter.state = 'idle';
+                waiter.activeSeatKey = '';
+            } else {
+                const arrived = rsMoveTowards(waiter, seat.serviceGx, seat.serviceGy, 2.15 * curWaiterSpeedMult, simDt);
+                if (arrived) {
+                    waiter.state = 'cleaning';
+                    waiter.workTimer = 1.0;
+                }
+            }
+        } else if (waiter.state === 'cleaning') {
+            const seat = seatByKey.get(waiter.activeSeatKey);
+            waiter.workTimer -= simDt;
+            if (waiter.workTimer <= 0) {
+                if (seat) rsAddPopup(seat.chairGx, seat.chairGy, '✨ 桌面已清', '#5F8568');
+                rsRestaurantSim.seatRegistry.delete(waiter.activeSeatKey);
+                rsRestaurantSim.cleanliness = Math.min(100, rsRestaurantSim.cleanliness + 5);
+                waiter.activeSeatKey = '';
+                waiter.state = 'idle';
+                waiter.statusBubble = '';
+            }
+        }
+    }
+
+    // Keep legacy chef/waiter references synced with slot 1
+    Object.assign(rsRestaurantSim.chef, rsRestaurantSim.chefs[0]);
+    Object.assign(rsRestaurantSim.waiter, rsRestaurantSim.waiters[0]);
+
+    let dirtyCnt = 0;
+    for (const v of rsRestaurantSim.seatRegistry.values()) {
+        if (v.state === 'dirty') dirtyCnt++;
+    }
+    rsRestaurantSim.dirtyPlatesCount = dirtyCnt;
+
+    rsRestaurantSim.popups = rsRestaurantSim.popups
+        .map(p => ({ ...p, gy: p.gy - simDt * 0.42, life: p.life - simDt }))
+        .filter(p => p.life > 0);
+}
+
+// ==================== 🪑 精準對位渲染（坐姿人物貼合椅子座面＋桌面料理盤／髒盤） ====================
+
+function rsRenderSeatedOrStandingGuestSvg(g, ox, oy, tw, th) {
+    const pt = rsIsoPoint(g.gx, g.gy, ox, oy, tw, th);
+    const isSitting = (g.state === 'needs_order' || g.state === 'ordering' || g.state === 'waiting_food' || g.state === 'eating');
+    const spriteSrc = g.profile.sprite || `${rsGetAssetSrc('customer_kimono.png')}`;
+    const isQueuing = g.state === 'queuing';
+    const isUrgent = (g.state === 'waiting_food' && g.patience < 9) || (isQueuing && g.patience < 8);
+
+    const sx = pt.x + (isSitting ? (g.seat.seatScreenDx || 0) : 0);
+    const sy = pt.y + (isSitting ? (g.seat.seatScreenDy || 4) : Math.sin(Date.now() * 0.011 + g.id) * 1.8);
+
+    return `
+        <g transform="translate(${sx.toFixed(1)}, ${sy.toFixed(1)})" class="cursor-pointer" onclick="rsOnGuestClick(${g.id})">
+            <ellipse cx="0" cy="4" rx="13" ry="6" fill="rgba(56, 40, 38, 0.2)"/>
+            ${isSitting
+                ? `<rect x="-9" y="-9" width="18" height="11" rx="3" fill="#8C5A3C" stroke="#382826" stroke-width="1.2"/>`
+                : ''}
+            <image href="${spriteSrc}" x="-22" y="-44" width="44" height="48" preserveAspectRatio="xMidYMax meet"/>
+            ${g.isVipCritic ? `
+                <g transform="translate(0, -65)">
+                    <rect x="-22" y="-7" width="44" height="12" rx="6" fill="#FEF3C7" stroke="#D97706" stroke-width="1"/>
+                    <text x="0" y="1.5" text-anchor="middle" font-size="8" font-weight="900" fill="#B45309">🪶評論家</text>
+                </g>
+            ` : (g.tourGroupId ? `
+                <g transform="translate(0, -65)">
+                    <rect x="-17" y="-7" width="34" height="12" rx="6" fill="#FEE2E2" stroke="#DC2626" stroke-width="1"/>
+                    <text x="0" y="1.5" text-anchor="middle" font-size="8" font-weight="900" fill="#B91C1C">🚩團客</text>
+                </g>
+            ` : '')}
+            ${isQueuing ? `
+                <g transform="translate(0, -49)">
+                    <rect x="-24" y="-10" width="48" height="14" rx="7" fill="${isUrgent ? '#FEE2E2' : '#FEF3C7'}" stroke="${isUrgent ? '#DC2626' : '#D97706'}" stroke-width="1.1"/>
+                    <text x="0" y="-0.5" text-anchor="middle" font-size="8.5" font-weight="900" fill="${isUrgent ? '#B91C1C' : '#92400E'}">⏳候位#${Number(g.queueIndex || 0) + 1}</text>
+                </g>
+            ` : `
+                <g transform="translate(0, -49)">
+                    <circle cx="0" cy="-3" r="9.5" fill="${isUrgent ? '#FEE2E2' : (g.isVipCritic ? '#FFFBEB' : 'rgba(255,253,251,0.94)')}" stroke="${isUrgent ? '#DC2626' : (g.isVipCritic ? '#D97706' : '#C9AD9E')}" stroke-width="1.1"/>
+                    <text x="0" y="0.5" text-anchor="middle" font-size="10" font-weight="900" fill="${isUrgent ? '#DC2626' : '#382826'}">${g.emotion}</text>
+                </g>
+            `}
+        </g>
+    `;
+}
+
+function rsRenderStaffCharacterSvg(x, y, spriteUrl, nameLabel, statusText, carryingIcon, cookProgressPct = -1, energyPct = 100) {
+    const eVal = Math.max(0, Math.min(100, Math.round(energyPct)));
+    const eColor = eVal <= 15 ? '#DC2626' : (eVal <= 35 ? '#F59E0B' : '#22C55E');
+    const isCriticalEnergy = eVal <= 15;
+    const isWaitingNotice = Boolean(statusText && (statusText.includes('等候') || statusText.includes('等空') || statusText.includes('休養') || statusText.includes('停工')));
+    return `
+        <g transform="translate(${x.toFixed(1)}, ${y.toFixed(1)})" pointer-events="none">
+            <ellipse cx="0" cy="4" rx="13" ry="6" fill="rgba(56, 40, 38, 0.18)"/>
+            <image href="${spriteUrl}" x="-23" y="-46" width="46" height="50" preserveAspectRatio="xMidYMax meet" opacity="${eVal <= 0 ? '0.62' : '1'}"/>
+            ${carryingIcon ? `
+                <g transform="translate(14, -23)">
+                    <circle cx="0" cy="0" r="9" fill="#FFFDFB" stroke="#8C5A3C" stroke-width="1.2"/>
+                    <text x="0" y="3.2" text-anchor="middle" font-size="10.5">${carryingIcon}</text>
+                </g>
+            ` : ''}
+            ${cookProgressPct >= 0 ? `
+                <g transform="translate(0, -52)">
+                    <rect x="-17" y="-3.5" width="34" height="4.5" rx="2.2" fill="rgba(56,40,38,0.22)" stroke="#FFFDFB" stroke-width="0.7"/>
+                    <rect x="-17" y="-3.5" width="${Math.max(2, Math.round(34 * cookProgressPct))}" height="4.5" rx="2.2" fill="#22C55E"/>
+                </g>
+            ` : (isCriticalEnergy || isWaitingNotice ? `
+                <g transform="translate(0, -52)">
+                    <rect x="-36" y="-8.5" width="72" height="13" rx="6.5" fill="${isCriticalEnergy ? 'rgba(220,38,38,0.88)' : 'rgba(56,40,38,0.80)'}"/>
+                    <text x="0" y="0.5" text-anchor="middle" font-size="8.2" font-weight="800" fill="#FFFDFB">${isCriticalEnergy ? `⚡體力${eVal}%` : escapeHtml(String(statusText).slice(0, 8))}</text>
+                </g>
+            ` : '')}
+            <!-- 腳下極簡體力能量細條（避免大黑字牌互撞重疊） -->
+            <g transform="translate(0, 9)">
+                <rect x="-15" y="-2" width="30" height="3.5" rx="1.75" fill="rgba(56,40,38,0.22)"/>
+                <rect x="-15" y="-2" width="${Math.max(0, Math.round(30 * (eVal / 100)))}" height="3.5" rx="1.75" fill="${eColor}"/>
+            </g>
+        </g>
+    `;
+}
+
+function rsRenderTabletopDishesSvg(ctx, ox, oy, tw, th) {
+    const seats = rsBuildSeatCatalog(ctx);
+    let html = '';
+    seats.forEach(s => {
+        const reg = rsRestaurantSim.seatRegistry.get(s.seatKey);
+        if (!reg) return;
+        const tablePt = rsIsoPoint(s.tableGx + 0.5, s.tableGy + 0.5, ox, oy, tw, th);
+        const dx = tablePt.x + s.dishScreenDx;
+        const dy = tablePt.y + s.dishScreenDy;
+
+        if (reg.state === 'occupied' && reg.dishIcon) {
+            html += `
+                <g transform="translate(${dx.toFixed(1)}, ${dy.toFixed(1)})" pointer-events="none">
+                    <ellipse cx="0" cy="2" rx="11" ry="6" fill="#FFFFFF" stroke="#8C5A3C" stroke-width="1.3"/>
+                    <text x="0" y="3.5" text-anchor="middle" font-size="11.5">${reg.dishIcon}</text>
+                </g>
+            `;
+        } else if (reg.state === 'dirty') {
+            html += `
+                <g transform="translate(${dx.toFixed(1)}, ${dy.toFixed(1)})" class="cursor-pointer" onclick="rsCleanDirtySeat('${s.seatKey}')">
+                    <ellipse cx="0" cy="2" rx="11" ry="6" fill="#F3E8E2" stroke="#D94E4F" stroke-width="1.4"/>
+                    <text x="0" y="3" text-anchor="middle" font-size="10">🍽️</text>
+                    <g transform="translate(0, -13)">
+                        <rect x="-15" y="-7" width="30" height="12" rx="6" fill="#D94E4F"/>
+                        <text x="0" y="1.5" text-anchor="middle" font-size="8" font-weight="900" fill="#FFFDFB">收盤</text>
+                    </g>
+                </g>
+            `;
+        }
+    });
+    return html;
+}
+
+function rsGetIsoViewportMetrics(gridSize) {
+    const svgW = 960;
+    const svgH = 580;
+    const tw = Math.round(580 / Math.max(10, gridSize));
+    const th = Math.round(tw / 2);
+    const ox = 480;
+    const oy = 186;
+    return { svgW, svgH, tw, th, ox, oy };
+}
+
+function rsRenderPassDishesSvg(ox, oy, tw, th) {
+    const passOrders = rsRestaurantSim.orders.filter(o => o.status === 'at_pass' || o.status === 'being_delivered');
+    if (passOrders.length === 0) return '';
+    return passOrders.map(ord => {
+        const pt = rsIsoPoint(ord.passGx || 4.5, (ord.passGy || RS_PASS_ROW) + 0.45, ox, oy, tw, th);
+        return `
+            <g transform="translate(${pt.x.toFixed(1)}, ${(pt.y - 26).toFixed(1)})" pointer-events="none">
+                <ellipse cx="0" cy="3" rx="12" ry="6.5" fill="#FFFDFB" stroke="#2563EB" stroke-width="1.5"/>
+                <text x="0" y="4.5" text-anchor="middle" font-size="12">${ord.dishIcon}</text>
+            </g>
+        `;
+    }).join('');
+}
+
+const _rsDynDrawBuffer = [];
+function rsRenderDynamicActorsSvg(ctx, ox, oy, tw, th) {
+    const drawList = _rsDynDrawBuffer;
+    drawList.length = 0;
+    const activeChefs = Math.max(1, Math.min(5, Number(ctx.cafe.unlockedChefs || rsRestaurantSim.unlockedChefs || 1)));
+    const activeWaiters = Math.max(1, Math.min(5, Number(ctx.cafe.unlockedWaiters || rsRestaurantSim.unlockedWaiters || 1)));
+    const chefAvatarSrc = rsGetAssetSrc('chef_avatar.png');
+    const waiterAvatarSrc = rsGetAssetSrc('waitress_avatar.png');
+
+    for (let i = 0; i < activeChefs; i++) {
+        const chef = rsRestaurantSim.chefs[i];
+        if (!chef) continue;
+        drawList.push({ kind: 0, depth: chef.gx + chef.gy, ref: chef });
+    }
+
+    for (let i = 0; i < activeWaiters; i++) {
+        const waiter = rsRestaurantSim.waiters[i];
+        if (!waiter) continue;
+        drawList.push({ kind: 1, depth: waiter.gx + waiter.gy, ref: waiter });
+    }
+
+    const guestsArr = rsRestaurantSim.guests;
+    for (let i = 0; i < guestsArr.length; i++) {
+        const g = guestsArr[i];
+        drawList.push({ kind: 2, depth: g.gx + g.gy + (g.state === 'eating' ? 0.15 : 0), ref: g });
+    }
+
+    drawList.sort((a, b) => a.depth - b.depth);
+    let actorsHtml = rsRenderTabletopDishesSvg(ctx, ox, oy, tw, th) + rsRenderPassDishesSvg(ox, oy, tw, th);
+    for (let i = 0; i < drawList.length; i++) {
+        const item = drawList[i];
+        if (item.kind === 0) {
+            const chef = item.ref;
+            const pt = rsIsoPoint(chef.gx, chef.gy, ox, oy, tw, th);
+            const pct = (chef.state === 'cooking' && chef.cookTotal > 0)
+                ? Math.max(0, Math.min(1, 1 - chef.cookTimer / chef.cookTotal))
+                : -1;
+            actorsHtml += rsRenderStaffCharacterSvg(
+                pt.x, pt.y,
+                chefAvatarSrc,
+                activeChefs > 1 ? `廚師${chef.slot}` : '廚師',
+                chef.statusBubble,
+                chef.carryingDishIcon,
+                pct,
+                chef.energy
+            );
+        } else if (item.kind === 1) {
+            const waiter = item.ref;
+            const pt = rsIsoPoint(waiter.gx, waiter.gy, ox, oy, tw, th);
+            actorsHtml += rsRenderStaffCharacterSvg(
+                pt.x, pt.y,
+                waiterAvatarSrc,
+                activeWaiters > 1 ? `接待${waiter.slot}` : '接待',
+                waiter.statusBubble,
+                waiter.carryingDishIcon,
+                -1,
+                waiter.energy
+            );
+        } else {
+            actorsHtml += rsRenderSeatedOrStandingGuestSvg(item.ref, ox, oy, tw, th);
+        }
+    }
+
+    const prankSq = rsGetActivePrankSquatter(ctx);
+    const prankSeat = prankSq ? rsGetPrankSquatterSeat(ctx) : null;
+    if (prankSq && prankSeat) {
+        const spt = rsIsoPoint(prankSeat.chairGx, prankSeat.chairGy, ox, oy, tw, th);
+        const sqX = spt.x + (prankSeat.seatScreenDx || 0);
+        const sqY = spt.y + (prankSeat.seatScreenDy || 4);
+        const sqSpriteFile = (!prankSq.sprite || prankSq.sprite.startsWith('customer_')) ? 'prank_squatter.png' : prankSq.sprite;
+        const sqSprite = rsGetAssetSrc(sqSpriteFile);
+        const hasBuiltInChair = sqSpriteFile === 'prank_squatter.png';
+        const bubbleText = escapeHtml(prankSq.line || '老闆不來聊天我就不走 ☕');
+        const bubbleW = Math.max(108, Math.min(182, bubbleText.length * 10 + 18));
+        const nameTag = escapeHtml(`🛋️ ${prankSq.senderName}`);
+        const nameW = Math.max(54, Math.min(110, nameTag.length * 9 + 16));
+        const hitHalfW = Math.max(36, bubbleW / 2 + 8);
+        actorsHtml += `
+            <g transform="translate(${sqX.toFixed(1)}, ${sqY.toFixed(1)})" pointer-events="all" class="cursor-pointer"
+                onpointerdown="event.stopPropagation()"
+                onpointerup="event.stopPropagation(); rsResolvePrankSquatter()"
+                onclick="event.stopPropagation(); rsResolvePrankSquatter()">
+                <rect x="${(-hitHalfW).toFixed(1)}" y="-84" width="${(hitHalfW * 2).toFixed(1)}" height="94" rx="14" fill="rgba(0,0,0,0.001)"/>
+                <ellipse cx="0" cy="4" rx="14" ry="6.5" fill="rgba(219, 39, 119, 0.24)"/>
+                ${hasBuiltInChair ? '' : `<rect x="-9" y="-9" width="18" height="11" rx="3" fill="#8C5A3C" stroke="#382826" stroke-width="1.2"/>`}
+                <image href="${sqSprite}" x="${hasBuiltInChair ? '-25' : '-22'}" y="${hasBuiltInChair ? '-48' : '-44'}" width="${hasBuiltInChair ? '50' : '44'}" height="${hasBuiltInChair ? '52' : '48'}" preserveAspectRatio="xMidYMax meet"/>
+                <g transform="translate(0, -68)">
+                    <rect x="${(-bubbleW / 2).toFixed(1)}" y="-11" width="${bubbleW}" height="18" rx="9" fill="#FFF1F2" stroke="#F43F5E" stroke-width="1.3"/>
+                    <text x="0" y="1.5" text-anchor="middle" font-size="8.5" font-weight="900" fill="#9F1239">${bubbleText}</text>
+                </g>
+                <g transform="translate(0, -49)">
+                    <rect x="${(-nameW / 2).toFixed(1)}" y="-7" width="${nameW}" height="13" rx="6.5" fill="#BE185D" stroke="#FFFDFB" stroke-width="1"/>
+                    <text x="0" y="2" text-anchor="middle" font-size="8" font-weight="900" fill="#FFFFFF">${nameTag}</text>
+                </g>
+            </g>
+        `;
+    }
+
+    const isVisitingOtherHouse = Boolean(
+        typeof farmState !== 'undefined' &&
+        farmState.viewingOwnerId &&
+        String(farmState.viewingOwnerId).trim() !== String(farmState.playerId || '').trim()
+    );
+    if (rsRestaurantSim.activeEvent && !isVisitingOtherHouse) {
+        const ev = rsRestaurantSim.activeEvent;
+        const ept = rsIsoPoint(ev.gx, ev.gy, ox, oy, tw, th);
+        const evEmoji = ev.type === 'thief' ? '🥷' : (ev.type === 'unruly' ? '💢' : '⚡');
+        const evLabel = ev.type === 'thief' ? '點我抓小偷!' : (ev.type === 'unruly' ? '點我安撫清理!' : '點我搶修設備!');
+        actorsHtml += `
+            <g transform="translate(${ept.x.toFixed(1)}, ${(ept.y - 20).toFixed(1)})" class="cursor-pointer" onclick="rsResolveActiveStoreEvent()">
+                <circle cx="0" cy="0" r="24" fill="rgba(220, 38, 38, 0.24)" stroke="#DC2626" stroke-width="2.2"/>
+                <text x="0" y="6" text-anchor="middle" font-size="22">${evEmoji}</text>
+                <g transform="translate(0, -28)">
+                    <rect x="-44" y="-10" width="88" height="17" rx="8.5" fill="#DC2626" stroke="#FFFDFB" stroke-width="1.2"/>
+                    <text x="0" y="2" text-anchor="middle" font-size="9.5" font-weight="900" fill="#FFFDFB">${evLabel} (${Math.ceil(ev.timer)}s)</text>
+                </g>
+            </g>
+        `;
+    }
+
+    rsRestaurantSim.popups.forEach(p => {
+        const pt = rsIsoPoint(p.gx, p.gy, ox, oy, tw, th);
+        const op = Math.max(0, Math.min(1, p.life / 1.2));
+        actorsHtml += `
+            <g transform="translate(${pt.x.toFixed(1)}, ${(pt.y - 54).toFixed(1)})" opacity="${op.toFixed(2)}" pointer-events="none">
+                <rect x="-40" y="-10" width="80" height="16" rx="8" fill="#FFFDFB" stroke="${p.color}" stroke-width="1.3"/>
+                <text x="0" y="1.5" text-anchor="middle" font-size="9.5" font-weight="900" fill="${p.color}">${p.text}</text>
+            </g>
+        `;
+    });
+
+    return actorsHtml;
+}
+
+function rsOnGuestClick(guestId) {
+    const ctx = rsGetActiveContext();
+    if (ctx && ctx.isPureShowcase) return;
+    const g = rsRestaurantSim.guests.find(x => x.id === guestId);
+    if (!g) return;
+    if (g.state === 'queuing') {
+        g.patience = Math.min(32, g.patience + 5);
+        rsAddPopup(g.gx, g.gy, '🍵 門口奉茶安撫 +5s', '#5F8568');
+        return;
+    }
+    if (g.state === 'waiting_food') {
+        const ord = rsRestaurantSim.orders.find(o => o.guestId === g.id);
+        if (ord && ord.status === 'cooking' && rsRestaurantSim.chef.activeOrderId === ord.id) {
+            rsRestaurantSim.chef.cookTimer = Math.max(0.1, rsRestaurantSim.chef.cookTimer - 2.0);
+            rsAddPopup(g.gx, g.gy, '⚡ 主廚加快出餐!', '#D94E4F');
+        } else {
+            g.patience = Math.min(35, g.patience + 4);
+            rsAddPopup(g.gx, g.gy, '🍵 奉茶安撫 +4s', '#5F8568');
+        }
+    }
+}
+
+async function rsCleanDirtySeat(seatKey) {
+    const ctx = rsGetActiveContext();
+    if (ctx && ctx.isPureShowcase) return;
+    const reg = rsRestaurantSim.seatRegistry.get(seatKey);
+    if (!reg || reg.state !== 'dirty') return;
+    rsRestaurantSim.seatRegistry.delete(seatKey);
+    rsRestaurantSim.cleanliness = Math.min(100, rsRestaurantSim.cleanliness + 6);
+    rsRestaurantSim.pendingTipsCoins += 3;
+    const seat = rsBuildSeatCatalog(ctx).find(s => s.seatKey === seatKey);
+    if (seat) {
+        rsAddPopup(seat.chairGx, seat.chairGy, '🧹 擦桌乾淨 +$3', '#5F8568');
+    }
+    const tipsSpan = document.getElementById('rsCounterTipsValue');
+    if (tipsSpan) tipsSpan.textContent = String(rsRestaurantSim.pendingTipsCoins);
+}
+
+function rsCleanAllDirtyTables() {
+    const ctx = rsGetActiveContext();
+    if (ctx && ctx.isPureShowcase) return;
+    let cleaned = 0;
+    for (const [k, v] of Array.from(rsRestaurantSim.seatRegistry.entries())) {
+        if (v.state === 'dirty') {
+            rsRestaurantSim.seatRegistry.delete(k);
+            cleaned++;
+        }
+    }
+    if (cleaned === 0) {
+        showRsFloatingNotice('✨ 餐桌都很乾淨，沒有待清理空盤', 'neutral');
+        return;
+    }
+    const bonus = cleaned * 5;
+    rsRestaurantSim.pendingTipsCoins += bonus;
+    rsRestaurantSim.cleanliness = Math.min(100, rsRestaurantSim.cleanliness + cleaned * 6);
+    showRsFloatingNotice(`🧹 已擦淨 ${cleaned} 張餐桌・小費 +$${bonus}`, 'green');
+    renderRestaurantStreetsMainStage();
+}
+
+function rsStartCrowdLoop() {
+    const initCtx = rsGetActiveContext();
+    rsHydrateSimFromContext(initCtx);
+    if (rsRestaurantSim.animId) cancelAnimationFrame(rsRestaurantSim.animId);
+    rsRestaurantSim.lastTs = performance.now();
+    let lastSvgRenderTs = 0;
+    const prevHudVals = {};
+    const domRefs = {};
+    const getEl = (id) => {
+        const cur = domRefs[id];
+        if (cur && cur.isConnected) return cur;
+        const el = document.getElementById(id);
+        domRefs[id] = el;
+        return el;
+    };
+    const setTextIfChanged = (el, key, val) => {
+        if (!el) return;
+        const sVal = String(val);
+        if (prevHudVals[key] !== sVal) {
+            prevHudVals[key] = sVal;
+            el.textContent = sVal;
+        }
+    };
+
+    const tick = (now) => {
+        const rsStage = getEl('restaurantStreetsMainStage');
+        if (!rsStage || rsStage.classList.contains('hidden')) {
+            rsRestaurantSim.animId = 0;
+            rsSyncStoreEventAlertBadge();
+            return;
+        }
+        if (document.hidden || window._farmIsSleeping) {
+            rsRestaurantSim.lastTs = now;
+            rsRestaurantSim.animId = requestAnimationFrame(tick);
+            return;
+        }
+        const dtSec = Math.min(0.08, (now - rsRestaurantSim.lastTs) / 1000);
+        rsRestaurantSim.lastTs = now;
+
+        const frameCtx = rsGetActiveContext();
+        try {
+            rsStepRestaurantSimulation(dtSec, frameCtx);
+        } catch (simErr) {
+            console.warn('rsStepRestaurantSimulation recovered error:', simErr);
+        }
+
+        // 動態人物圖層節流至 ~24fps（42ms）＋ 狀態簽章髒檢查，待機無變動時跳過 DOM 重繪以降低掛機耗電
+        if (now - lastSvgRenderTs >= 42) {
+            lastSvgRenderTs = now;
+            const dynamicLayer = getEl('rsDynamicActorsLayer');
+            if (dynamicLayer) {
+                const gridSize = rsGetGridSize(frameCtx);
+                const { ox, oy, tw, th } = rsGetIsoViewportMetrics(gridSize);
+                const nextActorsSvg = rsRenderDynamicActorsSvg(frameCtx, ox, oy, tw, th);
+                if (prevHudVals._lastActorsSvg !== nextActorsSvg) {
+                    prevHudVals._lastActorsSvg = nextActorsSvg;
+                    dynamicLayer.innerHTML = nextActorsSvg;
+                }
+            }
+        }
+
+        if (rsRestaurantSim.waiters[0]) {
+            setTextIfChanged(getEl('rsStaminaValue'), 'stamina', `${Math.round(rsRestaurantSim.waiters[0].energy)}%`);
+        }
+        setTextIfChanged(getEl('rsCounterTipsValue'), 'tips', rsRestaurantSim.pendingTipsCoins);
+        setTextIfChanged(getEl('rsLiveCrowdCount'), 'crowd', rsRestaurantSim.liveCustomerCount);
+
+        const stockSpan = getEl('rsTotalStockCount');
+        if (stockSpan) {
+            const curLv = frameCtx && frameCtx.stageInfo ? frameCtx.stageInfo.lv : 1;
+            const totalStock = RS_DISH_RECIPES.filter(r => curLv >= r.unlockLv).reduce((acc, r) => acc + Math.max(0, Number(rsRestaurantSim.stock[r.id] ?? 0)), 0);
+            setTextIfChanged(stockSpan, 'stock', totalStock);
+            const stockWrap = getEl('rsStockPillWrap');
+            if (stockWrap) {
+                const isLowStock = totalStock <= 3;
+                if (prevHudVals.lowStock !== isLowStock) {
+                    prevHudVals.lowStock = isLowStock;
+                    stockWrap.className = isLowStock ? 'px-1.5 py-0.2 rounded bg-[#FEE2E2] text-[#DC2626] font-black' : 'text-[#5a3e2b]';
+                }
+            }
+        }
+        setTextIfChanged(getEl('rsSimClockText'), 'clock', `D${rsRestaurantSim.dayNumber} ${rsFormatClock(rsRestaurantSim.clockMinutes)}`);
+        const cleanRounded = Math.round(rsRestaurantSim.cleanliness);
+        setTextIfChanged(getEl('rsCleanlinessText'), 'clean', `${cleanRounded}%`);
+        const cleanWrap = getEl('rsCleanPillWrap');
+        if (cleanWrap) {
+            const isLowClean = cleanRounded < 65;
+            if (prevHudVals.lowClean !== isLowClean) {
+                prevHudVals.lowClean = isLowClean;
+                cleanWrap.className = isLowClean ? 'px-1.5 py-0.2 rounded bg-[#FEF3C7] text-[#B45309] font-black' : 'text-[#5a3e2b]';
+            }
+        }
+
+        const plaqueBadge = getEl('rsStarPlaqueBadge');
+        if (plaqueBadge) plaqueBadge.classList.toggle('hidden', !rsRestaurantSim.starPlaqueActive);
+        const aisleWarn = getEl('rsNarrowAisleWarn');
+        if (aisleWarn) {
+            const hasNarrow = Number(rsRestaurantSim.narrowAisleCount || 0) > 0;
+            aisleWarn.classList.toggle('hidden', !hasNarrow);
+            if (hasNarrow) {
+                setTextIfChanged(aisleWarn, 'narrow', `⚠️窄×${rsRestaurantSim.narrowAisleCount}`);
+            }
+        }
+        const zeroGuestBtn = getEl('rsZeroGuestAlertBtn');
+        if (zeroGuestBtn) {
+            zeroGuestBtn.classList.toggle('hidden', !rsRestaurantSim.zeroGuestReason);
+        }
+        const energyBadge = getEl('rsStaffEnergyHudText');
+        if (energyBadge) {
+            const cE = Math.round(rsRestaurantSim.chef.energy);
+            const wE = Math.round(rsRestaurantSim.waiter.energy);
+            setTextIfChanged(energyBadge, 'energy', `廚⚡${cE} 接⚡${wE}`);
+        }
+
+        const cleanBtn = getEl('rsCleanTablesBtn');
+        if (cleanBtn) {
+            const dirtyCnt = rsGetDirtyTableCount();
+            if (prevHudVals.dirtyCnt !== dirtyCnt) {
+                prevHudVals.dirtyCnt = dirtyCnt;
+                cleanBtn.textContent = dirtyCnt > 0 ? `🧹擦桌(${dirtyCnt})` : '🧹擦桌';
+                cleanBtn.className = dirtyCnt > 0
+                    ? 'px-2 py-0.5 rounded-full bg-gradient-to-b from-[#FDE68A] to-[#F59E0B] border border-[#D97706] text-[11px] font-black text-[#451A03] transition active:scale-95'
+                    : 'px-2 py-0.5 rounded-full bg-[#F8EFEA] border border-[#DFC9C2] text-[11px] font-bold text-[#7A6563] transition';
+            }
+        }
+        rsSyncStoreEventAlertBadge();
+
+        rsRestaurantSim.animId = requestAnimationFrame(tick);
+    };
+    rsRestaurantSim.animId = requestAnimationFrame(tick);
+}
+
+function rsGetDirtyTableCount() {
+    let cnt = 0;
+    if (rsRestaurantSim && rsRestaurantSim.seatRegistry) {
+        for (const v of rsRestaurantSim.seatRegistry.values()) {
+            if (v && v.state === 'dirty') cnt++;
+        }
+    }
+    return cnt;
+}
+
+function showRsFloatingNotice(text, tone = 'neutral', forceShow = false) {
+    const msg = String(text || '').trim();
+    if (!msg) return;
+    if (!forceShow && typeof rsGetPopupNoticeMode === 'function' && rsGetPopupNoticeMode() === 'mute') {
+        return;
+    }
+    let host = document.getElementById('rsFloatingNoticeStack');
+    if (!host) {
+        host = document.createElement('div');
+        host.id = 'rsFloatingNoticeStack';
+        host.style.cssText = 'position:fixed;top:84px;left:50%;transform:translateX(-50%);z-index:9500;display:flex;flex-direction:column;align-items:center;gap:5px;pointer-events:none;width:max-content;max-width:92vw;';
+        document.body.appendChild(host);
+    }
+    for (const child of Array.from(host.children)) {
+        if (child.textContent === msg) return;
+    }
+    while (host.children.length >= 2) {
+        host.removeChild(host.firstChild);
+    }
+    const toneColor = tone === 'gold'
+        ? '#FDE68A'
+        : (tone === 'green' ? '#A7F3D0' : (tone === 'red' ? '#FECACA' : '#FFFDFB'));
+    const pill = document.createElement('div');
+    pill.textContent = msg;
+    pill.style.cssText = [
+        'pointer-events:none',
+        'background:rgba(42,27,22,0.78)',
+        'backdrop-filter:blur(4px)',
+        '-webkit-backdrop-filter:blur(4px)',
+        `color:${toneColor}`,
+        'font-size:12px',
+        'font-weight:800',
+        'line-height:1.3',
+        'padding:5px 13px',
+        'border-radius:999px',
+        'white-space:nowrap',
+        'overflow:hidden',
+        'text-overflow:ellipsis',
+        'max-width:90vw',
+        'box-shadow:0 4px 12px rgba(0,0,0,0.18)',
+        'opacity:0',
+        'transform:translateY(6px)',
+        'transition:opacity 180ms ease, transform 220ms ease'
+    ].join(';');
+    host.appendChild(pill);
+    requestAnimationFrame(() => {
+        pill.style.opacity = '1';
+        pill.style.transform = 'translateY(0px)';
+    });
+    setTimeout(() => {
+        pill.style.opacity = '0';
+        pill.style.transform = 'translateY(-10px)';
+        setTimeout(() => {
+            if (pill.parentNode) pill.parentNode.removeChild(pill);
+        }, 220);
+    }, 1450);
+}
+
+let _rsLastEventAlertSig = '';
+function rsSyncStoreEventAlertBadge() {
+    const ev = rsRestaurantSim ? rsRestaurantSim.activeEvent : null;
+    const rsStage = document.getElementById('restaurantStreetsMainStage');
+    const isStageVisible = Boolean(rsStage && !rsStage.classList.contains('hidden'));
+    const isVisitingOther = Boolean(
+        typeof farmState !== 'undefined' &&
+        farmState.viewingOwnerId &&
+        String(farmState.viewingOwnerId).trim() !== String(farmState.playerId || '').trim()
+    );
+    let badgeWrap = document.getElementById('rsStoreEventAlertWrap');
+
+    if (!ev || !isStageVisible || isVisitingOther) {
+        if (badgeWrap) {
+            badgeWrap.classList.add('hidden');
+            badgeWrap.style.display = 'none';
+            badgeWrap.innerHTML = '';
+        }
+        _rsLastEventAlertSig = '';
+        return;
+    }
+
+    if (!badgeWrap) {
+        badgeWrap = document.createElement('div');
+        badgeWrap.id = 'rsStoreEventAlertWrap';
+        badgeWrap.style.cssText = 'position:fixed;top:92px;left:50%;transform:translateX(-50%);z-index:45;pointer-events:none;display:flex;align-items:center;justify-content:center;';
+        document.body.appendChild(badgeWrap);
+    }
+    badgeWrap.classList.remove('hidden');
+    badgeWrap.style.display = 'flex';
+
+    const secLeft = Math.max(1, Math.ceil(Number(ev.timer || 0)));
+    const evIcon = ev.type === 'thief' ? '🥷' : (ev.type === 'unruly' ? '💢' : '⚡');
+    const evShort = ev.type === 'thief' ? '抓小偷' : (ev.type === 'unruly' ? '安撫' : '搶修');
+    const sig = `${ev.id}_${secLeft}`;
+    if (_rsLastEventAlertSig === sig) return;
+    _rsLastEventAlertSig = sig;
+
+    badgeWrap.innerHTML = `
+        <button type="button" onclick="rsResolveActiveStoreEvent()"
+            title="${escapeHtml(ev.title || '突發事件')}（點擊處理，或可直接穿透點擊後方操作）"
+            style="pointer-events:auto;background:rgba(220,38,38,0.74);backdrop-filter:blur(3px);-webkit-backdrop-filter:blur(3px);"
+            class="px-3 py-1 rounded-full text-white text-xs font-black tracking-wide shadow-md animate-pulse flex items-center gap-1.5 transition hover:scale-105 active:scale-95">
+            <span class="inline-flex items-center justify-center w-4 h-4 rounded-full bg-white/90 text-[#DC2626] text-[11px] font-black leading-none">!</span>
+            <span>${evIcon} ${evShort}</span>
+            <span class="text-[10.5px] opacity-90 tabular-nums">${secLeft}s</span>
+        </button>
+    `;
+}
+
+async function rsCollectCounterTips() {
+    const ctx = rsGetActiveContext();
+    if (!ctx.canEdit) return;
+    const gain = Math.max(0, Math.floor(rsRestaurantSim.pendingTipsCoins));
+    if (gain <= 0) {
+        showRsFloatingNotice('💰 收銀台目前沒有待領金額', 'neutral');
+        return;
+    }
+    rsRestaurantSim.pendingTipsCoins = 0;
+    const prevLv = ctx.stageInfo.lv;
+    const nextCoins = Math.max(0, Number(ctx.coins || 0)) + gain;
+    const expRate = prevLv <= 3 ? 0.22 : 0.12;
+    const nextExp = Math.max(0, Number(ctx.exp || 0)) + Math.max(2, Math.floor(gain * expRate));
+    const nextCafe = {
+        ...ctx.cafe,
+        popularity: Number(ctx.cafe.popularity || 0) + Math.max(1, Math.floor(gain / 35))
+    };
+    await rsPersistState(nextCafe, nextCoins, nextExp);
+
+    const newStageInfo = rsGetStageInfoByExp(nextExp);
+    if (newStageInfo.lv > prevLv) {
+        showRsFloatingNotice(`🎉 茶屋升級至 Lv.${newStageInfo.lv}！解鎖「${newStageInfo.current.title}」`, 'gold');
+    } else {
+        showRsFloatingNotice(`💰 收銀入帳 +$${gain}`, 'gold');
+    }
+}
+
