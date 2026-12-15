@@ -6189,7 +6189,22 @@ function renderRestaurantStreetsMainStage() {
                 </div>
             `;
         } else if (rsActiveDrawer === 'recipes') {
+            const unlockedRecipes = RS_DISH_RECIPES.filter(r => stg.lv >= r.unlockLv);
+            const batch10AllCost = unlockedRecipes.reduce((sum, r) => sum + rsGetUnitCostPrice(r) * 10, 0);
             innerDrawer = `
+                <div class="mb-2.5 p-2 rounded-xl bg-[#FCF7F2] border border-[#DFC9C2] flex flex-wrap items-center justify-between gap-2 text-xs">
+                    <span class="font-black text-[#382826]">📦 一鍵批量進貨（已解鎖 ${unlockedRecipes.length} 項商品）</span>
+                    <div class="flex items-center gap-1.5">
+                        <button type="button" onclick="rsRestockAllItems(10)"
+                            class="px-2.5 py-1 rounded-lg bg-[#F8EFEA] hover:bg-[#F3E4DC] border border-[#C9AD9E] text-[11px] font-black text-[#382826] active:scale-95 tabular-nums">
+                            全部 +10 ($${batch10AllCost})
+                        </button>
+                        <button type="button" onclick="openRsCustomRestockAllModal()"
+                            class="px-2.5 py-1 rounded-lg bg-gradient-to-b from-[#FFE699] to-[#E6B450] border border-[#8C5A3C] text-[11px] font-black text-[#382826] active:scale-95 shadow-2xs">
+                            ✨ 一鍵自訂進貨
+                        </button>
+                    </div>
+                </div>
                 <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
                     ${RS_DISH_RECIPES.map(r => {
                         const locked = stg.lv < r.unlockLv;
@@ -7210,11 +7225,13 @@ async function rsUpgradeStaffAbility(role, slot) {
 }
 
 let _rsCustomRestockDishId = '';
+let _rsCustomRestockMode = 'single'; // 'single' | 'all'
 function openRsCustomRestockModal(dishId) {
     const ctx = rsGetActiveContext();
     if (!ctx || !ctx.canEdit) return;
     const dish = RS_DISH_RECIPES.find(r => r.id === dishId) || RS_DISH_RECIPES[0];
     if (!dish) return;
+    _rsCustomRestockMode = 'single';
     _rsCustomRestockDishId = dish.id;
     const modal = document.getElementById('rsCustomRestockModal');
     const titleEl = document.getElementById('rsCustomRestockTitle');
@@ -7225,10 +7242,28 @@ function openRsCustomRestockModal(dishId) {
     if (modal) modal.classList.remove('hidden');
 }
 
+function openRsCustomRestockAllModal() {
+    const ctx = rsGetActiveContext();
+    if (!ctx || !ctx.canEdit) return;
+    const unlockedList = RS_DISH_RECIPES.filter(r => ctx.stageInfo.lv >= r.unlockLv);
+    if (unlockedList.length === 0) return;
+    _rsCustomRestockMode = 'all';
+    _rsCustomRestockDishId = '';
+    const modal = document.getElementById('rsCustomRestockModal');
+    const titleEl = document.getElementById('rsCustomRestockTitle');
+    const inputEl = document.getElementById('rsCustomRestockQtyInput');
+    if (titleEl) titleEl.textContent = `✨ 一鍵自訂全進貨（已解鎖 ${unlockedList.length} 項）`;
+    if (inputEl) inputEl.value = '100';
+    syncRsCustomRestockPreview();
+    if (modal) modal.classList.remove('hidden');
+}
+window.openRsCustomRestockAllModal = openRsCustomRestockAllModal;
+
 function closeRsCustomRestockModal() {
     const modal = document.getElementById('rsCustomRestockModal');
     if (modal) modal.classList.add('hidden');
     _rsCustomRestockDishId = '';
+    _rsCustomRestockMode = 'single';
 }
 
 function setRsCustomRestockPreset(qty) {
@@ -7239,23 +7274,36 @@ function setRsCustomRestockPreset(qty) {
 }
 
 function syncRsCustomRestockPreview() {
-    const dish = RS_DISH_RECIPES.find(r => r.id === _rsCustomRestockDishId) || RS_DISH_RECIPES[0];
     const inputEl = document.getElementById('rsCustomRestockQtyInput');
     const previewEl = document.getElementById('rsCustomRestockCostPreview');
-    if (!dish || !inputEl || !previewEl) return;
+    if (!inputEl || !previewEl) return;
     const qty = Math.max(1, Math.min(999, Math.floor(Number(inputEl.value) || 1)));
+    if (_rsCustomRestockMode === 'all') {
+        const ctx = rsGetActiveContext();
+        const curLv = (ctx && ctx.stageInfo) ? ctx.stageInfo.lv : 1;
+        const unlockedList = RS_DISH_RECIPES.filter(r => curLv >= r.unlockLv);
+        const perUnitSum = unlockedList.reduce((sum, r) => sum + rsGetUnitCostPrice(r), 0);
+        const totalCost = perUnitSum * qty;
+        previewEl.textContent = `已解鎖 ${unlockedList.length} 項商品 × 各買 ${qty} 份（單輪成本 $${perUnitSum}）＝ 總計 $${totalCost.toLocaleString()}`;
+        return;
+    }
+    const dish = RS_DISH_RECIPES.find(r => r.id === _rsCustomRestockDishId) || RS_DISH_RECIPES[0];
+    if (!dish) return;
     const unitCost = rsGetUnitCostPrice(dish);
     const totalCost = unitCost * qty;
     const curStock = Math.max(0, Number(rsRestaurantSim.stock[dish.id] || 0));
-    previewEl.textContent = `單份成本 $${unitCost} × ${qty} 份 ＝ 總計 $${totalCost}（進貨後庫存 ${curStock + qty} 份）`;
+    previewEl.textContent = `單份成本 $${unitCost} × ${qty} 份 ＝ 總計 $${totalCost.toLocaleString()}（進貨後庫存 ${curStock + qty} 份）`;
 }
 
 async function confirmRsCustomRestock() {
+    const mode = _rsCustomRestockMode;
     const dishId = _rsCustomRestockDishId;
     const inputEl = document.getElementById('rsCustomRestockQtyInput');
     const qty = Math.max(1, Math.min(999, Math.floor(Number((inputEl && inputEl.value) || 10))));
     closeRsCustomRestockModal();
-    if (dishId) {
+    if (mode === 'all') {
+        await rsRestockAllItems(qty);
+    } else if (dishId) {
         await rsRestockSingleItem(dishId, qty);
     }
 }
@@ -8573,24 +8621,25 @@ async function rsRestockSingleItem(dishId, qty = 10) {
     showFarmToast(`📦 補貨完成（+${addQty} 份）`, `花費 $${totalCost}（單份成本 $${unitCost}），已補充「${dish.name}」庫存！`);
 }
 
-async function rsRestockAllItems() {
+async function rsRestockAllItems(qty = 10) {
     const ctx = rsGetActiveContext();
     if (!ctx.canEdit || !farmState.myFarm) return;
+    const addQty = Math.max(1, Math.min(999, Math.floor(Number(qty) || 10)));
     const unlockedList = RS_DISH_RECIPES.filter(r => ctx.stageInfo.lv >= r.unlockLv);
     if (unlockedList.length === 0) return;
-    const cost = unlockedList.reduce((sum, r) => sum + rsGetUnitCostPrice(r) * 10, 0);
+    const cost = unlockedList.reduce((sum, r) => sum + rsGetUnitCostPrice(r) * addQty, 0);
     const myCoins = Math.max(0, Number(ctx.coins || 0));
     if (myCoins < cost) {
-        showFarmToast('💵 資金不足', `補貨已解鎖食物（${unlockedList.length} 項）需要 $${cost}`);
+        showFarmToast('💵 資金不足', `補貨已解鎖商品（${unlockedList.length} 項各 +${addQty} 份）需要 $${cost.toLocaleString()}`);
         return;
     }
     unlockedList.forEach(r => {
-        rsRestaurantSim.stock[r.id] = Math.max(0, Number(rsRestaurantSim.stock[r.id] || 0)) + 10;
+        rsRestaurantSim.stock[r.id] = Math.max(0, Number(rsRestaurantSim.stock[r.id] || 0)) + addQty;
     });
     await rsPersistState(ctx.cafe, myCoins - cost);
     showFarmToast(
-        `📦 已補貨 ${unlockedList.length} 項已解鎖食物（各 +10 份）！`,
-        `未解鎖的食物不會補貨，進度已自動保存！`
+        `📦 已補貨 ${unlockedList.length} 項已解鎖商品（各 +${addQty} 份）！`,
+        `共花費 $${cost.toLocaleString()}，未解鎖商品不會補貨，進度已自動保存！`
     );
 }
 
@@ -9454,6 +9503,7 @@ if (document.readyState === 'loading') {
         rsToggleVisitInteractMenu: typeof rsToggleVisitInteractMenu === 'function' ? rsToggleVisitInteractMenu : null,
         rsSendPrankSquatterToFriend: typeof rsSendPrankSquatterToFriend === 'function' ? rsSendPrankSquatterToFriend : null,
         rsResolvePrankSquatter: typeof rsResolvePrankSquatter === 'function' ? rsResolvePrankSquatter : null,
+        openRsCustomRestockAllModal: typeof openRsCustomRestockAllModal === 'function' ? openRsCustomRestockAllModal : null,
         rsSetShopSubTab: typeof rsSetShopSubTab === 'function' ? rsSetShopSubTab : null,
         rsShiftFriendPage: typeof rsShiftFriendPage === 'function' ? rsShiftFriendPage : null,
         rsSelectPlaceEquip: typeof rsSelectPlaceEquip === 'function' ? rsSelectPlaceEquip : null,
