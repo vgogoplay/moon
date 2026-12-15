@@ -20,6 +20,74 @@ const RS_COOP_NODE = 'yuelao_streets_coop_cafes';
 const RS_COOP_INVITES_NODE = 'yuelao_streets_coop_invites';
 const RS_COOP_LOCKS_NODE = 'yuelao_streets_coop_locks';
 const RS_COOP_UNLOCK_LV = 4;
+const RS_COOP_GRID_SIZE = 12;
+const RS_COOP_MANAGER_IDLE_TIMEOUT_MS = 60000; // 雙人店管理員閒置 1 分鐘自動釋放並切回個人店
+let _rsCoopMyLastActiveAt = 0;
+let _rsCoopManagerHeartbeatAt = 0;
+
+function rsGetCoopManagerLockInfo(docOverride = null) {
+    const myId = String((typeof farmState !== 'undefined' && farmState.playerId) || '').trim();
+    const doc = docOverride || rsCachedCoopDoc;
+    if (!doc || typeof doc !== 'object') {
+        return { isLockedByPartner: false, isManagedByMe: false, managerId: '', managerName: '', remainingSec: 0 };
+    }
+    const mgrId = String(doc.activeManagerId || '').trim();
+    const mgrName = String(doc.activeManagerName || (rsMyCoopLock && rsMyCoopLock.partnerName) || '合夥搭檔').trim();
+    const lastActive = Number(doc.activeManagerLastActiveAt || 0);
+    if (!mgrId || lastActive <= 0) {
+        return { isLockedByPartner: false, isManagedByMe: false, managerId: '', managerName: '', remainingSec: 0 };
+    }
+    const elapsed = Date.now() - lastActive;
+    if (elapsed >= RS_COOP_MANAGER_IDLE_TIMEOUT_MS) {
+        return { isLockedByPartner: false, isManagedByMe: false, managerId: '', managerName: '', remainingSec: 0 };
+    }
+    const remainingSec = Math.max(1, Math.ceil((RS_COOP_MANAGER_IDLE_TIMEOUT_MS - elapsed) / 1000));
+    if (myId && mgrId === myId) {
+        return { isLockedByPartner: false, isManagedByMe: true, managerId: mgrId, managerName: mgrName, remainingSec };
+    }
+    return { isLockedByPartner: true, isManagedByMe: false, managerId: mgrId, managerName: mgrName, remainingSec };
+}
+
+function rsGetCoopSideForGx(gx) {
+    return Math.floor(Number(gx || 0)) < 6 ? 'A' : 'B';
+}
+
+function rsGetCoopZoneBounds(ctx) {
+    const gridSize = rsGetGridSize(ctx);
+    if (!ctx || ctx.mode !== 'coop') {
+        return {
+            isCoop: false,
+            side: 'ALL',
+            gxMin: 0,
+            gxMax: gridSize - 1,
+            member1Name: '',
+            member2Name: ''
+        };
+    }
+    const side = ctx.coopSide === 'B' ? 'B' : 'A';
+    return {
+        isCoop: true,
+        side,
+        gxMin: side === 'A' ? 0 : 6,
+        gxMax: side === 'A' ? 5 : 11,
+        member1Name: String(ctx.member1Name || 'A店長'),
+        member2Name: String(ctx.member2Name || 'B店長')
+    };
+}
+
+function rsIsGxAllowedInCoop(ctx, gx) {
+    const b = rsGetCoopZoneBounds(ctx);
+    const x = Math.floor(Number(gx));
+    return x >= b.gxMin && x <= b.gxMax;
+}
+
+function rsIsCoopSimHost(ctx) {
+    if (!ctx || ctx.mode !== 'coop') return true;
+    if (ctx.coopSide !== 'B') return true;
+    const doc = (typeof rsCachedCoopDoc === 'object' && rsCachedCoopDoc) ? rsCachedCoopDoc : ctx.cafe;
+    const hostAPresence = Number((doc && doc.presenceA) || 0);
+    return (Date.now() - hostAPresence) > 18000;
+}
 
 const RS_ASSET_BASE = 'assets/shrine-teahouse';
 const RS_ASSET_VER = '?v=20261209v5';
@@ -227,13 +295,15 @@ function rsGetSpacingConflictGroup(role) {
     return role;
 }
 
-function rsHasAdjacentTableConflict(items, targetGx, targetGy, excludeUid = '', targetMeta = null) {
+function rsHasAdjacentTableConflict(items, targetGx, targetGy, excludeUid = '', targetMeta = null, isCoopSplit = false) {
     const targetRole = targetMeta && targetMeta.role ? targetMeta.role : 'table';
     if (targetRole !== 'table' && targetRole !== 'waiting' && targetRole !== 'counter' && targetRole !== 'stove') return false;
     const targetGroup = rsGetSpacingConflictGroup(targetRole);
     const selfReqGap = rsGetEquipRequiredSpacing(targetMeta) || 1;
+    const targetSide = rsGetCoopSideForGx(targetGx);
     return (items || []).some(it => {
         if (excludeUid && it.uid === excludeUid) return false;
+        if (isCoopSplit && rsGetCoopSideForGx(it.gx) !== targetSide) return false;
         const meta = RS_EQUIP_MAP[it.id];
         if (!meta || rsGetSpacingConflictGroup(meta.role) !== targetGroup) return false;
         const otherReqGap = rsGetEquipRequiredSpacing(meta) || 1;
@@ -245,6 +315,10 @@ function rsHasAdjacentTableConflict(items, targetGx, targetGy, excludeUid = '', 
 }
 
 function rsGetGridSize(ctx) {
+    if (ctx && ctx.mode === 'coop') return RS_COOP_GRID_SIZE;
+    if (ctx && ctx.cafe && (ctx.cafe.isCoopShop || ctx.cafe.roomId || Array.isArray(ctx.cafe.members))) {
+        return RS_COOP_GRID_SIZE;
+    }
     const raw = ctx && ctx.cafe ? Number(ctx.cafe.gridSize || RS_BASE_GRID_SIZE) : RS_BASE_GRID_SIZE;
     return Math.max(RS_BASE_GRID_SIZE, Math.min(RS_MAX_GRID_SIZE, Math.floor(raw)));
 }
@@ -573,6 +647,14 @@ const RS_WAITER_UNLOCK_TIERS = [
     { slot: 5, name: '接待 5 號', unlockLv: 13, price: 2600, desc: '五接待零延遲外場' }
 ];
 
+function rsGetStaffUnlockTiers(role, isCoop = false) {
+    const base = role === 'chef' ? RS_CHEF_UNLOCK_TIERS : RS_WAITER_UNLOCK_TIERS;
+    if (!isCoop) return base;
+    return base.map(t => t.slot === 2
+        ? { ...t, unlockLv: 1, price: 0, desc: role === 'chef' ? '雙人店初始配置雙主廚' : '雙人店初始配置雙接待' }
+        : t);
+}
+
 const RS_STAFF_MEALS = [
     {
         id: 'chef_energy_meal',
@@ -627,6 +709,7 @@ let rsCachedCoopRoomId = '';
 let rsMyCoopLock = null;
 let rsIncomingCoopInvites = [];
 let rsOutgoingCoopInvite = null;
+let _rsConfirmDissolveCoop = false;
 let _rsCoopSyncTimer = null;
 let _rsLastCoopMetaRefreshAt = 0;
 let rsActiveDrawer = 'none';
@@ -678,6 +761,7 @@ function findFirstValidCellForEquip(ctx, meta, excludeUid = '') {
     if (!ctx || !meta) return null;
     const gridSize = rsGetGridSize(ctx);
     const gridRows = rsGetGridRows(gridSize);
+    const bounds = rsGetCoopZoneBounds(ctx);
     const items = (ctx.cafe && Array.isArray(ctx.cafe.layoutItems)) ? ctx.cafe.layoutItems : [];
     const occSet = new Set(items.filter(it => !excludeUid || it.uid !== excludeUid).map(it => `${Number(it.gx)}_${Number(it.gy)}`));
     for (let gy = 0; gy < gridRows; gy++) {
@@ -686,9 +770,9 @@ function findFirstValidCellForEquip(ctx, meta, excludeUid = '') {
         const isBlockedBand = rsIsBlockedRow(gy);
         const tileZone = isKitchen ? 'kitchen' : (isPassBand ? 'pass' : (isBlockedBand ? 'blocked' : 'dining'));
         if (isBlockedBand || meta.zone !== tileZone) continue;
-        for (let gx = 0; gx < gridSize; gx++) {
+        for (let gx = bounds.gxMin; gx <= bounds.gxMax; gx++) {
             if (occSet.has(`${gx}_${gy}`)) continue;
-            if (rsEquipNeedsSpacing(meta) && rsHasAdjacentTableConflict(items, gx, gy, excludeUid, meta)) continue;
+            if (rsEquipNeedsSpacing(meta) && rsHasAdjacentTableConflict(items, gx, gy, excludeUid, meta, bounds.isCoop)) continue;
             return { gx, gy };
         }
     }
@@ -826,6 +910,14 @@ function selectRsMoveTargetCell(gx, gy) {
     }
     if (!meta) return;
 
+    const bounds = rsGetCoopZoneBounds(ctx);
+    if (bounds.isCoop && !rsIsGxAllowedInCoop(ctx, nx)) {
+        if (typeof showFarmToast === 'function') {
+            showFarmToast('🚧 不可跨越雙人店中線', `你負責 ${bounds.side} 區（第 ${bounds.gxMin + 1}～${bounds.gxMax + 1} 格），不可將設備擺到對方界線內！`);
+        }
+        return;
+    }
+
     const isKitchen = ny === RS_KITCHEN_ROW;
     const isPassBand = ny >= RS_PASS_START_ROW && ny <= RS_PASS_END_ROW;
     const isBlockedBand = rsIsBlockedRow(ny);
@@ -836,7 +928,7 @@ function selectRsMoveTargetCell(gx, gy) {
     }
     const occupiedByOther = items.some(it => (!excludeUid || it.uid !== excludeUid) && Number(it.gx) === nx && Number(it.gy) === ny);
     if (occupiedByOther) return;
-    if (rsEquipNeedsSpacing(meta) && rsHasAdjacentTableConflict(items, nx, ny, excludeUid, meta)) {
+    if (rsEquipNeedsSpacing(meta) && rsHasAdjacentTableConflict(items, nx, ny, excludeUid, meta, bounds.isCoop)) {
         if (typeof showFarmToast === 'function') {
             const reqGap = rsGetEquipRequiredSpacing(meta) || 1;
             showFarmToast('📏 設備需要保留間隔', `同類桌子／爐台之間須隔開至少 ${reqGap} 格，請選擇其他綠色空格！`);
@@ -893,6 +985,11 @@ async function confirmSaveRsMoveEquipModal() {
                 return;
             }
         }
+        const boundsBuy = rsGetCoopZoneBounds(ctx);
+        if (boundsBuy.isCoop && !rsIsGxAllowedInCoop(ctx, nx)) {
+            showFarmToast('🚧 不可跨越雙人店中線', `你負責 ${boundsBuy.side} 區（第 ${boundsBuy.gxMin + 1}～${boundsBuy.gxMax + 1} 格），不可擺放到對方界線內！`);
+            return;
+        }
         const isKitchen = ny === RS_KITCHEN_ROW;
         const isPassBand = ny >= RS_PASS_START_ROW && ny <= RS_PASS_END_ROW;
         const isBlockedBand = rsIsBlockedRow(ny);
@@ -906,7 +1003,7 @@ async function confirmSaveRsMoveEquipModal() {
             showFarmToast('🚫 該格已有其他設備', '請選擇其他空白格子！');
             return;
         }
-        if (rsEquipNeedsSpacing(meta) && rsHasAdjacentTableConflict(cafe.layoutItems, nx, ny, '', meta)) {
+        if (rsEquipNeedsSpacing(meta) && rsHasAdjacentTableConflict(cafe.layoutItems, nx, ny, '', meta, boundsBuy.isCoop)) {
             const reqGap = rsGetEquipRequiredSpacing(meta) || 1;
             showFarmToast('📏 設備需要保留間隔', `同類桌子／爐台之間須隔開至少 ${reqGap} 格擺放！`);
             return;
@@ -983,6 +1080,11 @@ async function confirmSaveRsMoveEquipModal() {
     const movingItem = cafe.layoutItems[moveIdx];
     const meta = RS_EQUIP_MAP[movingItem.id];
 
+    const boundsMove = rsGetCoopZoneBounds(ctx);
+    if (boundsMove.isCoop && (!rsIsGxAllowedInCoop(ctx, movingItem.gx) || !rsIsGxAllowedInCoop(ctx, nx))) {
+        showFarmToast('🚧 不可跨越雙人店中線', `你只能移動己方 ${boundsMove.side} 區（第 ${boundsMove.gxMin + 1}～${boundsMove.gxMax + 1} 格）內的設備！`);
+        return;
+    }
     const isKitchen = ny === RS_KITCHEN_ROW;
     const isPassBand = ny >= RS_PASS_START_ROW && ny <= RS_PASS_END_ROW;
     const isBlockedBand = rsIsBlockedRow(ny);
@@ -996,7 +1098,7 @@ async function confirmSaveRsMoveEquipModal() {
         showFarmToast('🚫 該格已有其他設備', '請選擇其他空白格子！');
         return;
     }
-    if (rsEquipNeedsSpacing(meta) && rsHasAdjacentTableConflict(cafe.layoutItems, nx, ny, movingItem.uid, meta)) {
+    if (rsEquipNeedsSpacing(meta) && rsHasAdjacentTableConflict(cafe.layoutItems, nx, ny, movingItem.uid, meta, boundsMove.isCoop)) {
         const reqGap = rsGetEquipRequiredSpacing(meta) || 1;
             showFarmToast('📏 設備需要保留間隔', `同類桌子／爐台之間須隔開至少 ${reqGap} 格擺放！`);
         return;
@@ -1083,10 +1185,12 @@ function renderRsMoveEquipModal() {
             const occ = itemByCell.get(`${gx}_${gy}`);
             const isOrigin = Boolean(!isBuyMode && !isWarehouseMode && movingItem && gx === Number(movingItem.gx) && gy === Number(movingItem.gy));
             const isPicked = gx === _rsMoveModalState.targetGx && gy === _rsMoveModalState.targetGy;
+            const modalBounds = rsGetCoopZoneBounds(ctx);
+            const coopSideBlocked = modalBounds.isCoop && !rsIsGxAllowedInCoop(ctx, gx);
             const occOther = Boolean(occ && (!excludeUid || occ.uid !== excludeUid));
-            const adjConflict = !occOther && !isBlockedBand && meta.zone === tileZone && rsEquipNeedsSpacing(meta)
-                && rsHasAdjacentTableConflict(items, gx, gy, excludeUid, meta);
-            const isZoneMatch = !isBlockedBand && meta.zone === tileZone;
+            const adjConflict = !coopSideBlocked && !occOther && !isBlockedBand && meta.zone === tileZone && rsEquipNeedsSpacing(meta)
+                && rsHasAdjacentTableConflict(items, gx, gy, excludeUid, meta, modalBounds.isCoop);
+            const isZoneMatch = !coopSideBlocked && !isBlockedBand && meta.zone === tileZone;
             const canSelect = isZoneMatch && !occOther && !adjConflict;
 
             let btnClass = 'bg-gray-100 border-gray-200 text-gray-400 cursor-not-allowed';
@@ -1334,13 +1438,19 @@ let _rsSnapMemCacheAt = 0;
 function rsSaveLocalSnapshot(cafeDoc, preserveDocSimState = false) {
     try {
         if (!cafeDoc || typeof cafeDoc !== 'object') return;
-        // 拜訪他人茶屋期間，rsRestaurantSim 載入的是對方的庫存與體力，嚴禁寫入自家本機快照以免覆蓋自家進度
+        // 拜訪他人茶屋或處於「雙人合夥店」模式時，嚴禁將對方或雙人店獨立房間的金幣／經驗寫入個人本機快照
         const isVisitingOther = Boolean(
             typeof farmState !== 'undefined' &&
             farmState.viewingOwnerId &&
             String(farmState.viewingOwnerId).trim() !== String(farmState.playerId || '').trim()
         );
-        if (isVisitingOther && !preserveDocSimState) return;
+        const isCoopDocOrMode = Boolean(
+            (typeof rsActiveMode !== 'undefined' && rsActiveMode === 'coop') ||
+            cafeDoc.isCoopShop ||
+            cafeDoc.roomId ||
+            Array.isArray(cafeDoc.members)
+        );
+        if ((isVisitingOther || isCoopDocOrMode) && !preserveDocSimState) return;
         const nowTs = Date.now();
         const simStateObj = preserveDocSimState && cafeDoc.simState && typeof cafeDoc.simState === 'object'
             ? { ...cafeDoc.simState, savedAtMs: nowTs }
@@ -1405,6 +1515,10 @@ function rsLoadLocalSnapshot() {
             if (!raw) continue;
             const parsed = JSON.parse(raw);
             if (parsed && typeof parsed === 'object') {
+                // 個人模式快照嚴禁混入雙人合夥店（isCoopShop / roomId / members）快取資料
+                if (rsActiveMode !== 'coop' && (parsed.isCoopShop || parsed.roomId || Array.isArray(parsed.members))) {
+                    continue;
+                }
                 const isGuestKey = k.endsWith('guest_personal');
                 const snapAge = nowTs - Number(parsed.savedAt || parsed.updatedAt || 0);
                 if (isGuestKey && snapAge > 15 * 60 * 1000) continue;
@@ -1672,7 +1786,8 @@ async function rsRefreshGlobalLeaderboard(force = false) {
                         const normCoop = rsNormalizeCafeDoc(cDoc, false);
                         const p1Name = String(cDoc.member1Name || (playerMap.get(members[0]) && playerMap.get(members[0]).nickname) || `店長_${members[0].slice(-4)}`);
                         const p2Name = String(cDoc.member2Name || (playerMap.get(members[1]) && playerMap.get(members[1]).nickname) || `店長_${members[1].slice(-4)}`);
-                        const dualTitle = normCoop.shopName || `${p1Name}×${p2Name} 雙人店`;
+                        const dualPairNames = `${p1Name}×${p2Name}`;
+                        const dualTitle = normCoop.shopName || `${dualPairNames} 雙人店`;
                         const stgCoop = rsGetStageInfoByExp(normCoop.exp);
                         const isMyDual = Boolean(selfId && members.includes(selfId));
                         const isFriendDual = members.some(m => friendIdSet.has(m));
@@ -1680,6 +1795,9 @@ async function rsRefreshGlobalLeaderboard(force = false) {
                             id: `coop__${rid}`,
                             roomId: rid,
                             members,
+                            member1Name: p1Name,
+                            member2Name: p2Name,
+                            pairNames: dualPairNames,
                             nickname: dualTitle,
                             shopName: dualTitle,
                             popularity: Math.max(100, Math.round(normCoop.popularity || 100)),
@@ -1781,7 +1899,8 @@ function rsBuildFriendRosterWithGlobalRanks(ctx) {
             rank: rNum,
             isSelf: isMe,
             isFriend: !isMe && friendIdSet.has(tid),
-            isCoopShop: Boolean(item.isCoopShop),
+            isCoopShop: Boolean(item.isCoopShop || tid.startsWith('coop__')),
+            pairNames: String(item.pairNames || (item.member1Name && item.member2Name ? `${item.member1Name}×${item.member2Name}` : '')).trim(),
             isTopThree: true,
             isTopOneShowcase: false
         };
@@ -1813,6 +1932,7 @@ function rsBuildFriendRosterWithGlobalRanks(ctx) {
         .map(item => ({
             id: String(item.id),
             nickname: String(item.shopName || item.nickname || '雙人結緣茶屋'),
+            pairNames: String(item.pairNames || (item.member1Name && item.member2Name ? `${item.member1Name}×${item.member2Name}` : '')).trim(),
             lv: Math.max(1, Math.floor(Number(item.lv || rsGetStageInfoByExp(Number(item.exp || 0)).lv || 1))),
             popularity: Number(item.popularity || 100),
             rank: item.rank != null ? Number(item.rank) : null,
@@ -1864,11 +1984,8 @@ async function rsVisitAnyPlayerRestaurant(targetId, targetNick = '', isFriendFla
             }
             const members = Array.isArray(rawCoop.members) ? rawCoop.members.map(m => String(m || '').trim()) : roomId.split('__');
             if (selfId && members.includes(selfId)) {
-                const partnerId = members.find(m => m && m !== selfId) || '';
                 if (typeof switchToMyFarm === 'function') switchToMyFarm();
-                rsSelectedPartnerId = partnerId;
-                rsActiveMode = 'coop';
-                await rsLoadCoopRoom(partnerId, true);
+                await rsSwitchMode('coop');
                 return;
             }
             const normCoop = rsNormalizeCafeDoc(rawCoop, false);
@@ -2138,6 +2255,15 @@ function rsNormalizeCafeDoc(rawS, allowLocalSnap = false, scopeId = '') {
                 : mergedRaw.layoutItems
         };
 
+    const isCoopDoc = Boolean(
+        s.isCoopShop || s.roomId || Array.isArray(s.members) || String(scopeId || '').startsWith('coop:')
+    );
+    const rawLayoutA = Array.isArray(s.layoutItemsA)
+        ? s.layoutItemsA
+        : (s.layoutItemsA && typeof s.layoutItemsA === 'object' ? Object.values(s.layoutItemsA) : []);
+    const rawLayoutB = Array.isArray(s.layoutItemsB)
+        ? s.layoutItemsB
+        : (s.layoutItemsB && typeof s.layoutItemsB === 'object' ? Object.values(s.layoutItemsB) : []);
     const rawLayoutArr = Array.isArray(s.layoutItems) ? s.layoutItems : null;
     const rawLayoutLvSig = rawLayoutArr ? rawLayoutArr.map(it => `${(it && it.uid) || ''}:${(it && it.level) || 1}`).join(',') : '';
     const rawNotesLen = Array.isArray(s.guestbookNotes) ? s.guestbookNotes.length : (s.guestbookNotes && typeof s.guestbookNotes === 'object' ? Object.keys(s.guestbookNotes).length : 0);
@@ -2146,27 +2272,44 @@ function rsNormalizeCafeDoc(rawS, allowLocalSnap = false, scopeId = '') {
         : (s.storedItems && typeof s.storedItems === 'object' ? Object.values(s.storedItems) : []);
     const rawPrank = (s.prankSquatter && typeof s.prankSquatter === 'object' && s.prankSquatter.senderId) ? s.prankSquatter : null;
     const prankSig = rawPrank ? `${rawPrank.senderId}:${rawPrank.placedAt || 0}` : '';
-    const normCacheKey = `${scopeId}|${allowLocalSnap ? 1 : 0}|${useLocal ? localTs : cloudTs}|${s.coins ?? 220}|${s.exp ?? 0}|${s.gridSize ?? 8}|${s.popularity ?? 100}|${s.likesCount ?? 1}|${rawNotesLen}|${s.unlockedChefs ?? 1}|${s.unlockedWaiters ?? 1}|${s.shopName || ''}|${s.awningTheme || ''}|${rawLayoutArr ? rawLayoutArr.length : -1}|${rawStoredArr.length}|${rawLayoutLvSig}|${prankSig}`;
+    const normCacheKey = `${scopeId}|${allowLocalSnap ? 1 : 0}|${useLocal ? localTs : cloudTs}|${s.coins ?? 220}|${s.exp ?? 0}|${s.gridSize ?? 8}|${s.popularity ?? 100}|${s.likesCount ?? 1}|${rawNotesLen}|${s.unlockedChefs ?? (isCoopDoc ? 2 : 1)}|${s.unlockedWaiters ?? (isCoopDoc ? 2 : 1)}|${s.shopName || ''}|${s.awningTheme || ''}|${rawLayoutArr ? rawLayoutArr.length : -1}:${rawLayoutA.length}:${rawLayoutB.length}|${rawStoredArr.length}|${rawLayoutLvSig}|${prankSig}`;
     if (normCacheKey === _rsNormDocCacheKey && _rsNormDocCacheVal) {
         return _rsNormDocCacheVal;
     }
-
-    const gridSize = Math.max(RS_BASE_GRID_SIZE, Math.min(RS_MAX_GRID_SIZE, Math.floor(Number(s.gridSize || RS_BASE_GRID_SIZE))));
+    const gridSize = isCoopDoc
+        ? RS_COOP_GRID_SIZE
+        : Math.max(RS_BASE_GRID_SIZE, Math.min(RS_MAX_GRID_SIZE, Math.floor(Number(s.gridSize || RS_BASE_GRID_SIZE))));
     const rawDishes = (s.dishes && typeof s.dishes === 'object') ? s.dishes : {};
     const normDish = (d) => ({
         level: Math.max(1, Math.min(15, Math.floor(Number((d && d.level) || 1)))),
         exp: Math.max(0, Math.floor(Number((d && d.exp) || 0)))
     });
 
-    // 起始 9×9：內場 (gy=0, 9×1)；禁止區 (gy=1..2, 9×2)；出餐區 (gy=3, 9×1)；禁止區 (gy=4..5, 9×2)；外場 (gy=6..8, 9×3)
-    const starterLayout = [
-        { uid: 'st_stove_1', id: 'grill_station', gx: 2, gy: 0, level: 1, rot: 0 },
-        { uid: 'st_counter_1', id: 'food_display_counter', gx: 4, gy: 3, level: 1, rot: 0 },
-        { uid: 'st_table_1', id: 'bistro_round_table', gx: 4, gy: 7, level: 1, rot: 0 }
-    ];
-    const rawLayout = Array.isArray(s.layoutItems)
+    // 單人起始 9×9；雙人合夥店固定 12×12（左側 gx=0..5 歸 A 玩家、右側 gx=6..11 歸 B 玩家）
+    const starterLayout = isCoopDoc
+        ? [
+            { uid: 'st_coop_a_stove', id: 'grill_station', gx: 2, gy: 0, level: 1, rot: 0 },
+            { uid: 'st_coop_a_counter', id: 'food_display_counter', gx: 2, gy: 3, level: 1, rot: 0 },
+            { uid: 'st_coop_a_table', id: 'bistro_round_table', gx: 2, gy: 8, level: 1, rot: 0 },
+            { uid: 'st_coop_b_stove', id: 'grill_station', gx: 9, gy: 0, level: 1, rot: 0 },
+            { uid: 'st_coop_b_counter', id: 'food_display_counter', gx: 9, gy: 3, level: 1, rot: 0 },
+            { uid: 'st_coop_b_table', id: 'bistro_round_table', gx: 9, gy: 8, level: 1, rot: 0 }
+        ]
+        : [
+            { uid: 'st_stove_1', id: 'grill_station', gx: 2, gy: 0, level: 1, rot: 0 },
+            { uid: 'st_counter_1', id: 'food_display_counter', gx: 4, gy: 3, level: 1, rot: 0 },
+            { uid: 'st_table_1', id: 'bistro_round_table', gx: 4, gy: 7, level: 1, rot: 0 }
+        ];
+    const rawLayoutBase = Array.isArray(s.layoutItems)
         ? s.layoutItems
         : (s.layoutItems && typeof s.layoutItems === 'object' ? Object.values(s.layoutItems) : null);
+    const hasSplitCoopArrays = isCoopDoc && (Array.isArray(s.layoutItemsA) || Array.isArray(s.layoutItemsB) || (s.layoutItemsA && typeof s.layoutItemsA === 'object') || (s.layoutItemsB && typeof s.layoutItemsB === 'object'));
+    const rawLayout = hasSplitCoopArrays
+        ? [
+            ...rawLayoutA.filter(it => it && Math.floor(Number(it.gx || 0)) < 6),
+            ...rawLayoutB.filter(it => it && Math.floor(Number(it.gx || 0)) >= 6)
+        ]
+        : rawLayoutBase;
     const hasCustomLayout = Array.isArray(rawLayout) && rawLayout.length > 0 && Number(s.updatedAt || 0) > 0;
     const sourceLayout = hasCustomLayout ? rawLayout : starterLayout;
     const gridRows = rsGetGridRows(gridSize);
@@ -2251,8 +2394,13 @@ function rsNormalizeCafeDoc(rawS, allowLocalSnap = false, scopeId = '') {
         stamina: Math.max(0, Math.min(100, Math.floor(Number(s.stamina ?? 100)))),
         chefEnergy: Math.max(0, Math.min(100, Math.floor(Number(s.chefEnergy ?? 100)))),
         waiterEnergy: Math.max(0, Math.min(100, Math.floor(Number(s.waiterEnergy ?? 100)))),
-        unlockedChefs: Math.max(1, Math.min(5, Math.floor(Number(s.unlockedChefs ?? 1)))),
-        unlockedWaiters: Math.max(1, Math.min(5, Math.floor(Number(s.unlockedWaiters ?? 1)))),
+        personalStaffVerifiedV119: isCoopDoc ? false : Boolean(s.personalStaffVerifiedV119),
+        unlockedChefs: isCoopDoc
+            ? Math.max(2, Math.min(5, Math.floor(Number(s.unlockedChefs ?? 2))))
+            : (s.personalStaffVerifiedV119 ? Math.max(1, Math.min(5, Math.floor(Number(s.unlockedChefs ?? 1)))) : 1),
+        unlockedWaiters: isCoopDoc
+            ? Math.max(2, Math.min(5, Math.floor(Number(s.unlockedWaiters ?? 2))))
+            : (s.personalStaffVerifiedV119 ? Math.max(1, Math.min(5, Math.floor(Number(s.unlockedWaiters ?? 1)))) : 1),
         chefLevels: (() => {
             const arr = Array.isArray(s.chefLevels) ? s.chefLevels : [];
             return [0, 1, 2, 3, 4].map(idx => Math.max(1, Math.min(10, Math.floor(Number(arr[idx] ?? 1)))));
@@ -2283,6 +2431,11 @@ function rsNormalizeCafeDoc(rawS, allowLocalSnap = false, scopeId = '') {
             sakura_wagashi_set: normDish(rawDishes.sakura_wagashi_set)
         },
         layoutItems: cleanLayout.slice(0, 140),
+        ...(isCoopDoc ? {
+            isCoopShop: true,
+            layoutItemsA: cleanLayout.filter(it => Math.floor(Number(it.gx || 0)) < 6).slice(0, 70),
+            layoutItemsB: cleanLayout.filter(it => Math.floor(Number(it.gx || 0)) >= 6).slice(0, 70)
+        } : {}),
         storedItems: rawStoredArr
             .filter(it => it && typeof it === 'object' && it.id && Boolean(RS_EQUIP_MAP[String(it.id).trim()]))
             .map((it, idx) => ({
@@ -2336,22 +2489,35 @@ function rsGetActiveContext() {
 
     if (rsActiveMode === 'coop' && rsSelectedPartnerId && rsCachedCoopDoc) {
         const partnerInfo = rsGetFriendsList().find(f => f.id === rsSelectedPartnerId);
-        const coopCafe = rsNormalizeCafeDoc(rsCachedCoopDoc, false, `coop:${rsCachedCoopRoomId}`);
+        const myIdStr = String(farmState.playerId || '').trim();
+        const partnerIdStr = String(rsSelectedPartnerId || '').trim();
+        const sortedMembers = Array.isArray(rsCachedCoopDoc.members) && rsCachedCoopDoc.members.length >= 2
+            ? rsCachedCoopDoc.members.map(m => String(m || '').trim())
+            : [myIdStr, partnerIdStr].sort();
+        const coopSide = sortedMembers[1] === myIdStr ? 'B' : 'A';
+        const coopCafe = rsNormalizeCafeDoc({ ...rsCachedCoopDoc, isCoopShop: true, gridSize: RS_COOP_GRID_SIZE }, false, `coop:${rsCachedCoopRoomId}`);
+        coopCafe.gridSize = RS_COOP_GRID_SIZE;
         const myNick = String(farmState.nickname || (farmState.myFarm && farmState.myFarm.ownerName) || '我方店長');
         const partnerNick = String(
             (rsMyCoopLock && rsMyCoopLock.partnerName)
             || (partnerInfo && partnerInfo.nickname)
             || '合夥主廚'
         );
-        const myPersonalCafeC = rsNormalizeCafeDoc((farmState.myFarm && farmState.myFarm.streetsCafe) || {}, true, `personal:${farmState.playerId || ''}`);
+        const member1Name = String(rsCachedCoopDoc.member1Name || (coopSide === 'A' ? myNick : partnerNick));
+        const member2Name = String(rsCachedCoopDoc.member2Name || (coopSide === 'B' ? myNick : partnerNick));
+        const myPersonalCafeC = rsNormalizeCafeDoc((farmState.myFarm && farmState.myFarm.streetsCafe) || {}, true, `personal:${myIdStr}`);
         return {
             mode: 'coop',
             canEdit: !farmState.isReadOnlyGuest && Boolean(farmState.myFarm),
-            ownerId: String(farmState.playerId || ''),
+            ownerId: myIdStr,
             ownerName: myNick,
             roomId: rsCachedCoopRoomId,
-            partnerId: rsSelectedPartnerId,
+            partnerId: partnerIdStr,
             partnerName: partnerNick,
+            members: sortedMembers,
+            coopSide,
+            member1Name,
+            member2Name,
             coins: coopCafe.coins,
             exp: coopCafe.exp,
             stageInfo: rsGetStageInfoByExp(coopCafe.exp),
@@ -2714,14 +2880,28 @@ function rsHydrateSimFromContext(ctx) {
     rsRestaurantSim.popups = [];
     rsRestaurantSim.tourGroups = {};
     rsRestaurantSim.criticPassedToday = false;
+    rsRestaurantSim.pendingTipsCoins = 0;
+    rsRestaurantSim.cleanliness = 100;
+    rsRestaurantSim.securityLevel = 1;
+    rsRestaurantSim.dayNumber = 1;
+    rsRestaurantSim.clockMinutes = 8 * 60;
+    rsRestaurantSim.promoDishId = '';
+    rsRestaurantSim.priceMultiplier = { roll_cake: 1.0, wagyu_steak: 1.0, truffle_pasta: 1.0, rose_latte: 1.0 };
+    const defaultInitStock = {};
+    RS_DISH_RECIPES.forEach(r => { defaultInitStock[r.id] = r.unlockLv === 1 ? 8 : 0; });
+    rsRestaurantSim.stock = defaultInitStock;
     if (typeof rsSyncTopHudMetrics === 'function') rsSyncTopHudMetrics();
-    rsRestaurantSim.unlockedChefs = Math.max(1, Math.min(5, Math.floor(Number(ctx.cafe.unlockedChefs ?? 1))));
-    rsRestaurantSim.unlockedWaiters = Math.max(1, Math.min(5, Math.floor(Number(ctx.cafe.unlockedWaiters ?? 1))));
+    const minStaffForMode = ctx.mode === 'coop' ? 2 : 1;
+    rsRestaurantSim.unlockedChefs = Math.max(minStaffForMode, Math.min(5, Math.floor(Number(ctx.cafe.unlockedChefs ?? minStaffForMode))));
+    rsRestaurantSim.unlockedWaiters = Math.max(minStaffForMode, Math.min(5, Math.floor(Number(ctx.cafe.unlockedWaiters ?? minStaffForMode))));
     const stPreview = (ctx.cafe.simState && typeof ctx.cafe.simState === 'object') ? ctx.cafe.simState : null;
     const savedChefsArr = (stPreview && Array.isArray(stPreview.chefsEnergy)) ? stPreview.chefsEnergy : null;
     const savedWaitersArr = (stPreview && Array.isArray(stPreview.waitersEnergy)) ? stPreview.waitersEnergy : null;
     const initChefE = Math.max(0, Math.min(100, Number(ctx.cafe.chefEnergy ?? 100)));
     const initWaiterE = Math.max(0, Math.min(100, Number(ctx.cafe.waiterEnergy ?? 100)));
+    const initStoves = rsGetKitchenStoveSlots(ctx);
+    const initPasses = rsGetPassCounterSlots(ctx);
+    const initGridW = rsGetGridSize(ctx);
     rsRestaurantSim.chefs.forEach((c, idx) => {
         const eVal = (savedChefsArr && typeof savedChefsArr[idx] === 'number')
             ? Math.max(0, Math.min(100, Number(savedChefsArr[idx])))
@@ -2729,6 +2909,22 @@ function rsHydrateSimFromContext(ctx) {
         c.energy = eVal;
         c.exhausted = c.energy <= 0;
         c.statusBubble = '';
+        c.state = 'idle';
+        c.activeOrderId = null;
+        c.activeStoveUid = '';
+        c.assignedStoveUid = '';
+        c.carryingDishIcon = '';
+        c.carryingDishSprite = '';
+        if (initStoves.length > 0) {
+            const stSlot = initStoves[idx % initStoves.length];
+            c.assignedStoveUid = stSlot.uid;
+            const stackRank = Math.floor(idx / initStoves.length);
+            const sx = Math.max(0.45, Math.min(initGridW - 0.45, stSlot.gx + stackRank * 0.55));
+            c.gx = sx;
+            c.gy = stSlot.gy;
+            c.targetGx = sx;
+            c.targetGy = stSlot.gy;
+        }
     });
     rsRestaurantSim.waiters.forEach((w, idx) => {
         const eVal = (savedWaitersArr && typeof savedWaitersArr[idx] === 'number')
@@ -2737,6 +2933,24 @@ function rsHydrateSimFromContext(ctx) {
         w.energy = eVal;
         w.exhausted = w.energy <= 0;
         w.statusBubble = '';
+        w.state = 'idle';
+        w.activeOrderId = null;
+        w.activeGuestId = null;
+        w.activeSeatKey = '';
+        w.activePassUid = '';
+        w.assignedPassUid = '';
+        w.carryingDishIcon = '';
+        w.carryingDishSprite = '';
+        if (initPasses.length > 0) {
+            const psSlot = initPasses[idx % initPasses.length];
+            w.assignedPassUid = psSlot.uid;
+            const stackRank = Math.floor(idx / initPasses.length);
+            const wx = Math.max(0.45, Math.min(initGridW - 0.45, psSlot.waiterGx + stackRank * 0.55));
+            w.gx = wx;
+            w.gy = psSlot.waiterGy;
+            w.targetGx = wx;
+            w.targetGy = psSlot.waiterGy;
+        }
     });
     rsRestaurantSim.chef.energy = rsRestaurantSim.chefs[0].energy;
     rsRestaurantSim.waiter.energy = rsRestaurantSim.waiters[0].energy;
@@ -2970,16 +3184,19 @@ function rsGetKitchenStoveSlots(ctx) {
     if (stoves.length === 0) {
         return [{ uid: 'default_stove', gx: 2.45, gy: 0.62, cookSec: 10.0, level: 1 }];
     }
-    return stoves.map(st => {
-        const b = rsGetEquipLevelBonus(RS_EQUIP_MAP[st.id], st.level);
-        return {
-            uid: st.uid,
-            gx: Math.max(0.45, Math.min(gridSize - 0.45, Number(st.gx) + 0.45)),
-            gy: 0.62,
-            cookSec: b.cookSec,
-            level: b.lv
-        };
-    });
+    return stoves
+        .slice()
+        .sort((a, b) => Number(a.gx || 0) - Number(b.gx || 0))
+        .map(st => {
+            const b = rsGetEquipLevelBonus(RS_EQUIP_MAP[st.id], st.level);
+            return {
+                uid: st.uid,
+                gx: Math.max(0.45, Math.min(gridSize - 0.45, Number(st.gx) + 0.45)),
+                gy: 0.62,
+                cookSec: b.cookSec,
+                level: b.lv
+            };
+        });
 }
 
 function rsGetBestStoveInfo(ctx) {
@@ -2996,18 +3213,21 @@ function rsGetPassCounterSlots(ctx) {
     if (counters.length === 0) {
         return [{ uid: 'default_pass', gx: 4.5, gy: RS_PASS_ROW + 0.5, chefGx: 4.5, chefGy: RS_PASS_ROW - 0.45, waiterGx: 4.5, waiterGy: RS_PASS_ROW + 1.45 }];
     }
-    return counters.map(ct => {
-        const cGy = RS_PASS_ROW;
-        return {
-            uid: ct.uid,
-            gx: Math.max(0.45, Math.min(gridSize - 0.45, Number(ct.gx) + 0.5)),
-            gy: cGy + 0.5,
-            chefGx: Math.max(0.45, Math.min(gridSize - 0.45, Number(ct.gx) + 0.45)),
-            chefGy: cGy - 0.45,
-            waiterGx: Math.max(0.45, Math.min(gridSize - 0.45, Number(ct.gx) + 0.45)),
-            waiterGy: cGy + 1.45
-        };
-    });
+    return counters
+        .slice()
+        .sort((a, b) => Number(a.gx || 0) - Number(b.gx || 0))
+        .map(ct => {
+            const cGy = RS_PASS_ROW;
+            return {
+                uid: ct.uid,
+                gx: Math.max(0.45, Math.min(gridSize - 0.45, Number(ct.gx) + 0.5)),
+                gy: cGy + 0.5,
+                chefGx: Math.max(0.45, Math.min(gridSize - 0.45, Number(ct.gx) + 0.45)),
+                chefGy: cGy - 0.45,
+                waiterGx: Math.max(0.45, Math.min(gridSize - 0.45, Number(ct.gx) + 0.45)),
+                waiterGy: cGy + 1.45
+            };
+        });
 }
 
 function rsGetCounterTipBonus(ctx) {
@@ -3935,15 +4155,25 @@ function rsStepRestaurantSimulation(dtSec, preCtx = null) {
         rsFlushLocalProgressNow();
     }
     rsRestaurantSim.periodicSaveAcc = (rsRestaurantSim.periodicSaveAcc || 0) + simDt;
-    if (rsRestaurantSim.periodicSaveAcc >= 30.0) {
+    const isAuthoritativeSimHost = rsIsCoopSimHost(ctx);
+    if (rsRestaurantSim.periodicSaveAcc >= (ctx.mode === 'coop' ? 10.0 : 30.0)) {
         rsRestaurantSim.periodicSaveAcc = 0;
-        rsFlushLocalProgressNow(false, false);
+        if (ctx.mode === 'coop') {
+            if (isAuthoritativeSimHost) {
+                rsFlushLocalProgressNow(true, false);
+            } else {
+                rsTouchCoopPresenceOnly();
+            }
+        } else {
+            rsFlushLocalProgressNow(false, false);
+        }
     }
     rsRestaurantSim.rivalStatus.priceWarActive = false;
 
-    rsRestaurantSim.spawnCooldown -= simDt;
-    if (rsRestaurantSim.spawnCooldown <= 0) {
-        rsSpawnNewCustomer(ctx);
+    if (isAuthoritativeSimHost) {
+        rsRestaurantSim.spawnCooldown -= simDt;
+        if (rsRestaurantSim.spawnCooldown <= 0) {
+            rsSpawnNewCustomer(ctx);
         const signFactor = 1 + (ctx.stageInfo.lv - 1) * 0.08 + (gridSize - RS_BASE_GRID_SIZE) * 0.06;
         const cleanFactor = 0.65 + (rsRestaurantSim.cleanliness / 100) * 0.55;
         const unlockedForTraffic = RS_DISH_RECIPES.filter(d => ctx.stageInfo.lv >= d.unlockLv);
@@ -3957,6 +4187,7 @@ function rsStepRestaurantSimulation(dtSec, preCtx = null) {
 
         const span = Math.max(0.5, stageCfg.spawnMax - stageCfg.spawnMin);
         rsRestaurantSim.spawnCooldown = (stageCfg.spawnMin + Math.random() * span) / mult;
+        }
     }
 
     const baseMaxGuestsLoop = stageCfg.maxGuests + Math.max(0, gridSize - RS_BASE_GRID_SIZE);
@@ -4295,12 +4526,32 @@ function rsStepRestaurantSimulation(dtSec, preCtx = null) {
     const breakdownSlow = (rsRestaurantSim.activeEvent && rsRestaurantSim.activeEvent.type === 'breakdown') ? 0.5 : 1.0;
     const staffSpeedMult = activeShift.speedMult * breakdownSlow;
 
-    // 追蹤目前正在被廚師佔用烹飪的廚師桌（每張廚師桌同一時間僅限 1 位廚師使用）
-    const occupiedStoveUids = new Set();
+    // 1-to-1 穩定專屬桌台認領機制（只依據邏輯認領狀態，不因移動過程中的暫時距離造成兩人互相搶桌來回震盪）
+    const stoveUidSet = new Set(stoveSlots.map(s => s.uid));
+    const isStoveClaimedByOtherChef = (stove, selfIdx) => {
+        if (!stove) return true;
+        for (let k = 0; k < activeChefCount; k++) {
+            if (k === selfIdx) continue;
+            const other = rsRestaurantSim.chefs[k];
+            if (!other || other.exhausted || other.energy <= 0) continue;
+            if (other.activeStoveUid === stove.uid || other.assignedStoveUid === stove.uid) return true;
+        }
+        return false;
+    };
+
+    // 先為每位在崗主廚確保各自獨立的專屬廚師桌（若有空桌必定一人一桌）
     for (let k = 0; k < activeChefCount; k++) {
         const c = rsRestaurantSim.chefs[k];
-        if (c && c.state === 'cooking' && c.activeStoveUid) {
-            occupiedStoveUids.add(c.activeStoveUid);
+        if (!c || c.exhausted || c.energy <= 0) continue;
+        if (c.activeStoveUid && stoveUidSet.has(c.activeStoveUid)) {
+            c.assignedStoveUid = c.activeStoveUid;
+        }
+        if (!c.assignedStoveUid || !stoveUidSet.has(c.assignedStoveUid) || isStoveClaimedByOtherChef({ uid: c.assignedStoveUid }, k)) {
+            const pref = stoveSlots[k % stoveSlots.length];
+            const freeOne = (pref && !isStoveClaimedByOtherChef(pref, k))
+                ? pref
+                : (stoveSlots.find(s => !isStoveClaimedByOtherChef(s, k)) || null);
+            c.assignedStoveUid = freeOne ? freeOne.uid : '';
         }
     }
 
@@ -4315,30 +4566,61 @@ function rsStepRestaurantSimulation(dtSec, preCtx = null) {
         }
     }
 
-    const pickFreePassSlot = (preferIdx) => {
+    const passUidSet = new Set(passSlots.map(p => p.uid));
+    const isPassClaimedByOtherWaiter = (passSlot, selfIdx) => {
+        if (!passSlot) return true;
+        for (let k = 0; k < activeWaiterCount; k++) {
+            if (k === selfIdx) continue;
+            const otherW = rsRestaurantSim.waiters[k];
+            if (!otherW || otherW.exhausted || otherW.energy <= 0) continue;
+            if (otherW.activePassUid === passSlot.uid || otherW.assignedPassUid === passSlot.uid) return true;
+        }
+        return false;
+    };
+
+    // 先為每位在崗接待員確保各自獨立的專屬送餐桌（若有空送餐桌必定一人一桌駐守）
+    for (let k = 0; k < activeWaiterCount; k++) {
+        const w = rsRestaurantSim.waiters[k];
+        if (!w || w.exhausted || w.energy <= 0) continue;
+        if (!w.assignedPassUid || !passUidSet.has(w.assignedPassUid) || isPassClaimedByOtherWaiter({ uid: w.assignedPassUid }, k)) {
+            const prefP = passSlots[k % passSlots.length];
+            const freeP = (prefP && !isPassClaimedByOtherWaiter(prefP, k))
+                ? prefP
+                : (passSlots.find(p => !isPassClaimedByOtherWaiter(p, k)) || null);
+            w.assignedPassUid = freeP ? freeP.uid : '';
+        }
+    }
+
+    const pickFreePassSlot = (preferIdx, selfChefIdx = -1) => {
         if (passSlots.length === 0) return null;
+        // 優先使用該主廚對應索引的送餐桌（例如左主廚優先放左送餐桌、右主廚優先放右送餐桌）
         const pref = passSlots[preferIdx % passSlots.length];
         if (pref && !occupiedPassUids.has(pref.uid)) return pref;
         return passSlots.find(p => !occupiedPassUids.has(p.uid)) || null;
     };
 
-    const pickFreeStoveSlot = (preferIdx) => {
+    const pickFreeStoveSlot = (preferIdx, selfIdx = -1) => {
         if (stoveSlots.length === 0) return null;
+        const selfChef = selfIdx >= 0 ? rsRestaurantSim.chefs[selfIdx] : null;
+        if (selfChef && selfChef.assignedStoveUid) {
+            const assigned = stoveSlots.find(s => s.uid === selfChef.assignedStoveUid);
+            if (assigned && !isStoveClaimedByOtherChef(assigned, selfIdx)) return assigned;
+        }
         const pref = stoveSlots[preferIdx % stoveSlots.length];
-        if (pref && !occupiedStoveUids.has(pref.uid)) return pref;
-        return stoveSlots.find(s => !occupiedStoveUids.has(s.uid)) || null;
+        if (pref && !isStoveClaimedByOtherChef(pref, selfIdx)) return pref;
+        return stoveSlots.find(s => !isStoveClaimedByOtherChef(s, selfIdx)) || null;
     };
 
     for (let i = 0; i < activeChefCount; i++) {
         const chef = rsRestaurantSim.chefs[i];
-        const homeStove = stoveSlots[i % stoveSlots.length];
-        const waitOffset = stoveSlots.length === 1 ? (i * 0.65) : ((i - (activeChefCount - 1) * 0.5) * 0.35);
+        const freeIdleStove = pickFreeStoveSlot(i, i);
+        const homeStove = freeIdleStove || stoveSlots[i % stoveSlots.length];
+        const waitOffset = freeIdleStove ? 0 : ((i % 2 === 0 ? -1 : 1) * 0.62);
         const idleStandGx = Math.max(0.45, Math.min(gridSize - 0.45, homeStove.gx + waitOffset));
         const standGy = 0.62;
 
         if (chef.energy <= 0 || chef.exhausted) {
             if (chef.activeStoveUid) {
-                occupiedStoveUids.delete(chef.activeStoveUid);
                 chef.activeStoveUid = '';
             }
             if (chef.activeOrderId) {
@@ -4373,8 +4655,7 @@ function rsStepRestaurantSimulation(dtSec, preCtx = null) {
                 chef.energy = 0;
                 chef.exhausted = true;
                 if (chef.activeStoveUid) {
-                    occupiedStoveUids.delete(chef.activeStoveUid);
-                    chef.activeStoveUid = '';
+                        chef.activeStoveUid = '';
                 }
                 if (chef.activeOrderId) {
                     const dropOrd = rsRestaurantSim.orders.find(o => o.id === chef.activeOrderId);
@@ -4398,14 +4679,13 @@ function rsStepRestaurantSimulation(dtSec, preCtx = null) {
         if (chef.state === 'idle' || chef.state === 'waiting_for_stove') {
             const nextOrder = rsRestaurantSim.orders.find(o => o.status === 'ordered');
             if (nextOrder) {
-                const freeStove = pickFreeStoveSlot(i);
+                const freeStove = pickFreeStoveSlot(i, i);
                 if (!freeStove) {
                     // 所有廚師桌皆有人使用中，在旁等候直到有空餘廚師桌
                     chef.state = 'waiting_for_stove';
                     rsMoveTowards(chef, idleStandGx, standGy, 1.75 * staffSpeedMult, simDt);
                     chef.statusBubble = '⏳ 等候空廚師桌';
                 } else {
-                    occupiedStoveUids.add(freeStove.uid);
                     chef.activeStoveUid = freeStove.uid;
                     chef.targetStoveGx = freeStove.gx;
                     nextOrder.status = 'cooking';
@@ -4419,7 +4699,7 @@ function rsStepRestaurantSimulation(dtSec, preCtx = null) {
                 }
             } else {
                 chef.state = 'idle';
-                chef.activeStoveUid = '';
+                chef.activeStoveUid = freeIdleStove ? freeIdleStove.uid : '';
                 rsMoveTowards(chef, idleStandGx, standGy, 1.75 * staffSpeedMult, simDt);
                 chef.statusBubble = chef.energy < 25 ? '😓 快沒力了' : '';
             }
@@ -4430,15 +4710,13 @@ function rsStepRestaurantSimulation(dtSec, preCtx = null) {
                 chef.cookTimer -= simDt * curChefSpeedMult;
                 const ord = rsRestaurantSim.orders.find(o => o.id === chef.activeOrderId);
                 if (!ord) {
-                    if (chef.activeStoveUid) occupiedStoveUids.delete(chef.activeStoveUid);
-                    chef.activeStoveUid = '';
+                    if (chef.activeStoveUid)     chef.activeStoveUid = '';
                     chef.state = 'idle';
                     chef.activeOrderId = null;
                 } else if (chef.cookTimer <= 0) {
                     // 料理煮好，釋放廚師桌讓下一位廚師使用
                     if (chef.activeStoveUid) {
-                        occupiedStoveUids.delete(chef.activeStoveUid);
-                        chef.activeStoveUid = '';
+                                chef.activeStoveUid = '';
                     }
                     chef.carryingDishIcon = ord.dishIcon;
                     chef.carryingDishSprite = ord.dishSprite;
@@ -4519,11 +4797,19 @@ function rsStepRestaurantSimulation(dtSec, preCtx = null) {
 
     for (let i = 0; i < activeWaiterCount; i++) {
         const waiter = rsRestaurantSim.waiters[i];
-        const homePass = passSlots[i % passSlots.length];
-        const idleGx = Math.max(0.5, Math.min(gridSize - 0.5, homePass.waiterGx + (i - (activeWaiterCount - 1) * 0.5) * 0.65));
+        const assignedPass = waiter.assignedPassUid ? passSlots.find(p => p.uid === waiter.assignedPassUid) : null;
+        const prefPass = assignedPass || passSlots[i % passSlots.length];
+        const freeIdlePass = (prefPass && !isPassClaimedByOtherWaiter(prefPass, i))
+            ? prefPass
+            : (passSlots.find(p => !isPassClaimedByOtherWaiter(p, i)) || null);
+        if (freeIdlePass) waiter.assignedPassUid = freeIdlePass.uid;
+        const homePass = freeIdlePass || prefPass;
+        const waiterIdleOffset = freeIdlePass ? 0 : ((i % 2 === 0 ? -1 : 1) * 0.65);
+        const idleGx = Math.max(0.5, Math.min(gridSize - 0.5, homePass.waiterGx + waiterIdleOffset));
         const idleGy = homePass.waiterGy;
 
         if (waiter.energy <= 0 || waiter.exhausted) {
+            waiter.activePassUid = '';
             waiter.exhausted = true;
             waiter.energy = Math.min(100, Number(waiter.energy || 0) + simDt * 0.1);
             if (waiter.energy >= 1) {
@@ -4543,13 +4829,15 @@ function rsStepRestaurantSimulation(dtSec, preCtx = null) {
         if (waiter.energy <= 0) {
             waiter.energy = 0;
             waiter.exhausted = true;
+            waiter.activePassUid = '';
             waiter.statusBubble = '💤 體力歸0停工(每10秒+1%)';
             rsScheduleAutoSave(false);
             continue;
         }
 
         if (waiter.state === 'idle') {
-            const passOrd = rsRestaurantSim.orders.find(o => o.status === 'at_pass');
+            const passOrd = (waiter.assignedPassUid && rsRestaurantSim.orders.find(o => o.status === 'at_pass' && o.passSlotUid === waiter.assignedPassUid))
+                || rsRestaurantSim.orders.find(o => o.status === 'at_pass');
             const needOrderGuest = !passOrd
                 ? rsRestaurantSim.guests.find(g => g.state === 'needs_order' && !g.orderTakenBy)
                 : null;
@@ -4557,11 +4845,13 @@ function rsStepRestaurantSimulation(dtSec, preCtx = null) {
                 passOrd.status = 'being_delivered';
                 passOrd.waiterSlot = waiter.slot;
                 waiter.activeOrderId = passOrd.id;
+                waiter.activePassUid = passOrd.passSlotUid || '';
                 waiter.state = 'fetching_from_pass';
                 waiter.statusBubble = `🛎️ 送餐區取${passOrd.dishIcon}`;
             } else if (needOrderGuest) {
                 needOrderGuest.orderTakenBy = waiter.slot;
                 waiter.activeGuestId = needOrderGuest.id;
+                waiter.activePassUid = '';
                 waiter.state = 'taking_order';
                 waiter.statusBubble = '📝 前往點餐';
             } else {
@@ -4569,9 +4859,11 @@ function rsStepRestaurantSimulation(dtSec, preCtx = null) {
                 if (dirtyEntry) {
                     dirtyEntry[1].cleaningBy = waiter.slot;
                     waiter.activeSeatKey = dirtyEntry[0];
+                    waiter.activePassUid = '';
                     waiter.state = 'going_to_clean';
                     waiter.statusBubble = '🧹 收盤中';
                 } else {
+                    waiter.activePassUid = freeIdlePass ? freeIdlePass.uid : '';
                     rsMoveTowards(waiter, idleGx, idleGy, 1.7 * activeShift.speedMult, simDt);
                     waiter.statusBubble = waiter.energy < 25 ? '😓 快沒力了' : '';
                 }
@@ -5452,9 +5744,11 @@ function rsBindViewportCameraEvents() {
                         const isPassBand = cell.gy >= RS_PASS_START_ROW && cell.gy <= RS_PASS_END_ROW;
                         const isBlockedBand = rsIsBlockedRow(cell.gy);
                         const tileZone = isKitchen ? 'kitchen' : (isPassBand ? 'pass' : (isBlockedBand ? 'blocked' : 'dining'));
+                        const dragBounds = rsGetCoopZoneBounds(ctx);
+                        const coopSideBad = dragBounds.isCoop && (!rsIsGxAllowedInCoop(ctx, _rsDirectDragEquipState.origGx) || !rsIsGxAllowedInCoop(ctx, cell.gx));
                         const occOther = (ctx.cafe.layoutItems || []).some(it => it.uid !== _rsDirectDragEquipState.uid && Number(it.gx) === cell.gx && Number(it.gy) === cell.gy);
-                        const adjBad = meta && rsEquipNeedsSpacing(meta) && rsHasAdjacentTableConflict(ctx.cafe.layoutItems, cell.gx, cell.gy, _rsDirectDragEquipState.uid, meta);
-                        const isValid = Boolean(meta && !isBlockedBand && meta.zone === tileZone && !occOther && !adjBad);
+                        const adjBad = !coopSideBad && meta && rsEquipNeedsSpacing(meta) && rsHasAdjacentTableConflict(ctx.cafe.layoutItems, cell.gx, cell.gy, _rsDirectDragEquipState.uid, meta, dragBounds.isCoop);
+                        const isValid = Boolean(meta && !coopSideBad && !isBlockedBand && meta.zone === tileZone && !occOther && !adjBad);
                         if (_rsDirectDragEquipState.hoverGx !== cell.gx || _rsDirectDragEquipState.hoverGy !== cell.gy || _rsDirectDragEquipState.valid !== isValid) {
                             _rsDirectDragEquipState.hoverGx = cell.gx;
                             _rsDirectDragEquipState.hoverGy = cell.gy;
@@ -5592,25 +5886,29 @@ function buildFullRestaurantStreetsMainSvg(ctx) {
             const c2 = rsIsoPoint(gx + 1, gy + 1, ox, oy, tw, th);
             const c3 = rsIsoPoint(gx, gy + 1, ox, oy, tw, th);
 
+            const coopBounds = rsGetCoopZoneBounds(ctx);
+            const isPartnerHalf = coopBounds.isCoop && !rsIsGxAllowedInCoop(ctx, gx);
             const isKitchen = gy === RS_KITCHEN_ROW;
             const isPassBand = gy >= RS_PASS_START_ROW && gy <= RS_PASS_END_ROW;
             const isBlockedBand = rsIsBlockedRow(gy);
             const existing = itemByCell.get(`${gx}_${gy}`);
             const isSel = existing && existing.uid === rsSelectedPlacedUid;
             const tileZone = isKitchen ? 'kitchen' : (isPassBand ? 'pass' : (isBlockedBand ? 'blocked' : 'dining'));
-            const tableAdjBlocked = activeEquipMeta && !existing && !isBlockedBand && activeEquipMeta.zone === tileZone && rsEquipNeedsSpacing(activeEquipMeta)
-                && rsHasAdjacentTableConflict(ctx.cafe.layoutItems, gx, gy, rsSelectedPlacedUid, activeEquipMeta);
-            const zoneValid = !activeEquipMeta || (!isBlockedBand && activeEquipMeta.zone === tileZone && !tableAdjBlocked);
+            const tableAdjBlocked = !isPartnerHalf && activeEquipMeta && !existing && !isBlockedBand && activeEquipMeta.zone === tileZone && rsEquipNeedsSpacing(activeEquipMeta)
+                && rsHasAdjacentTableConflict(ctx.cafe.layoutItems, gx, gy, rsSelectedPlacedUid, activeEquipMeta, coopBounds.isCoop);
+            const zoneValid = !isPartnerHalf && (!activeEquipMeta || (!isBlockedBand && activeEquipMeta.zone === tileZone && !tableAdjBlocked));
 
-            let baseFill = 'rgba(255, 253, 251, 0.06)';
+            let baseFill = isPartnerHalf ? 'rgba(148, 163, 184, 0.08)' : 'rgba(255, 253, 251, 0.06)';
             if (isSel) {
                 baseFill = 'rgba(232, 138, 147, 0.48)';
             } else if (showZones && activeEquipMeta) {
-                if (!existing && zoneValid) baseFill = 'rgba(34, 197, 94, 0.28)';
+                if (isPartnerHalf) baseFill = 'rgba(220, 38, 38, 0.16)';
+                else if (!existing && zoneValid) baseFill = 'rgba(34, 197, 94, 0.28)';
                 else if (isBlockedBand || tableAdjBlocked) baseFill = 'rgba(220, 38, 38, 0.24)';
                 else baseFill = 'rgba(148, 163, 184, 0.14)';
             } else if (showZones) {
-                if (isKitchen) baseFill = 'rgba(254, 243, 199, 0.36)';
+                if (isPartnerHalf) baseFill = 'rgba(148, 163, 184, 0.22)';
+                else if (isKitchen) baseFill = 'rgba(254, 243, 199, 0.36)';
                 else if (isPassBand) baseFill = 'rgba(219, 234, 254, 0.40)';
                 else if (isBlockedBand) baseFill = 'rgba(254, 226, 226, 0.42)';
                 else baseFill = 'rgba(236, 253, 245, 0.22)';
@@ -5633,8 +5931,31 @@ function buildFullRestaurantStreetsMainSvg(ctx) {
         }
     }
 
-    // 開啟商店或點選設備佈局時顯示內/外場與禁放隔離帶劃分
+    // 開啟商店或點選設備佈局時顯示內/外場與禁放隔離帶劃分；雙人店固定繪製 A/B 雙區中線分界
     let zoneOverlaySvg = '';
+    let coopDividerSvg = '';
+    if (ctx.mode === 'coop') {
+        const divTop = rsIsoPoint(6, 0, ox, oy, tw, th);
+        const divBot = rsIsoPoint(6, gridRows, ox, oy, tw, th);
+        const sideABadge = rsIsoPoint(3.0, RS_DINING_START_ROW + 2.8, ox, oy, tw, th);
+        const sideBBadge = rsIsoPoint(9.0, RS_DINING_START_ROW + 2.8, ox, oy, tw, th);
+        const sideATag = ctx.coopSide === 'A' ? `🅰️ ${escapeHtml(ctx.member1Name || 'A區')}（己方）` : `🅰️ ${escapeHtml(ctx.member1Name || 'A區')}`;
+        const sideBTag = ctx.coopSide === 'B' ? `🅱️ ${escapeHtml(ctx.member2Name || 'B區')}（己方）` : `🅱️ ${escapeHtml(ctx.member2Name || 'B區')}`;
+        coopDividerSvg = `
+            <line pointer-events="none" x1="${divTop.x.toFixed(1)}" y1="${divTop.y.toFixed(1)}" x2="${divBot.x.toFixed(1)}" y2="${divBot.y.toFixed(1)}"
+                  stroke="#D94E4F" stroke-width="${showZones ? '2.6' : '1.6'}" stroke-dasharray="7 5" opacity="${showZones ? '0.92' : '0.45'}"/>
+            ${showZones ? `
+                <g transform="translate(${sideABadge.x.toFixed(1)}, ${sideABadge.y.toFixed(1)})" pointer-events="none">
+                    <rect x="-56" y="-11" width="112" height="20" rx="10" fill="${ctx.coopSide === 'A' ? '#DCFCE7' : '#F1F5F9'}" stroke="${ctx.coopSide === 'A' ? '#16A34A' : '#64748B'}" stroke-width="1.4"/>
+                    <text x="0" y="3" text-anchor="middle" font-size="9.5" font-weight="900" fill="${ctx.coopSide === 'A' ? '#166534' : '#475569'}">${sideATag}</text>
+                </g>
+                <g transform="translate(${sideBBadge.x.toFixed(1)}, ${sideBBadge.y.toFixed(1)})" pointer-events="none">
+                    <rect x="-56" y="-11" width="112" height="20" rx="10" fill="${ctx.coopSide === 'B' ? '#DCFCE7' : '#F1F5F9'}" stroke="${ctx.coopSide === 'B' ? '#16A34A' : '#64748B'}" stroke-width="1.4"/>
+                    <text x="0" y="3" text-anchor="middle" font-size="9.5" font-weight="900" fill="${ctx.coopSide === 'B' ? '#166534' : '#475569'}">${sideBTag}</text>
+                </g>
+            ` : ''}
+        `;
+    }
     if (showZones) {
         const line1Start = rsIsoPoint(0, RS_BLOCKED_1_START, ox, oy, tw, th);
         const line1End = rsIsoPoint(gridSize, RS_BLOCKED_1_START, ox, oy, tw, th);
@@ -5765,6 +6086,7 @@ function buildFullRestaurantStreetsMainSvg(ctx) {
                         })()}
                         ${floorTilesSvg}
                         ${zoneOverlaySvg}
+                        ${coopDividerSvg}
                         ${equipSvg}
                         <g id="rsDirectDragGhostLayer" pointer-events="none"></g>
                         <g id="rsDynamicActorsLayer">${initialActorsSvg}</g>
@@ -5995,7 +6317,16 @@ function renderRestaurantStreetsMainStage() {
                                         <div class="w-11 h-11 mt-1 rounded-full bg-[#FCF7F2] border border-[#E5D3CE] overflow-hidden flex items-center justify-center">
                                             <img src="${avatarSrc}" alt="${escapeHtml(item.nickname)}" class="w-10 h-10 object-contain"/>
                                         </div>
-                                        <div class="font-jp-serif text-[10px] font-black text-[#382826] truncate w-full mt-1">${escapeHtml(item.nickname)}</div>
+                                        ${(item.isCoopShop || String(item.id || '').startsWith('coop__')) ? (() => {
+                                            const rawNick = String(item.nickname || '').trim();
+                                            const extractedPair = item.pairNames || rawNick.replace(/\s*雙人(結緣)?(茶屋|店)\s*$/g, '').trim() || rawNick;
+                                            return `
+                                                <div class="font-jp-serif text-[10px] font-black text-[#382826] leading-tight w-full mt-1">
+                                                    <div class="text-[#D94E4F] truncate">💞雙人茶屋💞</div>
+                                                    <div class="truncate">${escapeHtml(extractedPair)}</div>
+                                                </div>
+                                            `;
+                                        })() : `<div class="font-jp-serif text-[10px] font-black text-[#382826] truncate w-full mt-1">${escapeHtml(item.nickname)}</div>`}
                                         <div class="text-[10px] font-bold text-[#D94E4F] tabular-nums"><span class="text-[#8C5A3C] font-black">Lv.${Math.max(1, Number(item.lv || 1))}</span> ♥ ${Number(item.popularity || 0).toLocaleString()}</div>
                                     </button>
                                 `;
@@ -6175,11 +6506,17 @@ function renderRestaurantStreetsMainStage() {
 
                     <!-- 3. 店面擴建（漸進式折疊） -->
                     <div class="pt-2.5 border-t border-[#E5D3CE] space-y-2">
+                        ${ctx.mode === 'coop' ? `
+                            <div class="w-full py-2 px-3 rounded-xl bg-[#FFF5F5] border border-[#E88A93] text-xs font-black text-[#382826] flex items-center justify-between gap-2">
+                                <span>💞 雙人合夥店（固定 12×12 雙區・各佔 6×6 外場）</span>
+                                <span class="text-[10.5px] text-[#D94E4F]">己方：${ctx.coopSide === 'B' ? '右側 B 區' : '左側 A 區'}</span>
+                            </div>
+                        ` : `
                         <button type="button" onclick="rsToggleShopExpansion()"
                             class="w-full flex items-center justify-between px-3 py-2 rounded-xl bg-[#F8EFEA] border border-[#DFC9C2] text-xs font-black text-[#382826]">
                             <span>📐 店面擴建（目前 ${gridSize}×${gridSize}）</span>
                             <span class="text-[11px] text-[#8C5A3C]">${rsShopExpansionExpanded ? '收起 ▲' : '展開 ▼'}</span>
-                        </button>
+                        </button>`}
                         ${rsShopExpansionExpanded ? `
                             <div class="grid grid-cols-3 sm:grid-cols-5 gap-1.5">
                                 ${RS_GRID_EXPANSIONS.map(exp => {
@@ -6320,7 +6657,7 @@ function renderRestaurantStreetsMainStage() {
                         ${rsStaffRosterExpanded ? `
                             <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
                                 <div class="space-y-1.5">
-                                    ${RS_CHEF_UNLOCK_TIERS.map(t => {
+                                    ${rsGetStaffUnlockTiers('chef', ctx.mode === 'coop').map(t => {
                                         const unlocked = curChefs >= t.slot;
                                         const isNext = t.slot === curChefs + 1;
                                         const lvOk = stg.lv >= t.unlockLv;
@@ -6348,7 +6685,7 @@ function renderRestaurantStreetsMainStage() {
                                     }).join('')}
                                 </div>
                                 <div class="space-y-1.5">
-                                    ${RS_WAITER_UNLOCK_TIERS.map(t => {
+                                    ${rsGetStaffUnlockTiers('waiter', ctx.mode === 'coop').map(t => {
                                         const unlocked = curWaiters >= t.slot;
                                         const isNext = t.slot === curWaiters + 1;
                                         const lvOk = stg.lv >= t.unlockLv;
@@ -6385,9 +6722,11 @@ function renderRestaurantStreetsMainStage() {
                             <span class="font-jp-serif text-[11px] font-black text-[#D94E4F]">💞 雙人合夥店（Lv.${RS_COOP_UNLOCK_LV} 解鎖）</span>
                             <div class="flex items-center gap-1">
                                 <button type="button" onclick="rsSwitchMode('personal')" class="shrine-wood-tab-btn px-2.5 py-1 text-[11px] font-bold ${rsActiveMode === 'personal' ? 'is-active' : ''}">個人</button>
-                                ${rsMyCoopLock && rsMyCoopLock.roomId ? `
-                                    <button type="button" onclick="rsSwitchMode('coop')" class="shrine-wood-tab-btn px-2.5 py-1 text-[11px] font-bold ${rsActiveMode === 'coop' ? 'is-active' : ''}">💞 雙人店</button>
-                                ` : ''}
+                                ${rsMyCoopLock && rsMyCoopLock.roomId ? (() => {
+                                    const mLock = rsGetCoopManagerLockInfo();
+                                    const cLabel = mLock.isLockedByPartner ? `🔒 ${escapeHtml(mLock.managerName)}線上管理中` : '💞 雙人店';
+                                    return `<button type="button" onclick="rsSwitchMode('coop')" class="shrine-wood-tab-btn px-2.5 py-1 text-[11px] font-bold ${rsActiveMode === 'coop' ? 'is-active' : (mLock.isLockedByPartner ? 'opacity-75 bg-[#FEF3C7] text-[#92400E]' : '')}">${cLabel}</button>`;
+                                })() : ''}
                             </div>
                         </div>
                         ${rsIncomingCoopInvites.map(inv => `
@@ -6400,7 +6739,28 @@ function renderRestaurantStreetsMainStage() {
                             </div>
                         `).join('')}
                         ${rsMyCoopLock && rsMyCoopLock.roomId ? `
-                            <div class="text-[11px] text-[#166534] bg-[#ECFDF5] px-2.5 py-1.5 rounded-xl">✅ 已與 <strong>${escapeHtml(rsMyCoopLock.partnerName)}</strong> 合夥開店</div>
+                            <div class="text-[11px] text-[#166534] bg-[#ECFDF5] px-2.5 py-2 rounded-xl border border-[#A7F3D0] space-y-1.5">
+                                <div class="flex items-center justify-between gap-2">
+                                    <span>✅ 已與 <strong>${escapeHtml(rsMyCoopLock.partnerName)}</strong> 合夥開店</span>
+                                    ${!_rsConfirmDissolveCoop ? `
+                                        <button type="button" onclick="rsPromptDissolveCoop()"
+                                            class="px-2 py-0.5 rounded-lg bg-[#FEE2E2] hover:bg-[#FECACA] border border-[#FCA5A5] text-[#B91C1C] font-black text-[10.5px] shrink-0 active:scale-95">
+                                            💔 解除合作
+                                        </button>
+                                    ` : ''}
+                                </div>
+                                ${_rsConfirmDissolveCoop ? `
+                                    <div class="p-2 rounded-lg bg-[#FFF5F5] border border-[#FCA5A5] text-[#991B1B] space-y-1.5">
+                                        <div class="font-black text-[10.5px]">⚠️ 確定要單方面解除合作嗎？雙人店的金幣、經驗、家具與料理資料將全部永久刪除！</div>
+                                        <div class="flex items-center justify-end gap-1.5">
+                                            <button type="button" onclick="rsCancelDissolveCoop()"
+                                                class="px-2.5 py-1 rounded-lg bg-white border border-[#DFC9C2] text-[#5a3e2b] font-bold text-[10.5px]">取消</button>
+                                            <button type="button" onclick="rsDissolveCoopPartnership(true)"
+                                                class="px-2.5 py-1 rounded-lg bg-[#DC2626] text-white font-black text-[10.5px] active:scale-95">確認解除並刪除</button>
+                                        </div>
+                                    </div>
+                                ` : ''}
+                            </div>
                         ` : (!isCoopUnlocked ? `
                             <div class="text-[11px] text-[#7A6563] bg-[#F8EFEA] px-2.5 py-1.5 rounded-xl">🔒 個人茶屋達 Lv.${RS_COOP_UNLOCK_LV} 解鎖雙人合夥（目前 Lv.${myPersonalLv}）</div>
                         ` : (friends.length > 0 ? `
@@ -6452,11 +6812,23 @@ function renderRestaurantStreetsMainStage() {
                         class="px-2 py-0.5 rounded-lg bg-white border border-[#DFC9C2] text-[11px]">婉拒</button>
                 </div>
             ` : `
-                <span class="font-bold text-[#382826] truncate">💞 雙人合夥：<strong>${escapeHtml(rsMyCoopLock.partnerName)}</strong></span>
-                <div class="flex items-center gap-1 shrink-0">
-                    <button type="button" onclick="rsSwitchMode('personal')" class="shrine-wood-tab-btn px-2 py-0.5 text-[10.5px] font-bold ${rsActiveMode === 'personal' ? 'is-active' : ''}">個人</button>
-                    <button type="button" onclick="rsSwitchMode('coop')" class="shrine-wood-tab-btn px-2 py-0.5 text-[10.5px] font-bold ${rsActiveMode === 'coop' ? 'is-active' : ''}">雙人店</button>
-                </div>
+                ${(() => {
+                    const mgrLock = rsGetCoopManagerLockInfo();
+                    const coopBtnText = mgrLock.isLockedByPartner
+                        ? `🔒 ${escapeHtml(mgrLock.managerName)}線上管理中`
+                        : (rsActiveMode === 'coop' ? '👑 雙人店(管理中)' : '雙人店');
+                    return `
+                        <span class="font-bold text-[#382826] truncate">💞 雙人合夥：<strong>${escapeHtml(rsMyCoopLock.partnerName)}</strong>${mgrLock.isLockedByPartner ? ` <span class="text-[#B45309] font-black">（🔒 ${escapeHtml(mgrLock.managerName)} 正在線上管理中）</span>` : ''}</span>
+                        <div class="flex items-center gap-1 shrink-0">
+                            <button type="button" onclick="rsSwitchMode('personal')" class="shrine-wood-tab-btn px-2 py-0.5 text-[10.5px] font-bold ${rsActiveMode === 'personal' ? 'is-active' : ''}">個人</button>
+                            <button type="button" onclick="rsSwitchMode('coop')" class="shrine-wood-tab-btn px-2 py-0.5 text-[10.5px] font-bold ${rsActiveMode === 'coop' ? 'is-active' : (mgrLock.isLockedByPartner ? 'opacity-70 bg-[#FEF3C7] text-[#92400E]' : '')}">${coopBtnText}</button>
+                            ${rsActiveMode === 'coop' ? `
+                                <button type="button" onclick="rsDissolveCoopPartnership(false)"
+                                    class="px-2 py-0.5 rounded-lg bg-[#FEE2E2] border border-[#FCA5A5] text-[#B91C1C] text-[10.5px] font-black active:scale-95">解除</button>
+                            ` : ''}
+                        </div>
+                    `;
+                })()}
             `}
         </div>
     ` : '';
@@ -6665,7 +7037,7 @@ function rsSyncTopHudMetrics() {
     if (expTextEl) expTextEl.textContent = `${stg.curLevelXp}/${stg.nextLevelReq}`;
 }
 
-async function rsPersistState(nextCafe, nextCoins = null, nextExp = null, silent = false, forceCloud = !silent) {
+async function rsPersistState(nextCafe, nextCoins = null, nextExp = null, silent = false, forceCloud = !silent, releaseCoopManagerLock = false) {
     const nowTs = Date.now();
     nextCafe.updatedAt = nowTs;
     nextCafe.simState = rsBuildCurrentSimStateObj();
@@ -6674,6 +7046,91 @@ async function rsPersistState(nextCafe, nextCoins = null, nextExp = null, silent
     if (typeof nextCoins === 'number') {
         nextCafe.coins = Math.max(0, Math.floor(nextCoins));
     }
+    if (rsActiveMode === 'coop' && rsCachedCoopRoomId && rsCachedCoopDoc) {
+        const activeRoomId = String(rsCachedCoopRoomId || '').trim();
+        const myIdForCoop = String((typeof farmState !== 'undefined' && farmState.playerId) || '').trim();
+        if (!rsMyCoopLock || String(rsMyCoopLock.roomId || '').trim() !== activeRoomId) {
+            return;
+        }
+        const coopExistingExp = Math.max(0, Number(rsCachedCoopDoc.exp || 0));
+        if (typeof nextExp === 'number') {
+            nextCafe.exp = Math.max(coopExistingExp, Math.floor(nextExp));
+        } else {
+            nextCafe.exp = Math.max(coopExistingExp, Math.floor(Number(nextCafe.exp || 0)));
+        }
+        nextCafe.gridSize = RS_COOP_GRID_SIZE;
+        nextCafe.isCoopShop = true;
+
+        const sortedMem = Array.isArray(rsCachedCoopDoc.members) && rsCachedCoopDoc.members.length >= 2
+            ? rsCachedCoopDoc.members.map(m => String(m || '').trim())
+            : activeRoomId.split('__');
+        const mySide = sortedMem[1] === myIdForCoop ? 'B' : 'A';
+        const myHalfItems = (Array.isArray(nextCafe.layoutItems) ? nextCafe.layoutItems : [])
+            .filter(it => it && (mySide === 'A' ? Math.floor(Number(it.gx || 0)) < 6 : Math.floor(Number(it.gx || 0)) >= 6));
+        const partnerHalfItems = (Array.isArray(rsCachedCoopDoc.layoutItems) ? rsCachedCoopDoc.layoutItems : [])
+            .filter(it => it && (mySide === 'A' ? Math.floor(Number(it.gx || 0)) >= 6 : Math.floor(Number(it.gx || 0)) < 6));
+        const mergedSideItems = mySide === 'A'
+            ? [...myHalfItems, ...partnerHalfItems]
+            : [...partnerHalfItems, ...myHalfItems];
+        nextCafe.layoutItems = mergedSideItems;
+
+        const myNickForCoop = String(farmState.nickname || (farmState.myFarm && farmState.myFarm.ownerName) || `店長_${myIdForCoop.slice(-4)}`).trim();
+        const mgrLastActive = releaseCoopManagerLock ? 0 : Math.max(_rsCoopMyLastActiveAt || 0, nowTs);
+        const outMgrId = releaseCoopManagerLock ? '' : myIdForCoop;
+        const outMgrName = releaseCoopManagerLock ? '' : myNickForCoop;
+        const sideField = mySide === 'A' ? 'layoutItemsA' : 'layoutItemsB';
+        const presenceField = mySide === 'A' ? 'presenceA' : 'presenceB';
+        const nextLayoutA = mySide === 'A' ? myHalfItems : partnerHalfItems;
+        const nextLayoutB = mySide === 'B' ? myHalfItems : partnerHalfItems;
+        rsCachedCoopDoc = {
+            ...rsCachedCoopDoc,
+            ...nextCafe,
+            layoutItems: mergedSideItems,
+            layoutItemsA: nextLayoutA,
+            layoutItemsB: nextLayoutB,
+            [presenceField]: nowTs,
+            activeManagerId: outMgrId,
+            activeManagerName: outMgrName,
+            activeManagerLastActiveAt: mgrLastActive,
+            updatedAt: nowTs
+        };
+
+        const { layoutItems: _omitFullLayout, ...sharedPatchFields } = nextCafe;
+        const patchPayload = {
+            ...sharedPatchFields,
+            [sideField]: myHalfItems,
+            [presenceField]: nowTs,
+            activeManagerId: outMgrId,
+            activeManagerName: outMgrName,
+            activeManagerLastActiveAt: mgrLastActive,
+            updatedAt: nowTs
+        };
+
+        if (!silent) renderRestaurantStreetsMainStage();
+        else rsSyncTopHudMetrics();
+        if (!forceCloud && (nowTs - _rsLastCloudPushAt) < 10000) return;
+        _rsLastCloudPushAt = nowTs;
+
+        // 寫入雲端前確認雙人店配對鎖仍在，防止已遭對方單方面解除的合作房間復活
+        if (myIdForCoop && typeof fbGet === 'function') {
+            const liveLock = await fbGet(`${RS_COOP_LOCKS_NODE}/${myIdForCoop}`).catch(() => null);
+            if (!liveLock || String(liveLock.roomId || '').trim() !== activeRoomId) {
+                rsMyCoopLock = null;
+                rsCachedCoopDoc = null;
+                rsCachedCoopRoomId = '';
+                rsSelectedPartnerId = '';
+                rsActiveMode = 'personal';
+                rsRestaurantSim.hydratedFromSave = false;
+                rsHydratedOwnerKey = '';
+                renderRestaurantStreetsMainStage();
+                if (typeof rsSyncTopHudMetrics === 'function') rsSyncTopHudMetrics();
+                return;
+            }
+        }
+        await fbPatch(`${RS_COOP_NODE}/${activeRoomId}`, patchPayload);
+        return;
+    }
+
     const curFarmCafe = (farmState.myFarm && farmState.myFarm.streetsCafe) || {};
     const existingHighExp = Number(curFarmCafe.adminOverrideAt || 0) > Number(nextCafe.adminOverrideAt || 0)
         ? 0
@@ -6685,17 +7142,6 @@ async function rsPersistState(nextCafe, nextCoins = null, nextExp = null, silent
     }
 
     rsSaveLocalSnapshot(nextCafe);
-
-    if (rsActiveMode === 'coop' && rsCachedCoopRoomId && rsCachedCoopDoc) {
-        rsCachedCoopDoc = { ...rsCachedCoopDoc, ...nextCafe, updatedAt: nowTs };
-        const patchPayload = { ...nextCafe, updatedAt: nowTs };
-        if (!silent) renderRestaurantStreetsMainStage();
-        else rsSyncTopHudMetrics();
-        if (!forceCloud && (nowTs - _rsLastCloudPushAt) < 60000) return;
-        _rsLastCloudPushAt = nowTs;
-        await fbPatch(`${RS_COOP_NODE}/${rsCachedCoopRoomId}`, patchPayload);
-        return;
-    }
 
     if (!farmState.myFarm) return;
     farmState.myFarm.streetsCafe = nextCafe;
@@ -6777,6 +7223,10 @@ async function rsPersistState(nextCafe, nextCoins = null, nextExp = null, silent
 async function rsExpandGridSize(targetSize) {
     const ctx = rsGetActiveContext();
     if (!ctx.canEdit) return;
+    if (ctx.mode === 'coop') {
+        showFarmToast('💞 雙人店固定 12×12 雙區規模', 'A 店長（左側 6 格，外場 6×6）與 B 店長（右側 6 格，外場 6×6）各自擁有獨立半區！');
+        return;
+    }
     const curSize = rsGetGridSize(ctx);
     const exp = RS_GRID_EXPANSIONS.find(x => x.size === targetSize);
     if (!exp) return;
@@ -6876,9 +7326,15 @@ async function rsOnGridTileClick(gx, gy) {
     if (!ctx.canEdit) return;
 
     const cafe = { ...ctx.cafe, layoutItems: [...(ctx.cafe.layoutItems || [])] };
+    const clickBounds = rsGetCoopZoneBounds(ctx);
     const hitIdx = cafe.layoutItems.findIndex(it => Number(it.gx) === gx && Number(it.gy) === gy);
     if (hitIdx !== -1) {
         const hit = cafe.layoutItems[hitIdx];
+        if (clickBounds.isCoop && !rsIsGxAllowedInCoop(ctx, hit.gx)) {
+            const ownerLabel = rsGetCoopSideForGx(hit.gx) === 'A' ? clickBounds.member1Name : clickBounds.member2Name;
+            showRsFloatingNotice(`🚧 這是「${ownerLabel}」半區的設備，僅能編輯己方 ${clickBounds.side} 區（第 ${clickBounds.gxMin + 1}～${clickBounds.gxMax + 1} 格）`, 'red');
+            return;
+        }
         const hitMeta = RS_EQUIP_MAP[hit.id];
         rsSelectedPlaceEquipId = '';
         if (rsSelectedPlacedUid === hit.uid) {
@@ -6901,6 +7357,10 @@ async function rsOnGridTileClick(gx, gy) {
         const moveIdx = cafe.layoutItems.findIndex(it => it.uid === rsSelectedPlacedUid);
         if (moveIdx !== -1) {
             const movingItem = cafe.layoutItems[moveIdx];
+            if (clickBounds.isCoop && (!rsIsGxAllowedInCoop(ctx, movingItem.gx) || !rsIsGxAllowedInCoop(ctx, gx))) {
+                showRsFloatingNotice(`🚧 不可跨越雙人店中線（限己方 ${clickBounds.side} 區 第 ${clickBounds.gxMin + 1}～${clickBounds.gxMax + 1} 格）`, 'red');
+                return;
+            }
             const meta = RS_EQUIP_MAP[movingItem.id];
             const isKitchen = gy === RS_KITCHEN_ROW;
             const isPassBand = gy >= RS_PASS_START_ROW && gy <= RS_PASS_END_ROW;
@@ -6909,7 +7369,7 @@ async function rsOnGridTileClick(gx, gy) {
             const inOwnZone = Boolean(meta && !isBlockedBand && meta.zone === tileZone);
 
             if (inOwnZone) {
-                if (rsEquipNeedsSpacing(meta) && rsHasAdjacentTableConflict(cafe.layoutItems, gx, gy, movingItem.uid, meta)) {
+                if (rsEquipNeedsSpacing(meta) && rsHasAdjacentTableConflict(cafe.layoutItems, gx, gy, movingItem.uid, meta, clickBounds.isCoop)) {
                     const reqGap = rsGetEquipRequiredSpacing(meta) || 1;
                     showRsFloatingNotice(`📏 同類桌子／爐台之間須隔開至少 ${reqGap} 格`, 'red');
                     return;
@@ -6931,6 +7391,10 @@ async function rsOnGridTileClick(gx, gy) {
     if (rsSelectedPlaceEquipId) {
         const meta = RS_EQUIP_MAP[rsSelectedPlaceEquipId];
         if (!meta) return;
+        if (clickBounds.isCoop && !rsIsGxAllowedInCoop(ctx, gx)) {
+            showRsFloatingNotice(`🚧 不可跨越雙人店中線（限己方 ${clickBounds.side} 區 第 ${clickBounds.gxMin + 1}～${clickBounds.gxMax + 1} 格）`, 'red');
+            return;
+        }
         if (rsIsBlockedRow(gy)) {
             showRsFloatingNotice('🚫 禁止區隔離走道不可擺放', 'red');
             return;
@@ -6947,7 +7411,7 @@ async function rsOnGridTileClick(gx, gy) {
             showRsFloatingNotice(`🚫 「${meta.name}」限放外場用餐區`, 'red');
             return;
         }
-        if (rsEquipNeedsSpacing(meta) && rsHasAdjacentTableConflict(cafe.layoutItems, gx, gy, '', meta)) {
+        if (rsEquipNeedsSpacing(meta) && rsHasAdjacentTableConflict(cafe.layoutItems, gx, gy, '', meta, clickBounds.isCoop)) {
             const reqGap = rsGetEquipRequiredSpacing(meta) || 1;
                     showRsFloatingNotice(`📏 同類桌子／爐台之間須隔開至少 ${reqGap} 格`, 'red');
             return;
@@ -7051,9 +7515,16 @@ function rsCancelStoreAllEquips() {
 async function rsStoreAllEquipsToWarehouse(confirmed = false) {
     const ctx = rsGetActiveContext();
     if (!ctx || !ctx.canEdit) return;
-    const placed = Array.isArray(ctx.cafe.layoutItems) ? ctx.cafe.layoutItems : [];
+    const storeBounds = rsGetCoopZoneBounds(ctx);
+    const allPlaced = Array.isArray(ctx.cafe.layoutItems) ? ctx.cafe.layoutItems : [];
+    const placed = storeBounds.isCoop
+        ? allPlaced.filter(it => rsIsGxAllowedInCoop(ctx, it.gx))
+        : allPlaced;
+    const keptPartnerPlaced = storeBounds.isCoop
+        ? allPlaced.filter(it => !rsIsGxAllowedInCoop(ctx, it.gx))
+        : [];
     if (placed.length === 0) {
-        showFarmToast('場上已無擺放家具', '目前所有家具都已經收在倉庫裡囉！');
+        showFarmToast('己方區域已無擺放家具', '目前己方區域的家具都已經收在倉庫裡囉！');
         return;
     }
     if (!confirmed && !_rsConfirmStoreAll) {
@@ -7062,7 +7533,7 @@ async function rsStoreAllEquipsToWarehouse(confirmed = false) {
     }
     const cafe = {
         ...ctx.cafe,
-        layoutItems: [],
+        layoutItems: keptPartnerPlaced,
         storedItems: [
             ...(Array.isArray(ctx.cafe.storedItems) ? ctx.cafe.storedItems : []),
             ...placed.map((it, idx) => ({
@@ -7324,7 +7795,7 @@ async function confirmRsCustomRestock() {
 async function rsUnlockStaffSlot(role, slot) {
     const ctx = rsGetActiveContext();
     if (!ctx.canEdit) return;
-    const tiers = role === 'chef' ? RS_CHEF_UNLOCK_TIERS : RS_WAITER_UNLOCK_TIERS;
+    const tiers = rsGetStaffUnlockTiers(role, ctx.mode === 'coop');
     const tier = tiers.find(t => t.slot === slot);
     if (!tier) return;
     const curCount = role === 'chef'
@@ -7341,6 +7812,9 @@ async function rsUnlockStaffSlot(role, slot) {
         return;
     }
     const cafe = { ...ctx.cafe };
+    if (ctx.mode !== 'coop') {
+        cafe.personalStaffVerifiedV119 = true;
+    }
     if (role === 'chef') {
         cafe.unlockedChefs = slot;
         rsRestaurantSim.unlockedChefs = slot;
@@ -8170,8 +8644,41 @@ async function rsRefreshCoopMetaState(force = false) {
             };
             rsSelectedPartnerId = rsMyCoopLock.partnerId;
             rsCachedCoopRoomId = rsMyCoopLock.roomId;
+            // 同步檢查雙人店目前管理鎖狀態，讓另一方即時看到「XX 管理中」或「可接手管理」
+            if (rsActiveMode !== 'coop') {
+                const roomMeta = await fbGet(`${RS_COOP_NODE}/${rsMyCoopLock.roomId}`).catch(() => null);
+                if (roomMeta && typeof roomMeta === 'object') {
+                    rsCachedCoopDoc = {
+                        ...(rsCachedCoopDoc || {}),
+                        roomId: rsMyCoopLock.roomId,
+                        members: Array.isArray(roomMeta.members) ? roomMeta.members : [myId, rsMyCoopLock.partnerId].sort(),
+                        member1Name: roomMeta.member1Name || '',
+                        member2Name: roomMeta.member2Name || '',
+                        activeManagerId: String(roomMeta.activeManagerId || '').trim(),
+                        activeManagerName: String(roomMeta.activeManagerName || rsMyCoopLock.partnerName || '').trim(),
+                        activeManagerLastActiveAt: Number(roomMeta.activeManagerLastActiveAt || 0)
+                    };
+                }
+            }
         } else {
+            const hadPrevCoop = Boolean(rsMyCoopLock && rsMyCoopLock.roomId);
+            const prevPartnerName = (rsMyCoopLock && rsMyCoopLock.partnerName) || '合夥搭檔';
             rsMyCoopLock = null;
+            rsCachedCoopDoc = null;
+            rsCachedCoopRoomId = '';
+            rsSelectedPartnerId = '';
+            _rsConfirmDissolveCoop = false;
+            if (hadPrevCoop && rsActiveMode === 'coop') {
+                rsActiveMode = 'personal';
+                rsResetPlacementSelectionState();
+                rsRestaurantSim.hydratedFromSave = false;
+                rsHydratedOwnerKey = '';
+                renderRestaurantStreetsMainStage();
+                if (typeof rsSyncTopHudMetrics === 'function') rsSyncTopHudMetrics();
+                if (typeof showFarmToast === 'function') {
+                    showFarmToast('💔 雙人合夥店已解散', `對方已單方面解除與「${prevPartnerName}」的合作並刪除雙人店資料，已自動返回個人茶屋。`);
+                }
+            }
         }
 
         const list = [];
@@ -8211,7 +8718,24 @@ async function rsLoadCoopRoom(partnerId, forceCloudSync = true) {
 
     const raw = await fbGet(`${RS_COOP_NODE}/${roomId}`);
     if (raw && typeof raw === 'object') {
-        const norm = rsNormalizeCafeDoc(raw, false);
+        const loadLockCheck = rsGetCoopManagerLockInfo(raw);
+        if (loadLockCheck.isLockedByPartner) {
+            rsCachedCoopDoc = {
+                ...(rsCachedCoopDoc || {}),
+                roomId,
+                activeManagerId: loadLockCheck.managerId,
+                activeManagerName: loadLockCheck.managerName,
+                activeManagerLastActiveAt: Number(raw.activeManagerLastActiveAt || 0)
+            };
+            rsActiveMode = 'personal';
+            renderRestaurantStreetsMainStage();
+            showFarmToast(
+                `🔒 ${loadLockCheck.managerName} 正在線上管理中`,
+                `目前由「${loadLockCheck.managerName}」正在線上管理雙人店，除非被釋放或無人管理，否則無法進入！`
+            );
+            return;
+        }
+        const norm = rsNormalizeCafeDoc({ ...raw, isCoopShop: true, gridSize: RS_COOP_GRID_SIZE }, false, `coop:${roomId}`);
         rsCachedCoopDoc = {
             roomId,
             members: Array.isArray(raw.members) ? raw.members : [myId, lockedPartnerId].sort(),
@@ -8228,15 +8752,67 @@ async function rsLoadCoopRoom(partnerId, forceCloudSync = true) {
     if (typeof rsSyncTopHudMetrics === 'function') rsSyncTopHudMetrics();
 }
 
+let _rsLastPresenceTouchAt = 0;
+async function rsTouchCoopPresenceOnly() {
+    if (rsActiveMode !== 'coop' || !rsCachedCoopRoomId || !rsMyCoopLock || typeof fbPatch !== 'function') return;
+    const nowTs = Date.now();
+    if (nowTs - _rsLastPresenceTouchAt < 9000) return;
+    _rsLastPresenceTouchAt = nowTs;
+    const myId = String((typeof farmState !== 'undefined' && farmState.playerId) || '').trim();
+    const sortedMem = (rsCachedCoopDoc && Array.isArray(rsCachedCoopDoc.members) && rsCachedCoopDoc.members.length >= 2)
+        ? rsCachedCoopDoc.members.map(m => String(m || '').trim())
+        : String(rsCachedCoopRoomId).split('__');
+    const presenceField = sortedMem[1] === myId ? 'presenceB' : 'presenceA';
+    if (rsCachedCoopDoc) rsCachedCoopDoc[presenceField] = nowTs;
+    await fbPatch(`${RS_COOP_NODE}/${rsCachedCoopRoomId}`, { [presenceField]: nowTs }).catch(() => {});
+}
+
 async function rsSyncActiveCoopDocNow() {
     if (rsActiveMode !== 'coop' || !rsCachedCoopRoomId || typeof fbGet !== 'function') return;
     try {
         const raw = await fbGet(`${RS_COOP_NODE}/${rsCachedCoopRoomId}`);
-        if (!raw || typeof raw !== 'object') return;
+        if (!raw || typeof raw !== 'object') {
+            rsMyCoopLock = null;
+            rsCachedCoopDoc = null;
+            rsCachedCoopRoomId = '';
+            rsSelectedPartnerId = '';
+            _rsConfirmDissolveCoop = false;
+            if (rsActiveMode === 'coop') {
+                rsActiveMode = 'personal';
+                rsResetPlacementSelectionState();
+                rsRestaurantSim.hydratedFromSave = false;
+                rsHydratedOwnerKey = '';
+                renderRestaurantStreetsMainStage();
+                if (typeof rsSyncTopHudMetrics === 'function') rsSyncTopHudMetrics();
+                if (typeof showFarmToast === 'function') {
+                    showFarmToast('💔 雙人合夥店已解散', '雙人店房間資料已刪除，已自動返回個人茶屋。');
+                }
+            }
+            return;
+        }
+        const lockCheck = rsGetCoopManagerLockInfo(raw);
+        if (lockCheck.isLockedByPartner) {
+            rsCachedCoopDoc = {
+                ...(rsCachedCoopDoc || {}),
+                activeManagerId: lockCheck.managerId,
+                activeManagerName: lockCheck.managerName,
+                activeManagerLastActiveAt: Number(raw.activeManagerLastActiveAt || 0)
+            };
+            rsActiveMode = 'personal';
+            rsResetPlacementSelectionState();
+            rsRestaurantSim.hydratedFromSave = false;
+            rsHydratedOwnerKey = '';
+            renderRestaurantStreetsMainStage();
+            if (typeof rsSyncTopHudMetrics === 'function') rsSyncTopHudMetrics();
+            if (typeof showFarmToast === 'function') {
+                showFarmToast(`🔒 已由「${lockCheck.managerName}」接手管理`, '你先前閒置超時已釋放管理權，目前已切回個人茶屋。');
+            }
+            return;
+        }
         const remoteUpdatedAt = Number(raw.updatedAt || 0);
         const localUpdatedAt = Number((rsCachedCoopDoc && rsCachedCoopDoc.updatedAt) || 0);
         if (remoteUpdatedAt > localUpdatedAt) {
-            const norm = rsNormalizeCafeDoc(raw, false);
+            const norm = rsNormalizeCafeDoc({ ...raw, isCoopShop: true, gridSize: RS_COOP_GRID_SIZE }, false, `coop:${rsCachedCoopRoomId}`);
             rsCachedCoopDoc = {
                 ...rsCachedCoopDoc,
                 ...norm
@@ -8399,14 +8975,25 @@ async function rsRespondCoopInvite(fromId, accept) {
     const initCoopCafe = rsNormalizeCafeDoc({
         shopName: `${m1Name}×${m2Name} 雙人茶屋`,
         awningTheme: 'sakura_cafe',
+        isCoopShop: true,
+        gridSize: RS_COOP_GRID_SIZE,
+        unlockedChefs: 2,
+        unlockedWaiters: 2,
         coins: 100,
         exp: 0,
         popularity: 120,
         likesCount: 2,
         updatedAt: nowTs
-    }, false);
+    }, false, `coop:${roomId}`);
     const initCoopDoc = {
         ...initCoopCafe,
+        layoutItemsA: (initCoopCafe.layoutItems || []).filter(it => Math.floor(Number(it.gx || 0)) < 6),
+        layoutItemsB: (initCoopCafe.layoutItems || []).filter(it => Math.floor(Number(it.gx || 0)) >= 6),
+        presenceA: sortedMembers[0] === myId ? nowTs : 0,
+        presenceB: sortedMembers[1] === myId ? nowTs : 0,
+        activeManagerId: myId,
+        activeManagerName: myNick,
+        activeManagerLastActiveAt: nowTs,
         roomId,
         members: sortedMembers,
         member1Name: m1Name,
@@ -8442,6 +9029,8 @@ async function rsRespondCoopInvite(fromId, accept) {
     rsSelectedPartnerId = inviterId;
     rsCachedCoopRoomId = roomId;
     rsCachedCoopDoc = initCoopDoc;
+    _rsCoopMyLastActiveAt = nowTs;
+    _rsCoopManagerHeartbeatAt = nowTs;
     rsActiveMode = 'coop';
     rsRestaurantSim.hydratedFromSave = false;
     rsHydratedOwnerKey = '';
@@ -8455,22 +9044,230 @@ async function rsRespondCoopInvite(fromId, accept) {
     );
 }
 
+function rsPromptDissolveCoop() {
+    _rsConfirmDissolveCoop = true;
+    renderRestaurantStreetsMainStage();
+}
+window.rsPromptDissolveCoop = rsPromptDissolveCoop;
+
+function rsCancelDissolveCoop() {
+    _rsConfirmDissolveCoop = false;
+    renderRestaurantStreetsMainStage();
+}
+window.rsCancelDissolveCoop = rsCancelDissolveCoop;
+
+async function rsDissolveCoopPartnership(confirmed = false) {
+    const myId = String((typeof farmState !== 'undefined' && farmState.playerId) || '').trim();
+    if (!myId || !rsMyCoopLock || !rsMyCoopLock.roomId) return;
+
+    if (!confirmed) {
+        _rsConfirmDissolveCoop = true;
+        rsActiveDrawer = 'staff';
+        renderRestaurantStreetsMainStage();
+        showFarmToast('⚠️ 確認解除雙人合作？', '請在下方「員工與合夥」面板點擊「確認解除並刪除」，雙人店所有資料將一併清空！');
+        return;
+    }
+
+    const roomId = String(rsMyCoopLock.roomId || '').trim();
+    const partnerId = String(rsMyCoopLock.partnerId || '').trim();
+    const partnerName = String(rsMyCoopLock.partnerName || '合夥搭檔').trim();
+    const docMembers = (rsCachedCoopDoc && Array.isArray(rsCachedCoopDoc.members))
+        ? rsCachedCoopDoc.members.map(m => String(m || '').trim()).filter(Boolean)
+        : [];
+    const allMemberIds = Array.from(new Set([myId, partnerId, ...docMembers].filter(Boolean)));
+
+    try {
+        if (typeof fbDelete === 'function') {
+            const delTasks = [
+                fbDelete(`${RS_COOP_NODE}/${roomId}`).catch(() => {})
+            ];
+            allMemberIds.forEach(mid => {
+                delTasks.push(fbDelete(`${RS_COOP_LOCKS_NODE}/${mid}`).catch(() => {}));
+            });
+            if (partnerId) {
+                delTasks.push(fbDelete(`${RS_COOP_INVITES_NODE}/${myId}/${partnerId}`).catch(() => {}));
+                delTasks.push(fbDelete(`${RS_COOP_INVITES_NODE}/${partnerId}/${myId}`).catch(() => {}));
+            }
+            await Promise.all(delTasks);
+        }
+    } catch (e) { /* ignore */ }
+
+    // Purge the deleted co-op shop from local leaderboard cache so it disappears immediately
+    try {
+        const coopShopKey = `coop__${roomId}`;
+        if (Array.isArray(rsGlobalLeaderboardState.entries)) {
+            rsGlobalLeaderboardState.entries = rsGlobalLeaderboardState.entries
+                .filter(row => String(row && row.id) !== coopShopKey)
+                .map((row, idx) => ({ ...row, rank: idx + 1 }));
+        }
+        const rawCache = localStorage.getItem(RS_GLOBAL_LEADERBOARD_CACHE_KEY);
+        if (rawCache) {
+            const parsed = JSON.parse(rawCache);
+            if (parsed && Array.isArray(parsed.entries)) {
+                parsed.entries = parsed.entries
+                    .filter(row => String(row && row.id) !== coopShopKey)
+                    .map((row, idx) => ({ ...row, rank: idx + 1 }));
+                localStorage.setItem(RS_GLOBAL_LEADERBOARD_CACHE_KEY, JSON.stringify(parsed));
+            }
+        }
+    } catch (e) { /* ignore */ }
+
+    rsMyCoopLock = null;
+    rsCachedCoopDoc = null;
+    rsCachedCoopRoomId = '';
+    rsSelectedPartnerId = '';
+    _rsConfirmDissolveCoop = false;
+    rsResetPlacementSelectionState();
+    rsActiveMode = 'personal';
+    const personalResetCtx = rsGetActiveContext();
+    rsRestaurantSim.unlockedChefs = Math.max(1, Math.min(5, Math.floor(Number((personalResetCtx.cafe && personalResetCtx.cafe.unlockedChefs) || 1))));
+    rsRestaurantSim.unlockedWaiters = Math.max(1, Math.min(5, Math.floor(Number((personalResetCtx.cafe && personalResetCtx.cafe.unlockedWaiters) || 1))));
+    rsRestaurantSim.hydratedFromSave = false;
+    rsHydratedOwnerKey = '';
+
+    renderRestaurantStreetsMainStage();
+    if (typeof rsSyncTopHudMetrics === 'function') rsSyncTopHudMetrics();
+    if (typeof rsRefreshGlobalLeaderboard === 'function') rsRefreshGlobalLeaderboard(true);
+    showFarmToast(
+        '💔 已解除雙人合夥並刪除雙人店資料',
+        `已結束與「${partnerName}」的雙人店合作並清空房間資料，目前已切回你的個人茶屋！`
+    );
+}
+window.rsDissolveCoopPartnership = rsDissolveCoopPartnership;
+
+async function rsReleaseCoopManagerAndReturnPersonal(reasonToastTitle = '', reasonToastDesc = '') {
+    const wasCoop = rsActiveMode === 'coop';
+    const roomId = String(rsCachedCoopRoomId || (rsMyCoopLock && rsMyCoopLock.roomId) || '').trim();
+    const myId = String((typeof farmState !== 'undefined' && farmState.playerId) || '').trim();
+    rsResetPlacementSelectionState();
+
+    if (wasCoop && roomId && rsCachedCoopDoc) {
+        try {
+            // 先保存雙人店最新營業與家具進度至雲端，再清空管理員鎖定讓搭檔可立即接手
+            await rsFlushLocalProgressNow(true, true);
+            if (typeof fbPatch === 'function') {
+                const liveRoom = await fbGet(`${RS_COOP_NODE}/${roomId}`).catch(() => null);
+                if (liveRoom && typeof liveRoom === 'object') {
+                    const curMgr = String(liveRoom.activeManagerId || '').trim();
+                    if (!curMgr || curMgr === myId) {
+                        await fbPatch(`${RS_COOP_NODE}/${roomId}`, {
+                            activeManagerId: '',
+                            activeManagerName: '',
+                            activeManagerLastActiveAt: 0
+                        }).catch(() => {});
+                    }
+                }
+            }
+        } catch (e) { /* ignore */ }
+    }
+
+    if (rsCachedCoopDoc && (!rsCachedCoopDoc.activeManagerId || rsCachedCoopDoc.activeManagerId === myId)) {
+        rsCachedCoopDoc = {
+            ...rsCachedCoopDoc,
+            activeManagerId: '',
+            activeManagerName: '',
+            activeManagerLastActiveAt: 0
+        };
+    }
+    _rsCoopMyLastActiveAt = 0;
+    _rsCoopManagerHeartbeatAt = 0;
+    rsActiveMode = 'personal';
+    rsRestaurantSim.hydratedFromSave = false;
+    rsHydratedOwnerKey = '';
+    renderRestaurantStreetsMainStage();
+    if (typeof rsSyncTopHudMetrics === 'function') rsSyncTopHudMetrics();
+    if (reasonToastTitle && typeof showFarmToast === 'function') {
+        showFarmToast(reasonToastTitle, reasonToastDesc);
+    }
+}
+window.rsReleaseCoopManagerAndReturnPersonal = rsReleaseCoopManagerAndReturnPersonal;
+
 async function rsSwitchMode(mode) {
     const nextMode = mode === 'coop' ? 'coop' : 'personal';
     rsResetPlacementSelectionState();
     if (nextMode === 'personal') {
-        rsActiveMode = 'personal';
-        rsRestaurantSim.hydratedFromSave = false;
-        rsHydratedOwnerKey = '';
-        renderRestaurantStreetsMainStage();
-        if (typeof rsSyncTopHudMetrics === 'function') rsSyncTopHudMetrics();
+        await rsReleaseCoopManagerAndReturnPersonal();
         return;
     }
 
     await rsRefreshCoopMetaState(true);
     if (rsMyCoopLock && rsMyCoopLock.roomId && rsMyCoopLock.partnerId) {
+        const roomId = String(rsMyCoopLock.roomId || '').trim();
+        const myId = String((typeof farmState !== 'undefined' && farmState.playerId) || '').trim();
+        const myNick = String(farmState.nickname || (farmState.myFarm && farmState.myFarm.ownerName) || `店長_${myId.slice(-4)}`).trim();
+        const raw = (typeof fbGet === 'function')
+            ? await fbGet(`${RS_COOP_NODE}/${roomId}`).catch(() => null)
+            : null;
+        if (!raw || typeof raw !== 'object') {
+            rsMyCoopLock = null;
+            rsCachedCoopDoc = null;
+            rsCachedCoopRoomId = '';
+            rsActiveMode = 'personal';
+            renderRestaurantStreetsMainStage();
+            showFarmToast('💔 雙人合夥店已解散', '找不到該雙人店房間資料，對方可能已解除合作。');
+            return;
+        }
+        const lockInfo = rsGetCoopManagerLockInfo(raw);
+        if (lockInfo.isLockedByPartner) {
+            rsCachedCoopDoc = {
+                ...(rsCachedCoopDoc || {}),
+                roomId,
+                activeManagerId: lockInfo.managerId,
+                activeManagerName: lockInfo.managerName,
+                activeManagerLastActiveAt: Number(raw.activeManagerLastActiveAt || 0)
+            };
+            rsActiveMode = 'personal';
+            renderRestaurantStreetsMainStage();
+            if (typeof showRsFloatingNotice === 'function') {
+                showRsFloatingNotice(`🔒 ${lockInfo.managerName} 正在線上管理中（約剩 ${lockInfo.remainingSec} 秒釋放）`, 'gold', true);
+            }
+            showFarmToast(
+                `🔒 ${lockInfo.managerName} 正在線上管理中`,
+                `目前由「${lockInfo.managerName}」正在線上管理雙人店，除非對方切回個人釋放管理或閒置滿 1 分鐘（約剩 ${lockInfo.remainingSec} 秒）變為無人管理，否則無法進入喔！`
+            );
+            return;
+        }
+
+        const nowTs = Date.now();
+        _rsCoopMyLastActiveAt = nowTs;
+        _rsCoopManagerHeartbeatAt = nowTs;
+        if (typeof fbPatch === 'function') {
+            await fbPatch(`${RS_COOP_NODE}/${roomId}`, {
+                activeManagerId: myId,
+                activeManagerName: myNick,
+                activeManagerLastActiveAt: nowTs
+            }).catch(() => {});
+            // 寫入後再次確認管理鎖歸屬（防止雙方同毫秒搶點進入）
+            const verifyRaw = await fbGet(`${RS_COOP_NODE}/${roomId}`).catch(() => null);
+            const verifyLock = rsGetCoopManagerLockInfo(verifyRaw);
+            if (verifyLock.isLockedByPartner) {
+                _rsCoopMyLastActiveAt = 0;
+                _rsCoopManagerHeartbeatAt = 0;
+                rsCachedCoopDoc = {
+                    ...(rsCachedCoopDoc || {}),
+                    roomId,
+                    activeManagerId: verifyLock.managerId,
+                    activeManagerName: verifyLock.managerName,
+                    activeManagerLastActiveAt: Number((verifyRaw && verifyRaw.activeManagerLastActiveAt) || 0)
+                };
+                rsActiveMode = 'personal';
+                renderRestaurantStreetsMainStage();
+                if (typeof showRsFloatingNotice === 'function') {
+                    showRsFloatingNotice(`🔒 ${verifyLock.managerName} 正在線上管理中`, 'gold', true);
+                }
+                showFarmToast(
+                    `🔒 ${verifyLock.managerName} 正在線上管理中`,
+                    `「${verifyLock.managerName}」已先一步進入管理雙人店，待對方釋放或無人管理時即可接手！`
+                );
+                return;
+            }
+        }
         rsActiveMode = 'coop';
         await rsLoadCoopRoom(rsMyCoopLock.partnerId, true);
+        showFarmToast(
+            '💞 已進入管理雙人合夥店',
+            '你目前正在線上管理雙人店（切回個人店或閒置滿 1 分鐘將自動釋放管理權）。'
+        );
         return;
     }
 
@@ -8486,7 +9283,7 @@ async function rsSwitchMode(mode) {
 
 function rsSelectCoopPartner(pid) {
     rsSelectedPartnerId = String(pid || '').trim();
-    if (rsSelectedPartnerId) rsLoadCoopRoom(rsSelectedPartnerId, true);
+    if (rsSelectedPartnerId) rsSwitchMode('coop');
 }
 
 let rsShowClassicGarden = false;
@@ -9319,7 +10116,7 @@ async function bootStandaloneTeahousePage() {
     showTeahouseLogin(prefillCode);
 }
 
-function rsFlushLocalProgressNow(alsoPushCloud = false, forceCloud = false) {
+function rsFlushLocalProgressNow(alsoPushCloud = false, forceCloud = false, releaseCoopManagerLock = false) {
     try {
         const ctx = rsGetActiveContext();
         if (ctx && ctx.canEdit) {
@@ -9344,16 +10141,18 @@ function rsFlushLocalProgressNow(alsoPushCloud = false, forceCloud = false) {
                 waiterEnergy: Math.round(rsRestaurantSim.waiter.energy),
                 simState: rsBuildCurrentSimStateObj()
             };
-            rsSaveLocalSnapshot(snapCafe);
-            if (alsoPushCloud) {
-                rsPersistState(snapCafe, snapCafe.coins, snapCafe.exp, true, forceCloud);
+            if (ctx.mode !== 'coop') {
+                rsSaveLocalSnapshot(snapCafe);
+            }
+            if (alsoPushCloud || ctx.mode === 'coop') {
+                rsPersistState(snapCafe, snapCafe.coins, snapCafe.exp, true, forceCloud, releaseCoopManagerLock);
             }
         }
     } catch (e) { /* ignore */ }
 }
 
-window.addEventListener('beforeunload', () => rsFlushLocalProgressNow(true, true));
-window.addEventListener('pagehide', () => rsFlushLocalProgressNow(true, true));
+window.addEventListener('beforeunload', () => rsFlushLocalProgressNow(true, true, true));
+window.addEventListener('pagehide', () => rsFlushLocalProgressNow(true, true, true));
 document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'hidden') {
         rsFlushLocalProgressNow(true, true);
@@ -9420,7 +10219,25 @@ setInterval(() => {
 let _rsLastUserInteractionAt = 0;
 if (typeof window !== 'undefined') {
     const recordUserInteraction = () => {
-        _rsLastUserInteractionAt = Date.now();
+        const nowInteract = Date.now();
+        _rsLastUserInteractionAt = nowInteract;
+        if (typeof rsActiveMode !== 'undefined' && rsActiveMode === 'coop') {
+            _rsCoopMyLastActiveAt = nowInteract;
+            if (rsCachedCoopDoc) {
+                rsCachedCoopDoc.activeManagerLastActiveAt = nowInteract;
+            }
+            // 每 15 秒同步刷新一次雲端活躍時間戳，避免正在操作時被誤判為閒置
+            if (nowInteract - _rsCoopManagerHeartbeatAt >= 15000 && rsCachedCoopRoomId && typeof fbPatch === 'function') {
+                _rsCoopManagerHeartbeatAt = nowInteract;
+                const myIdHb = String((typeof farmState !== 'undefined' && farmState.playerId) || '').trim();
+                const myNickHb = String(farmState.nickname || (farmState.myFarm && farmState.myFarm.ownerName) || `店長_${myIdHb.slice(-4)}`).trim();
+                fbPatch(`${RS_COOP_NODE}/${rsCachedCoopRoomId}`, {
+                    activeManagerId: myIdHb,
+                    activeManagerName: myNickHb,
+                    activeManagerLastActiveAt: nowInteract
+                }).catch(() => {});
+            }
+        }
     };
     ['pointerdown', 'touchstart', 'click'].forEach(evt => {
         window.addEventListener(evt, recordUserInteraction, { passive: true, capture: true });
@@ -9444,8 +10261,12 @@ if (typeof window !== 'undefined') {
         const mainSec = document.getElementById('farmMainSection');
         if (!mainSec || mainSec.classList.contains('hidden')) return;
 
-        // 進入休眠前先將當下營業進度完整存檔至本機與雲端（作為休眠期間離線結算基準點）
-        rsFlushLocalProgressNow(true, true);
+        // 進入休眠前先將當下營業進度完整存檔至本機與雲端；若在雙人店模式則同步釋放管理鎖並切回個人茶屋
+        if (typeof rsActiveMode !== 'undefined' && rsActiveMode === 'coop' && typeof rsReleaseCoopManagerAndReturnPersonal === 'function') {
+            rsReleaseCoopManagerAndReturnPersonal();
+        } else {
+            rsFlushLocalProgressNow(true, true);
+        }
         window._farmIsSleeping = true;
         _rsIdleSleepEnteredAt = Date.now();
 
@@ -9494,6 +10315,25 @@ if (typeof window !== 'undefined') {
         }, { passive: true, capture: true });
     });
 
+    // 雙人店管理員 1 分鐘無操作自動存檔並切回個人茶屋，釋放管理權讓搭檔接手
+    setInterval(() => {
+        if (typeof rsActiveMode !== 'undefined' && rsActiveMode === 'coop' && _rsCoopMyLastActiveAt > 0) {
+            if (Date.now() - _rsCoopMyLastActiveAt >= RS_COOP_MANAGER_IDLE_TIMEOUT_MS) {
+                rsReleaseCoopManagerAndReturnPersonal(
+                    '⏰ 雙人店閒置滿 1 分鐘已自動交班',
+                    '已自動保存雙人店進度並切回個人茶屋，搭檔現在可以接手管理雙人店囉！'
+                );
+            }
+        }
+    }, 3000);
+
+    // 切換分頁或離開頁面時若正在管理雙人店，立即保存並釋放管理鎖
+    document.addEventListener('visibilitychange', () => {
+        if (document.visibilityState === 'hidden' && typeof rsActiveMode !== 'undefined' && rsActiveMode === 'coop') {
+            rsReleaseCoopManagerAndReturnPersonal();
+        }
+    });
+
     // 每 5 秒檢查是否閒置超過 1 分鐘（僅在獨立茶屋頁面執行，避免與御花園 farm.js 衝突）
     if (Boolean(document.getElementById('teahouseCoinsText'))) {
         setInterval(() => {
@@ -9526,6 +10366,9 @@ if (document.readyState === 'loading') {
         rsToggleVisitInteractMenu: typeof rsToggleVisitInteractMenu === 'function' ? rsToggleVisitInteractMenu : null,
         rsSendPrankSquatterToFriend: typeof rsSendPrankSquatterToFriend === 'function' ? rsSendPrankSquatterToFriend : null,
         rsResolvePrankSquatter: typeof rsResolvePrankSquatter === 'function' ? rsResolvePrankSquatter : null,
+        rsPromptDissolveCoop: typeof rsPromptDissolveCoop === 'function' ? rsPromptDissolveCoop : null,
+        rsCancelDissolveCoop: typeof rsCancelDissolveCoop === 'function' ? rsCancelDissolveCoop : null,
+        rsDissolveCoopPartnership: typeof rsDissolveCoopPartnership === 'function' ? rsDissolveCoopPartnership : null,
         openRsCustomRestockAllModal: typeof openRsCustomRestockAllModal === 'function' ? openRsCustomRestockAllModal : null,
         rsSetShopSubTab: typeof rsSetShopSubTab === 'function' ? rsSetShopSubTab : null,
         rsShiftFriendPage: typeof rsShiftFriendPage === 'function' ? rsShiftFriendPage : null,
