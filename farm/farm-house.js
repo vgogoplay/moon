@@ -640,6 +640,23 @@ function rsRenderDirectDragGhostSvg(ctx, ox, oy, tw, th) {
 let rsSelectedDishId = 'roll_cake';
 let rsFriendPageOffset = 0;
 let rsFriendSearchQuery = '';
+function rsToggleCoopFriendPicker() {
+    rsCoopFriendPickerOpen = !rsCoopFriendPickerOpen;
+    window._rsSelectDropdownOpenUntil = rsCoopFriendPickerOpen ? (Date.now() + 20000) : 0;
+    renderRestaurantStreetsMainStage();
+}
+window.rsToggleCoopFriendPicker = rsToggleCoopFriendPicker;
+
+function rsSelectCoopInviteFriend(fid, shouldRerender = true) {
+    rsSelectedCoopInviteFriendId = String(fid || '').trim();
+    rsCoopFriendPickerOpen = false;
+    window._rsSelectDropdownOpenUntil = 0;
+    if (shouldRerender) {
+        renderRestaurantStreetsMainStage();
+    }
+}
+window.rsSelectCoopInviteFriend = rsSelectCoopInviteFriend;
+
 function rsSetFriendSearchQuery(val) {
     rsFriendSearchQuery = String(val || '').trim();
     rsFriendPageOffset = 0;
@@ -2454,15 +2471,46 @@ function renderRestaurantStreetsMainStage() {
                             </div>
                         ` : (!isCoopUnlocked ? `
                             <div class="text-[11px] text-[#7A6563] bg-[#F8EFEA] px-2.5 py-1.5 rounded-xl">🔒 個人茶屋達 Lv.${RS_COOP_UNLOCK_LV} 解鎖雙人合夥（目前 Lv.${myPersonalLv}）</div>
-                        ` : (friends.length > 0 ? `
-                            <div class="flex items-center gap-1.5">
-                                <select id="rsCoopInviteFriendSelect" class="flex-1 px-2.5 py-1.5 rounded-xl bg-white border border-[#DFC9C2] text-xs font-bold text-[#382826]">
-                                    ${friends.map(f => `<option value="${escapeHtml(f.id)}">${escapeHtml(f.nickname)}</option>`).join('')}
-                                </select>
-                                <button type="button" onclick="(function(){ const el = document.getElementById('rsCoopInviteFriendSelect'); if (el && el.value) rsSendCoopInvite(el.value); })()"
-                                    class="px-3 py-1.5 rounded-xl bg-[#D94E4F] text-white font-black text-xs shrink-0">💌 邀請</button>
+                        ` : (rsOutgoingCoopInvite && rsOutgoingCoopInvite.status === 'pending' ? `
+                            <div class="flex items-center justify-between gap-2 bg-[#FFF5F5] px-3 py-2 rounded-xl border border-[#E88A93]">
+                                <span class="font-bold text-[#382826] truncate">⏳ 邀請「<strong>${escapeHtml(rsOutgoingCoopInvite.toName || '好友')}</strong>」中…</span>
+                                <button type="button" onclick="rsCancelCoopInvite()"
+                                    class="px-2.5 py-1 rounded-lg bg-white hover:bg-[#FEE2E2] border border-[#FCA5A5] text-[#B91C1C] font-black text-[11px] shrink-0 active:scale-95">
+                                    ✕ 取消邀請
+                                </button>
                             </div>
-                        ` : `<div class="text-[11px] text-[#7A6563]">尚無可邀請的好友</div>`))}
+                        ` : (friends.length > 0 ? (() => {
+                            const activeFriend = friends.find(f => String(f.id) === String(rsSelectedCoopInviteFriendId)) || friends[0];
+                            const activePickId = String(activeFriend.id);
+                            rsSelectedCoopInviteFriendId = activePickId;
+                            return `
+                                <div class="relative">
+                                    <div class="flex items-center gap-1.5">
+                                        <button type="button" onclick="rsToggleCoopFriendPicker()"
+                                            class="flex-1 min-w-0 px-3 py-2 rounded-xl bg-white border border-[#DFC9C2] hover:border-[#8C5A3C] text-xs font-bold text-[#382826] flex items-center justify-between gap-2 text-left active:scale-[0.99]">
+                                            <span class="truncate">${escapeHtml(activeFriend.nickname)}</span>
+                                            <span class="text-[10px] text-[#8C5A3C] shrink-0">${rsCoopFriendPickerOpen ? '▲' : '▼'}</span>
+                                        </button>
+                                        <button type="button" onclick="rsSendCoopInvite('${escapeHtml(activePickId)}')"
+                                            class="px-3 py-2 rounded-xl bg-[#D94E4F] text-white font-black text-xs shrink-0 active:scale-95">💌 邀請</button>
+                                    </div>
+                                    ${rsCoopFriendPickerOpen ? `
+                                        <div class="absolute left-0 right-0 bottom-full mb-1.5 z-30 max-h-44 overflow-y-auto rounded-xl bg-[#FFFDFB] border-2 border-[#8C5A3C] shadow-xl p-1 space-y-0.5">
+                                            ${friends.map(f => {
+                                                const isPicked = String(f.id) === activePickId;
+                                                return `
+                                                    <button type="button" onclick="rsSelectCoopInviteFriend('${escapeHtml(f.id)}', true)"
+                                                        class="w-full px-2.5 py-2 rounded-lg text-left text-xs font-bold flex items-center justify-between transition ${isPicked ? 'bg-[#D94E4F] text-white' : 'text-[#382826] hover:bg-[#F8EFEA]'}">
+                                                        <span class="truncate">${escapeHtml(f.nickname)}</span>
+                                                        ${isPicked ? '<span class="text-[11px] font-black shrink-0">✓</span>' : ''}
+                                                    </button>
+                                                `;
+                                            }).join('')}
+                                        </div>
+                                    ` : ''}
+                                </div>
+                            `;
+                        })() : `<div class="text-[11px] text-[#7A6563]">尚無可邀請的好友</div>`)))}
                     </div>
                 </div>
             `;
@@ -4290,6 +4338,7 @@ function rsVisitFriendRestaurant(friendId) {
 }
 
 function rsToggleDrawer(drawerName) {
+    rsCoopFriendPickerOpen = false;
     const nextDrawer = (rsActiveDrawer === drawerName) ? 'none' : drawerName;
     if (nextDrawer === 'menu') {
         rsDraftPriceMultiplier = { ...rsRestaurantSim.priceMultiplier };
@@ -5232,7 +5281,8 @@ setInterval(() => {
         const newInvCount = rsIncomingCoopInvites.length;
         const newLockId = rsMyCoopLock ? rsMyCoopLock.roomId : '';
         if (newInvCount !== prevInvCount || newLockId !== prevLockId) {
-            if ((Date.now() - _rsLastUserInteractionAt) > 1200) {
+            const dropdownBusy = Date.now() < Number(window._rsSelectDropdownOpenUntil || 0);
+            if (!dropdownBusy && (Date.now() - _rsLastUserInteractionAt) > 1200) {
                 renderRestaurantStreetsMainStage();
             }
         }
@@ -5415,7 +5465,14 @@ if (document.readyState === 'loading') {
         rsShowNarrowAisleAlert: typeof rsShowNarrowAisleAlert === 'function' ? rsShowNarrowAisleAlert : null,
         rsToggleStaffRoster: typeof rsToggleStaffRoster === 'function' ? rsToggleStaffRoster : null,
         rsToggleShopExpansion: typeof rsToggleShopExpansion === 'function' ? rsToggleShopExpansion : null,
-        rsUnlockGridExpansion: typeof rsUnlockGridExpansion === 'function' ? rsUnlockGridExpansion : null
+        rsUnlockGridExpansion: typeof rsUnlockGridExpansion === 'function' ? rsUnlockGridExpansion : null,
+        rsRespondCoopInvite: typeof rsRespondCoopInvite === 'function' ? rsRespondCoopInvite : null,
+        rsSendCoopInvite: typeof rsSendCoopInvite === 'function' ? rsSendCoopInvite : null,
+        rsCancelCoopInvite: typeof rsCancelCoopInvite === 'function' ? rsCancelCoopInvite : null,
+        rsSwitchMode: typeof rsSwitchMode === 'function' ? rsSwitchMode : null,
+        rsReleaseCoopManagerAndReturnPersonal: typeof rsReleaseCoopManagerAndReturnPersonal === 'function' ? rsReleaseCoopManagerAndReturnPersonal : null,
+        rsToggleCoopFriendPicker: typeof rsToggleCoopFriendPicker === 'function' ? rsToggleCoopFriendPicker : null,
+        rsSelectCoopInviteFriend: typeof rsSelectCoopInviteFriend === 'function' ? rsSelectCoopInviteFriend : null
     };
     Object.keys(ensureExports).forEach(k => {
         if (ensureExports[k] && typeof window[k] !== 'function') {
@@ -5450,8 +5507,8 @@ if (document.readyState === 'loading') {
         touchStartX = e.touches[0].clientX;
         touchStartY = e.touches[0].clientY;
         const t = e.target;
-        // 排除 SVG 元素（SVGElement 沒有原生 .click() 方法，交由 pointerup / onclick 處理）
-        if (t && (t instanceof SVGElement || (t.closest && t.closest('svg')))) {
+        // 排除原生表單控制項與 SVG 元素，避免干擾原生下拉選單展開或 SVG 點擊
+        if (t && (t instanceof SVGElement || (t.closest && t.closest('svg, select, option, input, textarea')))) {
             touchStartTarget = null;
             return;
         }

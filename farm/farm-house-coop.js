@@ -676,6 +676,35 @@ async function rsRefreshCoopMetaState(force = false) {
                 }
             }
         } else {
+            // 若對方接受邀請時權限僅寫入房間節點而未寫入己方 lock，自動從雙人店房間列表補回配對鎖
+            let recoveredLock = null;
+            try {
+                const allCoopRooms = await fbGet(RS_COOP_NODE).catch(() => null);
+                if (allCoopRooms && typeof allCoopRooms === 'object') {
+                    for (const [rKey, rDoc] of Object.entries(allCoopRooms)) {
+                        if (!rDoc || typeof rDoc !== 'object') continue;
+                        const rid = String(rDoc.roomId || rKey).trim();
+                        const mems = Array.isArray(rDoc.members) ? rDoc.members.map(m => String(m || '').trim()) : rid.split('__');
+                        if (mems.length >= 2 && mems.includes(myId)) {
+                            const pId = mems.find(m => m && m !== myId) || '';
+                            if (pId) {
+                                const pName = String((mems[0] === pId ? rDoc.member1Name : rDoc.member2Name) || '合夥搭檔').trim();
+                                recoveredLock = { roomId: rid, partnerId: pId, partnerName: pName, lockedAt: Number(rDoc.createdAt || nowTs) };
+                                if (typeof fbPut === 'function') {
+                                    fbPut(`${RS_COOP_LOCKS_NODE}/${myId}`, recoveredLock).catch(() => null);
+                                }
+                                break;
+                            }
+                        }
+                    }
+                }
+            } catch (e) { /* ignore */ }
+
+            if (recoveredLock) {
+                rsMyCoopLock = recoveredLock;
+                rsSelectedPartnerId = recoveredLock.partnerId;
+                rsCachedCoopRoomId = recoveredLock.roomId;
+            } else {
             const hadPrevCoop = Boolean(rsMyCoopLock && rsMyCoopLock.roomId);
             const prevPartnerName = (rsMyCoopLock && rsMyCoopLock.partnerName) || '合夥搭檔';
             rsMyCoopLock = null;
@@ -694,6 +723,7 @@ async function rsRefreshCoopMetaState(force = false) {
                     showFarmToast('💔 雙人合夥店已解散', `對方已單方面解除與「${prevPartnerName}」的合作並刪除雙人店資料，已自動返回個人茶屋。`);
                 }
             }
+            }
         }
 
         const list = [];
@@ -711,6 +741,27 @@ async function rsRefreshCoopMetaState(force = false) {
         }
         list.sort((a, b) => b.createdAt - a.createdAt);
         rsIncomingCoopInvites = list;
+
+        // 同步檢查己方發出的邀請是否仍在等待回應
+        if (rsMyCoopLock && rsMyCoopLock.roomId) {
+            rsOutgoingCoopInvite = null;
+            rsSaveLocalOutgoingInvite(myId, null);
+        } else {
+            const curOut = rsOutgoingCoopInvite || rsLoadLocalOutgoingInvite(myId);
+            if (curOut && curOut.toId) {
+                const remoteOut = await fbGet(`${RS_COOP_INVITES_NODE}/${curOut.toId}/${myId}`).catch(() => undefined);
+                if (remoteOut === null) {
+                    // 對方已婉拒或邀請已失效
+                    rsOutgoingCoopInvite = null;
+                    rsSaveLocalOutgoingInvite(myId, null);
+                } else if (remoteOut && typeof remoteOut === 'object') {
+                    rsOutgoingCoopInvite = remoteOut;
+                    rsSaveLocalOutgoingInvite(myId, remoteOut);
+                } else {
+                    rsOutgoingCoopInvite = curOut;
+                }
+            }
+        }
     } catch (e) { /* ignore */ }
 }
 
@@ -850,10 +901,52 @@ function rsGetPersonalCafeDoc() {
     return rsNormalizeCafeDoc(rawMyCafe, true, `personal:${pid}`);
 }
 
+let _rsSendingCoopInvite = false;
+function rsSaveLocalOutgoingInvite(myId, invObj) {
+    try {
+        const key = `yuelao_streets_coop_outgoing_${myId}`;
+        if (invObj) localStorage.setItem(key, JSON.stringify(invObj));
+        else localStorage.removeItem(key);
+    } catch (e) {}
+}
+function rsLoadLocalOutgoingInvite(myId) {
+    try {
+        const raw = localStorage.getItem(`yuelao_streets_coop_outgoing_${myId}`);
+        if (!raw) return null;
+        const parsed = JSON.parse(raw);
+        return (parsed && parsed.toId && parsed.fromId === myId) ? parsed : null;
+    } catch (e) { return null; }
+}
+
+async function rsCancelCoopInvite() {
+    const myId = String((typeof farmState !== 'undefined' && farmState.playerId) || '').trim();
+    if (!myId) return;
+    const outInv = rsOutgoingCoopInvite || rsLoadLocalOutgoingInvite(myId);
+    const targetId = String((outInv && outInv.toId) || '').trim();
+    const targetName = String((outInv && outInv.toName) || '好友').trim();
+    rsOutgoingCoopInvite = null;
+    rsSaveLocalOutgoingInvite(myId, null);
+    renderRestaurantStreetsMainStage();
+    if (targetId && typeof fbDelete === 'function') {
+        await fbDelete(`${RS_COOP_INVITES_NODE}/${targetId}/${myId}`).catch(() => null);
+    }
+    if (typeof showFarmToast === 'function') {
+        showFarmToast('🗑️ 已取消雙人開店邀請', `已收回發送給「${targetName}」的雙人合夥邀請，現在可重新選擇其他好友。`);
+    }
+}
+window.rsCancelCoopInvite = rsCancelCoopInvite;
+
 async function rsSendCoopInvite(targetFriendId) {
+    if (_rsSendingCoopInvite) return;
     const myId = String((typeof farmState !== 'undefined' && farmState.playerId) || '').trim();
     const targetId = String(targetFriendId || '').trim();
     if (!myId || !targetId || myId === targetId) return;
+    if (rsOutgoingCoopInvite && rsOutgoingCoopInvite.status === 'pending') {
+        showFarmToast('⏳ 目前已有邀請中', `正在等待「${rsOutgoingCoopInvite.toName}」回應，若要改邀他人請先按「取消邀請」。`);
+        return;
+    }
+    _rsSendingCoopInvite = true;
+    try {
 
     const myPersonalCafe = rsGetPersonalCafeDoc();
     const myLv = rsGetStageInfoByExp((myPersonalCafe && myPersonalCafe.exp) || 0).lv;
@@ -924,18 +1017,30 @@ async function rsSendCoopInvite(targetFriendId) {
 
     await fbPut(`${RS_COOP_INVITES_NODE}/${targetId}/${myId}`, invitePayload);
     rsOutgoingCoopInvite = invitePayload;
+    rsSaveLocalOutgoingInvite(myId, invitePayload);
+    rsCoopFriendPickerOpen = false;
     renderRestaurantStreetsMainStage();
     showFarmToast(
         '💌 已送出雙人開店邀請！',
-        `已邀請「${targetFriend.nickname}」一起開設雙人結緣茶屋，待對方按下「接受」後即可正式開店（初始 Lv.1・金幣 $100）！`
+        `已邀請「${targetFriend.nickname}」一起開設雙人結緣茶屋，目前顯示「邀請中」（可隨時點「取消邀請」收回）。`
     );
+    } finally {
+        _rsSendingCoopInvite = false;
+    }
 }
 
+let _rsRespondingCoopInvite = false;
 async function rsRespondCoopInvite(fromId, accept) {
+    if (_rsRespondingCoopInvite) return;
     const myId = String((typeof farmState !== 'undefined' && farmState.playerId) || '').trim();
     const inviterId = String(fromId || '').trim();
     if (!myId || !inviterId) return;
 
+    _rsRespondingCoopInvite = true;
+    try {
+    if (accept && typeof showRsFloatingNotice === 'function') {
+        showRsFloatingNotice('⏳ 正在確認雙人開店配對...', 'neutral', true);
+    }
     await rsRefreshCoopMetaState(true);
     const inv = rsIncomingCoopInvites.find(x => x.fromId === inviterId);
     const inviterName = (inv && inv.fromName)
@@ -1017,21 +1122,21 @@ async function rsRespondCoopInvite(fromId, accept) {
         updatedAt: nowTs
     };
 
+    await fbPut(`${RS_COOP_NODE}/${roomId}`, initCoopDoc);
     await Promise.all([
-        fbPut(`${RS_COOP_NODE}/${roomId}`, initCoopDoc),
         fbPut(`${RS_COOP_LOCKS_NODE}/${myId}`, {
             roomId,
             partnerId: inviterId,
             partnerName: inviterName,
             lockedAt: nowTs
-        }),
+        }).catch(() => null),
         fbPut(`${RS_COOP_LOCKS_NODE}/${inviterId}`, {
             roomId,
             partnerId: myId,
             partnerName: myNick,
             lockedAt: nowTs
-        }),
-        fbDelete(`${RS_COOP_INVITES_NODE}/${myId}/${inviterId}`)
+        }).catch(() => null),
+        fbDelete(`${RS_COOP_INVITES_NODE}/${myId}/${inviterId}`).catch(() => null)
     ]);
 
     rsMyCoopLock = {
@@ -1057,6 +1162,14 @@ async function rsRespondCoopInvite(fromId, accept) {
         '🎉 雙人合夥店正式開幕！',
         `你與「${inviterName}」已成功開設獨立雙人茶屋（初始 Lv.1・金幣 $100），雙方將即時共享等級、金幣與排行榜排名！`
     );
+    } catch (err) {
+        console.warn('rsRespondCoopInvite error:', err);
+        if (typeof showFarmToast === 'function') {
+            showFarmToast('⚠️ 操作未能完成', '網路或權限異常，請稍後再試一次「接受」！');
+        }
+    } finally {
+        _rsRespondingCoopInvite = false;
+    }
 }
 
 function rsPromptDissolveCoop() {
