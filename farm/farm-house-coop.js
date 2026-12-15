@@ -40,32 +40,24 @@ let rsGlobalLeaderboardState = {
 };
 let _rsLastIndexSyncAt = 0;
 
-// 每日固定兩個更新時段：中午 12:00 與 晚上 21:00
+// 每日固定 1 次全服更新時段：晚上 21:00
 function rsGetLeaderboardWindowInfo(nowTs = Date.now()) {
     const now = new Date(nowTs);
-    const t12 = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 12, 0, 0, 0).getTime();
     const t21 = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 21, 0, 0, 0).getTime();
     const y21 = t21 - 24 * 60 * 60 * 1000;
-    const tm12 = t12 + 24 * 60 * 60 * 1000;
+    const tm21 = t21 + 24 * 60 * 60 * 1000;
 
-    if (nowTs < t12) {
-        return {
-            slotStartAt: y21,
-            nextRefreshAt: t12,
-            nextTimeLabel: '中午 12:00'
-        };
-    }
     if (nowTs < t21) {
         return {
-            slotStartAt: t12,
+            slotStartAt: y21,
             nextRefreshAt: t21,
-            nextTimeLabel: '晚上 21:00'
+            nextTimeLabel: '今日 21:00'
         };
     }
     return {
         slotStartAt: t21,
-        nextRefreshAt: tm12,
-        nextTimeLabel: '明日 12:00'
+        nextRefreshAt: tm21,
+        nextTimeLabel: '明日 21:00'
     };
 }
 
