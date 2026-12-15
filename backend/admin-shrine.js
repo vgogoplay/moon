@@ -651,8 +651,15 @@ function getAdminTaipei8HourSlotKey() {
     const y = d.getUTCFullYear();
     const m = String(d.getUTCMonth() + 1).padStart(2, '0');
     const day = String(d.getUTCDate()).padStart(2, '0');
-    const slotIndex = Math.floor(d.getUTCHours() / 8);
-    return `${y}-${m}-${day}_S${slotIndex}`;
+    const hour = d.getUTCHours();
+    if (hour < 21) {
+        const yest = new Date(taipeiMs - 24 * 3600 * 1000);
+        const yy = yest.getUTCFullYear();
+        const ym = String(yest.getUTCMonth() + 1).padStart(2, '0');
+        const yd = String(yest.getUTCDate()).padStart(2, '0');
+        return `${yy}-${ym}-${yd}_2100`;
+    }
+    return `${y}-${m}-${day}_2100`;
 }
 
 async function putAdminShrineNode(path, payload) {

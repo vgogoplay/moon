@@ -1218,7 +1218,7 @@ function getFriendsModalTaipei1221SlotInfo(nowTs = Date.now()) {
     const day = String(d.getUTCDate()).padStart(2, '0');
     const hour = d.getUTCHours();
 
-    if (hour < 12) {
+    if (hour < 21) {
         const yest = new Date(taipeiMs - 24 * 3600 * 1000);
         const yy = yest.getUTCFullYear();
         const ym = String(yest.getUTCMonth() + 1).padStart(2, '0');
@@ -1226,20 +1226,13 @@ function getFriendsModalTaipei1221SlotInfo(nowTs = Date.now()) {
         return {
             slotKey: `${yy}-${ym}-${yd}_2100`,
             slotStartTs: Date.UTC(yy, Number(ym) - 1, Number(yd), 21 - 8, 0, 0, 0),
-            nextUpdateLabel: '12:00'
-        };
-    }
-    if (hour < 21) {
-        return {
-            slotKey: `${y}-${m}-${day}_1200`,
-            slotStartTs: Date.UTC(y, Number(m) - 1, Number(day), 12 - 8, 0, 0, 0),
-            nextUpdateLabel: '21:00'
+            nextUpdateLabel: '今日 21:00'
         };
     }
     return {
         slotKey: `${y}-${m}-${day}_2100`,
         slotStartTs: Date.UTC(y, Number(m) - 1, Number(day), 21 - 8, 0, 0, 0),
-        nextUpdateLabel: '12:00'
+        nextUpdateLabel: '明日 21:00'
     };
 }
 
@@ -1535,14 +1528,14 @@ async function renderFriendsModalLeaderboard() {
             <div class="p-3 rounded-2xl bg-[#fff8eb] border-2 border-[#6b4430] space-y-1.5">
                 <div class="text-xs font-black text-[#5a3e2b] flex items-center justify-between">
                     <span>🏆 等級排行榜前 10 名</span>
-                    <span class="text-[10px] font-bold text-[#8c6d53]">每日 12:00 / 21:00 更新</span>
+                    <span class="text-[10px] font-bold text-[#8c6d53]">每日 21:00 更新</span>
                 </div>
                 <div class="space-y-1.5">${renderLevelRows(levelTop10, _friendsModalLevelPage)}</div>
             </div>
             <div class="p-3 rounded-2xl bg-[#fff0f3] border-2 border-[#6b4430] space-y-1.5">
                 <div class="text-xs font-black text-[#8f4452] flex items-center justify-between">
                     <span>💞 雙人同心排行榜前 10 名</span>
-                    <span class="text-[10px] font-bold text-[#8c6d53]">每日 12:00 / 21:00 更新</span>
+                    <span class="text-[10px] font-bold text-[#8c6d53]">每日 21:00 更新</span>
                 </div>
                 <div class="space-y-1.5">${renderCoopRows(coopTop10, _friendsModalCoopPage)}</div>
             </div>

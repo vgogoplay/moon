@@ -243,8 +243,8 @@ function syncShrineRankTabButtonsUI(mode) {
     if (coopBtn) coopBtn.className = (mode === 'coop') ? activeCls : inactiveCls;
     if (updateLabelEl) {
         updateLabelEl.innerHTML = (mode === 'coop')
-            ? '<span class="text-[#8f4452] font-bold mr-1">💞同心花盆</span>🕒 每日 12:00 / 21:00 更新'
-            : '🕒 每日 12:00 / 21:00 更新';
+            ? '<span class="text-[#8f4452] font-bold mr-1">💞同心花盆</span>🕒 每日 21:00 更新'
+            : '🕒 每日 21:00 更新';
     }
 }
 
@@ -272,7 +272,7 @@ function switchShrineGardenLeaderboardPage(page) {
 }
 window.switchShrineGardenLeaderboardPage = switchShrineGardenLeaderboardPage;
 
-// 取得台灣時間（UTC+8）每日 12:00 / 21:00 自動更新時段識別碼
+// 取得台灣時間（UTC+8）每日 21:00 自動更新時段識別碼（一天僅更新 1 次）
 function getTaipei8HourSlotInfo() {
     const taipeiMs = Date.now() + 8 * 3600 * 1000;
     const d = new Date(taipeiMs);
@@ -281,7 +281,7 @@ function getTaipei8HourSlotInfo() {
     const day = String(d.getUTCDate()).padStart(2, '0');
     const hour = d.getUTCHours();
 
-    if (hour < 12) {
+    if (hour < 21) {
         const yest = new Date(taipeiMs - 24 * 3600 * 1000);
         const yy = yest.getUTCFullYear();
         const ym = String(yest.getUTCMonth() + 1).padStart(2, '0');
@@ -289,20 +289,13 @@ function getTaipei8HourSlotInfo() {
         return {
             slotKey: `${yy}-${ym}-${yd}_2100`,
             slotStartLabel: '21:00',
-            nextUpdateLabel: '12:00'
-        };
-    }
-    if (hour < 21) {
-        return {
-            slotKey: `${y}-${m}-${day}_1200`,
-            slotStartLabel: '12:00',
-            nextUpdateLabel: '21:00'
+            nextUpdateLabel: '今日 21:00'
         };
     }
     return {
         slotKey: `${y}-${m}-${day}_2100`,
         slotStartLabel: '21:00',
-        nextUpdateLabel: '12:00'
+        nextUpdateLabel: '明日 21:00'
     };
 }
 
