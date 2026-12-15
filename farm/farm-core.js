@@ -2230,6 +2230,22 @@ function normalizeFarmDoc(rawDoc, playerId, nickname) {
                 simState: (rawS.simState && typeof rawS.simState === 'object') ? rawS.simState : null,
                 simSnapshot: (rawS.simSnapshot && typeof rawS.simSnapshot === 'object') ? rawS.simSnapshot : null,
                 guestbookNotes: rawNotes.filter(n => n && typeof n === 'object' && n.text).slice(0, 12),
+                prankSquatter: (() => {
+                    const candA = (rawDoc.prankSquatter && typeof rawDoc.prankSquatter === 'object' && rawDoc.prankSquatter.senderId) ? rawDoc.prankSquatter : null;
+                    const candB = (rawS.prankSquatter && typeof rawS.prankSquatter === 'object' && rawS.prankSquatter.senderId) ? rawS.prankSquatter : null;
+                    const validA = (candA && Number(candA.expiresAt || 0) > Date.now()) ? candA : null;
+                    const validB = (candB && Number(candB.expiresAt || 0) > Date.now()) ? candB : null;
+                    const pick = (validA && (!validB || Number(validA.placedAt || 0) >= Number(validB.placedAt || 0))) ? validA : validB;
+                    if (!pick) return null;
+                    return {
+                        senderId: String(pick.senderId || '').trim(),
+                        senderName: String(pick.senderName || '神秘好友').trim().slice(0, 16),
+                        sprite: String(pick.sprite || 'prank_squatter.png').trim(),
+                        line: String(pick.line || '老闆不來聊天我就不走 ☕').trim().slice(0, 32),
+                        placedAt: Number(pick.placedAt || Date.now()),
+                        expiresAt: Number(pick.expiresAt || (Date.now() + 6 * 3600 * 1000))
+                    };
+                })(),
                 updatedAt: Number(rawS.updatedAt || 0)
             };
         })(),
