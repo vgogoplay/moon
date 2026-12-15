@@ -2303,7 +2303,7 @@ function renderRestaurantStreetsMainStage() {
                                             <button type="button" onclick="rsSaveItemMargin('${r.id}')" class="px-2 py-0.5 rounded-lg ${hasUnsavedPrice ? 'bg-[#D94E4F] text-white' : 'bg-[#F8EFEA] text-[#7A6563] border border-[#DFC9C2]'} text-[10.5px] font-black">保存</button>
                                         </div>
                                         <div class="flex items-center gap-1 shrink-0">
-                                            <button type="button" onclick="rsRestockSingleItem('${r.id}', 10)" class="px-2 py-0.5 rounded-lg bg-[#F8EFEA] border border-[#C9AD9E] text-[10.5px] font-black">+10($${batchCost})</button>
+                                            <button type="button" onclick="rsRestockSingleItem('${r.id}', 1)" class="px-2 py-0.5 rounded-lg bg-[#F8EFEA] border border-[#C9AD9E] text-[10.5px] font-black">+1($${unitCost})</button>
                                             <button type="button" onclick="openRsCustomRestockModal('${r.id}')" class="px-2 py-0.5 rounded-lg bg-white border border-[#C9AD9E] text-[#8C5A3C] text-[10.5px] font-black">自訂</button>
                                         </div>
                                     </div>
