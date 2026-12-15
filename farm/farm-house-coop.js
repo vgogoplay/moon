@@ -880,14 +880,19 @@ async function rsSyncActiveCoopDocNow() {
         const remoteUpdatedAt = Number(raw.updatedAt || 0);
         const localUpdatedAt = Number((rsCachedCoopDoc && rsCachedCoopDoc.updatedAt) || 0);
         if (remoteUpdatedAt > localUpdatedAt) {
+            const prevLayoutSig = JSON.stringify((rsCachedCoopDoc && rsCachedCoopDoc.layoutItems) || []);
             const norm = rsNormalizeCafeDoc({ ...raw, isCoopShop: true, gridSize: RS_COOP_GRID_SIZE }, false, `coop:${rsCachedCoopRoomId}`);
+            if (Number(norm.coopCheerExpiresAtMs || 0) > Date.now()) {
+                rsSaveLocalCoopCheer(rsCachedCoopRoomId, norm);
+            }
             rsCachedCoopDoc = {
                 ...rsCachedCoopDoc,
                 ...norm
             };
-            rsRestaurantSim.hydratedFromSave = false;
-            rsHydratedOwnerKey = '';
-            renderRestaurantStreetsMainStage();
+            const nextLayoutSig = JSON.stringify(norm.layoutItems || []);
+            if (prevLayoutSig !== nextLayoutSig) {
+                renderRestaurantStreetsMainStage();
+            }
             if (typeof rsSyncTopHudMetrics === 'function') rsSyncTopHudMetrics();
         }
     } catch (e) { /* ignore */ }

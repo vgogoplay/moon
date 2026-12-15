@@ -3768,6 +3768,9 @@ setInterval(() => {
     if (sleepMask && !sleepMask.classList.contains('hidden')) return;
     const rsStage = document.getElementById('restaurantStreetsMainStage');
     if (!rsStage || rsStage.classList.contains('hidden')) return;
+    if (typeof rsRestaurantSim !== 'undefined' && !rsRestaurantSim.animId && typeof rsStartCrowdLoop === 'function') {
+        rsStartCrowdLoop();
+    }
     rsFlushLocalProgressNow(false, false);
 }, 4000);
 

@@ -84,10 +84,7 @@ function rsIsGxAllowedInCoop(ctx, gx) {
 
 function rsIsCoopSimHost(ctx) {
     if (!ctx || ctx.mode !== 'coop') return true;
-    if (ctx.coopSide !== 'B') return true;
-    const doc = (typeof rsCachedCoopDoc === 'object' && rsCachedCoopDoc) ? rsCachedCoopDoc : ctx.cafe;
-    const hostAPresence = Number((doc && doc.presenceA) || 0);
-    return (Date.now() - hostAPresence) > 18000;
+    return Boolean(ctx.canEdit);
 }
 
 

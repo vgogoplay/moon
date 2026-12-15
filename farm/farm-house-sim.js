@@ -1537,6 +1537,9 @@ function rsStepRestaurantSimulation(dtSec, preCtx = null) {
     rsRestaurantSim.rivalStatus.priceWarActive = false;
 
     if (isAuthoritativeSimHost) {
+        if (Array.isArray(rsRestaurantSim.guests) && rsRestaurantSim.guests.length === 0 && rsRestaurantSim.spawnCooldown > 0.8) {
+            rsRestaurantSim.spawnCooldown = 0.5;
+        }
         rsRestaurantSim.spawnCooldown -= simDt;
         if (rsRestaurantSim.spawnCooldown <= 0) {
             rsSpawnNewCustomer(ctx);
@@ -2783,7 +2786,7 @@ function rsStartCrowdLoop() {
 
         const plaqueBadge = getEl('rsStarPlaqueBadge');
         if (plaqueBadge) {
-            const coopCheerHud = (typeof rsGetCoopCheerInfo === 'function') ? rsGetCoopCheerInfo(ctx) : { isCoopContext: false, active: false, remainingMins: 0 };
+            const coopCheerHud = (typeof rsGetCoopCheerInfo === 'function') ? rsGetCoopCheerInfo(frameCtx) : { isCoopContext: false, active: false, remainingMins: 0 };
             const isCoopCheerOn = Boolean(coopCheerHud.isCoopContext && coopCheerHud.active);
             if (window._rsPrevCoopCheerActive && !isCoopCheerOn && coopCheerHud.isCoopContext && typeof renderRestaurantStreetsMainStage === 'function') {
                 window._rsPrevCoopCheerActive = false;
