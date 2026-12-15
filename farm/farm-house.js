@@ -1748,9 +1748,11 @@ function rsBuildFriendRosterWithGlobalRanks(ctx) {
     const selfNick = String(farmState.nickname || ctx.ownerName || '茶屋店長');
     const selfRankItem = rankById.get(selfIdStr);
 
+    const selfLv = rsGetStageInfoByExp(selfCafe.exp).lv;
     const selfEntry = {
         id: selfIdStr || 'self',
         nickname: selfNick,
+        lv: selfLv,
         popularity: selfRankItem ? Number(selfRankItem.popularity || selfCafe.popularity) : Number(selfCafe.popularity || 100),
         rank: selfRankItem ? Number(selfRankItem.rank) : null,
         isSelf: true,
@@ -1774,6 +1776,7 @@ function rsBuildFriendRosterWithGlobalRanks(ctx) {
             id: tid,
             nickname: isMe ? selfNick : String(item.shopName || item.nickname || `全服第${rNum}名茶屋`),
             shopName: String(item.shopName || item.nickname || `全服第${rNum}名茶屋`),
+            lv: isMe ? selfLv : Math.max(1, Math.floor(Number(item.lv || rsGetStageInfoByExp(Number(item.exp || 0)).lv || 1))),
             popularity: isMe ? selfEntry.popularity : Number(item.popularity || 100),
             rank: rNum,
             isSelf: isMe,
@@ -1790,9 +1793,13 @@ function rsBuildFriendRosterWithGlobalRanks(ctx) {
         .map(f => {
             const fid = String(f.id);
             const rObj = rankById.get(fid);
+            const fLv = rObj && Number(rObj.lv) > 0
+                ? Math.floor(Number(rObj.lv))
+                : Math.max(1, Math.floor(Number(f.lv || rsGetStageInfoByExp(Number(f.exp || 0)).lv || 1)));
             return {
                 id: fid,
                 nickname: String((rObj && rObj.nickname) || f.nickname || `好友_${fid.slice(-4)}`),
+                lv: fLv,
                 popularity: rObj ? Number(rObj.popularity || 100) : 100,
                 rank: rObj ? Number(rObj.rank) : null,
                 isSelf: false,
@@ -1806,6 +1813,7 @@ function rsBuildFriendRosterWithGlobalRanks(ctx) {
         .map(item => ({
             id: String(item.id),
             nickname: String(item.shopName || item.nickname || '雙人結緣茶屋'),
+            lv: Math.max(1, Math.floor(Number(item.lv || rsGetStageInfoByExp(Number(item.exp || 0)).lv || 1))),
             popularity: Number(item.popularity || 100),
             rank: item.rank != null ? Number(item.rank) : null,
             isSelf: false,
@@ -2311,6 +2319,7 @@ function rsGetActiveContext() {
         }
         const cafe = rsNormalizeCafeDoc(rawVisitCafe, false, `visit:${farmState.viewingOwnerId}`);
         const isPureShowcase = Boolean(farmState.viewingPureShowcase || rsIsTopOneShowcaseOwner(farmState.viewingOwnerId));
+        const myPersonalCafeV = rsNormalizeCafeDoc((farmState.myFarm && farmState.myFarm.streetsCafe) || {}, true, `personal:${farmState.playerId || ''}`);
         return {
             mode: 'visit',
             canEdit: false,
@@ -2320,7 +2329,8 @@ function rsGetActiveContext() {
             coins: cafe.coins,
             exp: cafe.exp,
             stageInfo: rsGetStageInfoByExp(cafe.exp),
-            cafe
+            cafe,
+            personalCafe: myPersonalCafeV
         };
     }
 
@@ -2333,6 +2343,7 @@ function rsGetActiveContext() {
             || (partnerInfo && partnerInfo.nickname)
             || '合夥主廚'
         );
+        const myPersonalCafeC = rsNormalizeCafeDoc((farmState.myFarm && farmState.myFarm.streetsCafe) || {}, true, `personal:${farmState.playerId || ''}`);
         return {
             mode: 'coop',
             canEdit: !farmState.isReadOnlyGuest && Boolean(farmState.myFarm),
@@ -2344,7 +2355,8 @@ function rsGetActiveContext() {
             coins: coopCafe.coins,
             exp: coopCafe.exp,
             stageInfo: rsGetStageInfoByExp(coopCafe.exp),
-            cafe: coopCafe
+            cafe: coopCafe,
+            personalCafe: myPersonalCafeC
         };
     }
 
@@ -2362,7 +2374,8 @@ function rsGetActiveContext() {
         coins: myCafe.coins,
         exp: myCafe.exp,
         stageInfo: rsGetStageInfoByExp(myCafe.exp),
-        cafe: myCafe
+        cafe: myCafe,
+        personalCafe: myCafe
     };
 }
 
@@ -5945,7 +5958,7 @@ function renderRestaurantStreetsMainStage() {
                                                 <img src="${rsGetAssetSrc('chef_avatar.png')}" alt="本人" class="w-10 h-10 object-contain"/>
                                             </div>
                                             <div class="font-jp-serif text-[10px] font-black text-[#382826] truncate w-full text-center mt-1">${escapeHtml(item.nickname)}</div>
-                                            <div class="text-[10px] font-bold text-[#7A6563] tabular-nums">♥ ${Number(item.popularity || 0).toLocaleString()}</div>
+                                            <div class="text-[10px] font-bold text-[#7A6563] tabular-nums"><span class="text-[#8C5A3C] font-black">Lv.${Math.max(1, Number(item.lv || 1))}</span> ♥ ${Number(item.popularity || 0).toLocaleString()}</div>
                                         </button>
                                     `;
                                 }
@@ -5983,7 +5996,7 @@ function renderRestaurantStreetsMainStage() {
                                             <img src="${avatarSrc}" alt="${escapeHtml(item.nickname)}" class="w-10 h-10 object-contain"/>
                                         </div>
                                         <div class="font-jp-serif text-[10px] font-black text-[#382826] truncate w-full mt-1">${escapeHtml(item.nickname)}</div>
-                                        <div class="text-[10px] font-bold text-[#D94E4F] tabular-nums">♥ ${Number(item.popularity || 0).toLocaleString()}</div>
+                                        <div class="text-[10px] font-bold text-[#D94E4F] tabular-nums"><span class="text-[#8C5A3C] font-black">Lv.${Math.max(1, Number(item.lv || 1))}</span> ♥ ${Number(item.popularity || 0).toLocaleString()}</div>
                                     </button>
                                 `;
                             }).join('')}
@@ -8234,6 +8247,16 @@ async function rsSyncActiveCoopDocNow() {
             if (typeof rsSyncTopHudMetrics === 'function') rsSyncTopHudMetrics();
         }
     } catch (e) { /* ignore */ }
+}
+
+function rsGetPersonalCafeDoc() {
+    const myDoc = (typeof farmState !== 'undefined' && farmState.myFarm) ? farmState.myFarm : {};
+    const rawMyCafe = (myDoc.streetsCafe && typeof myDoc.streetsCafe === 'object') ? { ...myDoc.streetsCafe } : {};
+    if (!rawMyCafe.prankSquatter && myDoc.prankSquatter && typeof myDoc.prankSquatter === 'object') {
+        rawMyCafe.prankSquatter = myDoc.prankSquatter;
+    }
+    const pid = String((typeof farmState !== 'undefined' && farmState.playerId) || '');
+    return rsNormalizeCafeDoc(rawMyCafe, true, `personal:${pid}`);
 }
 
 async function rsSendCoopInvite(targetFriendId) {
