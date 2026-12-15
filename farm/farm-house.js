@@ -128,6 +128,18 @@ function rsBuildCurrentSimStateObj() {
         starPlaqueExpiresDay: Math.floor(rsRestaurantSim.starPlaqueExpiresDay || 0),
         starPlaqueExpiresMinute: Math.floor(rsRestaurantSim.starPlaqueExpiresMinute || 0),
         tourGroupNextDay: Math.floor(rsRestaurantSim.tourGroupNextDay || 2),
+        chefLevels: (() => {
+            const cCafe = (typeof farmState !== 'undefined' && farmState.myFarm && farmState.myFarm.streetsCafe && rsActiveMode !== 'coop')
+                ? farmState.myFarm.streetsCafe
+                : (rsActiveMode === 'coop' && rsCachedCoopDoc ? rsCachedCoopDoc : null);
+            return rsExtractStaffLevelsArray(cCafe && cCafe.chefLevels);
+        })(),
+        waiterLevels: (() => {
+            const cCafe = (typeof farmState !== 'undefined' && farmState.myFarm && farmState.myFarm.streetsCafe && rsActiveMode !== 'coop')
+                ? farmState.myFarm.streetsCafe
+                : (rsActiveMode === 'coop' && rsCachedCoopDoc ? rsCachedCoopDoc : null);
+            return rsExtractStaffLevelsArray(cCafe && cCafe.waiterLevels);
+        })(),
         chefsEnergy: Array.isArray(rsRestaurantSim.chefs) ? rsRestaurantSim.chefs.map(c => Math.round(Number(c.energy ?? 100))) : [100, 100, 100],
         waitersEnergy: Array.isArray(rsRestaurantSim.waiters) ? rsRestaurantSim.waiters.map(w => Math.round(Number(w.energy ?? 100))) : [100, 100, 100]
     };
@@ -264,6 +276,16 @@ function rsScheduleAutoSave(immediate = false) {
 }
 
 
+
+function rsExtractStaffLevelsArray(rawVal, fallbackSimVal = null) {
+    const readSlot = (src, idx) => {
+        if (!src || typeof src !== 'object') return 1;
+        const v = Array.isArray(src) ? src[idx] : (src[idx] !== undefined ? src[idx] : src[String(idx)]);
+        const n = Math.floor(Number(v ?? 1));
+        return Number.isFinite(n) ? Math.max(1, Math.min(10, n)) : 1;
+    };
+    return [0, 1, 2, 3, 4].map(idx => Math.max(readSlot(rawVal, idx), readSlot(fallbackSimVal, idx)));
+}
 
 function rsNormalizeCafeDoc(rawS, allowLocalSnap = false, scopeId = '') {
     const localSnap = allowLocalSnap ? rsLoadLocalSnapshot() : null;
@@ -482,12 +504,18 @@ function rsNormalizeCafeDoc(rawS, allowLocalSnap = false, scopeId = '') {
             ? Math.max(2, Math.min(5, Math.floor(Number(s.unlockedWaiters ?? 2))))
             : Math.max(1, Math.min(5, Math.floor(Number(s.unlockedWaiters ?? 1)))),
         chefLevels: (() => {
-            const arr = Array.isArray(s.chefLevels) ? s.chefLevels : [];
-            return [0, 1, 2, 3, 4].map(idx => Math.max(1, Math.min(10, Math.floor(Number(arr[idx] ?? 1)))));
+            const curArr = rsExtractStaffLevelsArray(s.chefLevels, s.simState && s.simState.chefLevels);
+            if (!allowLocalSnap) return curArr;
+            const locArr = rsExtractStaffLevelsArray(localSnap && localSnap.chefLevels, localSnap && localSnap.simState && localSnap.simState.chefLevels);
+            const cldArr = rsExtractStaffLevelsArray(baseObj.chefLevels, baseObj.simState && baseObj.simState.chefLevels);
+            return [0, 1, 2, 3, 4].map(idx => Math.max(curArr[idx], locArr[idx], cldArr[idx]));
         })(),
         waiterLevels: (() => {
-            const arr = Array.isArray(s.waiterLevels) ? s.waiterLevels : [];
-            return [0, 1, 2, 3, 4].map(idx => Math.max(1, Math.min(10, Math.floor(Number(arr[idx] ?? 1)))));
+            const curArr = rsExtractStaffLevelsArray(s.waiterLevels, s.simState && s.simState.waiterLevels);
+            if (!allowLocalSnap) return curArr;
+            const locArr = rsExtractStaffLevelsArray(localSnap && localSnap.waiterLevels, localSnap && localSnap.simState && localSnap.simState.waiterLevels);
+            const cldArr = rsExtractStaffLevelsArray(baseObj.waiterLevels, baseObj.simState && baseObj.simState.waiterLevels);
+            return [0, 1, 2, 3, 4].map(idx => Math.max(curArr[idx], locArr[idx], cldArr[idx]));
         })(),
         staffMeals: (() => {
             const rm = (s.staffMeals && typeof s.staffMeals === 'object') ? s.staffMeals : {};
@@ -1916,7 +1944,12 @@ async function rsUpgradeStaffAbility(role, slot) {
     const nextBonus = rsGetStaffAbilityBonus(role, nextLv);
     const staffName = role === 'chef' ? `主廚 ${idx + 1} 號` : `接待 ${idx + 1} 號`;
     const cafe = { ...ctx.cafe, [levelsKey]: curLevels };
-    await rsPersistState(cafe, myCoins - bonus.upgradeCost);
+    if (ctx.mode === 'coop' && rsCachedCoopDoc) {
+        rsCachedCoopDoc = { ...rsCachedCoopDoc, [levelsKey]: curLevels };
+    } else if (farmState && farmState.myFarm && farmState.myFarm.streetsCafe) {
+        farmState.myFarm.streetsCafe = { ...farmState.myFarm.streetsCafe, [levelsKey]: curLevels };
+    }
+    await rsPersistState(cafe, myCoins - bonus.upgradeCost, null, false, true);
     showFarmToast(
         `⬆️ ${staffName} 升級至 Lv.${nextLv}！`,
         `能力提升：${nextBonus.summary}（花費 $${bonus.upgradeCost}）`
@@ -3932,6 +3965,7 @@ if (document.readyState === 'loading') {
         rsRemoveSelectedEquip: typeof rsRemoveSelectedEquip === 'function' ? rsRemoveSelectedEquip : null,
         rsSwitchAwningTheme: typeof rsSwitchAwningTheme === 'function' ? rsSwitchAwningTheme : null,
         rsUnlockStaffSlot: typeof rsUnlockStaffSlot === 'function' ? rsUnlockStaffSlot : null,
+        rsUpgradeStaffAbility: typeof rsUpgradeStaffAbility === 'function' ? rsUpgradeStaffAbility : null,
         rsBuyStaffMeal: typeof rsBuyStaffMeal === 'function' ? rsBuyStaffMeal : null,
         rsBuyStaffMealForFriend: typeof rsBuyStaffMealForFriend === 'function' ? rsBuyStaffMealForFriend : null,
         rsToggleVisitBuyMeal: typeof rsToggleVisitBuyMeal === 'function' ? rsToggleVisitBuyMeal : null,
