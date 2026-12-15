@@ -375,7 +375,8 @@ function rsNormalizeCafeDoc(rawS, allowLocalSnap = false, scopeId = '') {
         : (s.storedItems && typeof s.storedItems === 'object' ? Object.values(s.storedItems) : []);
     const rawPrank = (s.prankSquatter && typeof s.prankSquatter === 'object' && s.prankSquatter.senderId) ? s.prankSquatter : null;
     const prankSig = rawPrank ? `${rawPrank.senderId}:${rawPrank.placedAt || 0}` : '';
-    const normCacheKey = `${scopeId}|${allowLocalSnap ? 1 : 0}|${useLocal ? localTs : cloudTs}|${s.coins ?? 220}|${s.exp ?? 0}|${s.gridSize ?? 8}|${s.popularity ?? 100}|${s.likesCount ?? 1}|${rawNotesLen}|${s.unlockedChefs ?? (isCoopDoc ? 2 : 1)}|${s.unlockedWaiters ?? (isCoopDoc ? 2 : 1)}|${s.shopName || ''}|${s.awningTheme || ''}|${rawLayoutArr ? rawLayoutArr.length : -1}:${rawLayoutA.length}:${rawLayoutB.length}|${rawStoredArr.length}|${rawLayoutLvSig}|${prankSig}`;
+    const cheerExpSig = Number(s.coopCheerExpiresAtMs || 0);
+    const normCacheKey = `${scopeId}|${allowLocalSnap ? 1 : 0}|${useLocal ? localTs : cloudTs}|${s.coins ?? 220}|${s.exp ?? 0}|${s.gridSize ?? 8}|${s.popularity ?? 100}|${s.likesCount ?? 1}|${rawNotesLen}|${s.unlockedChefs ?? (isCoopDoc ? 2 : 1)}|${s.unlockedWaiters ?? (isCoopDoc ? 2 : 1)}|${s.shopName || ''}|${s.awningTheme || ''}|${rawLayoutArr ? rawLayoutArr.length : -1}:${rawLayoutA.length}:${rawLayoutB.length}|${rawStoredArr.length}|${rawLayoutLvSig}|${prankSig}|${cheerExpSig}`;
     if (normCacheKey === _rsNormDocCacheKey && _rsNormDocCacheVal) {
         return _rsNormDocCacheVal;
     }
@@ -563,6 +564,12 @@ function rsNormalizeCafeDoc(rawS, allowLocalSnap = false, scopeId = '') {
             placedAt: Number(rawPrank.placedAt || Date.now()),
             expiresAt: Number(rawPrank.expiresAt || (Date.now() + 6 * 3600 * 1000))
         } : null,
+        ...(isCoopDoc || Number(s.coopCheerExpiresAtMs || 0) > 0 ? {
+            coopCheerExpiresAtMs: Math.max(0, Math.floor(Number(s.coopCheerExpiresAtMs || 0))),
+            coopCheerById: String(s.coopCheerById || '').trim(),
+            coopCheerByName: String(s.coopCheerByName || '').trim(),
+            coopCheerAtMs: Math.max(0, Math.floor(Number(s.coopCheerAtMs || 0)))
+        } : {}),
         updatedAt: Number(s.updatedAt || 0)
     };
     _rsNormDocCacheKey = normCacheKey;
@@ -1325,9 +1332,18 @@ async function rsPersistState(nextCafe, nextCoins = null, nextExp = null, silent
         const presenceField = mySide === 'A' ? 'presenceA' : 'presenceB';
         const nextLayoutA = mySide === 'A' ? myHalfItems : partnerHalfItems;
         const nextLayoutB = mySide === 'B' ? myHalfItems : partnerHalfItems;
+        const preservedCheerFields = Number(rsCachedCoopDoc.coopCheerExpiresAtMs || 0) > Number(nextCafe.coopCheerExpiresAtMs || 0)
+            ? {
+                coopCheerExpiresAtMs: Number(rsCachedCoopDoc.coopCheerExpiresAtMs || 0),
+                coopCheerById: String(rsCachedCoopDoc.coopCheerById || '').trim(),
+                coopCheerByName: String(rsCachedCoopDoc.coopCheerByName || '').trim(),
+                coopCheerAtMs: Number(rsCachedCoopDoc.coopCheerAtMs || 0)
+            }
+            : {};
         rsCachedCoopDoc = {
             ...rsCachedCoopDoc,
             ...nextCafe,
+            ...preservedCheerFields,
             layoutItems: mergedSideItems,
             layoutItemsA: nextLayoutA,
             layoutItemsB: nextLayoutB,
@@ -1341,6 +1357,7 @@ async function rsPersistState(nextCafe, nextCoins = null, nextExp = null, silent
         const { layoutItems: _omitFullLayout, ...sharedPatchFields } = nextCafe;
         const patchPayload = {
             ...sharedPatchFields,
+            ...preservedCheerFields,
             [sideField]: myHalfItems,
             [presenceField]: nowTs,
             activeManagerId: outMgrId,
@@ -3982,7 +3999,8 @@ if (document.readyState === 'loading') {
         rsSwitchMode: typeof rsSwitchMode === 'function' ? rsSwitchMode : null,
         rsReleaseCoopManagerAndReturnPersonal: typeof rsReleaseCoopManagerAndReturnPersonal === 'function' ? rsReleaseCoopManagerAndReturnPersonal : null,
         rsToggleCoopFriendPicker: typeof rsToggleCoopFriendPicker === 'function' ? rsToggleCoopFriendPicker : null,
-        rsSelectCoopInviteFriend: typeof rsSelectCoopInviteFriend === 'function' ? rsSelectCoopInviteFriend : null
+        rsSelectCoopInviteFriend: typeof rsSelectCoopInviteFriend === 'function' ? rsSelectCoopInviteFriend : null,
+        rsTriggerCoopCheer: typeof rsTriggerCoopCheer === 'function' ? rsTriggerCoopCheer : null
     };
     Object.keys(ensureExports).forEach(k => {
         if (ensureExports[k] && typeof window[k] !== 'function') {

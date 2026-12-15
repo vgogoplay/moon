@@ -689,3 +689,70 @@ let _rsLongPressTimer = null;
 let _rsLongPressTargetUid = '';
 let _rsSuppressClickUntil = 0;
 
+
+
+const RS_COOP_CHEER_DURATION_MS = 60 * 60 * 1000; // 雙人店「📣 加油」評論家星級推薦效果持續 1 小時（真實時間 60 分鐘）
+
+function rsSaveLocalCoopCheer(roomId, payload) {
+    try {
+        const rid = String(roomId || '').trim();
+        if (!rid || !payload) return;
+        localStorage.setItem(`yuelao_streets_coop_cheer_${rid}`, JSON.stringify({
+            coopCheerExpiresAtMs: Number(payload.coopCheerExpiresAtMs || 0),
+            coopCheerById: String(payload.coopCheerById || '').trim(),
+            coopCheerByName: String(payload.coopCheerByName || '').trim(),
+            coopCheerAtMs: Number(payload.coopCheerAtMs || 0)
+        }));
+    } catch (e) {}
+}
+
+function rsLoadLocalCoopCheer(roomId) {
+    try {
+        const rid = String(roomId || '').trim();
+        if (!rid) return null;
+        const raw = localStorage.getItem(`yuelao_streets_coop_cheer_${rid}`);
+        if (!raw) return null;
+        const parsed = JSON.parse(raw);
+        if (parsed && Number(parsed.coopCheerExpiresAtMs || 0) > Date.now()) {
+            return parsed;
+        }
+    } catch (e) {}
+    return null;
+}
+
+function rsGetCoopCheerInfo(ctxOverride = null) {
+    const nowTs = Date.now();
+    const isCoopContext = ctxOverride
+        ? (ctxOverride.mode === 'coop')
+        : (typeof rsActiveMode !== 'undefined' && rsActiveMode === 'coop');
+    const doc = (ctxOverride && ctxOverride.cafe && (ctxOverride.cafe.isCoopShop || ctxOverride.mode === 'coop'))
+        ? ctxOverride.cafe
+        : ((typeof rsCachedCoopDoc === 'object' && rsCachedCoopDoc) ? rsCachedCoopDoc : null);
+    const activeRoomId = String(
+        (ctxOverride && ctxOverride.roomId) ||
+        (doc && doc.roomId) ||
+        (typeof rsCachedCoopRoomId === 'string' ? rsCachedCoopRoomId : '') ||
+        (typeof rsMyCoopLock === 'object' && rsMyCoopLock && rsMyCoopLock.roomId ? rsMyCoopLock.roomId : '')
+    ).trim();
+    const localCheer = activeRoomId ? rsLoadLocalCoopCheer(activeRoomId) : null;
+    const docExp = Number((doc && doc.coopCheerExpiresAtMs) || 0);
+    const locExp = Number((localCheer && localCheer.coopCheerExpiresAtMs) || 0);
+    const expiresAtMs = Math.max(docExp, locExp);
+    const byName = String(
+        (docExp >= locExp ? (doc && doc.coopCheerByName) : (localCheer && localCheer.coopCheerByName)) ||
+        (doc && doc.coopCheerByName) ||
+        (localCheer && localCheer.coopCheerByName) ||
+        ''
+    ).trim();
+    const active = Boolean(expiresAtMs > nowTs);
+    const remainingMs = active ? Math.max(0, expiresAtMs - nowTs) : 0;
+    const remainingMins = active ? Math.max(1, Math.ceil(remainingMs / 60000)) : 0;
+    return {
+        isCoopContext,
+        active,
+        expiresAtMs,
+        remainingMs,
+        remainingMins,
+        byName
+    };
+}

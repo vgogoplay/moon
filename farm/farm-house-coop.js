@@ -651,10 +651,13 @@ async function rsRefreshCoopMetaState(force = false) {
             };
             rsSelectedPartnerId = rsMyCoopLock.partnerId;
             rsCachedCoopRoomId = rsMyCoopLock.roomId;
-            // 同步檢查雙人店目前管理鎖狀態，讓另一方即時看到「XX 管理中」或「可接手管理」
+            // 同步檢查雙人店目前管理鎖與 1 小時加油冷卻狀態（A/B 任一方點擊後，雙方皆立即鎖定至冷卻結束）
             if (rsActiveMode !== 'coop') {
                 const roomMeta = await fbGet(`${RS_COOP_NODE}/${rsMyCoopLock.roomId}`).catch(() => null);
                 if (roomMeta && typeof roomMeta === 'object') {
+                    if (Number(roomMeta.coopCheerExpiresAtMs || 0) > Date.now()) {
+                        rsSaveLocalCoopCheer(rsMyCoopLock.roomId, roomMeta);
+                    }
                     rsCachedCoopDoc = {
                         ...(rsCachedCoopDoc || {}),
                         roomId: rsMyCoopLock.roomId,
@@ -663,7 +666,11 @@ async function rsRefreshCoopMetaState(force = false) {
                         member2Name: roomMeta.member2Name || '',
                         activeManagerId: String(roomMeta.activeManagerId || '').trim(),
                         activeManagerName: String(roomMeta.activeManagerName || rsMyCoopLock.partnerName || '').trim(),
-                        activeManagerLastActiveAt: Number(roomMeta.activeManagerLastActiveAt || 0)
+                        activeManagerLastActiveAt: Number(roomMeta.activeManagerLastActiveAt || 0),
+                        coopCheerExpiresAtMs: Number(roomMeta.coopCheerExpiresAtMs || 0),
+                        coopCheerById: String(roomMeta.coopCheerById || '').trim(),
+                        coopCheerByName: String(roomMeta.coopCheerByName || '').trim(),
+                        coopCheerAtMs: Number(roomMeta.coopCheerAtMs || 0)
                     };
                 }
             }
@@ -794,6 +801,9 @@ async function rsLoadCoopRoom(partnerId, forceCloudSync = true) {
             return;
         }
         const norm = rsNormalizeCafeDoc({ ...raw, isCoopShop: true, gridSize: RS_COOP_GRID_SIZE }, false, `coop:${roomId}`);
+        if (Number(norm.coopCheerExpiresAtMs || 0) > Date.now()) {
+            rsSaveLocalCoopCheer(roomId, norm);
+        }
         rsCachedCoopDoc = {
             roomId,
             members: Array.isArray(raw.members) ? raw.members : [myId, lockedPartnerId].sort(),
@@ -1406,3 +1416,80 @@ function rsSelectCoopPartner(pid) {
     if (rsSelectedPartnerId) rsSwitchMode('coop');
 }
 
+
+
+let _rsCheeringCoopInFlight = false;
+async function rsTriggerCoopCheer() {
+    if (_rsCheeringCoopInFlight) return;
+    if (typeof rsActiveMode === 'undefined' || rsActiveMode !== 'coop') return;
+    const localCheerCheck = (typeof rsGetCoopCheerInfo === 'function') ? rsGetCoopCheerInfo() : { active: false };
+    if (localCheerCheck.active) return;
+    const myId = String((typeof farmState !== 'undefined' && farmState.playerId) || '').trim();
+    if (!myId || !rsMyCoopLock || !rsMyCoopLock.roomId) return;
+    const roomId = String(rsMyCoopLock.roomId).trim();
+    const myNick = String(farmState.nickname || (farmState.myFarm && farmState.myFarm.ownerName) || `店長_${myId.slice(-4)}`).trim();
+
+    _rsCheeringCoopInFlight = true;
+    try {
+        const latestRoom = (typeof fbGet === 'function')
+            ? await fbGet(`${RS_COOP_NODE}/${roomId}`).catch(() => null)
+            : null;
+        if (!latestRoom || typeof latestRoom !== 'object') {
+            showFarmToast('💔 雙人合夥店已解散', '找不到該雙人店資料，請重新確認雙人合夥狀態。');
+            return;
+        }
+        const nowTs = Date.now();
+        const curExp = Number(latestRoom.coopCheerExpiresAtMs || 0);
+        if (curExp > nowTs) {
+            const byWho = String(latestRoom.coopCheerByName || '合夥搭檔').trim();
+            const syncedPayload = {
+                coopCheerExpiresAtMs: curExp,
+                coopCheerById: String(latestRoom.coopCheerById || '').trim(),
+                coopCheerByName: byWho,
+                coopCheerAtMs: Number(latestRoom.coopCheerAtMs || 0)
+            };
+            rsSaveLocalCoopCheer(roomId, syncedPayload);
+            rsCachedCoopDoc = {
+                ...(rsCachedCoopDoc || {}),
+                ...latestRoom,
+                ...syncedPayload
+            };
+            renderRestaurantStreetsMainStage();
+            return;
+        }
+
+        const nextExp = nowTs + RS_COOP_CHEER_DURATION_MS;
+        const cheerPatch = {
+            coopCheerExpiresAtMs: nextExp,
+            coopCheerById: myId,
+            coopCheerByName: myNick,
+            coopCheerAtMs: nowTs,
+            updatedAt: nowTs
+        };
+        rsSaveLocalCoopCheer(roomId, cheerPatch);
+        if (typeof fbPatch === 'function') {
+            await fbPatch(`${RS_COOP_NODE}/${roomId}`, cheerPatch);
+        }
+        rsCachedCoopDoc = {
+            ...(rsCachedCoopDoc || {}),
+            ...latestRoom,
+            ...cheerPatch
+        };
+        renderRestaurantStreetsMainStage();
+        if (typeof rsSyncTopHudMetrics === 'function') rsSyncTopHudMetrics();
+        if (typeof showFarmToast === 'function') {
+            showFarmToast(
+                '📣 雙人店加油成功！評論家星級推薦啟動（1小時）',
+                `「${myNick}」為雙人合夥店加油打氣！接下來 60 分鐘內雙人店享有評論家星級推薦加成（客流量 +45%、小費與單價收益 +25%）！`
+            );
+        }
+    } catch (err) {
+        console.warn('rsTriggerCoopCheer error:', err);
+        if (typeof showFarmToast === 'function') {
+            showFarmToast('⚠️ 加油操作失敗', '網路連線異常，請稍後再點一次「📣 加油」！');
+        }
+    } finally {
+        _rsCheeringCoopInFlight = false;
+    }
+}
+window.rsTriggerCoopCheer = rsTriggerCoopCheer;

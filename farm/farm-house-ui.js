@@ -1244,6 +1244,27 @@ function renderRestaurantStreetsMainStage() {
                                         </div>
                                     </div>
                                 ` : ''}
+                                ${rsActiveMode === 'coop' ? (() => {
+                                    const cInfo = (typeof rsGetCoopCheerInfo === 'function') ? rsGetCoopCheerInfo() : { active: false, remainingMins: 0, byName: '' };
+                                    return `
+                                        <div class="pt-1.5 border-t border-[#A7F3D0] flex items-center justify-between gap-2">
+                                            <div class="min-w-0 text-[10.5px] text-[#065F46]">
+                                                ${cInfo.active
+                                                    ? `🏅 <strong>評論家星級推薦生效中</strong>（${escapeHtml(cInfo.byName || '合夥搭檔')}加油・剩 ${cInfo.remainingMins} 分鐘後可再點）`
+                                                    : `📣 切換至雙人店後點擊「加油」，可啟動 <strong>1 小時評論家推薦加成</strong>`}
+                                            </div>
+                                            ${cInfo.active
+                                                ? `<button type="button" disabled aria-disabled="true"
+                                                    class="px-2.5 py-1 rounded-lg bg-[#F3F4F6] border border-[#D1D5DB] text-[#9CA3AF] font-black text-[10.5px] shrink-0 cursor-not-allowed pointer-events-none select-none">
+                                                    📣 已加油(${cInfo.remainingMins}分)
+                                                </button>`
+                                                : `<button type="button" onclick="rsTriggerCoopCheer()"
+                                                    class="px-2.5 py-1 rounded-lg bg-gradient-to-r from-[#F59E0B] to-[#D97706] text-white shadow-2xs font-black text-[10.5px] shrink-0 active:scale-95">
+                                                    📣 雙人加油
+                                                </button>`}
+                                        </div>
+                                    `;
+                                })() : ''}
                             </div>
                         ` : (!isCoopUnlocked ? `
                             <div class="text-[11px] text-[#7A6563] bg-[#F8EFEA] px-2.5 py-1.5 rounded-xl">🔒 個人茶屋達 Lv.${RS_COOP_UNLOCK_LV} 解鎖雙人合夥（目前 Lv.${myPersonalLv}）</div>
@@ -1335,6 +1356,13 @@ function renderRestaurantStreetsMainStage() {
                     return `
                         <span class="font-bold text-[#382826] truncate">💞 雙人合夥：<strong>${escapeHtml(rsMyCoopLock.partnerName)}</strong>${mgrLock.isLockedByPartner ? ` <span class="text-[#B45309] font-black">（🔒 ${escapeHtml(mgrLock.managerName)} 正在線上管理中）</span>` : ''}</span>
                         <div class="flex items-center gap-1 shrink-0">
+                            ${rsActiveMode === 'coop' ? (() => {
+                                const cheerInfo = (typeof rsGetCoopCheerInfo === 'function') ? rsGetCoopCheerInfo() : { active: false, remainingMins: 0 };
+                                if (cheerInfo.active) {
+                                    return `<button type="button" disabled aria-disabled="true" class="px-2 py-0.5 rounded-lg bg-[#F3F4F6] border border-[#D1D5DB] text-[#9CA3AF] text-[10.5px] font-black cursor-not-allowed pointer-events-none select-none" title="評論家星級推薦生效中，需滿 1 小時後才可再次點擊">📣 已加油(${cheerInfo.remainingMins}分)</button>`;
+                                }
+                                return `<button type="button" onclick="rsTriggerCoopCheer()" class="px-2 py-0.5 rounded-lg bg-gradient-to-r from-[#F59E0B] to-[#D97706] text-white text-[10.5px] font-black shadow-2xs active:scale-95" title="任一方點擊後，雙人店立即獲得 1 小時評論家星級推薦加成（1小時內僅可點擊一次）">📣 加油</button>`;
+                            })() : ''}
                             <button type="button" onclick="rsSwitchMode('personal')" class="shrine-wood-tab-btn px-2 py-0.5 text-[10.5px] font-bold ${rsActiveMode === 'personal' ? 'is-active' : ''}">個人</button>
                             <button type="button" onclick="rsSwitchMode('coop')" class="shrine-wood-tab-btn px-2 py-0.5 text-[10.5px] font-bold ${rsActiveMode === 'coop' ? 'is-active' : (mgrLock.isLockedByPartner ? 'opacity-70 bg-[#FEF3C7] text-[#92400E]' : '')}">${coopBtnText}</button>
                             ${rsActiveMode === 'coop' ? `
@@ -1455,7 +1483,13 @@ function renderRestaurantStreetsMainStage() {
                         <span id="rsStockPillWrap" class="${stockAlertCls}">貨<strong id="rsTotalStockCount">${totalStockVal}</strong></span>
                         <span id="rsCleanPillWrap" class="${cleanAlertCls}">潔<strong id="rsCleanlinessText">${cleanVal}%</strong></span>
                     </div>
-                    <span id="rsStarPlaqueBadge" class="${rsRestaurantSim.starPlaqueActive ? '' : 'hidden'} px-1.5 py-0.2 rounded bg-[#FEF3C7] text-[10px] font-black text-[#B45309] shrink-0">🏅星級</span>
+                    ${(() => {
+                        const cHud = (typeof rsGetCoopCheerInfo === 'function') ? rsGetCoopCheerInfo(ctx) : { isCoopContext: false, active: false, remainingMins: 0 };
+                        const isCoopCheerShow = Boolean(cHud.isCoopContext && cHud.active);
+                        const isPlaqueShow = Boolean(rsRestaurantSim.starPlaqueActive || isCoopCheerShow);
+                        const plaqueLabel = isCoopCheerShow ? `📣加油推薦(${cHud.remainingMins}分)` : '🏅星級';
+                        return `<span id="rsStarPlaqueBadge" class="${isPlaqueShow ? '' : 'hidden'} px-1.5 py-0.2 rounded bg-[#FEF3C7] text-[10px] font-black text-[#B45309] shrink-0">${plaqueLabel}</span>`;
+                    })()}
                     <button type="button" id="rsNarrowAisleWarn" onclick="rsShowNarrowAisleAlert()"
                         class="${Number(rsRestaurantSim.narrowAisleCount || 0) > 0 ? '' : 'hidden'} px-1.5 py-0.2 rounded bg-[#FEE2E2] text-[10px] font-black text-[#DC2626] shrink-0">窄×${Number(rsRestaurantSim.narrowAisleCount || 0)}</button>
                 </div>

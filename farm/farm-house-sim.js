@@ -1546,7 +1546,8 @@ function rsStepRestaurantSimulation(dtSec, preCtx = null) {
         const avgPriceTrafficFactor = unlockedForTraffic.length > 0
             ? unlockedForTraffic.reduce((acc, d) => acc + rsGetPricingImpactSummary(ctx, d).trafficMult, 0) / unlockedForTraffic.length
             : 1.0;
-        const plaqueTrafficFactor = rsRestaurantSim.starPlaqueActive ? 1.45 : 1.0;
+        const coopCheerTraffic = (typeof rsGetCoopCheerInfo === 'function') ? rsGetCoopCheerInfo(ctx) : { isCoopContext: false, active: false };
+        const plaqueTrafficFactor = (rsRestaurantSim.starPlaqueActive || (coopCheerTraffic.isCoopContext && coopCheerTraffic.active)) ? 1.45 : 1.0;
         const shiftTraffic = 1.08;
         const lvRushFactor = 1 + Math.min(0.48, Math.max(0, ctx.stageInfo.lv - 1) * 0.06);
         const mult = Math.max(0.45, signFactor * cleanFactor * avgPriceTrafficFactor * plaqueTrafficFactor * shiftTraffic * lvRushFactor);
@@ -1725,7 +1726,8 @@ function rsStepRestaurantSimulation(dtSec, preCtx = null) {
                 const liveSeat = (g.seat && g.seat.seatKey) ? (seatByKey.get(g.seat.seatKey) || g.seat) : null;
                 const tableMult = Math.max(1, Number((liveSeat && liveSeat.tableCoinMult) || 1.0));
                 const unitSell = Math.max(1, Math.round(Number(g.unitPrice || rsGetUnitSellPrice(ctx, g.dish))));
-                const plaqueMult = rsRestaurantSim.starPlaqueActive ? 1.25 : 1.0;
+                const coopCheerEarn = (typeof rsGetCoopCheerInfo === 'function') ? rsGetCoopCheerInfo(ctx) : { isCoopContext: false, active: false };
+                const plaqueMult = (rsRestaurantSim.starPlaqueActive || (coopCheerEarn.isCoopContext && coopCheerEarn.active)) ? 1.25 : 1.0;
                 const earned = Math.max(1, Math.round(unitSell * tableMult * plaqueMult) + Math.round(Number(g.impulseBonus || 0)));
                 const cost = rsGetUnitCostPrice(g.dish);
 
@@ -2780,7 +2782,21 @@ function rsStartCrowdLoop() {
         }
 
         const plaqueBadge = getEl('rsStarPlaqueBadge');
-        if (plaqueBadge) plaqueBadge.classList.toggle('hidden', !rsRestaurantSim.starPlaqueActive);
+        if (plaqueBadge) {
+            const coopCheerHud = (typeof rsGetCoopCheerInfo === 'function') ? rsGetCoopCheerInfo(ctx) : { isCoopContext: false, active: false, remainingMins: 0 };
+            const isCoopCheerOn = Boolean(coopCheerHud.isCoopContext && coopCheerHud.active);
+            if (window._rsPrevCoopCheerActive && !isCoopCheerOn && coopCheerHud.isCoopContext && typeof renderRestaurantStreetsMainStage === 'function') {
+                window._rsPrevCoopCheerActive = false;
+                renderRestaurantStreetsMainStage();
+            } else {
+                window._rsPrevCoopCheerActive = isCoopCheerOn;
+            }
+            const showPlaque = Boolean(rsRestaurantSim.starPlaqueActive || isCoopCheerOn);
+            plaqueBadge.classList.toggle('hidden', !showPlaque);
+            if (showPlaque) {
+                setTextIfChanged(plaqueBadge, 'plaqueTxt', isCoopCheerOn ? `📣加油推薦(${coopCheerHud.remainingMins}分)` : '🏅星級');
+            }
+        }
         const aisleWarn = getEl('rsNarrowAisleWarn');
         if (aisleWarn) {
             const hasNarrow = Number(rsRestaurantSim.narrowAisleCount || 0) > 0;
