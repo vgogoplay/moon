@@ -3641,14 +3641,14 @@ function rsMoveTowards(actor, tx, ty, speedPerSec, dtSec) {
 }
 
 const _rsNoticeCooldownMap = new Map();
-const RS_POPUP_MODE_STORAGE_KEY = 'yuelao_teahouse_popup_mode_v1'; // 'all' | 'warn' | 'mute'
+const RS_POPUP_MODE_STORAGE_KEY = 'yuelao_teahouse_popup_mode_v3'; // 'mute' (default) | 'all' | 'warn'
 
 function rsGetPopupNoticeMode() {
     try {
-        const v = String(localStorage.getItem(RS_POPUP_MODE_STORAGE_KEY) || 'all').trim();
-        return (v === 'warn' || v === 'mute') ? v : 'all';
+        const v = String(localStorage.getItem(RS_POPUP_MODE_STORAGE_KEY) || 'mute').trim();
+        return (v === 'all' || v === 'warn') ? v : 'mute';
     } catch (e) {
-        return 'all';
+        return 'mute';
     }
 }
 
@@ -3659,12 +3659,12 @@ function rsCyclePopupNoticeMode() {
         localStorage.setItem(RS_POPUP_MODE_STORAGE_KEY, next);
     } catch (e) {}
     const labelMap = {
-        all: '🔔 已切換為「全部提示」（含日常點餐與營收）',
-        warn: '⚠️ 已切換為「僅重要警告」（隱藏日常點餐／出餐流水）',
-        mute: '🔕 已切換為「靜音模式」（關閉自動飄浮提示）'
+        all: '🔔 已切換為「全部提示」（含日常點餐、擦桌與收銀）',
+        warn: '⚠️ 已切換為「僅重要警告」（隱藏日常點餐／擦桌／收銀流水）',
+        mute: '🔕 已切換為「靜音模式」（關閉所有飄浮提示，含擦桌與收銀）'
     };
     if (typeof showRsFloatingNotice === 'function') {
-        showRsFloatingNotice(labelMap[next], 'neutral');
+        showRsFloatingNotice(labelMap[next], 'neutral', true);
     }
     if (typeof renderRestaurantStreetsMainStage === 'function') {
         renderRestaurantStreetsMainStage();
@@ -3679,18 +3679,18 @@ function rsAddPopup(gx, gy, text, color = '#D94E4F') {
         return;
     }
 
-    // 2. 依據玩家選擇的提示模式過濾訊息（手動點擊舞台的即時回饋永遠保留）
-    const isManualTapFeedback = cleanText.includes('奉茶安撫') || cleanText.includes('加快出餐') || cleanText.includes('擦桌乾淨');
+    // 2. 依據玩家選擇的提示模式過濾訊息（切換為「🔕關提示」時包含擦桌、收銀小費與所有自動／手動浮字皆一併靜音）
+    const noticeMode = rsGetPopupNoticeMode();
+    if (noticeMode === 'mute') return;
+    const isManualTapFeedback = cleanText.includes('奉茶安撫') || cleanText.includes('加快出餐');
     const isRoutineStream = cleanText.includes('已放送餐區')
         || cleanText.includes('桌面已清')
+        || cleanText.includes('擦桌乾淨')
         || cleanText.includes('點了')
         || cleanText.includes('服務小費')
+        || cleanText.includes('收銀')
         || cleanText.startsWith('♥ +$');
-    const noticeMode = rsGetPopupNoticeMode();
-    if (!isManualTapFeedback) {
-        if (noticeMode === 'mute') return;
-        if (noticeMode === 'warn' && isRoutineStream) return;
-    }
+    if (!isManualTapFeedback && noticeMode === 'warn' && isRoutineStream) return;
 
     // 3. 同樣提示字 30 秒內不重複顯示（防洗版冷卻）；日常高頻流水另保留 4.5 秒類別節流
     const nowMs = Date.now();
@@ -5153,9 +5153,12 @@ function rsGetDirtyTableCount() {
     return cnt;
 }
 
-function showRsFloatingNotice(text, tone = 'neutral') {
+function showRsFloatingNotice(text, tone = 'neutral', forceShow = false) {
     const msg = String(text || '').trim();
     if (!msg) return;
+    if (!forceShow && typeof rsGetPopupNoticeMode === 'function' && rsGetPopupNoticeMode() === 'mute') {
+        return;
+    }
     let host = document.getElementById('rsFloatingNoticeStack');
     if (!host) {
         host = document.createElement('div');
