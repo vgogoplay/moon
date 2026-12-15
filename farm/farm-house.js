@@ -5742,7 +5742,14 @@ function buildFullRestaurantStreetsMainSvg(ctx) {
                     </defs>
                     <rect x="0" y="0" width="${svgW}" height="${svgH}" fill="url(#shrineTwilightGlow)" onclick="rsClearSelectedEquip()"/>
                     <g id="rsCameraWorldGroup">
-                        <image href="${rsGetAssetSrc('shrine_teahouse_bg.png')}" x="0" y="-22" width="960" height="624" preserveAspectRatio="xMidYMid meet" onclick="rsClearSelectedEquip()"/>
+                        ${(() => {
+                            const bgScale = 1.13 + Math.max(0, gridSize - 10) * 0.012;
+                            const bgW = Math.round(960 * bgScale);
+                            const bgH = Math.round(624 * bgScale);
+                            const bgX = Math.round(480 - bgW / 2);
+                            const bgY = Math.round(290 - bgH / 2 - 4);
+                            return `<image href="${rsGetAssetSrc('shrine_teahouse_bg.png')}" x="${bgX}" y="${bgY}" width="${bgW}" height="${bgH}" preserveAspectRatio="xMidYMid meet" onclick="rsClearSelectedEquip()"/>`;
+                        })()}
                         ${floorTilesSvg}
                         ${zoneOverlaySvg}
                         ${equipSvg}
