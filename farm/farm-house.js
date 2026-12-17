@@ -420,13 +420,14 @@ function rsNormalizeCafeDoc(rawS, allowLocalSnap = false, scopeId = '') {
     const rawLayoutBase = Array.isArray(s.layoutItems)
         ? s.layoutItems
         : (s.layoutItems && typeof s.layoutItems === 'object' ? Object.values(s.layoutItems) : null);
-    const hasSplitCoopArrays = isCoopDoc && (Array.isArray(s.layoutItemsA) || Array.isArray(s.layoutItemsB) || (s.layoutItemsA && typeof s.layoutItemsA === 'object') || (s.layoutItemsB && typeof s.layoutItemsB === 'object'));
+    const hasSplitCoopArrays = isCoopDoc && (rawLayoutA.length > 0 || rawLayoutB.length > 0);
+    const mergedSplitLayout = [
+        ...rawLayoutA.filter(it => it && Math.floor(Number(it.gx || 0)) < 6),
+        ...rawLayoutB.filter(it => it && Math.floor(Number(it.gx || 0)) >= 6)
+    ];
     const rawLayout = hasSplitCoopArrays
-        ? [
-            ...rawLayoutA.filter(it => it && Math.floor(Number(it.gx || 0)) < 6),
-            ...rawLayoutB.filter(it => it && Math.floor(Number(it.gx || 0)) >= 6)
-        ]
-        : rawLayoutBase;
+        ? mergedSplitLayout
+        : (Array.isArray(rawLayoutBase) && rawLayoutBase.length > 0 ? rawLayoutBase : mergedSplitLayout);
     const hasCustomLayout = Array.isArray(rawLayout) && rawLayout.length > 0 && Number(s.updatedAt || 0) > 0;
     const sourceLayout = hasCustomLayout ? rawLayout : starterLayout;
     const gridRows = rsGetGridRows(gridSize);

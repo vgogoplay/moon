@@ -455,7 +455,7 @@ async function _rsVisitAnyPlayerRestaurantImpl(targetId, targetNick = '', isFrie
                 await rsSwitchMode('coop');
                 return;
             }
-            const normCoop = rsNormalizeCafeDoc(rawCoop, false);
+            const normCoop = rsNormalizeCafeDoc({ ...rawCoop, isCoopShop: true, gridSize: RS_COOP_GRID_SIZE }, false, `coop:${roomId}`);
             const displayTitle = targetNick || normCoop.shopName || '雙人結緣茶屋';
             const fakeFarmDoc = normalizeFarmDoc({
                 ownerId: pid,
