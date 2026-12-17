@@ -1,3 +1,11 @@
+function rsGetCoopLevelBonusMult(ctx) {
+    if (!ctx || ctx.mode !== 'coop') return 1.0;
+    const lv = Math.max(1, Math.floor(Number((ctx.stageInfo && ctx.stageInfo.lv) || 1)));
+    if (lv <= 4) return 1.4;
+    if (lv <= 8) return 1.2;
+    return 1.0;
+}
+
 // ==================== 🍳 神社茶屋經營模擬與動態演出引擎 (farm-house-sim.js) ====================
 // ==================== 🍳 Restaurant City 真實餐廳經營模擬引擎 ====================
 
@@ -1731,7 +1739,8 @@ function rsStepRestaurantSimulation(dtSec, preCtx = null) {
                 const unitSell = Math.max(1, Math.round(Number(g.unitPrice || rsGetUnitSellPrice(ctx, g.dish))));
                 const coopCheerEarn = (typeof rsGetCoopCheerInfo === 'function') ? rsGetCoopCheerInfo(ctx) : { isCoopContext: false, active: false };
                 const plaqueMult = (rsRestaurantSim.starPlaqueActive || (coopCheerEarn.isCoopContext && coopCheerEarn.active)) ? 1.25 : 1.0;
-                const earned = Math.max(1, Math.round(unitSell * tableMult * plaqueMult) + Math.round(Number(g.impulseBonus || 0)));
+                const coopLvMult = rsGetCoopLevelBonusMult(ctx);
+                const earned = Math.max(1, Math.round(unitSell * tableMult * plaqueMult * coopLvMult) + Math.round(Number(g.impulseBonus || 0)));
                 const cost = rsGetUnitCostPrice(g.dish);
 
                 // 定價與環境影響口碑（緩步累積，若環境髒亂或定價偏高則扣減口碑）
@@ -2262,7 +2271,7 @@ function rsStepRestaurantSimulation(dtSec, preCtx = null) {
                         dishSprite: guest.dish.sprite,
                         dishName: guest.dish.name,
                         dishCoins: guest.unitPrice + (guest.impulseBonus || 0),
-                        expGain: guest.dish.expPerCook,
+                        expGain: Math.max(1, Math.round(Number(guest.dish.expPerCook || 1) * rsGetCoopLevelBonusMult(ctx))),
                         cookSec: stoveInfo.cookSec,
                         status: 'ordered'
                     });
