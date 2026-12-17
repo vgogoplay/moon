@@ -192,7 +192,7 @@ const FIELD_SECTIONS = [
                 options: ['男', '女']
             },
             { key: 'targetGender', label: '你想配對的性別', type: 'select', required: true, options: ['男生', '女生', '都可以'] },
-            { key: 'age', label: '你的年齡（實歲，22～40 歲）', type: 'number', min: 22, max: 40, required: true, defaultPrivacy: 'closed', placeholder: '請輸入 22～40 歲（例如：25）' },
+            { key: 'age', label: '你的年齡（限制，22～40 歲）', type: 'number', min: 22, max: 40, required: true, defaultPrivacy: 'closed', placeholder: '請輸入 22～40 歲（例如：25）' },
             { key: 'minAge', label: '最小可接受年齡（至少 22 歲）', type: 'number', min: 22, max: 40, required: false, placeholder: '至少 22 歲（例如：22）' },
             { key: 'maxAge', label: '最大可接受年齡（最高 40 歲）', type: 'number', min: 22, max: 40, required: false, placeholder: '最高 40 歲（例如：35）' },
             {

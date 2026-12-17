@@ -2118,7 +2118,7 @@ function switchToGuestPreviewMode() {
 
     if (!confirm(
         `確定要切換為「👀 訪客模式」預覽未註冊畫面嗎？\n\n` +
-        `✅ 安心提示：您原本的帳號（ID：${prevPid}）資料會完整保留在雲端與資料庫中，不會被刪除！\n` +
+        `✅ 安心提示：您原本的帳號資料會完整保留在雲端與資料庫中，不會被刪除！\n` +
         `🔑 您的 5 碼通行碼為：【${prevCode}】，隨時可點擊「🔑 備份/還原碼」輸入此通行碼切回原帳號。`
     )) {
         return;
@@ -2157,7 +2157,7 @@ function switchToGuestPreviewMode() {
     showMiniNotice(
         '👀 已切換為「訪客模式」',
         `現在整個網站已顯示為「未註冊訪客」的畫面！\n\n` +
-        `您原本的帳號（ID：${prevPid}）資料已完整保留，隨時點擊「🔑 備份/還原碼」輸入通行碼【${prevCode}】即可一鍵還原回來。`
+        `您原本的帳號資料已完整保留，隨時點擊「🔑 備份/還原碼」輸入通行碼【${prevCode}】即可一鍵還原回來。`
     );
 }
 window.switchToGuestPreviewMode = switchToGuestPreviewMode;
