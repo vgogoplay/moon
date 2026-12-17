@@ -3,8 +3,21 @@
 const rosterMultiFilterState = {
     genders: new Set(),
     regions: new Set(),
-    minFriends4: false
+    minFriends4: false,
+    registeredOnly: false
 };
+
+function hasRosterUserAnyRegistration(u) {
+    if (!u || typeof u !== 'object') return false;
+    const sessions = Array.isArray(u.registeredSessions)
+        ? u.registeredSessions.filter(s => String(s || '').trim())
+        : (u.registeredSession && String(u.registeredSession).trim() ? [u.registeredSession] : []);
+    if (sessions.length > 0) return true;
+    const cRegs = (u.customActivityRegs && typeof u.customActivityRegs === 'object')
+        ? Object.values(u.customActivityRegs)
+        : [];
+    return cRegs.some(cr => cr && cr.activityName);
+}
 
 function getRosterUserDistinctFriendCount(u) {
     if (!u || typeof u !== 'object') return 0;
@@ -37,6 +50,8 @@ function syncRosterMultiFilterUI() {
                 cb.checked = rosterMultiFilterState.regions.has(val);
             } else if (type === 'minFriends4') {
                 cb.checked = Boolean(rosterMultiFilterState.minFriends4);
+            } else if (type === 'registeredOnly') {
+                cb.checked = Boolean(rosterMultiFilterState.registeredOnly);
             }
         });
     }
@@ -77,6 +92,15 @@ function syncRosterMultiFilterUI() {
         `);
     }
 
+    if (rosterMultiFilterState.registeredOnly) {
+        chips.push(`
+            <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-pink-100 border border-pink-300 text-[#8f4452] text-[11px] font-bold">
+                有報名
+                <span role="button" tabindex="0" onclick="event.stopPropagation(); removeRosterMultiFilter('registeredOnly', '1')" title="移除此條件" class="hover:text-rose-700 cursor-pointer ml-0.5">✕</span>
+            </span>
+        `);
+    }
+
     if (summaryEl) {
         summaryEl.innerHTML = chips.length > 0
             ? chips.join('')
@@ -106,6 +130,8 @@ window.onRosterMultiFilterCheckboxChange = function(cb) {
     const val = cb.value;
     if (type === 'minFriends4') {
         rosterMultiFilterState.minFriends4 = Boolean(cb.checked);
+    } else if (type === 'registeredOnly') {
+        rosterMultiFilterState.registeredOnly = Boolean(cb.checked);
     } else {
         const targetSet = type === 'gender' ? rosterMultiFilterState.genders : rosterMultiFilterState.regions;
         if (cb.checked) targetSet.add(val);
@@ -119,6 +145,9 @@ window.onRosterMultiFilterCheckboxChange = function(cb) {
 window.removeRosterMultiFilter = function(type, val) {
     if (type === 'minFriends4') {
         rosterMultiFilterState.minFriends4 = false;
+    rosterMultiFilterState.registeredOnly = false;
+    } else if (type === 'registeredOnly') {
+        rosterMultiFilterState.registeredOnly = false;
     } else {
         const targetSet = type === 'gender' ? rosterMultiFilterState.genders : rosterMultiFilterState.regions;
         targetSet.delete(val);
@@ -1226,6 +1255,7 @@ function renderMemberPageSection(users, sysCfg, batch, currentSched, maxDisplayB
         filterGenders: selectedGendersList,
         filterRegions: selectedRegionsList,
         filterMinFriends4: Boolean(rosterMultiFilterState.minFriends4),
+        filterRegisteredOnly: Boolean(rosterMultiFilterState.registeredOnly),
         search: rosterSearchKeyword,
         pageSize: rosterPageSize,
         page: currentRosterPage,
@@ -1258,6 +1288,9 @@ function renderMemberPageSection(users, sysCfg, batch, currentSched, maxDisplayB
         }
         if (rosterMultiFilterState.minFriends4) {
             if (getRosterUserDistinctFriendCount(u) < 4) return false;
+        }
+        if (rosterMultiFilterState.registeredOnly) {
+            if (!hasRosterUserAnyRegistration(u)) return false;
         }
         if (!kw) return true;
 
@@ -1375,7 +1408,8 @@ function renderMemberPageSection(users, sysCfg, batch, currentSched, maxDisplayB
         const activeFilterNames = [
             ...selectedGendersList.map(g => g === '男' ? '男生' : (g === '女' ? '女生' : g)),
             ...selectedRegionsList,
-            ...(rosterMultiFilterState.minFriends4 ? ['好友人數 > 4 人'] : [])
+            ...(rosterMultiFilterState.minFriends4 ? ['好友人數 > 4 人'] : []),
+            ...(rosterMultiFilterState.registeredOnly ? ['有報名'] : [])
         ];
         const filterDesc = activeFilterNames.length > 0
             ? `尚無同時符合「<strong class="text-[#8f4452]">${activeFilterNames.join(' ＋ ')}</strong>」篩選條件的玩家資料。`
