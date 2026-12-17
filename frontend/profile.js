@@ -202,6 +202,7 @@ const PROFILE_FIELD_ICON_MAP = {
 
 let expandedProfileFieldKeys = new Set();
 let isOptionalProfileSectionExpanded = false;
+let isOtherRequiredFieldsExpanded = false;
 let activeRequiredWizardKey = '';
 let forceSummaryListOverview = false;
 
@@ -361,6 +362,7 @@ window.toggleProfileFieldEditor = function(fieldKey, forceOpen = null) {
         expandedProfileFieldKeys.add(k);
         const isOpt = FIELD_SECTIONS.some(sec => sec.fields.some(f => f.key === k && !isFieldRequired(f)));
         if (isOpt) isOptionalProfileSectionExpanded = true;
+        else if (k !== 'nickname') isOtherRequiredFieldsExpanded = true;
     } else {
         expandedProfileFieldKeys.delete(k);
     }
@@ -379,6 +381,12 @@ window.toggleProfileFieldEditor = function(fieldKey, forceOpen = null) {
 window.toggleOptionalProfileSection = function(forceOpen = null) {
     syncProfileDomToDraft();
     isOptionalProfileSectionExpanded = (forceOpen === null) ? !isOptionalProfileSectionExpanded : Boolean(forceOpen);
+    renderProfileForm();
+};
+
+window.toggleOtherRequiredFields = function(forceOpen = null) {
+    syncProfileDomToDraft();
+    isOtherRequiredFieldsExpanded = (forceOpen === null) ? !isOtherRequiredFieldsExpanded : Boolean(forceOpen);
     renderProfileForm();
 };
 
@@ -544,7 +552,26 @@ function renderProfileForm() {
                 </div>
 
                 <div class="space-y-3">
-                    ${requiredEntries.map(e => renderSingleFieldCard(e.field, e.sectionDefaultPriv, isLocked, quota, true)).join('')}
+                    ${(() => {
+                        if (reqFilledCount >= reqTotalCount) {
+                            const nickEntry = requiredEntries.find(e => e.field.key === 'nickname');
+                            const otherEntries = requiredEntries.filter(e => e.field.key !== 'nickname');
+                            const hasExpandedOther = otherEntries.some(e => expandedProfileFieldKeys.has(e.field.key));
+                            const showOthers = Boolean(isOtherRequiredFieldsExpanded || hasExpandedOther);
+                            const nickHtml = nickEntry ? renderSingleFieldCard(nickEntry.field, nickEntry.sectionDefaultPriv, isLocked, quota, true) : '';
+                            const toggleBtnHtml = otherEntries.length > 0 ? `
+                                <button type="button" onclick="toggleOtherRequiredFields()"
+                                    class="w-full py-2.5 px-4 rounded-2xl border-2 border-[#5A2434] bg-[#FFF7F9] hover:bg-[#FFEAF0] text-[#5A2434] text-xs sm:text-sm font-black shadow-[2px_2px_0_#5A2434] flex items-center justify-center gap-2 transition active:translate-x-[1px] active:translate-y-[1px]">
+                                    <span>${showOthers ? `收合其餘 ${otherEntries.length} 項必填資料 ▲` : `展開其餘 ${otherEntries.length} 項必填資料 ▼`}</span>
+                                </button>
+                            ` : '';
+                            const othersHtml = showOthers
+                                ? `<div class="space-y-3 pt-1">${otherEntries.map(e => renderSingleFieldCard(e.field, e.sectionDefaultPriv, isLocked, quota, true)).join('')}</div>`
+                                : '';
+                            return nickHtml + toggleBtnHtml + othersHtml;
+                        }
+                        return requiredEntries.map(e => renderSingleFieldCard(e.field, e.sectionDefaultPriv, isLocked, quota, true)).join('');
+                    })()}
                 </div>
             </div>
         `;
@@ -617,7 +644,14 @@ function renderSingleFieldCard(field, sectionDefaultPriv, isProfileLocked, quota
         ? '🌸 固定開放'
         : (field.autoOpenAfter7Days
             ? '🔒 滿7天自動開放'
-            : (priv === 'open' ? '🌸 開放給好友' : '🙈 不開放'));
+            : (priv === 'open' ? '🤝 開放給好友' : '🙈 不開放'));
+    const privBadgeClass = field.alwaysOpen
+        ? 'bg-[#FFE4EC] text-[#9E2A4B] border-[#C84B6E]/35'
+        : (field.autoOpenAfter7Days
+            ? 'bg-[#FEF3C7] text-[#92400E] border-[#D97706]/35'
+            : (priv === 'open'
+                ? 'bg-[#DCFCE7] text-[#166534] border-[#16A34A]/35'
+                : 'bg-[#F1F5F9] text-[#475569] border-[#64748B]/35'));
 
     // 1. 收合狀態：日系手帳摘要卡片（點擊整張卡片或右側「改 / 填寫」按鈕展開編輯）
     if (!isExpanded) {
@@ -633,7 +667,7 @@ function renderSingleFieldCard(field, sectionDefaultPriv, isProfileLocked, quota
                             <span class="px-2.5 py-0.5 rounded-full ${isReqFlag ? 'bg-[#FFEAF0] text-[#5A2434]' : 'bg-[#F7EAFA] text-[#5A2434]'} border border-[#5A2434]/25 text-[11px] font-black">
                                 ${cleanLabel}
                             </span>
-                            <span class="px-2.5 py-0.5 rounded-full bg-[#E6CAFF] text-[#5A2434] border border-[#5A2434]/25 text-[11px] font-black">
+                            <span class="px-2.5 py-0.5 rounded-full ${privBadgeClass} border text-[11px] font-black">
                                 ${privBadgeShort}
                             </span>
                         </div>
