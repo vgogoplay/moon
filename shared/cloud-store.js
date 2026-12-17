@@ -1574,7 +1574,7 @@ const CloudSync = {
     PLAYER_USER_INDEX_INTERVAL_MS: 1800000, // 男女比例與 MBTI 統計索引每 30 分鐘檢查一次
     lastUserIndexPolledAt: 0,
     PLAYER_IDLE_TIMEOUT_MS: 60000,        // 一般分頁超過 1 分鐘無滑動／點擊／輸入即自動暫停輪詢（節省下載流量）
-    PLAYER_CHAT_IDLE_TIMEOUT_MS: 120000,  // 好友聊天室分頁超過 2 分鐘無操作自動暫停輪詢
+    PLAYER_CHAT_IDLE_TIMEOUT_MS: 60000,   // 好友聊天室分頁超過 1 分鐘無操作自動暫停輪詢
     BACKEND_POLL_INTERVAL_MS: 60000,      // P2：後台僅輪詢當前頁面所需節點，每 60 秒檢查一次
     BACKEND_IDLE_TIMEOUT_MS: 300000,      // 後台超過 5 分鐘無操作自動暫停輪詢
     PLAYER_LONG_IDLE_RELOAD_MS: 300000,   // 前台超過 5 分鐘未操作，回來時自動重整回首頁

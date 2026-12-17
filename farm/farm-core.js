@@ -2620,5 +2620,5 @@ async function resolvePlayerFromMainDb(codeOrId) {
     pollFarmMaint();
     setInterval(() => {
         if (!document.hidden) pollFarmMaint();
-    }, 15000);
+    }, 60000);
 })();
