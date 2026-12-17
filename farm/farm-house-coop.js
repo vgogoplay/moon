@@ -400,7 +400,37 @@ function rsBuildFriendRosterWithGlobalRanks(ctx) {
     };
 }
 
+let _rsVisitingInFlight = false;
+function rsSetVisitLoadingOverlay(show, label = '正在前往門店...') {
+    try {
+        let el = document.getElementById('rsVisitLoadingOverlay');
+        if (!show) {
+            if (el) el.remove();
+            return;
+        }
+        if (!el) {
+            el = document.createElement('div');
+            el.id = 'rsVisitLoadingOverlay';
+            el.className = 'fixed inset-0 z-[95] bg-[#2a1b14]/45 backdrop-blur-[2px] flex items-center justify-center pointer-events-auto';
+            document.body.appendChild(el);
+        }
+        el.innerHTML = `<div class="px-4 py-2.5 rounded-2xl bg-[#FFFDFB] border-2 border-[#E88A93] shadow-lg text-xs font-black text-[#382826] flex items-center gap-2"><span class="animate-spin">🌸</span><span>${escapeHtml(label)}</span></div>`;
+    } catch (e) {}
+}
+
 async function rsVisitAnyPlayerRestaurant(targetId, targetNick = '', isFriendFlag = false) {
+    if (_rsVisitingInFlight) return;
+    _rsVisitingInFlight = true;
+    rsSetVisitLoadingOverlay(true, targetNick ? `正在前往「${targetNick}」...` : '正在前往門店...');
+    try {
+        return await _rsVisitAnyPlayerRestaurantImpl(targetId, targetNick, isFriendFlag);
+    } finally {
+        _rsVisitingInFlight = false;
+        rsSetVisitLoadingOverlay(false);
+    }
+}
+
+async function _rsVisitAnyPlayerRestaurantImpl(targetId, targetNick = '', isFriendFlag = false) {
     const pid = String(targetId || '').trim();
     if (!pid) return;
     farmState.viewingPureShowcase = rsIsTopOneShowcaseOwner(pid);

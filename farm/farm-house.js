@@ -1,3 +1,16 @@
+
+const _rsActiveActionLocks = new Set();
+async function rsRunWithActionLock(lockKey, asyncFn) {
+    const key = String(lockKey || 'default');
+    if (_rsActiveActionLocks.has(key)) return;
+    _rsActiveActionLocks.add(key);
+    try {
+        return await asyncFn();
+    } finally {
+        _rsActiveActionLocks.delete(key);
+    }
+}
+
 // ==================== 🏮 神社茶屋核心狀態、主舞台與抽屜介面模組 (farm-house.js) ====================
 function rsResetPlacementSelectionState() {
     rsSelectedPlaceEquipId = '';
@@ -1315,23 +1328,17 @@ async function rsPersistState(nextCafe, nextCoins = null, nextExp = null, silent
             ? rsCachedCoopDoc.members.map(m => String(m || '').trim())
             : activeRoomId.split('__');
         const mySide = sortedMem[1] === myIdForCoop ? 'B' : 'A';
-        const myHalfItems = (Array.isArray(nextCafe.layoutItems) ? nextCafe.layoutItems : [])
-            .filter(it => it && (mySide === 'A' ? Math.floor(Number(it.gx || 0)) < 6 : Math.floor(Number(it.gx || 0)) >= 6));
-        const partnerHalfItems = (Array.isArray(rsCachedCoopDoc.layoutItems) ? rsCachedCoopDoc.layoutItems : [])
-            .filter(it => it && (mySide === 'A' ? Math.floor(Number(it.gx || 0)) >= 6 : Math.floor(Number(it.gx || 0)) < 6));
-        const mergedSideItems = mySide === 'A'
-            ? [...myHalfItems, ...partnerHalfItems]
-            : [...partnerHalfItems, ...myHalfItems];
+        const allCoopItems = Array.isArray(nextCafe.layoutItems) ? nextCafe.layoutItems : [];
+        const nextLayoutA = allCoopItems.filter(it => it && Math.floor(Number(it.gx || 0)) < 6);
+        const nextLayoutB = allCoopItems.filter(it => it && Math.floor(Number(it.gx || 0)) >= 6);
+        const mergedSideItems = [...nextLayoutA, ...nextLayoutB];
         nextCafe.layoutItems = mergedSideItems;
 
         const myNickForCoop = String(farmState.nickname || (farmState.myFarm && farmState.myFarm.ownerName) || `店長_${myIdForCoop.slice(-4)}`).trim();
         const mgrLastActive = releaseCoopManagerLock ? 0 : Math.max(_rsCoopMyLastActiveAt || 0, nowTs);
         const outMgrId = releaseCoopManagerLock ? '' : myIdForCoop;
         const outMgrName = releaseCoopManagerLock ? '' : myNickForCoop;
-        const sideField = mySide === 'A' ? 'layoutItemsA' : 'layoutItemsB';
         const presenceField = mySide === 'A' ? 'presenceA' : 'presenceB';
-        const nextLayoutA = mySide === 'A' ? myHalfItems : partnerHalfItems;
-        const nextLayoutB = mySide === 'B' ? myHalfItems : partnerHalfItems;
         const preservedCheerFields = Number(rsCachedCoopDoc.coopCheerExpiresAtMs || 0) > Number(nextCafe.coopCheerExpiresAtMs || 0)
             ? {
                 coopCheerExpiresAtMs: Number(rsCachedCoopDoc.coopCheerExpiresAtMs || 0),
@@ -1358,7 +1365,9 @@ async function rsPersistState(nextCafe, nextCoins = null, nextExp = null, silent
         const patchPayload = {
             ...sharedPatchFields,
             ...preservedCheerFields,
-            [sideField]: myHalfItems,
+            layoutItems: mergedSideItems,
+            layoutItemsA: nextLayoutA,
+            layoutItemsB: nextLayoutB,
             [presenceField]: nowTs,
             activeManagerId: outMgrId,
             activeManagerName: outMgrName,
@@ -1536,6 +1545,7 @@ async function rsUpgradeEquipByUid(uid) {
 }
 
 async function rsUpgradeSelectedEquip() {
+    return rsRunWithActionLock('equip_upgrade', async () => {
     const ctx = rsGetActiveContext();
     if (!ctx.canEdit || !rsSelectedPlacedUid) return;
     const cafe = { ...ctx.cafe, layoutItems: [...(ctx.cafe.layoutItems || [])] };
@@ -1561,6 +1571,7 @@ async function rsUpgradeSelectedEquip() {
     rsSelectedPlacedUid = target.uid;
     await rsPersistState(cafe, myCoins - bonus.upgradeCost, null, false, true);
     showFarmToast(`⬆️ 「${meta.name}」升級至 Lv.${nextLv}！`, `最新效果：${nextBonus.label}（已即時同步雲端保存）`);
+});
 }
 
 async function rsOnGridTileClick(gx, gy) {
@@ -1837,6 +1848,7 @@ async function rsRemoveSelectedEquip(confirmed = false) {
 }
 
 async function rsSwitchAwningTheme(themeId) {
+    return rsRunWithActionLock('awning_theme', async () => {
     const ctx = rsGetActiveContext();
     if (!ctx.canEdit || !farmState.myFarm) return;
     const theme = RS_AWNING_STYLES.find(a => a.id === themeId);
@@ -1853,6 +1865,7 @@ async function rsSwitchAwningTheme(themeId) {
     const cafe = { ...ctx.cafe, awningTheme: theme.id };
     await rsPersistState(cafe, theme.price > 0 ? myCoins - theme.price : myCoins);
     showFarmToast('🏠 餐廳裝潢已更新', `已切換為「${theme.name}」！`);
+});
 }
 
 async function rsCookDish(dishId) {
@@ -1932,6 +1945,7 @@ function rsGetStaffAbilityBonus(role, level) {
 }
 
 async function rsUpgradeStaffAbility(role, slot) {
+    return rsRunWithActionLock('upgrade_staff_ability', async () => {
     const ctx = rsGetActiveContext();
     if (!ctx || !ctx.canEdit) return;
     const idx = Math.max(0, Math.min(4, Math.floor(Number(slot || 1)) - 1));
@@ -1971,6 +1985,7 @@ async function rsUpgradeStaffAbility(role, slot) {
         `⬆️ ${staffName} 升級至 Lv.${nextLv}！`,
         `能力提升：${nextBonus.summary}（花費 $${bonus.upgradeCost}）`
     );
+});
 }
 
 let _rsCustomRestockDishId = '';
@@ -2058,6 +2073,7 @@ async function confirmRsCustomRestock() {
 }
 
 async function rsUnlockStaffSlot(role, slot) {
+    return rsRunWithActionLock('unlock_staff', async () => {
     const ctx = rsGetActiveContext();
     if (!ctx.canEdit) return;
     const tiers = rsGetStaffUnlockTiers(role, ctx.mode === 'coop');
@@ -2094,9 +2110,11 @@ async function rsUnlockStaffSlot(role, slot) {
     }
     await rsPersistState(cafe, myCoins - tier.price);
     showFarmToast(`🎉 已解鎖「${tier.name}」！`, `${tier.desc}，出餐與送餐效率大幅提升！`);
+});
 }
 
 async function rsBuyStaffMeal(mealId = 'onigiri_bento') {
+    return rsRunWithActionLock('buy_staff_meal', async () => {
     const ctx = rsGetActiveContext();
     if (!ctx.canEdit) return;
     const meal = RS_STAFF_MEALS.find(m => m.id === mealId) || RS_STAFF_MEALS[0];
@@ -2122,9 +2140,11 @@ async function rsBuyStaffMeal(mealId = 'onigiri_bento') {
         `${meal.icon} 已購買「${meal.name}」+1（目前持有 ${nextQty} 份）`,
         '已存入員工餐庫存，需要補充體力時再點擊「🍽️ 使用」即可！'
     );
+});
 }
 
 async function rsUseStaffMeal(mealId = 'onigiri_bento') {
+    return rsRunWithActionLock('use_staff_meal', async () => {
     const ctx = rsGetActiveContext();
     if (!ctx.canEdit) return;
     const meal = RS_STAFF_MEALS.find(m => m.id === mealId) || RS_STAFF_MEALS[0];
@@ -2175,6 +2195,7 @@ async function rsUseStaffMeal(mealId = 'onigiri_bento') {
         `${meal.icon} 已使用 1 份「${meal.name}」（剩餘 ${nextQty} 份）`,
         `${targetLabel}體力已補充恢復幹勁，繼續全力上工！`
     );
+});
 }
 
 async function rsEatStaffMeal() {
@@ -2645,6 +2666,7 @@ async function rsLikeVisitedFriend() {
 }
 
 async function rsBuyStaffMealForFriend(mealId) {
+    return rsRunWithActionLock('buy_friend_meal', async () => {
     if (farmState.isReadOnlyGuest || !farmState.myFarm || !farmState.viewingFarm) return;
     if (rsIsTopOneShowcaseOwner(farmState.viewingOwnerId) || farmState.viewingPureShowcase) {
         showFarmToast('👑 全服第 1 名僅供純參觀', '可以自由欣賞店面裝潢與擺設，但無法對第 1 名進行任何互動操作喔！');
@@ -2759,6 +2781,7 @@ async function rsBuyStaffMealForFriend(mealId) {
         `🍱 已請對方員工吃「${meal.name}」（-$${doublePrice}）！`,
         `幫別人買食物為 2 倍價錢；對方廚師體力 ${nextChefE}%、接待體力 ${nextWaiterE}%！`
     );
+});
 }
 
 async function rsFeedVisitedFriend() {
@@ -3027,6 +3050,7 @@ function rsSetPromoItem(dishId) {
 }
 
 async function rsRestockSingleItem(dishId, qty = 10) {
+    return rsRunWithActionLock('restock_single', async () => {
     const ctx = rsGetActiveContext();
     if (!ctx.canEdit || !farmState.myFarm) return;
     const addQty = Math.max(1, Math.floor(Number(qty) || 10));
@@ -3041,9 +3065,11 @@ async function rsRestockSingleItem(dishId, qty = 10) {
     rsRestaurantSim.stock[dishId] = Math.max(0, Number(rsRestaurantSim.stock[dishId] || 0)) + addQty;
     await rsPersistState(ctx.cafe, myCoins - totalCost);
     showFarmToast(`📦 補貨完成（+${addQty} 份）`, `花費 $${totalCost}（單份成本 $${unitCost}），已補充「${dish.name}」庫存！`);
+});
 }
 
 async function rsRestockAllItems(qty = 10) {
+    return rsRunWithActionLock('restock_all', async () => {
     const ctx = rsGetActiveContext();
     if (!ctx.canEdit || !farmState.myFarm) return;
     const addQty = Math.max(1, Math.min(999, Math.floor(Number(qty) || 10)));
@@ -3063,9 +3089,11 @@ async function rsRestockAllItems(qty = 10) {
         `📦 已補貨 ${unlockedList.length} 項已解鎖商品（各 +${addQty} 份）！`,
         `共花費 $${cost.toLocaleString()}，未解鎖商品不會補貨，進度已自動保存！`
     );
+});
 }
 
 async function rsUpgradeSecurity() {
+    return rsRunWithActionLock('upgrade_security', async () => {
     const ctx = rsGetActiveContext();
     if (!ctx.canEdit || !farmState.myFarm) return;
     if (rsRestaurantSim.securityLevel >= 3) {
@@ -3080,9 +3108,11 @@ async function rsUpgradeSecurity() {
     rsRestaurantSim.securityLevel += 1;
     await rsPersistState(ctx.cafe, myCoins - 40);
     showFarmToast(`📹 防盜監視器升級至 Lv.${rsRestaurantSim.securityLevel}！`, '大幅降低小偷扒手成功率與失竊風險！');
+});
 }
 
 async function rsHireShiftStaff(shiftKey) {
+    return rsRunWithActionLock('hire_shift_staff', async () => {
     const ctx = rsGetActiveContext();
     const sh = rsRestaurantSim.shifts[shiftKey];
     if (!ctx.canEdit || !sh || sh.hired) return;
@@ -3099,6 +3129,7 @@ async function rsHireShiftStaff(shiftKey) {
     sh.active = true;
     await rsPersistState(ctx.cafe, myCoins - 90);
     showFarmToast(`🎉 已聘僱「${sh.label}」`, `每日結算將支付日薪 $${sh.wage}，服務效率大幅提升！`);
+});
 }
 
 function rsToggleShiftActive(shiftKey) {
@@ -3721,7 +3752,7 @@ async function bootStandaloneTeahousePage() {
 function rsFlushLocalProgressNow(alsoPushCloud = false, forceCloud = false, releaseCoopManagerLock = false) {
     try {
         const ctx = rsGetActiveContext();
-        if (ctx && ctx.canEdit) {
+        if (ctx && ctx.canEdit && ctx.mode !== 'visit') {
             let nextCoins = Number(ctx.coins || 0);
             let nextExp = Number(ctx.exp || 0);
             let nextPop = Number(ctx.cafe.popularity || 100);

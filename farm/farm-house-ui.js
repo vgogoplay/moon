@@ -1542,6 +1542,13 @@ function renderRestaurantStreetsMainStage() {
         </details>
     ` : '';
 
+    const _prevActiveEl = document.activeElement;
+    const _wasSearchFocused = Boolean(_prevActiveEl && _prevActiveEl.id === 'rsFriendSearchInput');
+    const _prevSelStart = _wasSearchFocused && typeof _prevActiveEl.selectionStart === 'number' ? _prevActiveEl.selectionStart : -1;
+    const _prevSelEnd = _wasSearchFocused && typeof _prevActiveEl.selectionEnd === 'number' ? _prevActiveEl.selectionEnd : -1;
+    const _prevDrawerScrollEl = hostEl.querySelector('.shrine-washi-scroll .overflow-y-auto, [data-rs-drawer-scroll]');
+    const _prevDrawerScrollTop = _prevDrawerScrollEl ? _prevDrawerScrollEl.scrollTop : 0;
+
     hostEl.innerHTML = `
         ${visitBannerHtml}
         ${buildFullRestaurantStreetsMainSvg(ctx)}
@@ -1549,6 +1556,20 @@ function renderRestaurantStreetsMainStage() {
         ${bottomNavBarHtml}
         ${bottomSheetHtml}
     `;
+
+    if (_prevDrawerScrollTop > 0) {
+        const _nextDrawerScrollEl = hostEl.querySelector('.shrine-washi-scroll .overflow-y-auto, [data-rs-drawer-scroll]');
+        if (_nextDrawerScrollEl) _nextDrawerScrollEl.scrollTop = _prevDrawerScrollTop;
+    }
+    if (_wasSearchFocused) {
+        const _nextSearchEl = document.getElementById('rsFriendSearchInput');
+        if (_nextSearchEl) {
+            _nextSearchEl.focus({ preventScroll: true });
+            if (_prevSelStart >= 0 && _prevSelEnd >= 0 && typeof _nextSearchEl.setSelectionRange === 'function') {
+                try { _nextSearchEl.setSelectionRange(_prevSelStart, _prevSelEnd); } catch (e) {}
+            }
+        }
+    }
     rsSyncTopHudMetrics();
     rsBindViewportCameraEvents();
     rsApplyCameraTransform();
