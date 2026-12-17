@@ -470,10 +470,7 @@ async function _rsVisitAnyPlayerRestaurantImpl(targetId, targetNick = '', isFrie
             rsHydratedOwnerKey = '';
             rsActiveDrawer = 'none';
             renderRestaurantStreetsMainStage();
-            if (ctx.mode === 'personal' && Number(ctx.cafe.updatedAt || 0) > _rsLoadedCloudUpdatedAt) {
-        _rsLoadedCloudUpdatedAt = Number(ctx.cafe.updatedAt || 0);
-    }
-    if (typeof rsSyncTopHudMetrics === 'function') rsSyncTopHudMetrics();
+            if (typeof rsSyncTopHudMetrics === 'function') rsSyncTopHudMetrics();
             return;
         }
         const rawTarget = await fbGet(`${FARM_ROOT_NODE}/${pid}`);
