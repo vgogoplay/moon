@@ -603,8 +603,11 @@ async function unlockChickenRanch() {
     showFarmToast('🎉 後山小牧場解鎖成功！', '已開啟小牧場！點擊「🐔 後山小牧場」即可添放飼料並購買小雞！');
 }
 
+let _ranchActionBusy = false;
 async function buyFoodFromRanchModal(qty = 1) {
-    if (farmState.isReadOnlyGuest || !farmState.myFarm) return;
+    if (farmState.isReadOnlyGuest || !farmState.myFarm || _ranchActionBusy) return;
+    _ranchActionBusy = true;
+    try {
     const count = Math.max(1, Math.floor(Number(qty) || 1));
     const totalCost = count * PET_SNACK_PRICE_COINS;
     const curCoins = Math.max(0, Number(farmState.myFarm.coins || 0));
@@ -630,10 +633,15 @@ async function buyFoodFromRanchModal(qty = 1) {
     });
 
     showFarmToast('🍖 購買食物成功！', `已購買 ${count} 個食物（-${totalCost} 金幣），目前持有 ${farmState.myFarm.snacks} 份！`);
+    } finally {
+        _ranchActionBusy = false;
+    }
 }
 
 async function addFoodToRanchFeeder(addQty = 1) {
-    if (farmState.isReadOnlyGuest || !farmState.myFarm) return;
+    if (farmState.isReadOnlyGuest || !farmState.myFarm || _ranchActionBusy) return;
+    _ranchActionBusy = true;
+    try {
     const nowTs = Date.now();
     const snap = syncRanchFeederStateIfNeeded(farmState.myFarm, true, nowTs);
     const maxFoodCap = snap.maxFood || getRanchFeederMaxFood(farmState.myFarm);
@@ -660,8 +668,8 @@ async function addFoodToRanchFeeder(addQty = 1) {
     let updatedChickens = allMyChickens;
     let resumedLaying = false;
 
-    if (curFood <= 0 && updatedChickens.length > 0) {
-        const pausedSince = snap.fedUntilTs > 0 ? snap.fedUntilTs : nowTs;
+    if (curFood <= 0 && updatedChickens.length > 0 && snap.fedUntilTs > 0) {
+        const pausedSince = snap.fedUntilTs;
         const pausedDurationMs = Math.max(0, nowTs - pausedSince);
         updatedChickens = updatedChickens.map(chk => {
             if (Number(chk.expiresAt || 0) <= nowTs) return chk;
@@ -670,10 +678,10 @@ async function addFoodToRanchFeeder(addQty = 1) {
                 return chk;
             }
             resumedLaying = true;
-            const prevEggAt = Number(chk.lastEggAt || chk.adoptedAt || nowTs);
+            const prevEggAt = Math.min(nowTs, Number(chk.lastEggAt || chk.adoptedAt || nowTs));
             return {
                 ...chk,
-                lastEggAt: prevEggAt + pausedDurationMs
+                lastEggAt: Math.min(nowTs, prevEggAt + pausedDurationMs)
             };
         });
     }
@@ -706,6 +714,9 @@ async function addFoodToRanchFeeder(addQty = 1) {
         `目前盆內共有 ${afterSnap.foodInt} / ${afterSnap.maxFood} 個食物（剩餘持有 ${farmState.myFarm.snacks} 份）！
 ${durationHint}`
     );
+    } finally {
+        _ranchActionBusy = false;
+    }
 }
 
 let _isFeedingVisitedRanch = false;
@@ -1219,7 +1230,9 @@ async function feedRanchChicken(chickenId) {
 }
 
 async function collectChickenEgg(chickenId) {
-    if (farmState.isReadOnlyGuest || !farmState.myFarm) return;
+    if (farmState.isReadOnlyGuest || !farmState.myFarm || _ranchActionBusy) return;
+    _ranchActionBusy = true;
+    try {
     const nowTs = Date.now();
     const feederSnap = syncRanchFeederStateIfNeeded(farmState.myFarm, true, nowTs);
     const chickens = Array.isArray(farmState.myFarm.chickens) ? [...farmState.myFarm.chickens] : [];
@@ -1288,6 +1301,9 @@ async function collectChickenEgg(chickenId) {
         isGoldenEgg ? '🌟 奇蹟！撿到稀有「黃金蛋」啦！' : '🥚 撿蛋成功！',
         `從「${target.name}」的雞窩撿到${isGoldenEgg ? '稀有的「🌟 黃金蛋」（金幣收益額外 +15%）' : '蛋'}，獲得 +${coinGain} 金幣，並將「${eggMatLabel} ×1」收進背包囉（累計 ${nextTotalEggs} 顆）！${unlockHint}${nextCycleHint}`
     );
+    } finally {
+        _ranchActionBusy = false;
+    }
 }
 
 const chickenRenewalPromptedIds = new Set();

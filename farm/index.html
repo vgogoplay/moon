@@ -977,10 +977,11 @@
     </div>
 
     <!-- ==================== 彈窗 9：寵物 7 天壽命到期續約確認視窗 ==================== -->
-    <div id="petRenewModal" class="hidden fixed inset-0 bg-black/55 backdrop-blur-xs z-50 flex items-center justify-center p-4">
-        <div class="shrine-modal-card max-w-md w-full overflow-hidden">
-            <div class="bg-gradient-to-r from-[#ffe6ec] to-[#fff2e2] border-b-3 border-[#6b4430] px-5 py-3.5 text-center">
+    <div id="petRenewModal" onclick="if(event.target===this) closeModalPanel('petRenewModal')" class="hidden fixed inset-0 bg-black/55 backdrop-blur-xs z-[80] flex items-center justify-center p-4">
+        <div class="shrine-modal-card max-w-md w-full overflow-hidden" onclick="event.stopPropagation()">
+            <div class="relative bg-gradient-to-r from-[#ffe6ec] to-[#fff2e2] border-b-3 border-[#6b4430] px-5 py-3.5 text-center">
                 <h3 class="font-jp-serif font-black text-base text-[#8f4452]">⏳ 7 天壽命已到期</h3>
+                <button type="button" onclick="closeModalPanel('petRenewModal')" class="absolute right-4 top-1/2 -translate-y-1/2 text-[#8f4452] hover:text-black font-black text-lg" aria-label="關閉">✕</button>
             </div>
             <div id="petRenewModalBody" class="p-5 text-center space-y-3.5"></div>
         </div>
@@ -1086,7 +1087,7 @@
     <script src="farm-garden.js?v=20261215daily2100v1"></script>
     <script src="farm-pets.js?v=20261212petfood61"></script>
     <script src="farm-coop.js?v=20261211lazy1"></script>
-    <script src="farm-ranch.js?v=20261212eggpet54"></script>
+    <script src="farm-ranch.js?v=20261218ranchlock1"></script>
     <script src="farm-pond.js?v=20261214pondmodal3"></script>
     <script src="farm-pet-race.js?v=20261210eggpet47"></script>
     <script src="farm-pet-race-sim.js?v=20261209eggpet15"></script>

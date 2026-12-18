@@ -549,7 +549,7 @@ function renderHomeDailyNumberMatchCard(forceRender = false) {
                 ${statusBadgeHtml}
             </div>
             <p class="text-[11px] text-black font-bold leading-relaxed">
-                💡 規則：只會配對男 ⇄ 女；只要有異性<span class="text-red-600">『挑選相同數字-即提早結束』</span>並立即配對開啟聊天室！每天 19:59 截止填寫、20:00 自動清除數據重新開始。
+                💡 規則：只會配對男 ⇄ 女；只要有異性<span class="text-red-600">『挑選相同數字-即提早結束』</span>並立即配對開啟聊天室！若 2 位以上玩家填寫相同號碼，優先以第 1 位填寫的玩家為主。每天 19:59 截止填寫、20:00 自動清除數據重新開始。
             </p>
         </div>
         ${bodyHtml}

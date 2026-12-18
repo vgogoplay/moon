@@ -1301,7 +1301,15 @@ function rsSyncTopHudMetrics() {
     if (expTextEl) expTextEl.textContent = `${stg.curLevelXp}/${stg.nextLevelReq}`;
 }
 
+let _rsPersistInFlight = false;
+let _rsPersistPendingArgs = null;
 async function rsPersistState(nextCafe, nextCoins = null, nextExp = null, silent = false, forceCloud = !silent, releaseCoopManagerLock = false) {
+    if (_rsPersistInFlight) {
+        _rsPersistPendingArgs = [nextCafe, nextCoins, nextExp, silent, forceCloud, releaseCoopManagerLock];
+        return;
+    }
+    _rsPersistInFlight = true;
+    try {
     const nowTs = Date.now();
     nextCafe.updatedAt = nowTs;
     nextCafe.simState = rsBuildCurrentSimStateObj();
@@ -1314,6 +1322,9 @@ async function rsPersistState(nextCafe, nextCoins = null, nextExp = null, silent
         const activeRoomId = String(rsCachedCoopRoomId || '').trim();
         const myIdForCoop = String((typeof farmState !== 'undefined' && farmState.playerId) || '').trim();
         if (!rsMyCoopLock || String(rsMyCoopLock.roomId || '').trim() !== activeRoomId) {
+            if (!silent && typeof showFarmToast === 'function') {
+                showFarmToast('⚠️ 雙人店連線已逾期', '請重新整理頁面以同步搭檔最新進度後再操作！');
+            }
             return;
         }
         const coopExistingExp = Math.max(0, Number(rsCachedCoopDoc.exp || 0));
@@ -1488,6 +1499,14 @@ async function rsPersistState(nextCafe, nextCoins = null, nextExp = null, silent
         }));
     }
     await Promise.all(persistTasks);
+    } finally {
+        _rsPersistInFlight = false;
+        if (_rsPersistPendingArgs) {
+            const pending = _rsPersistPendingArgs;
+            _rsPersistPendingArgs = null;
+            rsPersistState(...pending);
+        }
+    }
 }
 
 async function rsExpandGridSize(targetSize) {

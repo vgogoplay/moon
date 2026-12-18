@@ -1832,9 +1832,11 @@ function rsStepRestaurantSimulation(dtSec, preCtx = null) {
                     let nextLv = Math.max(1, Math.min(15, Math.floor(Number(curStat.level || 1))));
                     let nextPlates = Math.max(0, Math.floor(Number(curStat.exp || 0))) + 1;
                     const reqPlates = nextLv * 30;
+                    let dishLeveledUp = false;
                     if (nextLv < 15 && nextPlates >= reqPlates) {
                         nextLv += 1;
                         nextPlates -= reqPlates;
+                        dishLeveledUp = true;
                         if (typeof showFarmToast === 'function') {
                             showFarmToast(`✨ 料理熟練升級！${g.dish.name} Lv.${nextLv}`, `累積用餐達標，出餐售價永久提升！`);
                         }
@@ -1845,6 +1847,9 @@ function rsStepRestaurantSimulation(dtSec, preCtx = null) {
                         rsCachedCoopDoc.dishes = dishes;
                     } else if (farmState.myFarm && farmState.myFarm.streetsCafe) {
                         farmState.myFarm.streetsCafe.dishes = dishes;
+                    }
+                    if (dishLeveledUp && typeof rsPersistState === 'function') {
+                        rsPersistState(ctx.cafe, nextCoins, nextExp, true, true);
                     }
                 }
 
