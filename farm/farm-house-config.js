@@ -22,6 +22,14 @@ const RS_COOP_INVITES_NODE = 'yuelao_streets_coop_invites';
 const RS_COOP_LOCKS_NODE = 'yuelao_streets_coop_locks';
 const RS_COOP_UNLOCK_LV = 4;
 const RS_COOP_GRID_SIZE = 12;
+const RS_COOP_MAX_GRID_SIZE = 20;
+const RS_COOP_GRID_EXPANSIONS = [
+    { size: 12, unlockLv: 1, price: 0, label: '12×12 初始' },
+    { size: 14, unlockLv: 5, price: 6000, label: '14×14 擴建' },
+    { size: 16, unlockLv: 7, price: 11000, label: '16×16 擴建' },
+    { size: 18, unlockLv: 9, price: 17000, label: '18×18 擴建' },
+    { size: 20, unlockLv: 11, price: 24000, label: '20×20 擴建' }
+];
 const RS_COOP_MANAGER_IDLE_TIMEOUT_MS = 60000; // 雙人店管理員閒置 1 分鐘自動釋放並切回個人店
 let _rsCoopMyLastActiveAt = 0;
 let _rsCoopManagerHeartbeatAt = 0;
@@ -66,11 +74,12 @@ function rsGetCoopZoneBounds(ctx) {
         };
     }
     const side = ctx.coopSide === 'B' ? 'B' : 'A';
+    const half = Math.floor(gridSize / 2);
     return {
         isCoop: true,
         side,
-        gxMin: side === 'A' ? 0 : 6,
-        gxMax: side === 'A' ? 5 : 11,
+        gxMin: side === 'A' ? 0 : half,
+        gxMax: side === 'A' ? (half - 1) : (gridSize - 1),
         member1Name: String(ctx.member1Name || 'A店長'),
         member2Name: String(ctx.member2Name || 'B店長')
     };
@@ -271,9 +280,14 @@ function rsHasAdjacentTableConflict(items, targetGx, targetGy, excludeUid = '', 
 }
 
 function rsGetGridSize(ctx) {
-    if (ctx && ctx.mode === 'coop') return RS_COOP_GRID_SIZE;
-    if (ctx && ctx.cafe && (ctx.cafe.isCoopShop || ctx.cafe.roomId || Array.isArray(ctx.cafe.members))) {
-        return RS_COOP_GRID_SIZE;
+    const isCoop = Boolean(
+        (ctx && ctx.mode === 'coop') ||
+        (ctx && ctx.cafe && (ctx.cafe.isCoopShop || ctx.cafe.roomId || Array.isArray(ctx.cafe.members)))
+    );
+    if (isCoop) {
+        const rawCoop = ctx && ctx.cafe ? Number(ctx.cafe.gridSize || RS_COOP_GRID_SIZE) : RS_COOP_GRID_SIZE;
+        const clamped = Math.max(RS_COOP_GRID_SIZE, Math.min(RS_COOP_MAX_GRID_SIZE, Math.floor(rawCoop || RS_COOP_GRID_SIZE)));
+        return clamped % 2 === 0 ? clamped : clamped - 1;
     }
     const raw = ctx && ctx.cafe ? Number(ctx.cafe.gridSize || RS_BASE_GRID_SIZE) : RS_BASE_GRID_SIZE;
     return Math.max(RS_BASE_GRID_SIZE, Math.min(RS_MAX_GRID_SIZE, Math.floor(raw)));

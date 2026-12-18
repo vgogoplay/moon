@@ -455,7 +455,7 @@ async function _rsVisitAnyPlayerRestaurantImpl(targetId, targetNick = '', isFrie
                 await rsSwitchMode('coop');
                 return;
             }
-            const normCoop = rsNormalizeCafeDoc({ ...rawCoop, isCoopShop: true, gridSize: RS_COOP_GRID_SIZE }, false, `coop:${roomId}`);
+            const normCoop = rsNormalizeCafeDoc({ ...rawCoop, isCoopShop: true }, false, `coop:${roomId}`);
             const displayTitle = targetNick || normCoop.shopName || '雙人結緣茶屋';
             const fakeFarmDoc = normalizeFarmDoc({
                 ownerId: pid,
@@ -834,7 +834,7 @@ async function rsLoadCoopRoom(partnerId, forceCloudSync = true) {
             );
             return;
         }
-        const norm = rsNormalizeCafeDoc({ ...raw, isCoopShop: true, gridSize: RS_COOP_GRID_SIZE }, false, `coop:${roomId}`);
+        const norm = rsNormalizeCafeDoc({ ...raw, isCoopShop: true }, false, `coop:${roomId}`);
         if (Number(norm.coopCheerExpiresAtMs || 0) > Date.now()) {
             rsSaveLocalCoopCheer(roomId, norm);
         }
@@ -915,7 +915,7 @@ async function rsSyncActiveCoopDocNow() {
         const localUpdatedAt = Number((rsCachedCoopDoc && rsCachedCoopDoc.updatedAt) || 0);
         if (remoteUpdatedAt > localUpdatedAt) {
             const prevLayoutSig = JSON.stringify((rsCachedCoopDoc && rsCachedCoopDoc.layoutItems) || []);
-            const norm = rsNormalizeCafeDoc({ ...raw, isCoopShop: true, gridSize: RS_COOP_GRID_SIZE }, false, `coop:${rsCachedCoopRoomId}`);
+            const norm = rsNormalizeCafeDoc({ ...raw, isCoopShop: true }, false, `coop:${rsCachedCoopRoomId}`);
             if (Number(norm.coopCheerExpiresAtMs || 0) > Date.now()) {
                 rsSaveLocalCoopCheer(rsCachedCoopRoomId, norm);
             }

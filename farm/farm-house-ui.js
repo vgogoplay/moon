@@ -996,18 +996,18 @@ function renderRestaurantStreetsMainStage() {
                     <div class="pt-2.5 border-t border-[#E5D3CE] space-y-2">
                         ${ctx.mode === 'coop' ? `
                             <div class="w-full py-2 px-3 rounded-xl bg-[#FFF5F5] border border-[#E88A93] text-xs font-black text-[#382826] flex items-center justify-between gap-2">
-                                <span>💞 雙人合夥店（固定 12×12 雙區・各佔 6×6 外場）</span>
+                                <span>💞 雙人合夥店（目前 ${gridSize}×${gridSize} 雙區・各佔 ${Math.floor(gridSize / 2)} 格寬）</span>
                                 <span class="text-[10.5px] text-[#D94E4F]">己方：${ctx.coopSide === 'B' ? '右側 B 區' : '左側 A 區'}</span>
                             </div>
-                        ` : `
+                        ` : ''}
                         <button type="button" onclick="rsToggleShopExpansion()"
                             class="w-full flex items-center justify-between px-3 py-2 rounded-xl bg-[#F8EFEA] border border-[#DFC9C2] text-xs font-black text-[#382826]">
-                            <span>📐 店面擴建（目前 ${gridSize}×${gridSize}）</span>
+                            <span>📐 ${ctx.mode === 'coop' ? '雙人店面擴建' : '店面擴建'}（目前 ${gridSize}×${gridSize}）</span>
                             <span class="text-[11px] text-[#8C5A3C]">${rsShopExpansionExpanded ? '收起 ▲' : '展開 ▼'}</span>
-                        </button>`}
+                        </button>
                         ${rsShopExpansionExpanded ? `
                             <div class="grid grid-cols-3 sm:grid-cols-5 gap-1.5">
-                                ${RS_GRID_EXPANSIONS.map(exp => {
+                                ${(ctx.mode === 'coop' ? RS_COOP_GRID_EXPANSIONS : RS_GRID_EXPANSIONS).map(exp => {
                                     const isCur = gridSize === exp.size;
                                     const isDone = gridSize > exp.size;
                                     const lvOk = stg.lv >= exp.unlockLv;

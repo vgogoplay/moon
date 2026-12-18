@@ -381,7 +381,7 @@ function rsNormalizeCafeDoc(rawS, allowLocalSnap = false, scopeId = '') {
         ? s.layoutItemsB
         : (s.layoutItemsB && typeof s.layoutItemsB === 'object' ? Object.values(s.layoutItemsB) : []);
     const rawLayoutArr = Array.isArray(s.layoutItems) ? s.layoutItems : null;
-    const rawLayoutLvSig = rawLayoutArr ? rawLayoutArr.map(it => `${(it && it.uid) || ''}:${(it && it.level) || 1}`).join(',') : '';
+    const rawLayoutLvSig = (rawLayoutArr || [...rawLayoutA, ...rawLayoutB]).map(it => `${(it && it.uid) || ''}:${(it && it.id) || ''}:${(it && it.gx) ?? ''},${(it && it.gy) ?? ''}:${(it && it.level) || 1}`).join(',');
     const rawNotesLen = Array.isArray(s.guestbookNotes) ? s.guestbookNotes.length : (s.guestbookNotes && typeof s.guestbookNotes === 'object' ? Object.keys(s.guestbookNotes).length : 0);
     const rawStoredArr = Array.isArray(s.storedItems)
         ? s.storedItems
@@ -393,8 +393,9 @@ function rsNormalizeCafeDoc(rawS, allowLocalSnap = false, scopeId = '') {
     if (normCacheKey === _rsNormDocCacheKey && _rsNormDocCacheVal) {
         return _rsNormDocCacheVal;
     }
+    const rawCoopGrid = Math.max(RS_COOP_GRID_SIZE, Math.min(RS_COOP_MAX_GRID_SIZE, Math.floor(Number(s.gridSize || RS_COOP_GRID_SIZE))));
     const gridSize = isCoopDoc
-        ? RS_COOP_GRID_SIZE
+        ? (rawCoopGrid % 2 === 0 ? rawCoopGrid : rawCoopGrid - 1)
         : Math.max(RS_BASE_GRID_SIZE, Math.min(RS_MAX_GRID_SIZE, Math.floor(Number(s.gridSize || RS_BASE_GRID_SIZE))));
     const rawDishes = (s.dishes && typeof s.dishes === 'object') ? s.dishes : {};
     const normDish = (d) => ({
@@ -421,9 +422,10 @@ function rsNormalizeCafeDoc(rawS, allowLocalSnap = false, scopeId = '') {
         ? s.layoutItems
         : (s.layoutItems && typeof s.layoutItems === 'object' ? Object.values(s.layoutItems) : null);
     const hasSplitCoopArrays = isCoopDoc && (rawLayoutA.length > 0 || rawLayoutB.length > 0);
+    const _normCoopHalf = Math.floor(gridSize / 2);
     const mergedSplitLayout = [
-        ...rawLayoutA.filter(it => it && Math.floor(Number(it.gx || 0)) < 6),
-        ...rawLayoutB.filter(it => it && Math.floor(Number(it.gx || 0)) >= 6)
+        ...rawLayoutA.filter(it => it && Math.floor(Number(it.gx || 0)) < _normCoopHalf),
+        ...rawLayoutB.filter(it => it && Math.floor(Number(it.gx || 0)) >= _normCoopHalf)
     ];
     const rawLayout = hasSplitCoopArrays
         ? mergedSplitLayout
@@ -556,8 +558,8 @@ function rsNormalizeCafeDoc(rawS, allowLocalSnap = false, scopeId = '') {
         layoutItems: cleanLayout.slice(0, 140),
         ...(isCoopDoc ? {
             isCoopShop: true,
-            layoutItemsA: cleanLayout.filter(it => Math.floor(Number(it.gx || 0)) < 6).slice(0, 70),
-            layoutItemsB: cleanLayout.filter(it => Math.floor(Number(it.gx || 0)) >= 6).slice(0, 70)
+            layoutItemsA: cleanLayout.filter(it => Math.floor(Number(it.gx || 0)) < Math.floor(gridSize / 2)).slice(0, 70),
+            layoutItemsB: cleanLayout.filter(it => Math.floor(Number(it.gx || 0)) >= Math.floor(gridSize / 2)).slice(0, 70)
         } : {}),
         storedItems: rawStoredArr
             .filter(it => it && typeof it === 'object' && it.id && Boolean(RS_EQUIP_MAP[String(it.id).trim()]))
@@ -624,8 +626,7 @@ function rsGetActiveContext() {
             ? rsCachedCoopDoc.members.map(m => String(m || '').trim())
             : [myIdStr, partnerIdStr].sort();
         const coopSide = sortedMembers[1] === myIdStr ? 'B' : 'A';
-        const coopCafe = rsNormalizeCafeDoc({ ...rsCachedCoopDoc, isCoopShop: true, gridSize: RS_COOP_GRID_SIZE }, false, `coop:${rsCachedCoopRoomId}`);
-        coopCafe.gridSize = RS_COOP_GRID_SIZE;
+        const coopCafe = rsNormalizeCafeDoc({ ...rsCachedCoopDoc, isCoopShop: true }, false, `coop:${rsCachedCoopRoomId}`);
         const myNick = String(farmState.nickname || (farmState.myFarm && farmState.myFarm.ownerName) || '我方店長');
         const partnerNick = String(
             (rsMyCoopLock && rsMyCoopLock.partnerName)
@@ -1106,10 +1107,11 @@ function buildFullRestaurantStreetsMainSvg(ctx) {
     let zoneOverlaySvg = '';
     let coopDividerSvg = '';
     if (ctx.mode === 'coop') {
-        const divTop = rsIsoPoint(6, 0, ox, oy, tw, th);
-        const divBot = rsIsoPoint(6, gridRows, ox, oy, tw, th);
-        const sideABadge = rsIsoPoint(3.0, RS_DINING_START_ROW + 2.8, ox, oy, tw, th);
-        const sideBBadge = rsIsoPoint(9.0, RS_DINING_START_ROW + 2.8, ox, oy, tw, th);
+        const half = Math.floor(gridSize / 2);
+        const divTop = rsIsoPoint(half, 0, ox, oy, tw, th);
+        const divBot = rsIsoPoint(half, gridRows, ox, oy, tw, th);
+        const sideABadge = rsIsoPoint(half / 2, RS_DINING_START_ROW + 2.8, ox, oy, tw, th);
+        const sideBBadge = rsIsoPoint(half + (gridSize - half) / 2, RS_DINING_START_ROW + 2.8, ox, oy, tw, th);
         const sideATag = ctx.coopSide === 'A' ? `🅰️ ${escapeHtml(ctx.member1Name || 'A區')}（己方）` : `🅰️ ${escapeHtml(ctx.member1Name || 'A區')}`;
         const sideBTag = ctx.coopSide === 'B' ? `🅱️ ${escapeHtml(ctx.member2Name || 'B區')}（己方）` : `🅱️ ${escapeHtml(ctx.member2Name || 'B區')}`;
         coopDividerSvg = `
@@ -1301,15 +1303,7 @@ function rsSyncTopHudMetrics() {
     if (expTextEl) expTextEl.textContent = `${stg.curLevelXp}/${stg.nextLevelReq}`;
 }
 
-let _rsPersistInFlight = false;
-let _rsPersistPendingArgs = null;
 async function rsPersistState(nextCafe, nextCoins = null, nextExp = null, silent = false, forceCloud = !silent, releaseCoopManagerLock = false) {
-    if (_rsPersistInFlight) {
-        _rsPersistPendingArgs = [nextCafe, nextCoins, nextExp, silent, forceCloud, releaseCoopManagerLock];
-        return;
-    }
-    _rsPersistInFlight = true;
-    try {
     const nowTs = Date.now();
     nextCafe.updatedAt = nowTs;
     nextCafe.simState = rsBuildCurrentSimStateObj();
@@ -1322,9 +1316,6 @@ async function rsPersistState(nextCafe, nextCoins = null, nextExp = null, silent
         const activeRoomId = String(rsCachedCoopRoomId || '').trim();
         const myIdForCoop = String((typeof farmState !== 'undefined' && farmState.playerId) || '').trim();
         if (!rsMyCoopLock || String(rsMyCoopLock.roomId || '').trim() !== activeRoomId) {
-            if (!silent && typeof showFarmToast === 'function') {
-                showFarmToast('⚠️ 雙人店連線已逾期', '請重新整理頁面以同步搭檔最新進度後再操作！');
-            }
             return;
         }
         const coopExistingExp = Math.max(0, Number(rsCachedCoopDoc.exp || 0));
@@ -1333,7 +1324,8 @@ async function rsPersistState(nextCafe, nextCoins = null, nextExp = null, silent
         } else {
             nextCafe.exp = Math.max(coopExistingExp, Math.floor(Number(nextCafe.exp || 0)));
         }
-        nextCafe.gridSize = RS_COOP_GRID_SIZE;
+        const _rawCoopSaveSize = Math.max(RS_COOP_GRID_SIZE, Math.min(RS_COOP_MAX_GRID_SIZE, Math.floor(Number(nextCafe.gridSize || (rsCachedCoopDoc && rsCachedCoopDoc.gridSize) || RS_COOP_GRID_SIZE))));
+        nextCafe.gridSize = _rawCoopSaveSize % 2 === 0 ? _rawCoopSaveSize : _rawCoopSaveSize - 1;
         nextCafe.isCoopShop = true;
 
         const sortedMem = Array.isArray(rsCachedCoopDoc.members) && rsCachedCoopDoc.members.length >= 2
@@ -1341,8 +1333,9 @@ async function rsPersistState(nextCafe, nextCoins = null, nextExp = null, silent
             : activeRoomId.split('__');
         const mySide = sortedMem[1] === myIdForCoop ? 'B' : 'A';
         const allCoopItems = Array.isArray(nextCafe.layoutItems) ? nextCafe.layoutItems : [];
-        const nextLayoutA = allCoopItems.filter(it => it && Math.floor(Number(it.gx || 0)) < 6);
-        const nextLayoutB = allCoopItems.filter(it => it && Math.floor(Number(it.gx || 0)) >= 6);
+        const _coopHalf = Math.floor(nextCafe.gridSize / 2);
+        const nextLayoutA = allCoopItems.filter(it => it && Math.floor(Number(it.gx || 0)) < _coopHalf);
+        const nextLayoutB = allCoopItems.filter(it => it && Math.floor(Number(it.gx || 0)) >= _coopHalf);
         const mergedSideItems = [...nextLayoutA, ...nextLayoutB];
         nextCafe.layoutItems = mergedSideItems;
 
@@ -1372,6 +1365,8 @@ async function rsPersistState(nextCafe, nextCoins = null, nextExp = null, silent
             activeManagerLastActiveAt: mgrLastActive,
             updatedAt: nowTs
         };
+        _rsNormDocCacheKey = '';
+        _rsNormDocCacheVal = null;
 
         const { layoutItems: _omitFullLayout, ...sharedPatchFields } = nextCafe;
         const patchPayload = {
@@ -1499,32 +1494,23 @@ async function rsPersistState(nextCafe, nextCoins = null, nextExp = null, silent
         }));
     }
     await Promise.all(persistTasks);
-    } finally {
-        _rsPersistInFlight = false;
-        if (_rsPersistPendingArgs) {
-            const pending = _rsPersistPendingArgs;
-            _rsPersistPendingArgs = null;
-            rsPersistState(...pending);
-        }
-    }
 }
 
 async function rsExpandGridSize(targetSize) {
     const ctx = rsGetActiveContext();
     if (!ctx.canEdit) return;
-    if (ctx.mode === 'coop') {
-        showFarmToast('💞 雙人店固定 12×12 雙區規模', 'A 店長（左側 6 格，外場 6×6）與 B 店長（右側 6 格，外場 6×6）各自擁有獨立半區！');
-        return;
-    }
+    const isCoop = ctx.mode === 'coop';
     const curSize = rsGetGridSize(ctx);
-    const exp = RS_GRID_EXPANSIONS.find(x => x.size === targetSize);
+    const expList = isCoop ? RS_COOP_GRID_EXPANSIONS : RS_GRID_EXPANSIONS;
+    const step = isCoop ? 2 : 1;
+    const exp = expList.find(x => x.size === targetSize);
     if (!exp) return;
     if (targetSize <= curSize) {
         showFarmToast('📐 已達此規模', `目前場地已經是 ${curSize}×${curSize} 囉！`);
         return;
     }
-    if (targetSize > curSize + 1) {
-        showFarmToast('📐 請依序擴建場地', `請先解鎖 ${curSize + 1}×${curSize + 1} 擴建階段！`);
+    if (targetSize > curSize + step) {
+        showFarmToast('📐 請依序擴建場地', `請先解鎖 ${curSize + step}×${curSize + step} 擴建階段！`);
         return;
     }
     if (ctx.stageInfo.lv < exp.unlockLv) {
@@ -1536,7 +1522,20 @@ async function rsExpandGridSize(targetSize) {
         showFarmToast('💵 茶屋資金不足', `解鎖 ${exp.size}×${exp.size} 需要 $${exp.price}！${rsGetInsufficientFundsHint()}`);
         return;
     }
-    const cafe = { ...ctx.cafe, gridSize: exp.size };
+    let nextLayoutItems = Array.isArray(ctx.cafe.layoutItems) ? [...ctx.cafe.layoutItems] : [];
+    if (isCoop) {
+        const oldHalf = Math.floor(curSize / 2);
+        const newHalf = Math.floor(exp.size / 2);
+        const shiftX = Math.max(0, newHalf - oldHalf);
+        if (shiftX > 0) {
+            nextLayoutItems = nextLayoutItems.map(it => {
+                if (!it) return it;
+                const gx = Math.floor(Number(it.gx || 0));
+                return gx >= oldHalf ? { ...it, gx: gx + shiftX } : it;
+            });
+        }
+    }
+    const cafe = { ...ctx.cafe, gridSize: exp.size, layoutItems: nextLayoutItems };
     await rsPersistState(cafe, myCoins - exp.price);
     showFarmToast(`🎉 場地成功擴建至 ${exp.size}×${exp.size}！`, `內場 ${exp.size}×1・禁止區 ${exp.size}×2・出餐區 ${exp.size}×1・禁止區 ${exp.size}×2・外場 ${exp.size}×${exp.size - 6}，進度已自動保存！`);
 }
