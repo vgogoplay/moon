@@ -300,6 +300,25 @@ function rsExtractStaffLevelsArray(rawVal, fallbackSimVal = null) {
     return [0, 1, 2, 3, 4].map(idx => Math.max(readSlot(rawVal, idx), readSlot(fallbackSimVal, idx)));
 }
 
+function rsMergeMonotonicDishes(dishesA, dishesB) {
+    const a = (dishesA && typeof dishesA === 'object') ? dishesA : {};
+    const b = (dishesB && typeof dishesB === 'object') ? dishesB : {};
+    const keys = new Set([...Object.keys(a), ...Object.keys(b)]);
+    const res = {};
+    keys.forEach(k => {
+        const da = (a[k] && typeof a[k] === 'object') ? a[k] : { level: 1, exp: 0 };
+        const db = (b[k] && typeof b[k] === 'object') ? b[k] : { level: 1, exp: 0 };
+        const la = Math.max(1, Math.min(15, Math.floor(Number(da.level || 1))));
+        const lb = Math.max(1, Math.min(15, Math.floor(Number(db.level || 1))));
+        const ea = Math.max(0, Math.floor(Number(da.exp || 0)));
+        const eb = Math.max(0, Math.floor(Number(db.exp || 0)));
+        if (la > lb) res[k] = { level: la, exp: ea };
+        else if (lb > la) res[k] = { level: lb, exp: eb };
+        else res[k] = { level: la, exp: Math.max(ea, eb) };
+    });
+    return res;
+}
+
 function rsNormalizeCafeDoc(rawS, allowLocalSnap = false, scopeId = '') {
     const localSnap = allowLocalSnap ? rsLoadLocalSnapshot() : null;
     const baseObj = (rawS && typeof rawS === 'object') ? rawS : {};
@@ -361,6 +380,12 @@ function rsNormalizeCafeDoc(rawS, allowLocalSnap = false, scopeId = '') {
                     Number(mergedRaw.unlockedWaiters || 1)
                 )
                 : Number(mergedRaw.unlockedWaiters ?? 1),
+            dishes: allowLocalSnap
+                ? rsMergeMonotonicDishes(
+                    mergedRaw.dishes,
+                    useLocal ? baseObj.dishes : (localSnap && localSnap.dishes)
+                )
+                : mergedRaw.dishes,
             layoutItems: allowLocalSnap
                 ? rsMergeMonotonicLayoutItems(
                     Array.isArray(mergedRaw.layoutItems) ? mergedRaw.layoutItems : (mergedRaw.layoutItems && typeof mergedRaw.layoutItems === 'object' ? Object.values(mergedRaw.layoutItems) : []),
@@ -389,7 +414,12 @@ function rsNormalizeCafeDoc(rawS, allowLocalSnap = false, scopeId = '') {
     const rawPrank = (s.prankSquatter && typeof s.prankSquatter === 'object' && s.prankSquatter.senderId) ? s.prankSquatter : null;
     const prankSig = rawPrank ? `${rawPrank.senderId}:${rawPrank.placedAt || 0}` : '';
     const cheerExpSig = Number(s.coopCheerExpiresAtMs || 0);
-    const normCacheKey = `${scopeId}|${allowLocalSnap ? 1 : 0}|${useLocal ? localTs : cloudTs}|${s.coins ?? 220}|${s.exp ?? 0}|${s.gridSize ?? 8}|${s.popularity ?? 100}|${s.likesCount ?? 1}|${rawNotesLen}|${s.unlockedChefs ?? (isCoopDoc ? 2 : 1)}|${s.unlockedWaiters ?? (isCoopDoc ? 2 : 1)}|${s.shopName || ''}|${s.awningTheme || ''}|${rawLayoutArr ? rawLayoutArr.length : -1}:${rawLayoutA.length}:${rawLayoutB.length}|${rawStoredArr.length}|${rawLayoutLvSig}|${prankSig}|${cheerExpSig}`;
+    const rawDishesObj = (s.dishes && typeof s.dishes === 'object') ? s.dishes : {};
+    const rawDishesSig = Object.keys(rawDishesObj).sort().map(k => {
+        const d = rawDishesObj[k] || {};
+        return `${k}:${Math.floor(Number(d.level || 1))}.${Math.floor(Number(d.exp || 0))}`;
+    }).join(',');
+    const normCacheKey = `${scopeId}|${allowLocalSnap ? 1 : 0}|${useLocal ? localTs : cloudTs}|${s.coins ?? 220}|${s.exp ?? 0}|${s.gridSize ?? 8}|${s.popularity ?? 100}|${s.likesCount ?? 1}|${rawNotesLen}|${s.unlockedChefs ?? (isCoopDoc ? 2 : 1)}|${s.unlockedWaiters ?? (isCoopDoc ? 2 : 1)}|${s.shopName || ''}|${s.awningTheme || ''}|${rawLayoutArr ? rawLayoutArr.length : -1}:${rawLayoutA.length}:${rawLayoutB.length}|${rawStoredArr.length}|${rawLayoutLvSig}|${prankSig}|${cheerExpSig}|${rawDishesSig}`;
     if (normCacheKey === _rsNormDocCacheKey && _rsNormDocCacheVal) {
         return _rsNormDocCacheVal;
     }
@@ -1444,6 +1474,9 @@ async function rsPersistState(nextCafe, nextCoins = null, nextExp = null, silent
                     nextCafe.coins = Math.max(Number(nextCafe.coins || 0), Number(remoteCafe.coins || 0));
                     nextCafe.exp = Math.max(Number(nextCafe.exp || 0), Number(remoteCafe.exp || 0));
                     nextCafe.gridSize = Math.max(Number(nextCafe.gridSize || RS_BASE_GRID_SIZE), Number(remoteCafe.gridSize || RS_BASE_GRID_SIZE));
+                    if (remoteCafe.dishes && typeof remoteCafe.dishes === 'object') {
+                        nextCafe.dishes = rsMergeMonotonicDishes(nextCafe.dishes, remoteCafe.dishes);
+                    }
                     if (remoteCafe.prankSquatter && typeof remoteCafe.prankSquatter === 'object' && Number(remoteCafe.prankSquatter.placedAt || 0) > Number((curFarmCafe.prankSquatter && curFarmCafe.prankSquatter.placedAt) || 0)) {
                         nextCafe.prankSquatter = remoteCafe.prankSquatter;
                     }
@@ -1918,7 +1951,9 @@ async function rsCookDish(dishId) {
     };
     const nextCoins = Math.max(0, Number(ctx.coins || 0)) + earned;
     const nextTeahouseExp = Math.max(0, Number(ctx.exp || 0)) + recipe.expPerCook;
-    await rsPersistState(cafe, nextCoins, nextTeahouseExp);
+    _rsNormDocCacheKey = '';
+    _rsNormDocCacheVal = null;
+    await rsPersistState(cafe, nextCoins, nextTeahouseExp, false, true);
 
     const newStageInfo = rsGetStageInfoByExp(nextTeahouseExp);
     if (newStageInfo.lv > prevLv) {
