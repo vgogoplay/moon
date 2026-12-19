@@ -999,7 +999,7 @@ function renderForumPostDetail() {
                 <div class="flex gap-2 text-xs py-1.5 border-b border-pink-200 hover:bg-white transition px-2 rounded">
                     <div class="shrink-0 pt-0.5">${rType}</div>
                     <div class="shrink-0 pt-0.5 min-w-[4rem] max-w-[7rem] truncate" title="${yuelaoEscapeHtml(replyAuthorName)}">${authorTag}</div>
-                    <div class="flex-1 min-w-0 text-gray-800 break-words leading-relaxed">${yuelaoEscapeHtml(r.content)}${editedReplyTag}</div>
+                    <div class="flex-1 min-w-0 text-gray-800 break-words whitespace-pre-wrap leading-relaxed">${yuelaoEscapeHtml(r.content)}${editedReplyTag}</div>
                     <div class="shrink-0 text-gray-400 text-[10px] pt-0.5 flex items-center gap-1.5 whitespace-nowrap">${editReplyHtml}<span>${rTimeStr}</span></div>
                 </div>
             `;
