@@ -493,7 +493,7 @@ async function sponsorToriiShrine(amount = 100) {
                 coins: farmState.myFarm.coins,
                 updatedAt: nowTs
             }),
-            syncFarmLightIndex(farmState.playerId, farmState.nickname, farmState.myFarm.exp, bothHarvested, nowTs, nextMyCoopCount)
+            syncFarmLightIndex(farmState.playerId, farmState.nickname, farmState.myFarm.exp, true, nowTs)
         ]);
 
         renderAllFarmUI();
@@ -2091,6 +2091,7 @@ function normalizeFarmDoc(rawDoc, playerId, nickname) {
                     adoptedAt: Number(p.adoptedAt || 0),
                     expiresAt: Number(p.expiresAt || 0),
                     lastFedAt: Number(p.lastFedAt || 0),
+                    equip: (p.equip && typeof p.equip === 'object') ? p.equip : {},
                     speed: p.speed,
                     agility: p.agility,
                     stamina: p.stamina,
