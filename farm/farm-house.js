@@ -1006,7 +1006,11 @@ function rsBindViewportCameraEvents() {
                             return;
                         }
                     } else if (!dragSnap.valid) {
-                        const reqGap = rsGetEquipRequiredSpacing(meta) || 1;
+                        const dragItem = (ctx && ctx.cafe && Array.isArray(ctx.cafe.layoutItems))
+                            ? ctx.cafe.layoutItems.find(it => it && it.uid === dragSnap.uid)
+                            : null;
+                        const dragMeta = dragItem ? RS_EQUIP_MAP[dragItem.id] : null;
+                        const reqGap = dragMeta ? (rsGetEquipRequiredSpacing(dragMeta) || 1) : 1;
                         showRsFloatingNotice(`⚠️ 該格不可擺放（須同區域且間隔 ${reqGap} 格）`, 'red');
                     }
                     renderRestaurantStreetsMainStage();
