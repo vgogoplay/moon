@@ -153,6 +153,12 @@ function rsBuildCurrentSimStateObj() {
                 : (rsActiveMode === 'coop' && rsCachedCoopDoc ? rsCachedCoopDoc : null);
             return rsExtractStaffLevelsArray(cCafe && cCafe.waiterLevels);
         })(),
+        petLevels: (() => {
+            const cCafe = (typeof farmState !== 'undefined' && farmState.myFarm && farmState.myFarm.streetsCafe && rsActiveMode !== 'coop')
+                ? farmState.myFarm.streetsCafe
+                : (rsActiveMode === 'coop' && rsCachedCoopDoc ? rsCachedCoopDoc : null);
+            return rsExtractStaffLevelsArray(cCafe && cCafe.petLevels);
+        })(),
         chefsEnergy: Array.isArray(rsRestaurantSim.chefs) ? rsRestaurantSim.chefs.map(c => Math.round(Number(c.energy ?? 100))) : [100, 100, 100],
         waitersEnergy: Array.isArray(rsRestaurantSim.waiters) ? rsRestaurantSim.waiters.map(w => Math.round(Number(w.energy ?? 100))) : [100, 100, 100]
     };
@@ -380,6 +386,13 @@ function rsNormalizeCafeDoc(rawS, allowLocalSnap = false, scopeId = '') {
                     Number(mergedRaw.unlockedWaiters || 1)
                 )
                 : Number(mergedRaw.unlockedWaiters ?? 1),
+            unlockedPets: allowLocalSnap
+                ? Math.max(
+                    Number((localSnap && localSnap.unlockedPets) || 0),
+                    Number(baseObj.unlockedPets || 0),
+                    Number(mergedRaw.unlockedPets || 0)
+                )
+                : Number(mergedRaw.unlockedPets ?? 0),
             dishes: allowLocalSnap
                 ? rsMergeMonotonicDishes(
                     mergedRaw.dishes,
@@ -419,7 +432,7 @@ function rsNormalizeCafeDoc(rawS, allowLocalSnap = false, scopeId = '') {
         const d = rawDishesObj[k] || {};
         return `${k}:${Math.floor(Number(d.level || 1))}.${Math.floor(Number(d.exp || 0))}`;
     }).join(',');
-    const normCacheKey = `${scopeId}|${allowLocalSnap ? 1 : 0}|${useLocal ? localTs : cloudTs}|${s.coins ?? 220}|${s.exp ?? 0}|${s.gridSize ?? 8}|${s.popularity ?? 100}|${s.likesCount ?? 1}|${rawNotesLen}|${s.unlockedChefs ?? (isCoopDoc ? 2 : 1)}|${s.unlockedWaiters ?? (isCoopDoc ? 2 : 1)}|${s.shopName || ''}|${s.awningTheme || ''}|${rawLayoutArr ? rawLayoutArr.length : -1}:${rawLayoutA.length}:${rawLayoutB.length}|${rawStoredArr.length}|${rawLayoutLvSig}|${prankSig}|${cheerExpSig}|${rawDishesSig}`;
+    const normCacheKey = `${scopeId}|${allowLocalSnap ? 1 : 0}|${useLocal ? localTs : cloudTs}|${s.coins ?? 220}|${s.exp ?? 0}|${s.gridSize ?? 8}|${s.popularity ?? 100}|${s.likesCount ?? 1}|${rawNotesLen}|${s.unlockedChefs ?? (isCoopDoc ? 2 : 1)}|${s.unlockedWaiters ?? (isCoopDoc ? 2 : 1)}|${s.unlockedPets ?? 0}|${Array.isArray(s.petLevels) ? s.petLevels.join(',') : ''}|${s.shopName || ''}|${s.awningTheme || ''}|${rawLayoutArr ? rawLayoutArr.length : -1}:${rawLayoutA.length}:${rawLayoutB.length}|${rawStoredArr.length}|${rawLayoutLvSig}|${prankSig}|${cheerExpSig}|${rawDishesSig}`;
     if (normCacheKey === _rsNormDocCacheKey && _rsNormDocCacheVal) {
         return _rsNormDocCacheVal;
     }
@@ -547,6 +560,14 @@ function rsNormalizeCafeDoc(rawS, allowLocalSnap = false, scopeId = '') {
         unlockedChefs: isCoopDoc
             ? Math.max(2, Math.min(5, Math.floor(Number(s.unlockedChefs ?? 2))))
             : Math.max(1, Math.min(5, Math.floor(Number(s.unlockedChefs ?? 1)))),
+        unlockedPets: Math.max(0, Math.min(5, Math.floor(Number(s.unlockedPets ?? 0)))),
+        petLevels: (() => {
+            const curArr = rsExtractStaffLevelsArray(s.petLevels, s.simState && s.simState.petLevels);
+            if (!allowLocalSnap) return curArr;
+            const locArr = rsExtractStaffLevelsArray(localSnap && localSnap.petLevels, localSnap && localSnap.simState && localSnap.simState.petLevels);
+            const cldArr = rsExtractStaffLevelsArray(baseObj.petLevels, baseObj.simState && baseObj.simState.petLevels);
+            return [0, 1, 2, 3, 4].map(idx => Math.max(curArr[idx], locArr[idx], cldArr[idx]));
+        })(),
         unlockedWaiters: isCoopDoc
             ? Math.max(2, Math.min(5, Math.floor(Number(s.unlockedWaiters ?? 2))))
             : Math.max(1, Math.min(5, Math.floor(Number(s.unlockedWaiters ?? 1)))),
@@ -570,7 +591,8 @@ function rsNormalizeCafeDoc(rawS, allowLocalSnap = false, scopeId = '') {
                 chef_energy_meal: Math.max(0, Math.floor(Number(rm.chef_energy_meal || 0))),
                 waiter_tea_snack: Math.max(0, Math.floor(Number(rm.waiter_tea_snack || 0))),
                 onigiri_bento: Math.max(0, Math.floor(Number(rm.onigiri_bento || 0))),
-                deluxe_feast: Math.max(0, Math.floor(Number(rm.deluxe_feast || 0)))
+                deluxe_feast: Math.max(0, Math.floor(Number(rm.deluxe_feast || 0))),
+                pet_food: Math.max(0, Math.floor(Number(rm.pet_food || 0)))
             };
         })(),
         popularity: Math.max(0, Math.floor(Number(s.popularity ?? 100))),
@@ -1975,13 +1997,13 @@ function rsQuickCookCurrentDish() {
 
 function rsGetStaffAbilityBonus(role, level) {
     const lv = Math.max(1, Math.min(10, Math.floor(Number(level || 1))));
-    const baseCost = role === 'chef' ? 550 : 450;
+    const baseCost = role === 'chef' ? 550 : (role === 'pet' ? 500 : 450);
     const upgradeCost = lv >= 10 ? 0 : Math.round(baseCost * (1 + (lv - 1) * 0.85));
     if (role === 'chef') {
-        const speedPct = Number(((lv - 1) * 2.5).toFixed(1));
-        const savePct = (lv - 1) * 2;
-        const cookSpeedMult = 1 + (lv - 1) * 0.025; // 每級烹飪與移動 +2.5%（滿級 +22.5%）
-        const energySaveMult = Math.max(0.75, 1 - (lv - 1) * 0.02); // 每級體力消耗 -2%（滿級省力 18%）
+        const speedPct = Number(((lv - 1) * 2).toFixed(1));
+        const savePct = Number(((lv - 1) * 1.5).toFixed(1));
+        const cookSpeedMult = 1 + (lv - 1) * 0.02; // 每級烹飪與移動 +2%（滿級 +18%）
+        const energySaveMult = Math.max(0.80, 1 - (lv - 1) * 0.015); // 每級體力消耗 -1.5%（滿級省力 13.5%）
         return {
             lv,
             upgradeCost,
@@ -1990,9 +2012,20 @@ function rsGetStaffAbilityBonus(role, level) {
             summary: `烹飪+${speedPct}%・省力${savePct}%`
         };
     }
-    const speedPct = Number(((lv - 1) * 2.5).toFixed(1));
-    const moveSpeedMult = 1 + (lv - 1) * 0.025; // 每級送餐與收盤 +2.5%（滿級 +22.5%）
-    const tipBonus = Math.floor((lv - 1) / 2); // 每 2 級服務小費 +$1（滿級 +$4）
+    if (role === 'pet') {
+        const speedPct = Number(((lv - 1) * 2).toFixed(1));
+        const moveSpeedMult = 1 + (lv - 1) * 0.02; // 每級移動與收盤 +2%（滿級 +18%）
+        return {
+            lv,
+            upgradeCost,
+            moveSpeedMult,
+            tipBonus: 0,
+            summary: `收盤速度+${speedPct}%`
+        };
+    }
+    const speedPct = Number(((lv - 1) * 2).toFixed(1));
+    const moveSpeedMult = 1 + (lv - 1) * 0.02; // 每級送餐與收盤 +2%（滿級 +18%）
+    const tipBonus = Math.floor((lv - 1) / 3); // 每 3 級服務小費 +$1（滿級 +$3）
     return {
         lv,
         upgradeCost,
@@ -2009,12 +2042,14 @@ async function rsUpgradeStaffAbility(role, slot) {
     const idx = Math.max(0, Math.min(4, Math.floor(Number(slot || 1)) - 1));
     const unlockedCount = role === 'chef'
         ? Math.max(1, Math.min(5, Number(ctx.cafe.unlockedChefs || 1)))
-        : Math.max(1, Math.min(5, Number(ctx.cafe.unlockedWaiters || 1)));
+        : (role === 'pet'
+            ? Math.max(0, Math.min(5, Number(ctx.cafe.unlockedPets || 0)))
+            : Math.max(1, Math.min(5, Number(ctx.cafe.unlockedWaiters || 1))));
     if (idx + 1 > unlockedCount) {
         showFarmToast('🔒 尚未解鎖此員工', '請先解鎖該名員工後再進行能力升級！');
         return;
     }
-    const levelsKey = role === 'chef' ? 'chefLevels' : 'waiterLevels';
+    const levelsKey = role === 'chef' ? 'chefLevels' : (role === 'pet' ? 'petLevels' : 'waiterLevels');
     const curLevels = Array.isArray(ctx.cafe[levelsKey]) ? [...ctx.cafe[levelsKey]] : [1, 1, 1, 1, 1];
     while (curLevels.length < 5) curLevels.push(1);
     const curLv = Math.max(1, Math.min(10, Math.floor(Number(curLevels[idx] || 1))));
@@ -2031,7 +2066,7 @@ async function rsUpgradeStaffAbility(role, slot) {
     const nextLv = curLv + 1;
     curLevels[idx] = nextLv;
     const nextBonus = rsGetStaffAbilityBonus(role, nextLv);
-    const staffName = role === 'chef' ? `主廚 ${idx + 1} 號` : `接待 ${idx + 1} 號`;
+    const staffName = role === 'chef' ? `主廚 ${idx + 1} 號` : (role === 'pet' ? `招財貓 ${idx + 1} 號` : `接待 ${idx + 1} 號`);
     const cafe = { ...ctx.cafe, [levelsKey]: curLevels };
     if (ctx.mode === 'coop' && rsCachedCoopDoc) {
         rsCachedCoopDoc = { ...rsCachedCoopDoc, [levelsKey]: curLevels };
@@ -2139,7 +2174,9 @@ async function rsUnlockStaffSlot(role, slot) {
     if (!tier) return;
     const curCount = role === 'chef'
         ? Math.max(1, Math.min(5, Number(ctx.cafe.unlockedChefs || 1)))
-        : Math.max(1, Math.min(5, Number(ctx.cafe.unlockedWaiters || 1)));
+        : (role === 'pet'
+            ? Math.max(0, Math.min(5, Number(ctx.cafe.unlockedPets || 0)))
+            : Math.max(1, Math.min(5, Number(ctx.cafe.unlockedWaiters || 1))));
     if (curCount >= slot) return;
     if (ctx.stageInfo.lv < tier.unlockLv) {
         showFarmToast('🔒 等級尚未達標', `解鎖「${tier.name}」需要茶屋達到 Lv.${tier.unlockLv}！`);
@@ -2158,6 +2195,17 @@ async function rsUnlockStaffSlot(role, slot) {
             rsRestaurantSim.chefs[slot - 1].energy = 100;
             rsRestaurantSim.chefs[slot - 1].exhausted = false;
         }
+    } else if (role === 'pet') {
+        cafe.unlockedPets = slot;
+        if (typeof rsRestaurantSim !== 'undefined') {
+            rsRestaurantSim.unlockedPets = slot;
+            if (!Array.isArray(rsRestaurantSim.pets)) rsRestaurantSim.pets = [];
+            while (rsRestaurantSim.pets.length < 5) {
+                rsRestaurantSim.pets.push({ energy: 100, exhausted: false, statusBubble: '' });
+            }
+            rsRestaurantSim.pets[slot - 1].energy = 100;
+            rsRestaurantSim.pets[slot - 1].exhausted = false;
+        }
     } else {
         cafe.unlockedWaiters = slot;
         rsRestaurantSim.unlockedWaiters = slot;
@@ -2166,7 +2214,7 @@ async function rsUnlockStaffSlot(role, slot) {
             rsRestaurantSim.waiters[slot - 1].exhausted = false;
         }
     }
-    await rsPersistState(cafe, myCoins - tier.price);
+    await rsPersistState(cafe, myCoins - tier.price, null, false, true);
     showFarmToast(`🎉 已解鎖「${tier.name}」！`, `${tier.desc}，出餐與送餐效率大幅提升！`);
 });
 }
@@ -2176,9 +2224,10 @@ async function rsBuyStaffMeal(mealId = 'onigiri_bento') {
     const ctx = rsGetActiveContext();
     if (!ctx.canEdit) return;
     const meal = RS_STAFF_MEALS.find(m => m.id === mealId) || RS_STAFF_MEALS[0];
+    const mealPrice = typeof rsGetStaffMealPrice === 'function' ? rsGetStaffMealPrice(meal, ctx.stageInfo.lv) : meal.price;
     const myCoins = Math.max(0, Number(ctx.coins || 0));
-    if (myCoins < meal.price) {
-        showFarmToast('💵 茶屋資金不足', `購買「${meal.name}」需要 $${meal.price}！${rsGetInsufficientFundsHint()}`);
+    if (myCoins < mealPrice) {
+        showFarmToast('💵 茶屋資金不足', `購買「${meal.name}」需要 $${mealPrice}！${rsGetInsufficientFundsHint()}`);
         return;
     }
     const prevMeals = (ctx.cafe.staffMeals && typeof ctx.cafe.staffMeals === 'object') ? ctx.cafe.staffMeals : {};
@@ -2193,7 +2242,7 @@ async function rsBuyStaffMeal(mealId = 'onigiri_bento') {
             [meal.id]: nextQty
         }
     };
-    await rsPersistState(cafe, myCoins - meal.price, null, false, true);
+    await rsPersistState(cafe, myCoins - mealPrice, null, false, true);
     showFarmToast(
         `${meal.icon} 已購買「${meal.name}」+1（目前持有 ${nextQty} 份）`,
         '已存入員工餐庫存，需要補充體力時再點擊「🍽️ 使用」即可！'
@@ -2226,6 +2275,13 @@ async function rsUseStaffMeal(mealId = 'onigiri_bento') {
             w.energy = Math.min(100, Math.round(w.energy + meal.restoreAmount));
             w.exhausted = false;
             w.statusBubble = '😋 吃飽有精神！';
+        });
+    }
+    if (target === 'pet' && Array.isArray(rsRestaurantSim.pets)) {
+        rsRestaurantSim.pets.forEach(pt => {
+            pt.energy = Math.min(100, Math.round((pt.energy ?? 100) + meal.restoreAmount));
+            pt.exhausted = false;
+            pt.statusBubble = '😋 吃飽有活力！';
         });
     }
     rsRestaurantSim.chef.energy = rsRestaurantSim.chefs[0].energy;
@@ -3024,6 +3080,161 @@ window.openRsPlaceStoredEquipModal = openRsPlaceStoredEquipModal;
 window.rsUpgradeSelectedEquip = rsUpgradeSelectedEquip;
 window.rsSelectPlacedEquipByUid = rsSelectPlacedEquipByUid;
 window.rsUpgradeEquipByUid = rsUpgradeEquipByUid;
+
+window.rsBatchUpgradePanelOpen = false;
+function rsToggleBatchUpgradePanel() {
+    window.rsBatchUpgradePanelOpen = !window.rsBatchUpgradePanelOpen;
+    renderRestaurantStreetsMainStage();
+}
+window.rsToggleBatchUpgradePanel = rsToggleBatchUpgradePanel;
+
+async function rsBatchUpgradePlacedEquips(targetLevel) {
+    return rsRunWithActionLock('batch_equip_upgrade', async () => {
+        const ctx = rsGetActiveContext();
+        if (!ctx || !ctx.canEdit) return;
+        const targetLv = Math.max(2, Math.min(5, Math.floor(Number(targetLevel || 2))));
+        const cafe = { ...ctx.cafe, layoutItems: [...(ctx.cafe.layoutItems || [])] };
+        const upgradePlan = [];
+        let totalCost = 0;
+
+        for (let i = 0; i < cafe.layoutItems.length; i++) {
+            const it = cafe.layoutItems[i];
+            if (!it) continue;
+            const meta = RS_EQUIP_MAP[it.id];
+            if (!meta) continue;
+            let curLv = Math.max(1, Math.min(5, Math.floor(Number(it.level || 1))));
+            if (curLv >= targetLv) continue;
+            let itemCost = 0;
+            while (curLv < targetLv) {
+                const b = rsGetEquipLevelBonus(meta, curLv);
+                itemCost += Number(b.upgradeCost || 0);
+                curLv++;
+            }
+            upgradePlan.push({ idx: i, fromLv: Math.floor(Number(it.level || 1)), itemCost });
+            totalCost += itemCost;
+        }
+
+        if (upgradePlan.length === 0) {
+            showFarmToast('✨ 無可升級設備', `目前所有已擺放設備都已經達到 Lv.${targetLv} 或以上囉！`);
+            return;
+        }
+
+        const myCoins = Math.max(0, Number(ctx.coins || 0));
+        if (myCoins < totalCost) {
+            showFarmToast(
+                '💵 茶屋資金不足',
+                `一鍵將 ${upgradePlan.length} 件設備升至 Lv.${targetLv} 需要 $${totalCost.toLocaleString()}（目前持有 $${myCoins.toLocaleString()}）！${rsGetInsufficientFundsHint()}`
+            );
+            return;
+        }
+
+        let popAdd = 0;
+        upgradePlan.forEach(p => {
+            const orig = cafe.layoutItems[p.idx];
+            cafe.layoutItems[p.idx] = { ...orig, level: targetLv };
+            popAdd += Math.max(0, targetLv - p.fromLv) * 2;
+        });
+        cafe.popularity = Number(cafe.popularity || 0) + popAdd;
+        window.rsBatchUpgradePanelOpen = false;
+        await rsPersistState(cafe, myCoins - totalCost, null, false, true);
+        showFarmToast(
+            `⚡ 已一鍵升級 ${upgradePlan.length} 件設備至 Lv.${targetLv}！`,
+            `共花費 $${totalCost.toLocaleString()}，人氣 +${popAdd}（已同步雲端保存）`
+        );
+    });
+}
+window.rsBatchUpgradePlacedEquips = rsBatchUpgradePlacedEquips;
+
+window.rsBatchStaffUpgradePanelOpen = false;
+function rsToggleBatchStaffUpgradePanel() {
+    window.rsBatchStaffUpgradePanelOpen = !window.rsBatchStaffUpgradePanelOpen;
+    renderRestaurantStreetsMainStage();
+}
+window.rsToggleBatchStaffUpgradePanel = rsToggleBatchStaffUpgradePanel;
+
+async function rsBatchUpgradeStaffAbility(targetLevel) {
+    return rsRunWithActionLock('batch_staff_upgrade', async () => {
+        const ctx = rsGetActiveContext();
+        if (!ctx || !ctx.canEdit) return;
+        const targetLv = Math.max(2, Math.min(10, Math.floor(Number(targetLevel || 2))));
+        const curChefs = Math.max(1, Math.min(5, Number(ctx.cafe.unlockedChefs || 1)));
+        const curWaiters = Math.max(1, Math.min(5, Number(ctx.cafe.unlockedWaiters || 1)));
+        const curPets = Math.max(0, Math.min(5, Number(ctx.cafe.unlockedPets || 0)));
+
+        const nextChefLevels = Array.isArray(ctx.cafe.chefLevels) ? [...ctx.cafe.chefLevels] : [1, 1, 1, 1, 1];
+        const nextWaiterLevels = Array.isArray(ctx.cafe.waiterLevels) ? [...ctx.cafe.waiterLevels] : [1, 1, 1, 1, 1];
+        const nextPetLevels = Array.isArray(ctx.cafe.petLevels) ? [...ctx.cafe.petLevels] : [1, 1, 1, 1, 1];
+        while (nextChefLevels.length < 5) nextChefLevels.push(1);
+        while (nextWaiterLevels.length < 5) nextWaiterLevels.push(1);
+        while (nextPetLevels.length < 5) nextPetLevels.push(1);
+
+        let totalCost = 0;
+        let upgradeCount = 0;
+
+        const planRole = (role, count, arr) => {
+            for (let i = 0; i < count; i++) {
+                let curLv = Math.max(1, Math.min(10, Math.floor(Number(arr[i] || 1))));
+                if (curLv >= targetLv) continue;
+                upgradeCount++;
+                while (curLv < targetLv) {
+                    const b = rsGetStaffAbilityBonus(role, curLv);
+                    totalCost += Number(b.upgradeCost || 0);
+                    curLv++;
+                }
+                arr[i] = targetLv;
+            }
+        };
+
+        planRole('chef', curChefs, nextChefLevels);
+        planRole('waiter', curWaiters, nextWaiterLevels);
+        planRole('pet', curPets, nextPetLevels);
+
+        if (upgradeCount === 0) {
+            showFarmToast('✨ 無可升級員工', `目前所有已解鎖的主廚、接待與招財貓都已經達到 Lv.${targetLv} 或以上囉！`);
+            return;
+        }
+
+        const myCoins = Math.max(0, Number(ctx.coins || 0));
+        if (myCoins < totalCost) {
+            showFarmToast(
+                '💵 茶屋資金不足',
+                `一鍵將 ${upgradeCount} 位員工／招財貓升至 Lv.${targetLv} 需要 $${totalCost.toLocaleString()}（目前持有 $${myCoins.toLocaleString()}）！${rsGetInsufficientFundsHint()}`
+            );
+            return;
+        }
+
+        const cafe = {
+            ...ctx.cafe,
+            chefLevels: nextChefLevels,
+            waiterLevels: nextWaiterLevels,
+            petLevels: nextPetLevels
+        };
+        if (ctx.mode === 'coop' && rsCachedCoopDoc) {
+            rsCachedCoopDoc = {
+                ...rsCachedCoopDoc,
+                chefLevels: nextChefLevels,
+                waiterLevels: nextWaiterLevels,
+                petLevels: nextPetLevels
+            };
+        } else if (farmState && farmState.myFarm && farmState.myFarm.streetsCafe) {
+            farmState.myFarm.streetsCafe = {
+                ...farmState.myFarm.streetsCafe,
+                chefLevels: nextChefLevels,
+                waiterLevels: nextWaiterLevels,
+                petLevels: nextPetLevels
+            };
+        }
+        window.rsBatchStaffUpgradePanelOpen = false;
+        await rsPersistState(cafe, myCoins - totalCost, null, false, true);
+        showFarmToast(
+            `⚡ 已一鍵升級 ${upgradeCount} 位員工／招財貓至 Lv.${targetLv}！`,
+            `共花費 $${totalCost.toLocaleString()}（已同步雲端保存）`
+        );
+    });
+}
+window.rsBatchUpgradeStaffAbility = rsBatchUpgradeStaffAbility;
+
+
 window.rsExpandGridSize = rsExpandGridSize;
 window.rsSwitchAwningTheme = rsSwitchAwningTheme;
 window.rsCookDish = rsCookDish;
@@ -3255,12 +3466,19 @@ function rsToggleShopCatalog() {
 }
 
 function rsSetShopSubTab(tabId) {
-    const valid = (tabId === 'dining' || tabId === 'kitchen' || tabId === 'other') ? tabId : 'dining';
+    const allowed = ['kitchen', 'dining', 'other', 'warehouse', 'upgrade', 'expand'];
+    const valid = allowed.includes(tabId) ? tabId : 'kitchen';
     rsShopSubTab = valid;
     rsShopCatalogExpanded = false;
     renderRestaurantStreetsMainStage();
 }
 window.rsSetShopSubTab = rsSetShopSubTab;
+
+function rsSetStaffSubTab(tabId) {
+    window.rsStaffSubTab = tabId === 'staff' ? 'staff' : 'food';
+    renderRestaurantStreetsMainStage();
+}
+window.rsSetStaffSubTab = rsSetStaffSubTab;
 
 function rsTogglePlacedUpgradeList() {
     rsPlacedUpgradeExpanded = !rsPlacedUpgradeExpanded;

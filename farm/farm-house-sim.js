@@ -2180,6 +2180,101 @@ function rsStepRestaurantSimulation(dtSec, preCtx = null) {
         }
     }
 
+    // 🐾 招財貓收盤寵物 AI（優先於接待處理收盤，一次僅 1 位負責）
+    const activePetsCount = Math.max(0, Math.min(5, Number(ctx.cafe.unlockedPets || rsRestaurantSim.unlockedPets || 0)));
+    let hasReadyIdlePet = false;
+    if (activePetsCount > 0) {
+        if (!Array.isArray(rsRestaurantSim.pets)) rsRestaurantSim.pets = [];
+        for (let i = 0; i < activePetsCount; i++) {
+            if (!rsRestaurantSim.pets[i]) {
+                rsRestaurantSim.pets[i] = {
+                    slot: i + 1,
+                    gx: 1.5 + i * 1.1,
+                    gy: 5.5,
+                    energy: 100,
+                    exhausted: false,
+                    state: 'idle',
+                    activeSeatKey: '',
+                    workTimer: 0,
+                    statusBubble: ''
+                };
+            }
+            const pet = rsRestaurantSim.pets[i];
+            if (typeof pet.slot !== 'number') pet.slot = i + 1;
+            if (typeof pet.gx !== 'number') pet.gx = 1.5 + i * 1.1;
+            if (typeof pet.gy !== 'number') pet.gy = 5.5;
+            if (typeof pet.energy !== 'number') pet.energy = 100;
+            if (!pet.state) pet.state = 'idle';
+
+            if (pet.energy <= 0) {
+                pet.energy = 0;
+                pet.exhausted = true;
+                pet.statusBubble = '😿 沒HP了';
+                if (pet.activeSeatKey) {
+                    const reg = rsRestaurantSim.seatRegistry.get(pet.activeSeatKey);
+                    if (reg && reg.cleaningBy === `pet_${pet.slot}`) reg.cleaningBy = null;
+                    pet.activeSeatKey = '';
+                }
+                pet.state = 'idle';
+                continue;
+            }
+            pet.exhausted = false;
+
+            const petLv = (ctx.cafe.petLevels && ctx.cafe.petLevels[i]) || 1;
+            const petBonus = typeof rsGetStaffAbilityBonus === 'function' ? rsGetStaffAbilityBonus('pet', petLv) : null;
+            const petSpeedMult = petBonus ? petBonus.moveSpeedMult : (1 + (Math.max(1, Number(petLv)) - 1) * 0.02);
+            const petCleanDuration = Math.max(2.0, 4.0 / petSpeedMult);
+
+            if (pet.state === 'idle') {
+                const dirtyEntry = Array.from(rsRestaurantSim.seatRegistry.entries()).find(([, v]) => v.state === 'dirty' && !v.cleaningBy);
+                if (dirtyEntry) {
+                    dirtyEntry[1].cleaningBy = `pet_${pet.slot}`;
+                    pet.activeSeatKey = dirtyEntry[0];
+                    pet.state = 'going_to_clean';
+                    pet.statusBubble = '🐾 去收盤';
+                } else {
+                    hasReadyIdlePet = true;
+                    const homeGx = 1.5 + i * 1.1;
+                    const homeGy = 5.5;
+                    rsMoveTowards(pet, homeGx, homeGy, 1.5 * petSpeedMult, simDt);
+                    pet.statusBubble = pet.energy < 25 ? '😿 快沒力了' : '';
+                }
+            } else if (pet.state === 'going_to_clean') {
+                const seat = seatByKey.get(pet.activeSeatKey);
+                if (!seat || !rsRestaurantSim.seatRegistry.has(pet.activeSeatKey)) {
+                    pet.state = 'idle';
+                    pet.activeSeatKey = '';
+                    pet.statusBubble = '';
+                } else {
+                    const arrived = rsMoveTowards(pet, seat.serviceGx, seat.serviceGy, 2.2 * petSpeedMult, simDt);
+                    if (arrived) {
+                        pet.state = 'cleaning';
+                        pet.workTimer = petCleanDuration;
+                        pet.statusBubble = '🧹 收盤中';
+                    }
+                }
+            } else if (pet.state === 'cleaning') {
+                const seat = seatByKey.get(pet.activeSeatKey);
+                if (!seat || !rsRestaurantSim.seatRegistry.has(pet.activeSeatKey)) {
+                    pet.state = 'idle';
+                    pet.activeSeatKey = '';
+                    pet.statusBubble = '';
+                } else {
+                    pet.workTimer -= simDt;
+                    if (pet.workTimer <= 0) {
+                        rsAddPopup(seat.chairGx, seat.chairGy, '🐾 招財貓已清', '#5F8568');
+                        rsRestaurantSim.seatRegistry.delete(pet.activeSeatKey);
+                        rsRestaurantSim.cleanliness = Math.min(100, rsRestaurantSim.cleanliness + 5);
+                        pet.energy = Math.max(0, pet.energy - 6);
+                        pet.activeSeatKey = '';
+                        pet.state = 'idle';
+                        pet.statusBubble = '';
+                    }
+                }
+            }
+        }
+    }
+
     for (let i = 0; i < activeWaiterCount; i++) {
         const waiter = rsRestaurantSim.waiters[i];
         const assignedPass = waiter.assignedPassUid ? passSlots.find(p => p.uid === waiter.assignedPassUid) : null;
@@ -2240,7 +2335,7 @@ function rsStepRestaurantSimulation(dtSec, preCtx = null) {
                 waiter.state = 'taking_order';
                 waiter.statusBubble = '📝 前往點餐';
             } else {
-                const dirtyEntry = Array.from(rsRestaurantSim.seatRegistry.entries()).find(([, v]) => v.state === 'dirty' && !v.cleaningBy);
+                const dirtyEntry = (!hasReadyIdlePet) ? Array.from(rsRestaurantSim.seatRegistry.entries()).find(([, v]) => v.state === 'dirty' && !v.cleaningBy) : null;
                 if (dirtyEntry) {
                     dirtyEntry[1].cleaningBy = waiter.slot;
                     waiter.activeSeatKey = dirtyEntry[0];
@@ -2533,6 +2628,29 @@ function rsRenderDynamicActorsSvg(ctx, ox, oy, tw, th) {
         drawList.push({ kind: 1, depth: waiter.gx + waiter.gy, ref: waiter });
     }
 
+    const activePets = Math.max(0, Math.min(5, Number(ctx.cafe.unlockedPets || rsRestaurantSim.unlockedPets || 0)));
+    const petAvatarSrc = rsGetAssetSrc('maneki_neko_busser.webp');
+    if (activePets > 0) {
+        if (!Array.isArray(rsRestaurantSim.pets)) rsRestaurantSim.pets = [];
+        for (let i = 0; i < activePets; i++) {
+            if (!rsRestaurantSim.pets[i]) {
+                rsRestaurantSim.pets[i] = {
+                    slot: i + 1,
+                    gx: 1.5 + i * 1.1,
+                    gy: 5.5,
+                    energy: 100,
+                    exhausted: false,
+                    statusBubble: ''
+                };
+            }
+            const pet = rsRestaurantSim.pets[i];
+            if (typeof pet.gx !== 'number') pet.gx = 1.5 + i * 1.1;
+            if (typeof pet.gy !== 'number') pet.gy = 5.5;
+            if (typeof pet.slot !== 'number') pet.slot = i + 1;
+            drawList.push({ kind: 3, depth: pet.gx + pet.gy, ref: pet });
+        }
+    }
+
     const guestsArr = rsRestaurantSim.guests;
     for (let i = 0; i < guestsArr.length; i++) {
         const g = guestsArr[i];
@@ -2569,6 +2687,18 @@ function rsRenderDynamicActorsSvg(ctx, ox, oy, tw, th) {
                 waiter.carryingDishIcon,
                 -1,
                 waiter.energy
+            );
+        } else if (item.kind === 3) {
+            const pet = item.ref;
+            const pt = rsIsoPoint(pet.gx, pet.gy, ox, oy, tw, th);
+            actorsHtml += rsRenderStaffCharacterSvg(
+                pt.x, pt.y,
+                petAvatarSrc,
+                activePets > 1 ? `招財貓${pet.slot}` : '招財貓',
+                pet.statusBubble || '',
+                '',
+                -1,
+                typeof pet.energy === 'number' ? pet.energy : 100
             );
         } else {
             actorsHtml += rsRenderSeatedOrStandingGuestSvg(item.ref, ox, oy, tw, th);

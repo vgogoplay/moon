@@ -315,14 +315,22 @@ function rsGetEquipLevelBonus(meta, level) {
         };
     }
     if (meta.role === 'stove') {
-        const cookSec = Math.max(5, 11 - lv); // Lv.1=10s, Lv.2=9s, Lv.3=8s, Lv.4=7s, Lv.5=6s
+        let cookSec = Math.max(6, 10 - (lv - 1) * 0.75); // 預設/窯烤壁爐: Lv.1=10s → Lv.5=7s
+        if (meta.id === 'grill_station') {
+            cookSec = Math.max(7, 10 - (lv - 1) * 0.75); // 廚師桌: Lv.1=10s, Lv.2=9.25s, Lv.3=8.5s, Lv.4=7.75s, Lv.5=7s
+        } else if (meta.id === 'brick_pizza_oven') {
+            cookSec = Math.max(6, 9 - (lv - 1) * 0.75); // 窯烤壁爐: Lv.1=9s → Lv.5=6s
+        } else if (meta.id === 'royal_teppan_grill') {
+            cookSec = Math.max(5.5, 8.5 - (lv - 1) * 0.75); // 御膳鐵板料理台: Lv.1=8.5s → Lv.5=5.5s
+        }
+        const cookSecLabel = Number(cookSec.toFixed(2)).toString();
         return {
             lv,
             coinMult: 1,
-            cookSec,
+            cookSec: Number(cookSec.toFixed(2)),
             charmBonus: (lv - 1) * 5,
             upgradeCost,
-            label: `烹飪 ${cookSec}秒`
+            label: `烹飪 ${cookSecLabel}秒`
         };
     }
     const tipAdd = (lv - 1) * 2;
@@ -617,8 +625,16 @@ const RS_WAITER_UNLOCK_TIERS = [
     { slot: 5, name: '接待 5 號', unlockLv: 13, price: 2600, desc: '五接待零延遲外場' }
 ];
 
+const RS_PET_UNLOCK_TIERS = [
+    { slot: 1, name: '招財貓 1 號', unlockLv: 5, price: 1200, desc: '自動幫忙收盤清理（約 5 秒）' },
+    { slot: 2, name: '招財貓 2 號', unlockLv: 7, price: 2200, desc: '雙寵巡迴收盤加速' },
+    { slot: 3, name: '招財貓 3 號', unlockLv: 9, price: 3600, desc: '三寵全場極速收盤' },
+    { slot: 4, name: '招財貓 4 號', unlockLv: 11, price: 5400, desc: '四寵豪華清潔團隊' },
+    { slot: 5, name: '招財貓 5 號', unlockLv: 13, price: 7800, desc: '五寵零延遲收盤' }
+];
+
 function rsGetStaffUnlockTiers(role, isCoop = false) {
-    const base = role === 'chef' ? RS_CHEF_UNLOCK_TIERS : RS_WAITER_UNLOCK_TIERS;
+    const base = role === 'chef' ? RS_CHEF_UNLOCK_TIERS : (role === 'pet' ? RS_PET_UNLOCK_TIERS : RS_WAITER_UNLOCK_TIERS);
     if (!isCoop) return base;
     return base.map(t => t.slot === 2
         ? { ...t, unlockLv: 1, price: 0, desc: role === 'chef' ? '雙人店初始配置雙主廚' : '雙人店初始配置雙接待' }
@@ -661,8 +677,27 @@ const RS_STAFF_MEALS = [
         restoreAmount: 100,
         target: 'all',
         desc: '全員補滿'
+    },
+    {
+        id: 'pet_food',
+        icon: '🐟',
+        iconImage: 'premium_fish_pet_food_icon.webp',
+        sprite: 'premium_fish_pet_food.webp',
+        name: '寵物食品',
+        price: 25,
+        restoreAmount: 60,
+        target: 'pet',
+        desc: '寵物 +60% HP'
     }
 ];
+
+function rsGetStaffMealPrice(meal, teahouseLv = 1) {
+    if (!meal) return 0;
+    const lv = Math.max(1, Math.floor(Number(teahouseLv || 1)));
+    const base = Math.max(1, Math.floor(Number(meal.price || 0)));
+    // 隨著茶屋等級提高價格（每升 1 級 +8%）
+    return Math.max(base, Math.round(base * (1 + (lv - 1) * 0.08)));
+}
 
 const RS_EQUIP_MAP = Object.fromEntries(RS_EQUIPMENT_CATALOG.map(it => [it.id, it]));
 
