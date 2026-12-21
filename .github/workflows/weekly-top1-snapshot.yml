@@ -1,0 +1,26 @@
+name: Yuelao Weekly Top1 Snapshot (Taipei)
+
+on:
+  schedule:
+    # UTC 16:05 (星期日) = 台灣時間 (UTC+8) 星期一 00:05，每週更新一次第一名快照
+    - cron: '5 16 * * 0'
+  workflow_dispatch:
+
+jobs:
+  update-weekly-top1:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Update Weekly Top 1 Snapshot
+        env:
+          FIREBASE_ADMIN_EMAIL: ${{ secrets.FIREBASE_ADMIN_EMAIL }}
+          FIREBASE_ADMIN_PASSWORD: ${{ secrets.FIREBASE_ADMIN_PASSWORD }}
+        run: node scripts/weekly-top1-snapshot.js
