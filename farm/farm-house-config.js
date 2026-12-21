@@ -635,7 +635,7 @@ const RS_PET_UNLOCK_TIERS = [
 
 function rsGetStaffUnlockTiers(role, isCoop = false) {
     const base = role === 'chef' ? RS_CHEF_UNLOCK_TIERS : (role === 'pet' ? RS_PET_UNLOCK_TIERS : RS_WAITER_UNLOCK_TIERS);
-    if (!isCoop) return base;
+    if (!isCoop || role === 'pet') return base;
     return base.map(t => t.slot === 2
         ? { ...t, unlockLv: 1, price: 0, desc: role === 'chef' ? '雙人店初始配置雙主廚' : '雙人店初始配置雙接待' }
         : t);
