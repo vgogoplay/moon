@@ -268,6 +268,7 @@ function rsHydrateSimFromContext(ctx) {
     const minStaffForMode = ctx.mode === 'coop' ? 2 : 1;
     rsRestaurantSim.unlockedChefs = Math.max(minStaffForMode, Math.min(5, Math.floor(Number(ctx.cafe.unlockedChefs ?? minStaffForMode))));
     rsRestaurantSim.unlockedWaiters = Math.max(minStaffForMode, Math.min(5, Math.floor(Number(ctx.cafe.unlockedWaiters ?? minStaffForMode))));
+    rsRestaurantSim.unlockedPets = Math.max(0, Math.min(5, Math.floor(Number(ctx.cafe.unlockedPets ?? 0))));
     const stPreview = (ctx.cafe.simState && typeof ctx.cafe.simState === 'object') ? ctx.cafe.simState : null;
     const savedChefsArr = (stPreview && Array.isArray(stPreview.chefsEnergy)) ? stPreview.chefsEnergy : null;
     const savedWaitersArr = (stPreview && Array.isArray(stPreview.waitersEnergy)) ? stPreview.waitersEnergy : null;
@@ -1901,8 +1902,8 @@ function rsStepRestaurantSimulation(dtSec, preCtx = null) {
     }
 
     // 員工能量與疲勞停工邏輯（最多 3 廚師＋3 接待；主廚煮完放到 8×1 送餐區，接待前往送餐區取餐送給客人）
-    const activeChefCount = Math.max(1, Math.min(5, Number(ctx.cafe.unlockedChefs || rsRestaurantSim.unlockedChefs || 1)));
-    const activeWaiterCount = Math.max(1, Math.min(5, Number(ctx.cafe.unlockedWaiters || rsRestaurantSim.unlockedWaiters || 1)));
+    const activeChefCount = Math.max(1, Math.min(5, Number(ctx.cafe.unlockedChefs ?? 1)));
+    const activeWaiterCount = Math.max(1, Math.min(5, Number(ctx.cafe.unlockedWaiters ?? 1)));
     rsRestaurantSim.unlockedChefs = activeChefCount;
     rsRestaurantSim.unlockedWaiters = activeWaiterCount;
 
@@ -2181,7 +2182,8 @@ function rsStepRestaurantSimulation(dtSec, preCtx = null) {
     }
 
     // 🐾 招財貓收盤寵物 AI（優先於接待處理收盤，一次僅 1 位負責）
-    const activePetsCount = Math.max(0, Math.min(5, Number(ctx.cafe.unlockedPets || rsRestaurantSim.unlockedPets || 0)));
+    const activePetsCount = Math.max(0, Math.min(5, Number(ctx.cafe.unlockedPets ?? 0)));
+    rsRestaurantSim.unlockedPets = activePetsCount;
     let hasReadyIdlePet = false;
     if (activePetsCount > 0) {
         if (!Array.isArray(rsRestaurantSim.pets)) rsRestaurantSim.pets = [];
@@ -2628,7 +2630,7 @@ function rsRenderDynamicActorsSvg(ctx, ox, oy, tw, th) {
         drawList.push({ kind: 1, depth: waiter.gx + waiter.gy, ref: waiter });
     }
 
-    const activePets = Math.max(0, Math.min(5, Number(ctx.cafe.unlockedPets || rsRestaurantSim.unlockedPets || 0)));
+    const activePets = Math.max(0, Math.min(5, Number(ctx.cafe.unlockedPets ?? 0)));
     const petAvatarSrc = rsGetAssetSrc('maneki_neko_busser.webp');
     if (activePets > 0) {
         if (!Array.isArray(rsRestaurantSim.pets)) rsRestaurantSim.pets = [];
