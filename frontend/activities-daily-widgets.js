@@ -152,23 +152,70 @@ function syncEnterMyGardenButtonState() {
 }
 window.syncEnterMyGardenButtonState = syncEnterMyGardenButtonState;
 
-// 跳轉至御花園：訪客若點擊「進入我的御花園」（未帶參觀對象 ID）則禁止進入並引導去註冊建檔；點擊排行榜「參觀 →」則允許純訪客觀賞
-function openShrineGardenPortal(targetVisitOwnerId = '', targetVisitOwnerName = '') {
+// 每週一更新的第一名固定快照（節點：yuelao_weekly_top1_snapshot）
+const WEEKLY_TOP1_CLOUD_NODE = 'yuelao_weekly_top1_snapshot';
+const WEEKLY_TOP1_CACHE_KEY = 'yuelao_weekly_top1_cache_v1';
+
+async function fetchWeeklyTop1Snapshot() {
+    try {
+        const rawCache = localStorage.getItem(WEEKLY_TOP1_CACHE_KEY);
+        if (rawCache) {
+            const parsed = JSON.parse(rawCache);
+            if (parsed && parsed.ownerId && parsed.cachedAt && (Date.now() - parsed.cachedAt < 24 * 60 * 60 * 1000)) {
+                return parsed;
+            }
+        }
+    } catch (e) {}
+
+    let snap = null;
+    try {
+        if (typeof CloudSync !== 'undefined' && typeof CloudSync.getNodeOnce === 'function') {
+            snap = await CloudSync.getNodeOnce(WEEKLY_TOP1_CLOUD_NODE);
+        } else if (typeof firebase !== 'undefined' && firebase.database) {
+            const refSnap = await firebase.database().ref(WEEKLY_TOP1_CLOUD_NODE).once('value');
+            snap = refSnap ? refSnap.val() : null;
+        }
+    } catch (e) {}
+
+    if (snap && snap.ownerId) {
+        const normalized = {
+            ownerId: String(snap.ownerId).trim(),
+            ownerName: String(snap.ownerName || '御花園第一名').trim(),
+            weekKey: String(snap.weekKey || ''),
+            updatedAt: Number(snap.updatedAt || Date.now()),
+            cachedAt: Date.now()
+        };
+        try {
+            localStorage.setItem(WEEKLY_TOP1_CACHE_KEY, JSON.stringify(normalized));
+        } catch (e) {}
+        return normalized;
+    }
+    return null;
+}
+
+// 跳轉至御花園：訪客若未帶參觀對象 ID，自動讀取每週一快照並以純訪客模式前往第一名的家
+async function openShrineGardenPortal(targetVisitOwnerId = '', targetVisitOwnerName = '') {
     const myPid = (typeof appState !== 'undefined' && appState && appState.playerId) ? String(appState.playerId).trim() : '';
-    const vId = String(targetVisitOwnerId || '').trim();
-    const vName = String(targetVisitOwnerName || '').trim();
+    let vId = String(targetVisitOwnerId || '').trim();
+    let vName = String(targetVisitOwnerName || '').trim();
 
     if (!myPid && !vId) {
-        if (typeof switchTab === 'function') {
-            switchTab('profile');
+        const top1 = await fetchWeeklyTop1Snapshot();
+        if (top1 && top1.ownerId) {
+            vId = top1.ownerId;
+            vName = top1.ownerName;
+        } else {
+            if (typeof switchTab === 'function') {
+                switchTab('profile');
+            }
+            if (typeof showMiniNotice === 'function') {
+                showMiniNotice(
+                    '🌱 請先完成註冊建檔',
+                    '訪客尚未擁有自己的御花園喔！\n請先填寫個人基本資料並按下「保存」產生專屬通行碼後，即可開啟並進入你的御花園 🌸'
+                );
+            }
+            return;
         }
-        if (typeof showMiniNotice === 'function') {
-            showMiniNotice(
-                '🌱 請先完成註冊建檔',
-                '訪客尚未擁有自己的御花園喔！\n請先填寫個人基本資料並按下「保存」產生專屬通行碼後，即可開啟並進入你的御花園 🌸'
-            );
-        }
-        return;
     }
 
     const handoffPayload = {
@@ -196,17 +243,29 @@ function openShrineGardenPortal(targetVisitOwnerId = '', targetVisitOwnerName = 
 }
 window.openShrineGardenPortal = openShrineGardenPortal;
 
-// 跳轉至結緣茶屋：帶入目前玩家身分並進入 farm/restaurant.html
-function openTeahousePortal() {
+// 跳轉至結緣茶屋：正式玩家進入自己的茶屋；訪客自動讀取每週一快照並以純訪客模式前往第一名的茶屋
+async function openTeahousePortal() {
     const myPid = (typeof appState !== 'undefined' && appState && appState.playerId) ? String(appState.playerId).trim() : '';
     const myNick = (typeof appState !== 'undefined' && appState && appState.profile && appState.profile.nickname)
         ? String(appState.profile.nickname).trim()
         : '';
 
+    let vId = '';
+    let vName = '';
+    if (!myPid) {
+        const top1 = await fetchWeeklyTop1Snapshot();
+        if (top1 && top1.ownerId) {
+            vId = top1.ownerId;
+            vName = top1.ownerName;
+        }
+    }
+
     const handoffPayload = {
         yuelao_farm_handoff_pid: myPid,
         yuelao_farm_handoff_nick: myNick,
         yuelao_farm_guest: myPid ? '' : '1',
+        yuelao_farm_visit_id: vId,
+        yuelao_farm_visit_name: vName,
         ts: Date.now()
     };
 
