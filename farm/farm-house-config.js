@@ -205,14 +205,14 @@ function rsGetStageInfoByExp(expVal) {
 }
 
 const RS_DISH_RECIPES = [
-    { id: 'roll_cake', unlockLv: 1, icon: '🍰', sprite: `${rsGetAssetSrc('roll_cake.png')}`, name: '莓果生乳捲', baseCoins: 12, unitCost: 8, expPerCook: 4, energyCost: 6, cookSec: 10.0, desc: '鮮奶油生乳捲' },
-    { id: 'wagyu_steak', unlockLv: 3, icon: '🥩', sprite: `${rsGetAssetSrc('wagyu_steak.png')}`, name: '戰斧牛排餐', baseCoins: 18, unitCost: 12, expPerCook: 3, energyCost: 8, cookSec: 10.0, desc: '炭烤厚切牛排' },
-    { id: 'truffle_pasta', unlockLv: 5, icon: '🍝', sprite: `${rsGetAssetSrc('truffle_pasta.png')}`, name: '黑松露義麵', baseCoins: 24, unitCost: 16, expPerCook: 4, energyCost: 8, cookSec: 10.0, desc: '松露白醬義麵' },
-    { id: 'rose_latte', unlockLv: 8, icon: '🍕', sprite: `${rsGetAssetSrc('rose_latte_pizza.png')}`, name: '窯烤披薩', baseCoins: 30, unitCost: 20, expPerCook: 5, energyCost: 10, cookSec: 10.0, desc: '現烤瑪格麗特' },
-    { id: 'matcha_parfait', unlockLv: 10, icon: '🍨', sprite: `${rsGetAssetSrc('matcha_parfait.png')}`, name: '宇治抹茶聖代', baseCoins: 38, unitCost: 26, expPerCook: 6, energyCost: 10, cookSec: 10.0, desc: '白玉紅豆抹茶芭菲' },
-    { id: 'sukiyaki_pot', unlockLv: 12, icon: '🍲', sprite: `${rsGetAssetSrc('sukiyaki_pot.png')}`, name: '和牛壽喜燒鍋', baseCoins: 48, unitCost: 34, expPerCook: 7, energyCost: 11, cookSec: 10.0, desc: '特選霜降和牛壽喜燒' },
-    { id: 'salmon_don', unlockLv: 14, icon: '🍣', sprite: `${rsGetAssetSrc('salmon_don.png')}`, name: '炙燒鮭魚親子丼', baseCoins: 58, unitCost: 42, expPerCook: 8, energyCost: 11, cookSec: 10.0, desc: '焦香鮭魚與晶瑩鮭魚卵' },
-    { id: 'sakura_wagashi_set', unlockLv: 15, icon: '🍡', sprite: `${rsGetAssetSrc('sakura_wagashi_set.png')}`, name: '御膳櫻花和菓子拼盤', baseCoins: 70, unitCost: 52, expPerCook: 10, energyCost: 12, cookSec: 10.0, desc: '金箔櫻花練切茶點組' }
+    { id: 'roll_cake', unlockLv: 1, icon: '🍰', sprite: `${rsGetAssetSrc('roll_cake.png')}`, name: '莓果生乳捲', baseCoins: 12, unitCost: 9, expPerCook: 4, energyCost: 6, cookSec: 10.0, desc: '鮮奶油生乳捲' },
+    { id: 'wagyu_steak', unlockLv: 3, icon: '🥩', sprite: `${rsGetAssetSrc('wagyu_steak.png')}`, name: '戰斧牛排餐', baseCoins: 18, unitCost: 14, expPerCook: 3, energyCost: 8, cookSec: 10.0, desc: '炭烤厚切牛排' },
+    { id: 'truffle_pasta', unlockLv: 5, icon: '🍝', sprite: `${rsGetAssetSrc('truffle_pasta.png')}`, name: '黑松露義麵', baseCoins: 24, unitCost: 19, expPerCook: 4, energyCost: 8, cookSec: 10.0, desc: '松露白醬義麵' },
+    { id: 'rose_latte', unlockLv: 8, icon: '🍕', sprite: `${rsGetAssetSrc('rose_latte_pizza.png')}`, name: '窯烤披薩', baseCoins: 30, unitCost: 24, expPerCook: 5, energyCost: 10, cookSec: 10.0, desc: '現烤瑪格麗特' },
+    { id: 'matcha_parfait', unlockLv: 10, icon: '🍨', sprite: `${rsGetAssetSrc('matcha_parfait.png')}`, name: '宇治抹茶聖代', baseCoins: 38, unitCost: 31, expPerCook: 6, energyCost: 10, cookSec: 10.0, desc: '白玉紅豆抹茶芭菲' },
+    { id: 'sukiyaki_pot', unlockLv: 12, icon: '🍲', sprite: `${rsGetAssetSrc('sukiyaki_pot.png')}`, name: '和牛壽喜燒鍋', baseCoins: 48, unitCost: 40, expPerCook: 7, energyCost: 11, cookSec: 10.0, desc: '特選霜降和牛壽喜燒' },
+    { id: 'salmon_don', unlockLv: 14, icon: '🍣', sprite: `${rsGetAssetSrc('salmon_don.png')}`, name: '炙燒鮭魚親子丼', baseCoins: 58, unitCost: 49, expPerCook: 8, energyCost: 11, cookSec: 10.0, desc: '焦香鮭魚與晶瑩鮭魚卵' },
+    { id: 'sakura_wagashi_set', unlockLv: 15, icon: '🍡', sprite: `${rsGetAssetSrc('sakura_wagashi_set.png')}`, name: '御膳櫻花和菓子拼盤', baseCoins: 70, unitCost: 60, expPerCook: 10, energyCost: 12, cookSec: 10.0, desc: '金箔櫻花練切茶點組' }
 ];
 
 // 空間分區規則（寬 N × 深 N，起始 9×9，最高 20×20）：
