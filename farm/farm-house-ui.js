@@ -899,7 +899,7 @@ function renderRestaurantStreetsMainStage() {
                                                         <span class="px-1 rounded ${tagCls}">${zoneTag}</span>
                                                         ${locked ? `<span class="text-[#D94E4F]">Lv.${eq.unlockLv}</span>` : `<span class="text-[#8C5A3C]">$${eq.price}</span>`}
                                                     </div>
-                                                    <div class="text-[9.5px] text-[#7A6563] truncate mt-0.5">${escapeHtml(eq.desc)}</div>
+                                                    <div class="text-[9.5px] text-[#7A6563] truncate mt-0.5">${escapeHtml(eq.desc)}${(() => { const g = (typeof rsGetEquipRequiredSpacing === 'function') ? rsGetEquipRequiredSpacing(eq) : 0; return g > 0 ? `，需空 ${g} 格` : ''; })()}</div>
                                                 </div>
                                             </div>
                                         </button>
