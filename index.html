@@ -329,14 +329,10 @@
                 </div>
             </div>
 
-            <!-- 卡片 3（晴空藍）：🌸 每日緣分小互動（🌱 御花園 / 💘 每日題目 / 🎋 每日詩籤） -->
+            <!-- 卡片 3（晴空藍）：🌸 每日緣分小互動（💘 每日題目 / 🎋 每日詩籤） -->
             <div id="homeDailyInteractiveGrid" class="glass-card journal-card-sky rounded-[18px] p-3 sm:p-4 flex flex-col justify-between space-y-2 relative overflow-hidden">
                 <div class="flex items-center justify-between gap-2 border-b-[1.5px] border-[#5A2434]/20 pb-2.5">
                     <div class="inline-flex items-center gap-1.5 shrink-0 flex-wrap" role="group" aria-label="切換每日互動功能">
-                        <button type="button" id="dailySwitchBtn_garden" onclick="switchHomeDailyInteractiveMode('garden')"
-                            class="text-xs px-3 py-1 rounded-full bg-white text-[#5A2434] border-[1.5px] border-[#5A2434] font-bold hover:bg-[#FFF2F6] transition cursor-pointer whitespace-nowrap">
-                            🌱 御花園
-                        </button>
                         <button type="button" id="dailySwitchBtn_poll" onclick="switchHomeDailyInteractiveMode('poll')"
                             class="text-xs px-3 py-1 rounded-full bg-[#C84B6E] text-white border-[1.5px] border-[#5A2434] font-bold transition cursor-pointer whitespace-nowrap">
                             💘 每日題目
@@ -347,37 +343,9 @@
                         </button>
                     </div>
                     <div class="ml-auto flex items-center justify-end gap-1.5 text-right shrink-0">
-                        <span id="dailyGardenRankBadge" class="hidden text-[11px] text-[#C84B6E] font-black whitespace-nowrap"></span>
                         <span id="dailyPollBadge" class="text-[11px] text-[#C84B6E] font-black whitespace-nowrap"></span>
                         <span id="dailyFortuneDateBadge" class="hidden text-[11px] text-[#854B5D] font-bold whitespace-nowrap"></span>
                     </div>
-                </div>
-
-                <!-- 切換分頁：🌱 御花園排行榜（等級榜 ＆ 雙人榜） -->
-                <div id="dailyShrineGardenPanel" class="hidden flex-1 flex flex-col justify-between space-y-2.5 pt-1">
-                    <div class="flex flex-wrap items-center justify-between gap-1.5">
-                        <div class="inline-flex items-center gap-1 bg-white p-1 rounded-full border-[1.5px] border-[#5A2434]" role="group" aria-label="切換御花園榜單">
-                            <button type="button" id="shrineRankTabBtn_level" onclick="switchShrineGardenLeaderboardMode('level')"
-                                class="text-[11px] px-3 py-0.5 rounded-full bg-[#C84B6E] text-white font-bold transition cursor-pointer">
-                                🌱 等級榜
-                            </button>
-                            <button type="button" id="shrineRankTabBtn_coop" onclick="switchShrineGardenLeaderboardMode('coop')"
-                                class="text-[11px] px-3 py-0.5 rounded-full bg-transparent text-[#5A2434] font-bold hover:bg-[#FFF2F6] transition cursor-pointer">
-                                💞 雙人榜
-                            </button>
-                        </div>
-                        <span id="shrineRankUpdateLabel" class="text-[10px] font-bold text-[#854B5D]">🕒 每日 21:00 更新</span>
-                    </div>
-                    <div id="dailyShrineGardenRankBody" class="space-y-2">
-                        <div class="p-3 rounded-2xl bg-white border-[1.5px] border-[#5A2434] text-center text-xs text-[#854B5D] font-bold">
-                            ⏳ 讀取御花園排行榜中...
-                        </div>
-                    </div>
-                    <button type="button" id="enterMyShrineGardenBtn" onclick="openShrineGardenPortal()"
-                        class="w-full py-2.5 px-4 rounded-full btn-sakura text-xs font-black flex items-center justify-center gap-1.5">
-                        <span>🌱 進入我的御花園</span>
-                        <span>→</span>
-                    </button>
                 </div>
 
                 <!-- 預設分頁：💘 每日戀愛2選1（題目） -->
