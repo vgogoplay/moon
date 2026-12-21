@@ -879,12 +879,15 @@ function renderRestaurantStreetsMainStage() {
                                 ${visibleCatalog.map(eq => {
                                     const locked = stg.lv < eq.unlockLv;
                                     const isWaiting = eq.role === 'waiting';
-                                    const zoneTag = isWaiting ? '候位' : (eq.zone === 'kitchen' ? '內場' : (eq.zone === 'pass' ? '送餐' : '外場'));
+                                    const isDecor = eq.role === 'decor';
+                                    const zoneTag = isWaiting ? '候位' : (isDecor ? '裝飾' : (eq.zone === 'kitchen' ? '內場' : (eq.zone === 'pass' ? '送餐' : '外場')));
                                     const tagCls = isWaiting
                                         ? 'bg-[#FCE7F3] text-[#9D174D]'
-                                        : (eq.zone === 'kitchen'
-                                            ? 'bg-[#FEF3C7] text-[#92400E]'
-                                            : (eq.zone === 'pass' ? 'bg-[#DBEAFE] text-[#1D4ED8]' : 'bg-[#ECFDF5] text-[#365314]'));
+                                        : (isDecor
+                                            ? 'bg-[#EDE9FE] text-[#6D28D9]'
+                                            : (eq.zone === 'kitchen'
+                                                ? 'bg-[#FEF3C7] text-[#92400E]'
+                                                : (eq.zone === 'pass' ? 'bg-[#DBEAFE] text-[#1D4ED8]' : 'bg-[#ECFDF5] text-[#365314]')));
                                     return `
                                         <button type="button" onclick="rsSelectPlaceEquip('${eq.id}')"
                                             class="shrine-recipe-plaque p-2 text-left active:scale-98 ${locked ? 'opacity-60 bg-[#F8EFEA]' : ''}">

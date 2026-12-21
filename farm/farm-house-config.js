@@ -240,7 +240,7 @@ function rsIsBlockedRow(gy) {
 }
 
 function rsEquipNeedsSpacing(meta) {
-    return Boolean(meta && (meta.role === 'table' || meta.role === 'waiting' || meta.role === 'counter' || meta.role === 'stove'));
+    return Boolean(meta && (meta.role === 'table' || meta.role === 'waiting' || meta.role === 'decor' || meta.role === 'counter' || meta.role === 'stove'));
 }
 
 // 依據解鎖等級計算桌子／候位區／爐台之間須保留的空格數：
@@ -256,13 +256,13 @@ function rsGetEquipRequiredSpacing(meta) {
 }
 
 function rsGetSpacingConflictGroup(role) {
-    if (role === 'table' || role === 'waiting') return 'dining_furniture';
+    if (role === 'table' || role === 'waiting' || role === 'decor') return 'dining_furniture';
     return role;
 }
 
 function rsHasAdjacentTableConflict(items, targetGx, targetGy, excludeUid = '', targetMeta = null, isCoopSplit = false) {
     const targetRole = targetMeta && targetMeta.role ? targetMeta.role : 'table';
-    if (targetRole !== 'table' && targetRole !== 'waiting' && targetRole !== 'counter' && targetRole !== 'stove') return false;
+    if (targetRole !== 'table' && targetRole !== 'waiting' && targetRole !== 'decor' && targetRole !== 'counter' && targetRole !== 'stove') return false;
     const targetGroup = rsGetSpacingConflictGroup(targetRole);
     const selfReqGap = rsGetEquipRequiredSpacing(targetMeta) || 1;
     const targetSide = rsGetCoopSideForGx(targetGx);
@@ -695,8 +695,8 @@ function rsGetStaffMealPrice(meal, teahouseLv = 1) {
     if (!meal) return 0;
     const lv = Math.max(1, Math.floor(Number(teahouseLv || 1)));
     const base = Math.max(1, Math.floor(Number(meal.price || 0)));
-    // 隨著茶屋等級提高價格（每升 1 級 +8%）
-    return Math.max(base, Math.round(base * (1 + (lv - 1) * 0.08)));
+    // 隨著茶屋等級提高價格（每升 1 級 +15%）
+    return Math.max(base, Math.round(base * (1 + (lv - 1) * 0.15)));
 }
 
 const RS_EQUIP_MAP = Object.fromEntries(RS_EQUIPMENT_CATALOG.map(it => [it.id, it]));
