@@ -667,9 +667,9 @@ const RS_STAFF_MEALS = [
         sprite: 'premium_fish_pet_food.webp',
         name: '寵物食品',
         price: 30,
-        restoreAmount: 60,
+        restoreAmount: 50,
         target: 'pet',
-        desc: '寵物 +60% HP'
+        desc: '寵物 +50% HP'
     }
 ];
 

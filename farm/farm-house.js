@@ -2235,10 +2235,10 @@ async function rsBuyStaffMeal(mealId = 'onigiri_bento') {
     const cafe = {
         ...ctx.cafe,
         staffMeals: {
-            chef_energy_meal: Math.max(0, Math.floor(Number(prevMeals.chef_energy_meal || 0))),
-            waiter_tea_snack: Math.max(0, Math.floor(Number(prevMeals.waiter_tea_snack || 0))),
+            ...prevMeals,
             onigiri_bento: Math.max(0, Math.floor(Number(prevMeals.onigiri_bento || 0))),
             deluxe_feast: Math.max(0, Math.floor(Number(prevMeals.deluxe_feast || 0))),
+            pet_food: Math.max(0, Math.floor(Number(prevMeals.pet_food || 0))),
             [meal.id]: nextQty
         }
     };
@@ -2290,14 +2290,14 @@ async function rsUseStaffMeal(mealId = 'onigiri_bento') {
     rsRestaurantSim.waiter.exhausted = rsRestaurantSim.waiters[0].energy <= 0;
 
     const nextQty = curQty - 1;
-    const targetLabel = target === 'chef' ? '內場廚師' : (target === 'waiter' ? '外場接待' : '全體員工');
+    const targetLabel = target === 'pet' ? '招財貓寵物' : (target === 'chef' ? '內場廚師' : (target === 'waiter' ? '外場接待' : '全體員工'));
     const cafe = {
         ...ctx.cafe,
         staffMeals: {
-            chef_energy_meal: Math.max(0, Math.floor(Number(prevMeals.chef_energy_meal || 0))),
-            waiter_tea_snack: Math.max(0, Math.floor(Number(prevMeals.waiter_tea_snack || 0))),
+            ...prevMeals,
             onigiri_bento: Math.max(0, Math.floor(Number(prevMeals.onigiri_bento || 0))),
             deluxe_feast: Math.max(0, Math.floor(Number(prevMeals.deluxe_feast || 0))),
+            pet_food: Math.max(0, Math.floor(Number(prevMeals.pet_food || 0))),
             [meal.id]: nextQty
         },
         stamina: Math.round(rsRestaurantSim.waiter.energy),
