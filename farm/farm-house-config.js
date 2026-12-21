@@ -643,28 +643,10 @@ function rsGetStaffUnlockTiers(role, isCoop = false) {
 
 const RS_STAFF_MEALS = [
     {
-        id: 'chef_energy_meal',
-        icon: '🍛',
-        name: '元氣咖哩',
-        price: 30,
-        restoreAmount: 50,
-        target: 'chef',
-        desc: '廚師 +50%'
-    },
-    {
-        id: 'waiter_tea_snack',
-        icon: '🍡',
-        name: '花見糰子',
-        price: 30,
-        restoreAmount: 50,
-        target: 'waiter',
-        desc: '接待 +50%'
-    },
-    {
         id: 'onigiri_bento',
         icon: '🍙',
         name: '飯糰便當',
-        price: 45,
+        price: 30,
         restoreAmount: 50,
         target: 'all',
         desc: '全員 +50%'
@@ -673,7 +655,7 @@ const RS_STAFF_MEALS = [
         id: 'deluxe_feast',
         icon: '🍱',
         name: '御膳大餐',
-        price: 78,
+        price: 50,
         restoreAmount: 100,
         target: 'all',
         desc: '全員補滿'
@@ -684,19 +666,28 @@ const RS_STAFF_MEALS = [
         iconImage: 'premium_fish_pet_food_icon.webp',
         sprite: 'premium_fish_pet_food.webp',
         name: '寵物食品',
-        price: 25,
+        price: 30,
         restoreAmount: 60,
         target: 'pet',
         desc: '寵物 +60% HP'
     }
 ];
 
+const RS_STAFF_MEAL_LV10_PRICES = {
+    onigiri_bento: 107,
+    deluxe_feast: 167,
+    pet_food: 107
+};
+
 function rsGetStaffMealPrice(meal, teahouseLv = 1) {
     if (!meal) return 0;
     const lv = Math.max(1, Math.floor(Number(teahouseLv || 1)));
     const base = Math.max(1, Math.floor(Number(meal.price || 0)));
-    // 隨著茶屋等級提高價格（每升 1 級 +15%）
-    return Math.max(base, Math.round(base * (1 + (lv - 1) * 0.15)));
+    // Lv.5 以前（含 Lv.4）維持原價；Lv.5~9 每升 1 級 +15%；Lv.10 依指定起始價，之後每升 1 級再 +20%
+    if (lv < 5) return base;
+    if (lv < 10) return Math.max(base, Math.round(base * (1 + (lv - 4) * 0.15)));
+    const lv10Price = RS_STAFF_MEAL_LV10_PRICES[meal.id] || Math.max(100, base, Math.round(base * (1 + 5 * 0.15 + 0.20)));
+    return Math.round(lv10Price * (1 + (lv - 10) * 0.20));
 }
 
 const RS_EQUIP_MAP = Object.fromEntries(RS_EQUIPMENT_CATALOG.map(it => [it.id, it]));
