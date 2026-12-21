@@ -588,8 +588,6 @@ function rsNormalizeCafeDoc(rawS, allowLocalSnap = false, scopeId = '') {
         staffMeals: (() => {
             const rm = (s.staffMeals && typeof s.staffMeals === 'object') ? s.staffMeals : {};
             return {
-                chef_energy_meal: Math.max(0, Math.floor(Number(rm.chef_energy_meal || 0))),
-                waiter_tea_snack: Math.max(0, Math.floor(Number(rm.waiter_tea_snack || 0))),
                 onigiri_bento: Math.max(0, Math.floor(Number(rm.onigiri_bento || 0))),
                 deluxe_feast: Math.max(0, Math.floor(Number(rm.deluxe_feast || 0))),
                 pet_food: Math.max(0, Math.floor(Number(rm.pet_food || 0)))
