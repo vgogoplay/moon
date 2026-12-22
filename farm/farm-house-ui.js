@@ -744,7 +744,7 @@ function renderRestaurantStreetsMainStage() {
                                     const isPinnedSoloSelf = Boolean(item.isTopThree && item.pinnedCategory === 'solo');
                                     const catRankSelf = Number(item.categoryRank || 0);
                                     const myRankText = isPinnedSoloSelf
-                                        ? (catRankSelf === 1 ? '👑 單人第1名・本人' : '🥈 單人第2名・本人')
+                                        ? (catRankSelf === 1 ? '👑 單人第1名・本人' : (catRankSelf === 2 ? '🥈 單人第2名・本人' : (catRankSelf === 3 ? '🥉 單人第3名・本人' : `🏅 單人第${catRankSelf}名・本人`)))
                                         : (rNumSelf != null ? `本人・#${rNumSelf}` : '本人');
                                     const myBadgeCls = isPinnedSoloSelf
                                         ? (catRankSelf === 1
@@ -772,8 +772,8 @@ function renderRestaurantStreetsMainStage() {
                                 const catRank = Number(item.categoryRank || 0);
                                 const rankLabel = isTopThree
                                     ? (pinnedCat === 'coop'
-                                        ? '💞 雙人第1名'
-                                        : (catRank === 1 ? '👑 單人第1名' : '🥈 單人第2名'))
+                                        ? (catRank === 1 ? '💞 雙人第1名' : `💞 雙人第${catRank || 2}名`)
+                                        : (catRank === 1 ? '👑 單人第1名' : (catRank === 2 ? '🥈 單人第2名' : (catRank === 3 ? '🥉 單人第3名' : `🏅 單人第${catRank}名`))))
                                     : (rankNum == null ? '統計中' : `#${rankNum}`);
                                 const badgeCls = isTopThree
                                     ? (pinnedCat === 'coop'
