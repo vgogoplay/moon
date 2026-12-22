@@ -108,12 +108,12 @@
             <div id="adminTeahouseRankPagination" class="flex flex-wrap items-center justify-between gap-2 text-xs text-gray-600"></div>
         </div>
 
-        <!-- ==================== 2. 🍵 玩家茶屋數值查詢與微調（僅調整金幣與經驗） ==================== -->
+        <!-- ==================== 2. 🍵 玩家茶屋數值查詢與微調（金幣、經驗與人氣值） ==================== -->
         <div id="adminTeahouseTuneAnchor" class="card-jp rounded-2xl p-5 md:p-6 border-2 border-emerald-200 bg-gradient-to-r from-white via-[#f0fdf4]/70 to-amber-50/40 space-y-4">
             <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                 <div>
                     <h2 class="text-base md:text-lg font-bold font-serif-jp text-[#8f4452]">🍵 玩家茶屋數值查詢與微調</h2>
-                    <p class="text-xs text-gray-500 mt-0.5">輸入玩家 ID、5 碼通行碼或暱稱查詢茶屋資料（亦支援輸入 <code>coop__房間ID</code> 查詢雙人合夥店），可微調<strong>茶屋金幣</strong>與<strong>累積經驗值</strong></p>
+                    <p class="text-xs text-gray-500 mt-0.5">輸入玩家 ID、5 碼通行碼或暱稱查詢茶屋資料（亦支援輸入 <code>coop__房間ID</code> 查詢雙人合夥店），可微調<strong>茶屋金幣</strong>、<strong>累積經驗值</strong>與<strong>人氣值</strong></p>
                 </div>
                 <span id="adminTeahouseTuneStatusBadge" class="text-xs px-2.5 py-1 rounded-full bg-emerald-100 text-emerald-900 font-bold self-start sm:self-auto">
                     尚未查詢茶屋
@@ -140,8 +140,8 @@
                     </span>
                 </div>
 
-                <!-- 僅調整金幣與經驗 -->
-                <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <!-- 調整金幣、經驗與人氣值 -->
+                <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
                     <div class="admin-field-box !border-emerald-200">
                         <label class="block text-xs font-bold text-[#8f4452] mb-1.5">🪙 茶屋資金（金幣）</label>
                         <input type="number" id="adminTeahouseEditCoins" min="0" step="1"
@@ -150,6 +150,11 @@
                     <div class="admin-field-box !border-emerald-200">
                         <label class="block text-xs font-bold text-[#8f4452] mb-1.5">✨ 累積經驗值（EXP）</label>
                         <input type="number" id="adminTeahouseEditExp" min="0" step="1" oninput="onAdminTeahouseExpInputChange(this.value)"
+                            class="w-full p-2.5 admin-input-box text-sm font-bold text-[#4a3228]">
+                    </div>
+                    <div class="admin-field-box !border-emerald-200">
+                        <label class="block text-xs font-bold text-[#8f4452] mb-1.5">♥ 人氣值（口碑）</label>
+                        <input type="number" id="adminTeahouseEditPopularity" min="0" step="1"
                             class="w-full p-2.5 admin-input-box text-sm font-bold text-[#4a3228]">
                     </div>
                 </div>
@@ -165,7 +170,7 @@
                     </div>
                     <button type="button" id="adminTeahouseSaveBtn" onclick="adminSavePlayerTeahouseTune()"
                         class="px-5 py-2.5 rounded-xl bg-gradient-to-r from-[#e79aa8] to-[#c96a7b] text-white text-xs font-bold shadow hover:opacity-95 transition">
-                        💾 儲存金幣與經驗微調
+                        💾 儲存數值微調
                     </button>
                 </div>
             </div>

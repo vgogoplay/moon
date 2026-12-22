@@ -84,6 +84,43 @@ async function rsRefreshGlobalLeaderboard(force = false) {
     const winInfo = rsGetLeaderboardWindowInfo(nowTs);
     const cached = rsLoadCachedGlobalLeaderboard();
 
+    // 優先檢查後台同步寫入的雲端快照 yuelao_streets_global_leaderboard
+    if (!force && !rsGlobalLeaderboardState.loading && typeof fbGet === 'function') {
+        try {
+            const cloudSnap = await fbGet('yuelao_streets_global_leaderboard');
+            const snapTs = Number((cloudSnap && (cloudSnap.updatedAt || cloudSnap.fetchedAt)) || 0);
+            if (cloudSnap && Array.isArray(cloudSnap.entries) && cloudSnap.entries.length > 0 && snapTs > Number(cached.fetchedAt || 0)) {
+                const selfIdLocal = String((typeof farmState !== 'undefined' && farmState.playerId) || '').trim();
+                const friendSetLocal = new Set(rsGetFriendsList().map(f => String(f.id)));
+                const hydrated = cloudSnap.entries.map((it, idx) => {
+                    const pid = String((it && it.id) || '').trim();
+                    const isCoop = Boolean(it && it.isCoopShop);
+                    return {
+                        ...it,
+                        id: pid,
+                        isFriend: friendSetLocal.has(pid),
+                        isSelf: !isCoop && pid === selfIdLocal,
+                        rank: Number((it && it.rank) || (idx + 1))
+                    };
+                });
+                rsGlobalLeaderboardState = {
+                    entries: hydrated,
+                    fetchedAt: snapTs,
+                    nextRefreshAt: winInfo.nextRefreshAt,
+                    loading: false
+                };
+                try {
+                    localStorage.setItem(RS_GLOBAL_LEADERBOARD_CACHE_KEY, JSON.stringify({
+                        entries: hydrated,
+                        fetchedAt: snapTs,
+                        nextRefreshAt: winInfo.nextRefreshAt
+                    }));
+                } catch (e) {}
+                return hydrated;
+            }
+        } catch (e) { /* fallback to local cache / index */ }
+    }
+
     const isFresh = !force
         && cached.entries.length > 0
         && cached.fetchedAt >= winInfo.slotStartAt
@@ -310,13 +347,13 @@ function rsBuildFriendRosterWithGlobalRanks(ctx) {
     const friends = rsGetFriendsList();
     const friendIdSet = new Set(friends.map(f => String(f.id || '').trim()).filter(Boolean));
 
-    // 固定置頂：雙人第 1 名 ＋ 單人第 1 名 ＋ 單人第 2 名（開放直接互動）
-    const isCoopRankItem = (it) => Boolean(it && (it.isCoopShop || String(it.id || '').trim().startsWith('coop__')));
-    const topCoopOneRaw = allRanked.filter(it => it && String(it.id || '').trim() && isCoopRankItem(it)).slice(0, 1);
-    const topSoloTwoRaw = allRanked.filter(it => it && String(it.id || '').trim() && !isCoopRankItem(it)).slice(0, 2);
+    // 固定置頂：雙人前 2 名 ＋ 單人前 4 名（開放直接互動）
+    const isCoopRankItem = (it) => Boolean(it && (it.isCoopShop || it.roomId || String(it.id || '').trim().startsWith('coop__')));
+    const topCoopTwoRaw = allRanked.filter(it => it && String(it.id || '').trim() && isCoopRankItem(it)).slice(0, 2);
+    const topSoloFourRaw = allRanked.filter(it => it && String(it.id || '').trim() && !isCoopRankItem(it)).slice(0, 4);
     const topThreeRaw = [
-        ...topCoopOneRaw.map(it => ({ ...it, _pinnedCat: 'coop', _catRank: 1 })),
-        ...topSoloTwoRaw.map((it, i) => ({ ...it, _pinnedCat: 'solo', _catRank: i + 1 }))
+        ...topCoopTwoRaw.map((it, i) => ({ ...it, _pinnedCat: 'coop', _catRank: i + 1 })),
+        ...topSoloFourRaw.map((it, i) => ({ ...it, _pinnedCat: 'solo', _catRank: i + 1 }))
     ];
     const pinnedTopThreeIds = new Set(topThreeRaw.map(item => String(item.id || '').trim()));
     const isSelfInTopThree = Boolean(selfIdStr && pinnedTopThreeIds.has(selfIdStr));
@@ -365,7 +402,7 @@ function rsBuildFriendRosterWithGlobalRanks(ctx) {
 
     // 將好友或本人參與的獨立雙人店也加入名冊卡片（排除已置頂的雙人第1名）
     const coopRosterEntries = allRanked
-        .filter(item => item && item.isCoopShop && (item.isMyCoop || item.isFriend) && !pinnedTopThreeIds.has(String(item.id || '').trim()))
+        .filter(item => item && isCoopRankItem(item) && (item.isMyCoop || item.isFriend) && !pinnedTopThreeIds.has(String(item.id || '').trim()))
         .map(item => ({
             id: String(item.id),
             nickname: String(item.shopName || item.nickname || '雙人結緣茶屋'),

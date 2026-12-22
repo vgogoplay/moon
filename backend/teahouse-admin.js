@@ -241,10 +241,8 @@ async function refreshAdminTeahouseLeaderboard(manualClick = false) {
             const rawCoinsNum = Math.floor(Number((cafe && cafe.coins) ?? (rawObj && (rawObj.cafeCoins ?? rawObj.coins)) ?? 220));
             const hasAdminOverride = Number((cafe && cafe.adminOverrideAt) || (rawObj && rawObj.adminOverrideAt) || 0) > 0;
             const expVal = hasAdminOverride ? Math.max(0, rawExpNum) : Math.max(prev.exp, rawExpNum);
-            const popVal = Math.max(
-                prev.popularity,
-                Math.floor(Number((cafe && cafe.popularity) ?? (rawObj && (rawObj.cafePopularity ?? rawObj.popularity)) ?? 100))
-            );
+            const rawPopNum = Math.floor(Number((cafe && cafe.popularity) ?? (rawObj && (rawObj.cafePopularity ?? rawObj.popularity)) ?? 100));
+            const popVal = hasAdminOverride ? Math.max(0, rawPopNum) : Math.max(prev.popularity, rawPopNum);
             const coinsVal = hasAdminOverride ? Math.max(0, rawCoinsNum) : Math.max(prev.coins, rawCoinsNum);
             const gridVal = Math.max(
                 prev.gridSize,
@@ -363,26 +361,66 @@ async function syncAdminTeahouseFrontLeaderboardSnapshot() {
         }
         await refreshAdminTeahouseLeaderboard(false);
 
-        // 清除本機茶屋排行快取，確保下次前台／後台重新抓取最新排名
+        // 將後台最新計算出的全部門店（個人＋雙人）排行快照直接寫回雲端，讓前台立即讀取到最新排名
+        const allEntries = Array.isArray(adminTeahouseLeaderboardState.allEntries)
+            ? adminTeahouseLeaderboardState.allEntries.slice()
+            : [];
+        allEntries.sort((a, b) => {
+            if (Number(b.popularity || 0) !== Number(a.popularity || 0)) return Number(b.popularity || 0) - Number(a.popularity || 0);
+            if (Number(b.exp || 0) !== Number(a.exp || 0)) return Number(b.exp || 0) - Number(a.exp || 0);
+            if (Number(b.lv || 0) !== Number(a.lv || 0)) return Number(b.lv || 0) - Number(a.lv || 0);
+            return String(a.id || '').localeCompare(String(b.id || ''));
+        });
+
+        const nowTs = Date.now();
+        const frontEntries = allEntries.map((item, idx) => ({
+            id: String(item.id || ''),
+            roomId: item.isCoop ? String(item.id || '').replace(/^coop__/, '') : '',
+            nickname: String(item.nickname || ''),
+            shopName: String(item.shopName || ''),
+            popularity: Math.max(100, Math.round(Number(item.popularity || 100))),
+            exp: Math.max(0, Math.round(Number(item.exp || 0))),
+            lv: Math.max(1, Math.round(Number(item.lv || 1))),
+            coins: Math.max(0, Math.round(Number(item.coins || 0))),
+            gridSize: Math.max(8, Math.round(Number(item.gridSize || 8))),
+            isCoopShop: Boolean(item.isCoop),
+            rank: idx + 1
+        }));
+
+        if (typeof CloudSync !== 'undefined' && typeof CloudSync.writeNode === 'function') {
+            await CloudSync.writeNode('yuelao_streets_global_leaderboard', {
+                updatedAt: nowTs,
+                fetchedAt: nowTs,
+                count: frontEntries.length,
+                entries: frontEntries
+            });
+        } else if (typeof CloudSync !== 'undefined' && typeof CloudSync.patchNode === 'function') {
+            await CloudSync.patchNode('yuelao_streets_global_leaderboard', {
+                updatedAt: nowTs,
+                fetchedAt: nowTs,
+                count: frontEntries.length,
+                entries: frontEntries
+            });
+        }
+
+        // 清除本機茶屋排行快取（含新版 yuelao_streets_global_leaderboard_v2）
         try {
             const keysToClear = [];
             for (let i = 0; i < localStorage.length; i++) {
                 const k = localStorage.key(i) || '';
-                if (k && (k.includes('teahouse_lb') || k.includes('teahouse_rank') || k.includes('rs_global_lb') || k.includes('restaurant_lb'))) {
+                if (k && (k.includes('teahouse_lb') || k.includes('teahouse_rank') || k.includes('rs_global_lb') || k.includes('restaurant_lb') || k.includes('yuelao_streets_global_leaderboard'))) {
                     keysToClear.push(k);
                 }
             }
             keysToClear.forEach(k => localStorage.removeItem(k));
         } catch (e) {}
 
-        const count = Array.isArray(adminTeahouseLeaderboardState.allEntries)
-            ? adminTeahouseLeaderboardState.allEntries.length
-            : 0;
+        const count = frontEntries.length;
         const timeStr = new Date().toLocaleTimeString('zh-TW', { hour12: false });
         if (typeof showAdminToast === 'function') {
-            showAdminToast(`🏆 已同步刷新茶屋排行榜快照（共 ${count} 間門店，${timeStr}）`);
+            showAdminToast(`🏆 已將茶屋排行榜快照寫回雲端（共 ${count} 間門店，${timeStr}）`);
         }
-        alert(`🏆 已完成同步刷新前台茶屋排行快照！\n\n目前共載入 ${count} 間門店（更新時間：${timeStr}）。\n前台茶屋重新整理後將讀取最新排名。`);
+        alert(`🏆 已完成同步刷新並寫入雲端前台快照！\n\n目前共寫入 ${count} 間門店（更新時間：${timeStr}）。\n前台茶屋重新整理後將立即顯示最新排名。`);
     } catch (err) {
         console.error('同步刷新前台茶屋排行快照失敗', err);
         alert(`⚠️ 同步刷新失敗：${(err && err.message) || '連線錯誤'}`);
@@ -800,15 +838,18 @@ function renderAdminTeahouseTuneForm() {
     }
     if (subEl) {
         const updatedText = cafeDoc.updatedAt ? formatTeahouseAdminTime(cafeDoc.updatedAt) : '--/-- --:--';
-        subEl.textContent = `最後存檔時間：${updatedText} ｜ 茶屋 Lv.${stg.lv}（EXP ${cafeDoc.exp.toLocaleString()}）・資金 $${cafeDoc.coins.toLocaleString()}`;
+        const popDisplay = Math.max(0, Math.floor(Number(cafeDoc.popularity ?? 100)));
+        subEl.textContent = `最後存檔時間：${updatedText} ｜ 茶屋 Lv.${stg.lv}（EXP ${cafeDoc.exp.toLocaleString()}）・資金 $${cafeDoc.coins.toLocaleString()}・人氣 ♥ ${popDisplay.toLocaleString()}`;
     }
 
     onAdminTeahouseExpInputChange(cafeDoc.exp);
 
     const coinsInp = document.getElementById('adminTeahouseEditCoins');
     const expInp = document.getElementById('adminTeahouseEditExp');
+    const popInp = document.getElementById('adminTeahouseEditPopularity');
     if (coinsInp) coinsInp.value = String(cafeDoc.coins);
     if (expInp) expInp.value = String(cafeDoc.exp);
+    if (popInp) popInp.value = String(Math.max(0, Math.floor(Number(cafeDoc.popularity ?? 100))));
 }
 
 async function adminSavePlayerTeahouseTune() {
@@ -828,11 +869,13 @@ async function adminSavePlayerTeahouseTune() {
 
     const nextCoins = getNum('adminTeahouseEditCoins', 0, 999999999, 0);
     const nextExp = getNum('adminTeahouseEditExp', 0, 999999999, 0);
+    const nextPopularity = getNum('adminTeahouseEditPopularity', 0, 999999999, 100);
 
     const overrideTs = Date.now();
     const updatedCafeFields = {
         coins: nextCoins,
         exp: nextExp,
+        popularity: nextPopularity,
         adminOverrideAt: overrideTs,
         updatedAt: overrideTs
     };
@@ -869,6 +912,7 @@ async function adminSavePlayerTeahouseTune() {
                     nickname,
                     cafeExp: nextExp,
                     cafeCoins: nextCoins,
+                    cafePopularity: nextPopularity,
                     adminOverrideAt: overrideTs,
                     updatedAt: overrideTs,
                     teahouseVisited: true
@@ -895,16 +939,16 @@ async function adminSavePlayerTeahouseTune() {
 
         const nextStg = calcAdminTeahouseStageInfo(nextExp);
         if (typeof appendLog === 'function') {
-            appendLog(`<span class="text-emerald-300">[茶屋數值微調]</span> 已微調「<strong>${escapeTeahouseAdminHtml(nickname)}</strong>（${isCoop ? '雙人店' : 'ID'}: ${escapeTeahouseAdminHtml(targetId)}）」茶屋金幣與經驗（Lv.${nextStg.lv} / EXP ${nextExp} / 資金 $${nextCoins}）。`);
+            appendLog(`<span class="text-emerald-300">[茶屋數值微調]</span> 已微調「<strong>${escapeTeahouseAdminHtml(nickname)}</strong>（${isCoop ? '雙人店' : 'ID'}: ${escapeTeahouseAdminHtml(targetId)}）」茶屋數值（Lv.${nextStg.lv} / EXP ${nextExp} / 資金 $${nextCoins} / 人氣 ♥ ${nextPopularity}）。`);
         }
-        alert(`✅ 已成功儲存「${nickname}」的茶屋金幣與經驗微調！\n目前等級：Lv.${nextStg.lv}（EXP ${nextExp.toLocaleString()}）｜資金 $${nextCoins.toLocaleString()}`);
+        alert(`✅ 已成功儲存「${nickname}」的茶屋數值微調！\n目前等級：Lv.${nextStg.lv}（EXP ${nextExp.toLocaleString()}）｜資金 $${nextCoins.toLocaleString()}｜人氣 ♥ ${nextPopularity.toLocaleString()}`);
     } catch (err) {
         console.error('儲存玩家茶屋數值微調失敗', err);
         alert('❌ 儲存失敗，請檢查網路或管理員權限後再試。');
     } finally {
         if (saveBtn) {
             saveBtn.disabled = false;
-            saveBtn.textContent = '💾 儲存金幣與經驗微調';
+            saveBtn.textContent = '💾 儲存數值微調';
         }
     }
 }
