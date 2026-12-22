@@ -167,15 +167,34 @@ async function fetchWeeklyTop1Snapshot() {
         }
     } catch (e) {}
 
+    const dbBase = 'https://moon-8b627-default-rtdb.asia-southeast1.firebasedatabase.app';
     let snap = null;
     try {
-        if (typeof CloudSync !== 'undefined' && typeof CloudSync.getNodeOnce === 'function') {
-            snap = await CloudSync.getNodeOnce(WEEKLY_TOP1_CLOUD_NODE);
-        } else if (typeof firebase !== 'undefined' && firebase.database) {
-            const refSnap = await firebase.database().ref(WEEKLY_TOP1_CLOUD_NODE).once('value');
-            snap = refSnap ? refSnap.val() : null;
+        // 1. 優先以公開匿名 GET 讀取每週第一名固定快照（免 Auth Token，訪客進場直接可讀）
+        const pubRes = await fetch(`${dbBase}/${WEEKLY_TOP1_CLOUD_NODE}.json`, { cache: 'no-store' });
+        if (pubRes.ok) {
+            const pubData = await pubRes.json();
+            if (pubData && pubData.ownerId) snap = pubData;
         }
     } catch (e) {}
+
+    // 2. 若公開讀取未取到（例如規則需 Auth），退回使用既有的 REST Auth 函式讀取
+    if ((!snap || !snap.ownerId) && typeof fetchShrineLeaderboardNodeWithAuth === 'function') {
+        try {
+            snap = await fetchShrineLeaderboardNodeWithAuth(WEEKLY_TOP1_CLOUD_NODE, 'GET');
+            if (!snap || !snap.ownerId) {
+                const lb = await fetchShrineLeaderboardNodeWithAuth(SHRINE_LEADERBOARD_CLOUD_NODE, 'GET');
+                const list = lb && (Array.isArray(lb.top10) ? lb.top10 : (Array.isArray(lb.top5) ? lb.top5 : []));
+                if (list && list.length > 0 && (list[0].id || list[0].ownerId)) {
+                    snap = {
+                        ownerId: list[0].id || list[0].ownerId,
+                        ownerName: list[0].name || list[0].ownerName || '御花園第一名',
+                        updatedAt: Date.now()
+                    };
+                }
+            }
+        } catch (e) {}
+    }
 
     if (snap && snap.ownerId) {
         const normalized = {

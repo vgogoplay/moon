@@ -1542,7 +1542,6 @@ async function rsPersistState(nextCafe, nextCoins = null, nextExp = null, silent
         persistTasks.push(fbPatch(`${FARM_INDEX_NODE}/${farmState.playerId}`, {
             id: String(farmState.playerId),
             nickname: String(farmState.nickname || farmState.myFarm.ownerName || '茶屋店長'),
-            exp: Math.max(0, Math.floor(Number(cafeWithVisit.exp || 0))),
             cafeExp: Math.max(0, Math.floor(Number(cafeWithVisit.exp || 0))),
             cafePopularity: Math.max(100, Math.floor(Number(cafeWithVisit.popularity || 100))),
             cafeShopName: String(cafeWithVisit.shopName || ''),
@@ -3956,6 +3955,63 @@ async function bootStandaloneTeahousePage() {
     const pid = detected.pid;
     const nick = detected.nick;
     const prefillCode = detected.backupCode || pid;
+
+    // 偵測是否為「純訪客參觀第一名（或其他對象）茶屋」的 handoff 參數
+    const getGuestVisitHandoff = () => {
+        const tryParse = (raw) => {
+            if (!raw) return null;
+            try {
+                const obj = typeof raw === 'string' ? JSON.parse(raw) : raw;
+                if (obj && (Date.now() - Number(obj.ts || 0) < 1800000)) {
+                    const isGuest = String(obj.yuelao_farm_guest || '') === '1';
+                    const visitId = String(obj.yuelao_farm_visit_id || '').trim();
+                    const visitName = String(obj.yuelao_farm_visit_name || '').trim();
+                    if (isGuest && visitId) {
+                        return { visitId, visitName };
+                    }
+                }
+            } catch (e) {}
+            return null;
+        };
+
+        try {
+            const fromSs = tryParse(sessionStorage.getItem('yuelao_farm_handoff_payload'));
+            if (fromSs) return fromSs;
+        } catch (e) {}
+
+        try {
+            if (window.name && window.name.startsWith('{')) {
+                const fromWn = tryParse(window.name);
+                if (fromWn) return fromWn;
+            }
+        } catch (e) {}
+
+        return null;
+    };
+
+    const guestVisit = (!pid || pid === '__GUEST_VIEWER__') ? getGuestVisitHandoff() : null;
+    if (guestVisit && guestVisit.visitId) {
+        try {
+            farmState.playerId = '__GUEST_VIEWER__';
+            farmState.nickname = '參道訪客';
+            farmState.isReadOnlyGuest = true;
+            farmState.myFarm = normalizeFarmDoc(null, '__GUEST_VIEWER__', '參道訪客');
+
+            const rawVisitDoc = await fbGet(`${FARM_ROOT_NODE}/${guestVisit.visitId}`);
+            const visitNick = guestVisit.visitName || (rawVisitDoc && rawVisitDoc.ownerName) || '茶屋第一名';
+            farmState.viewingOwnerId = guestVisit.visitId;
+            farmState.viewingIsFriend = true;
+            farmState.viewingPureShowcase = true; // 純參觀模式，禁止互動
+            farmState.viewingFarm = normalizeFarmDoc(rawVisitDoc, guestVisit.visitId, visitNick);
+
+            rsHydratedOwnerKey = '';
+            rsActiveDrawer = 'none';
+            showTeahouseMain(true);
+            return;
+        } catch (err) {
+            console.warn('Guest visit teahouse load fallback:', err);
+        }
+    }
 
     if (pid && pid !== '__GUEST_VIEWER__') {
         try {
