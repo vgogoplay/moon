@@ -243,16 +243,16 @@ function rsEquipNeedsSpacing(meta) {
     return Boolean(meta && (meta.role === 'table' || meta.role === 'waiting' || meta.role === 'decor' || meta.role === 'counter' || meta.role === 'stove'));
 }
 
-// 依據解鎖等級計算桌子／候位區／爐台之間須保留的空格數：
-// - Lv.1～4 設備（客人桌／迎賓牌／候位長椅／廚師桌／送餐桌）：空 1 格
-// - Lv.5～7 設備（四人長桌／竹林茶亭／窯烤壁爐）：空 2 格
-// - Lv.8+ 高階設備（緣結餐車／櫻花雅座／錦鯉貴賓閣）：空 3 格
+// 依據解鎖等級計算桌子／候位區／爐台之間須保留的空格數（所有設備統一 +1）：
+// - Lv.1～4 設備（客人桌／迎賓牌／候位長椅／廚師桌／送餐桌）：空 2 格
+// - Lv.5～7 設備（四人長桌／竹林茶亭／窯烤壁爐）：空 3 格
+// - Lv.8+ 高階設備（緣結餐車／櫻花雅座／錦鯉貴賓閣）：空 4 格
 function rsGetEquipRequiredSpacing(meta) {
     if (!meta || !rsEquipNeedsSpacing(meta)) return 0;
     const ulv = Number(meta.unlockLv || 1);
-    if (ulv >= 8) return 3;
-    if (ulv >= 5) return 2;
-    return 1;
+    if (ulv >= 8) return 4;
+    if (ulv >= 5) return 3;
+    return 2;
 }
 
 function rsGetSpacingConflictGroup(role) {
