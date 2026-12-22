@@ -346,6 +346,55 @@ async function refreshAdminTeahouseLeaderboard(manualClick = false) {
 }
 window.refreshAdminTeahouseLeaderboard = refreshAdminTeahouseLeaderboard;
 
+async function syncAdminTeahouseFrontLeaderboardSnapshot() {
+    const btn = document.getElementById('adminTeahouseSyncFrontBtn');
+    const originalText = btn ? btn.textContent : '🏆 同步刷新前台茶屋排行快照';
+    if (btn) {
+        btn.disabled = true;
+        btn.textContent = '⏳ 同步中...';
+    }
+    try {
+        // 若尚未載入「全部門店」，先自動切換為 ALL 並重新整理後台列表
+        if (adminTeahouseLeaderboardState.typeFilter !== 'ALL') {
+            adminTeahouseLeaderboardState.typeFilter = 'ALL';
+            const typeSel = document.getElementById('adminTeahouseTypeFilter');
+            if (typeSel) typeSel.value = 'ALL';
+        }
+        await refreshAdminTeahouseLeaderboard(false);
+
+        // 清除本機茶屋排行快取，確保下次前台／後台重新抓取最新排名
+        try {
+            const keysToClear = [];
+            for (let i = 0; i < localStorage.length; i++) {
+                const k = localStorage.key(i) || '';
+                if (k && (k.includes('teahouse_lb') || k.includes('teahouse_rank') || k.includes('rs_global_lb') || k.includes('restaurant_lb'))) {
+                    keysToClear.push(k);
+                }
+            }
+            keysToClear.forEach(k => localStorage.removeItem(k));
+        } catch (e) {}
+
+        const count = Array.isArray(adminTeahouseLeaderboardState.allEntries)
+            ? adminTeahouseLeaderboardState.allEntries.length
+            : 0;
+        const timeStr = new Date().toLocaleTimeString('zh-TW', { hour12: false });
+        if (typeof showAdminToast === 'function') {
+            showAdminToast(`🏆 已同步刷新茶屋排行榜快照（共 ${count} 間門店，${timeStr}）`);
+        }
+        alert(`🏆 已完成同步刷新前台茶屋排行快照！\n\n目前共載入 ${count} 間門店（更新時間：${timeStr}）。\n前台茶屋重新整理後將讀取最新排名。`);
+    } catch (err) {
+        console.error('同步刷新前台茶屋排行快照失敗', err);
+        alert(`⚠️ 同步刷新失敗：${(err && err.message) || '連線錯誤'}`);
+    } finally {
+        if (btn) {
+            btn.disabled = false;
+            btn.textContent = originalText;
+        }
+    }
+}
+window.syncAdminTeahouseFrontLeaderboardSnapshot = syncAdminTeahouseFrontLeaderboardSnapshot;
+
+
 function onAdminTeahouseFilterChange() {
     const sortSel = document.getElementById('adminTeahouseSortBy');
     adminTeahouseLeaderboardState.sortBy = sortSel ? sortSel.value : 'level';
