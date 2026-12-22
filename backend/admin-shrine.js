@@ -7,7 +7,8 @@ function getAdminShrineLevelStepExp(level) {
     if (lv <= 4) return 100;
     if (lv <= 9) return 100 + (lv - 4) * 50;
     if (lv <= 14) return 350 + (lv - 9) * 150;
-    return 1100 + (lv - 14) * 250;
+    if (lv <= 19) return 1100 + (lv - 14) * 350;
+    return 2850 + (lv - 19) * 660;
 }
 
 function computeAdminShrineLevelFromExp(expVal) {

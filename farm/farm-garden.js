@@ -2725,7 +2725,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         }
     });
 
-    setInterval(checkFarmIdleSleep, 5000);
+    setInterval(checkFarmIdleSleep, 10000);
 
     // 背景每 50 秒自動輕量同步（分頁隱藏或已進入休眠模式則完全零請求）
     setInterval(() => {
@@ -2733,7 +2733,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         if (farmState.playerId && !farmState.isReadOnlyGuest && !farmState.isActionBusy) {
             refreshCurrentFarmBoard(false, true).catch(() => {});
         }
-    }, 50000);
+    }, 60000);
 
     if (resolvedPid && !isGuestParam) {
         try {

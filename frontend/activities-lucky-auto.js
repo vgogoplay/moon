@@ -1,12 +1,12 @@
 /* frontend/activities-lucky-auto.js - 前台每日1~100幸運數字碰撞配對與20:00準點自動補觸發配對引擎模組 */
 
 // ==================== 🔢 每日 1~100 幸運數字碰撞配對（按需讀取・離開分頁自動停止輪詢・19:59 截止・20:00 重置） ====================
-let lastDailyNumberMatchSig = '';
-let isSubmittingDailyNumber = false;
-let lastDailyNumCloudFetchTs = 0;
-let isFetchingDailyNumCloud = false;
-let dailyNumTabPollTimer = null;
-const DAILY_NUM_FETCH_CACHE_MS = 10000;
+var lastDailyNumberMatchSig = window.lastDailyNumberMatchSig || '';
+var isSubmittingDailyNumber = window.isSubmittingDailyNumber || false;
+var lastDailyNumCloudFetchTs = window.lastDailyNumCloudFetchTs || 0;
+var isFetchingDailyNumCloud = window.isFetchingDailyNumCloud || false;
+var dailyNumTabPollTimer = window.dailyNumTabPollTimer || null;
+var DAILY_NUM_FETCH_CACHE_MS = window.DAILY_NUM_FETCH_CACHE_MS || 10000;
 
 async function syncDailyNumberMatchFromCloudOnDemand(forceRefresh = false) {
     const luckyTabEl = document.getElementById('tab-lucky-number');
@@ -86,11 +86,11 @@ function stopDailyNumberTabAutoPoll() {
     }
 }
 
-const DAILY_NUM_SEEN_WINNER_KEY = 'yuelao_daily_num_seen_winner_v1';
-let checkedDailyNumBadgeRoundKey = '';
-let lastDailyNumBadgeCheckTs = 0;
-let isCheckingDailyNumBadge = false;
-const DAILY_NUM_IDLE_RECHECK_MS = 180000; // 切回前景或點開功能列表時，至少間隔 3 分鐘才補查
+var DAILY_NUM_SEEN_WINNER_KEY = window.DAILY_NUM_SEEN_WINNER_KEY || 'yuelao_daily_num_seen_winner_v1';
+var checkedDailyNumBadgeRoundKey = window.checkedDailyNumBadgeRoundKey || '';
+var lastDailyNumBadgeCheckTs = window.lastDailyNumBadgeCheckTs || 0;
+var isCheckingDailyNumBadge = window.isCheckingDailyNumBadge || false;
+var DAILY_NUM_IDLE_RECHECK_MS = window.DAILY_NUM_IDLE_RECHECK_MS || 180000; // 切回前景或點開功能列表時，至少間隔 3 分鐘才補查
 
 function buildDailyNumWinnerSig(roundKey, winnerObj) {
     if (!roundKey || !winnerObj || typeof winnerObj !== 'object') return '';
@@ -871,7 +871,7 @@ async function submitDailyLuckyNumber() {
     }
 }
 
-let isSubmittingDailyWinnerQuote = false;
+var isSubmittingDailyWinnerQuote = window.isSubmittingDailyWinnerQuote || false;
 
 async function submitDailyNumberWinnerQuote() {
     if (isSubmittingDailyWinnerQuote) return;
@@ -966,8 +966,8 @@ document.addEventListener('click', (ev) => {
 
 
 // ==================== 🌙 前台 20:00 準點自動補觸發配對引擎（解決 GitHub Actions 排程延遲與無人開後台空窗期） ====================
-let _feAutoMatchInFlight = false;
-let _feAutoMatchPollTimer = null;
+var _feAutoMatchInFlight = window._feAutoMatchInFlight || false;
+var _feAutoMatchPollTimer = window._feAutoMatchPollTimer || null;
 
 function getTaipeiNowForAutoMatch(dateObj = new Date()) {
     const utcMs = dateObj.getTime() + dateObj.getTimezoneOffset() * 60000;

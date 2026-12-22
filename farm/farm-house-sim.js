@@ -2869,8 +2869,8 @@ function rsStartCrowdLoop() {
             return;
         }
         if (document.hidden || window._farmIsSleeping) {
+            rsRestaurantSim.animId = 0;
             rsRestaurantSim.lastTs = now;
-            rsRestaurantSim.animId = requestAnimationFrame(tick);
             return;
         }
         const dtSec = Math.min(0.08, (now - rsRestaurantSim.lastTs) / 1000);
