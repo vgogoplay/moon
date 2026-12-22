@@ -504,6 +504,16 @@ function rsGetLocalTestStrangersList() {
 async function rsVisitRandomStrangerCafe() {
     const btn = document.getElementById('randomStrangerVisitBtn');
     const prevBtnHtml = btn ? btn.innerHTML : '';
+    const today = typeof getTodayDateStr === 'function' ? getTodayDateStr() : new Date().toISOString().slice(0, 10);
+    const limit = (typeof DAILY_RANDOM_VISIT_LIMIT !== 'undefined' && Number(DAILY_RANDOM_VISIT_LIMIT) > 0) ? Number(DAILY_RANDOM_VISIT_LIMIT) : 20;
+    const usedToday = (farmState.myFarm && farmState.myFarm.dailyRandomVisit && farmState.myFarm.dailyRandomVisit.date === today)
+        ? Math.max(0, Number(farmState.myFarm.dailyRandomVisit.count || 0))
+        : 0;
+    if (usedToday >= limit) {
+        showFarmToast(`🌙 今日隨機拜訪已達上限（${limit} 次）`, `每天最多可隨機串門子 ${limit} 次，明天 00:00 將自動重置次數喔！`);
+        if (typeof updateRandomVisitBtnUi === 'function') updateRandomVisitBtnUi();
+        return;
+    }
     if (btn) {
         btn.disabled = true;
         btn.textContent = '🎲 尋找中...';
@@ -548,27 +558,7 @@ async function rsVisitRandomStrangerCafe() {
             }
         } catch (e1) {}
 
-        // 3. 若候選名單仍為空，優先讀取輕量玩家索引節點撈取「實際有訪問過茶屋」的非好友玩家
-        if (candidateMap.size === 0 && typeof fbGet === 'function' && typeof FARM_INDEX_NODE !== 'undefined') {
-            try {
-                const idxMap = await fbGet(FARM_INDEX_NODE);
-                if (idxMap && typeof idxMap === 'object') {
-                    Object.entries(idxMap).forEach(([k, item]) => {
-                        if (!item || typeof item !== 'object') return;
-                        const hasCafe = item.teahouseVisited === true || Boolean(String(item.cafeShopName || '').trim()) || Number(item.cafeExp || 0) > 0;
-                        if (!hasCafe) return;
-                        const pid = String(item.id || k).trim();
-                        if (pid && !friendIdSet.has(pid) && !candidateMap.has(pid)) {
-                            candidateMap.set(pid, {
-                                id: pid,
-                                nickname: String(item.nickname || item.ownerName || `神祕店長_${pid.slice(-4)}`),
-                                exp: Number(item.cafeExp ?? item.exp ?? 0)
-                            });
-                        }
-                    });
-                }
-            } catch (e0) {}
-        }
+        // 3. 若候選名單仍為空，優先讀取「最近活躍前 50 名」輕量索引，避免整包下載 FARM_INDEX_NODE
         if (candidateMap.size === 0 && typeof fbGetRecentActiveFarmIndexTop50 === 'function') {
             try {
                 const idxMap = await fbGetRecentActiveFarmIndexTop50();
@@ -588,6 +578,27 @@ async function rsVisitRandomStrangerCafe() {
                     });
                 }
             } catch (e2) {}
+        }
+        // 4. 備援：僅在連前 50 名都找不到有開茶屋的陌生人時，才讀取完整索引
+        if (candidateMap.size === 0 && typeof fbGet === 'function' && typeof FARM_INDEX_NODE !== 'undefined') {
+            try {
+                const idxMap = await fbGet(FARM_INDEX_NODE);
+                if (idxMap && typeof idxMap === 'object') {
+                    Object.entries(idxMap).forEach(([k, item]) => {
+                        if (!item || typeof item !== 'object') return;
+                        const hasCafe = item.teahouseVisited === true || Boolean(String(item.cafeShopName || '').trim()) || Number(item.cafeExp || 0) > 0;
+                        if (!hasCafe) return;
+                        const pid = String(item.id || k).trim();
+                        if (pid && !friendIdSet.has(pid) && !candidateMap.has(pid)) {
+                            candidateMap.set(pid, {
+                                id: pid,
+                                nickname: String(item.nickname || item.ownerName || `神祕店長_${pid.slice(-4)}`),
+                                exp: Number(item.cafeExp ?? item.exp ?? 0)
+                            });
+                        }
+                    });
+                }
+            } catch (e0) {}
         }
 
         const candidates = Array.from(candidateMap.values());
@@ -620,10 +631,22 @@ async function rsVisitRandomStrangerCafe() {
             rsActiveDrawer = 'none';
         }
 
+        const nextDailyCount = usedToday + 1;
+        farmState.lastRandomVisitAt = Date.now();
+        if (farmState.myFarm) {
+            farmState.myFarm.dailyRandomVisit = { date: today, count: nextDailyCount };
+        }
+        if (selfId && selfId !== '__GUEST_VIEWER__' && typeof fbPatch === 'function' && typeof FARM_ROOT_NODE !== 'undefined') {
+            fbPatch(`${FARM_ROOT_NODE}/${selfId}`, {
+                dailyRandomVisit: { date: today, count: nextDailyCount }
+            }).catch(() => {});
+        }
+        if (typeof updateRandomVisitBtnUi === 'function') updateRandomVisitBtnUi();
+
         if (typeof renderRestaurantStreetsMainStage === 'function') {
             renderRestaurantStreetsMainStage();
         }
-        showFarmToast('🎲 隨機拜訪陌生人', `已來到「${picked.nickname}」的門店，可點擊上方按鈕幫對方加體力！`);
+        showFarmToast('🎲 隨機拜訪陌生人', `已來到「${picked.nickname}」的門店，今日剩餘 ${Math.max(0, limit - nextDailyCount)}/${limit} 次！`);
     } catch (err) {
         showFarmToast('⚠️ 隨機拜訪異常', `請稍後再試（${(err && err.message) || '連線錯誤'}）`);
     } finally {
