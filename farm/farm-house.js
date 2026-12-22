@@ -1673,6 +1673,10 @@ async function rsUnlockStaffSlot(role, slot) {
     const cafe = { ...ctx.cafe };
     if (role === 'chef') {
         cafe.unlockedChefs = slot;
+        const chefLevels = Array.isArray(cafe.chefLevels) ? cafe.chefLevels.slice() : [1, 1, 1, 1, 1];
+        while (chefLevels.length < 5) chefLevels.push(1);
+        chefLevels[slot - 1] = 1;
+        cafe.chefLevels = chefLevels;
         rsRestaurantSim.unlockedChefs = slot;
         if (rsRestaurantSim.chefs[slot - 1]) {
             rsRestaurantSim.chefs[slot - 1].energy = 100;
@@ -1680,6 +1684,10 @@ async function rsUnlockStaffSlot(role, slot) {
         }
     } else if (role === 'pet') {
         cafe.unlockedPets = slot;
+        const petLevels = Array.isArray(cafe.petLevels) ? cafe.petLevels.slice() : [1, 1, 1, 1, 1];
+        while (petLevels.length < 5) petLevels.push(1);
+        petLevels[slot - 1] = 1;
+        cafe.petLevels = petLevels;
         if (typeof rsRestaurantSim !== 'undefined') {
             rsRestaurantSim.unlockedPets = slot;
             if (!Array.isArray(rsRestaurantSim.pets)) rsRestaurantSim.pets = [];
@@ -1691,6 +1699,10 @@ async function rsUnlockStaffSlot(role, slot) {
         }
     } else {
         cafe.unlockedWaiters = slot;
+        const waiterLevels = Array.isArray(cafe.waiterLevels) ? cafe.waiterLevels.slice() : [1, 1, 1, 1, 1];
+        while (waiterLevels.length < 5) waiterLevels.push(1);
+        waiterLevels[slot - 1] = 1;
+        cafe.waiterLevels = waiterLevels;
         rsRestaurantSim.unlockedWaiters = slot;
         if (rsRestaurantSim.waiters[slot - 1]) {
             rsRestaurantSim.waiters[slot - 1].energy = 100;
