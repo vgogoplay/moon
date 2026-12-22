@@ -22,6 +22,62 @@ function openRsMoveEquipModal(uid) {
     if (modalEl) modalEl.classList.remove('hidden');
 }
 
+function openRsLayoutAllModal() {
+    const ctx = rsGetActiveContext();
+    if (!ctx || !ctx.canEdit) {
+        showFarmToast('🔒 無法編輯佈置', '目前為唯讀狀態，無法移動店內物件位置。');
+        return;
+    }
+    const items = (ctx.cafe && Array.isArray(ctx.cafe.layoutItems)) ? ctx.cafe.layoutItems : [];
+    const draftCopy = items.map(it => ({ ...it }));
+    _rsMoveModalState = {
+        mode: 'all',
+        uid: '',
+        buyEquipId: '',
+        targetGx: -1,
+        targetGy: -1,
+        draftItems: draftCopy,
+        origItems: items.map(it => ({ ...it })),
+        selectedUid: ''
+    };
+    rsSelectedPlacedUid = ''; _rsConfirmRemoveUid = '';
+    rsMovingPlacedUid = '';
+    renderRsMoveEquipModal();
+    const modalEl = document.getElementById('rsMoveEquipModal');
+    if (modalEl) modalEl.classList.remove('hidden');
+}
+window.openRsLayoutAllModal = openRsLayoutAllModal;
+
+function selectRsLayoutAllItem(uid) {
+    if (_rsMoveModalState.mode !== 'all') return;
+    const tid = String(uid || '').trim();
+    _rsMoveModalState.selectedUid = (_rsMoveModalState.selectedUid === tid) ? '' : tid;
+    renderRsMoveEquipModal();
+}
+window.selectRsLayoutAllItem = selectRsLayoutAllItem;
+
+function moveRsLayoutAllSelectedTo(gx, gy) {
+    if (_rsMoveModalState.mode !== 'all' || !_rsMoveModalState.selectedUid) return;
+    const draft = Array.isArray(_rsMoveModalState.draftItems) ? _rsMoveModalState.draftItems : [];
+    const idx = draft.findIndex(it => String(it.uid) === String(_rsMoveModalState.selectedUid));
+    if (idx < 0) return;
+    const nx = Math.floor(Number(gx));
+    const ny = Math.floor(Number(gy));
+    draft[idx] = { ...draft[idx], gx: nx, gy: ny };
+    _rsMoveModalState.selectedUid = '';
+    renderRsMoveEquipModal();
+}
+window.moveRsLayoutAllSelectedTo = moveRsLayoutAllSelectedTo;
+
+function resetRsLayoutAllDraft() {
+    if (_rsMoveModalState.mode !== 'all') return;
+    const orig = Array.isArray(_rsMoveModalState.origItems) ? _rsMoveModalState.origItems : [];
+    _rsMoveModalState.draftItems = orig.map(it => ({ ...it }));
+    _rsMoveModalState.selectedUid = '';
+    renderRsMoveEquipModal();
+}
+window.resetRsLayoutAllDraft = resetRsLayoutAllDraft;
+
 function openRsBuyPlaceEquipModal(equipId) {
     const ctx = rsGetActiveContext();
     if (!ctx || !ctx.canEdit) return;
@@ -165,6 +221,31 @@ async function confirmSaveRsMoveEquipModal() {
     if (_rsSavingMoveModal) return;
     const ctx = rsGetActiveContext();
     if (!ctx || !ctx.canEdit) return;
+    if (_rsMoveModalState.mode === 'all') {
+        const draft = Array.isArray(_rsMoveModalState.draftItems) ? _rsMoveModalState.draftItems : [];
+        const cafe = {
+            ...ctx.cafe,
+            layoutItems: draft.map(it => ({ ...it }))
+        };
+        if (typeof rsRestaurantSim !== 'undefined' && rsRestaurantSim) {
+            rsRestaurantSim.layoutItems = draft.map(it => ({ ...it }));
+        }
+        const origMap = new Map((Array.isArray(_rsMoveModalState.origItems) ? _rsMoveModalState.origItems : []).map(it => [String(it.uid), `${Number(it.gx)}_${Number(it.gy)}`]));
+        const movedCount = draft.filter(it => origMap.get(String(it.uid)) !== `${Number(it.gx)}_${Number(it.gy)}`).length;
+        closeRsMoveEquipModal();
+        _rsSavingMoveModal = true;
+        try {
+            await rsPersistState(cafe, Math.max(0, Number(ctx.coins || 0)), null, false, true);
+            if (typeof rsRenderAll === 'function') rsRenderAll();
+            showFarmToast(
+                '📐 全部佈置已保存！',
+                movedCount > 0 ? `已成功移動 ${movedCount} 件設備位置並自動保存。` : '所有設備位置皆維持不變。'
+            );
+        } finally {
+            _rsSavingMoveModal = false;
+        }
+        return;
+    }
     const isBuyMode = _rsMoveModalState.mode === 'buy';
     const isWarehouseMode = _rsMoveModalState.mode === 'warehouse';
     const cafe = {
@@ -352,8 +433,138 @@ function renderRsMoveEquipModal() {
     if (!ctx) return;
     const isBuyMode = _rsMoveModalState.mode === 'buy';
     const isWarehouseMode = _rsMoveModalState.mode === 'warehouse';
+    const isAllMode = _rsMoveModalState.mode === 'all';
     const gridSize = rsGetGridSize(ctx);
     const gridRows = rsGetGridRows(gridSize);
+
+    if (isAllMode) {
+        const draftItems = Array.isArray(_rsMoveModalState.draftItems) ? _rsMoveModalState.draftItems : [];
+        const origItems = Array.isArray(_rsMoveModalState.origItems) ? _rsMoveModalState.origItems : [];
+        const origPosMap = new Map(origItems.map(it => [String(it.uid), `${Number(it.gx)}_${Number(it.gy)}`]));
+        const movedCount = draftItems.filter(it => origPosMap.get(String(it.uid)) !== `${Number(it.gx)}_${Number(it.gy)}`).length;
+        const selectedUid = String(_rsMoveModalState.selectedUid || '').trim();
+        const selectedItem = selectedUid ? (draftItems.find(it => String(it.uid) === selectedUid) || null) : null;
+        const selMeta = selectedItem ? (RS_EQUIP_MAP[selectedItem.id] || { name: '設備', zone: 'dining', role: 'decor' }) : null;
+        const zoneLabelMapAll = { kitchen: '🍳 內場區（第 1 排）', pass: '🛎️ 出餐區（第 4 排）', dining: `🍽️ 外場區（第 7～${gridRows} 排）` };
+
+        if (titleEl) {
+            titleEl.textContent = `📐 全部佈置（移動所有物件位置・${gridSize}×${gridSize}）`;
+        }
+        if (subEl) {
+            subEl.textContent = selectedItem
+                ? `已選取「${selMeta.name}」・可點選「${zoneLabelMapAll[selMeta.zone] || '外場區'}」內的綠色空格移動，或點其他物件切換`
+                : '點選下方任意已擺放物件（橘色格），再點選同區域的綠色空格即可移動位置！';
+        }
+
+        const draftByCell = new Map();
+        draftItems.forEach(it => draftByCell.set(`${Number(it.gx)}_${Number(it.gy)}`, it));
+        const minCellPx = gridSize <= 8 ? 34 : (gridSize <= 12 ? 28 : 24);
+        const modalBoundsAll = rsGetCoopZoneBounds(ctx);
+
+        let allCellsHtml = '';
+        for (let gy = 0; gy < gridRows; gy++) {
+            const isKitchen = gy === RS_KITCHEN_ROW;
+            const isPassBand = gy >= RS_PASS_START_ROW && gy <= RS_PASS_END_ROW;
+            const isBlockedBand = rsIsBlockedRow(gy);
+            const tileZone = isKitchen ? 'kitchen' : (isPassBand ? 'pass' : (isBlockedBand ? 'blocked' : 'dining'));
+
+            for (let gx = 0; gx < gridSize; gx++) {
+                const occ = draftByCell.get(`${gx}_${gy}`);
+                const isSelected = Boolean(occ && selectedItem && String(occ.uid) === String(selectedItem.uid));
+                const coopSideBlocked = modalBoundsAll.isCoop && !rsIsGxAllowedInCoop(ctx, gx);
+
+                let btnClass = 'bg-gray-50 border-gray-200 text-gray-300 cursor-default';
+                let labelHtml = `<span class="text-[8.5px] leading-none">${isKitchen ? '內場' : (isPassBand ? '送餐' : (isBlockedBand ? '🚫' : '外場'))}</span>`;
+                let clickAttr = '';
+                let disabledAttr = 'disabled';
+
+                if (occ) {
+                    const occMeta = RS_EQUIP_MAP[occ.id];
+                    const occShort = occMeta ? occMeta.name.slice(0, 2) : '設備';
+                    if (coopSideBlocked) {
+                        btnClass = 'bg-gray-100 border-gray-300 text-gray-400 cursor-not-allowed opacity-70';
+                        labelHtml = `<span class="text-[9px] font-bold leading-none truncate max-w-full">${escapeHtml(occShort)}</span>`;
+                    } else if (isSelected) {
+                        btnClass = 'bg-[#D94E4F] border-[#73472E] text-white ring-2 ring-amber-400 shadow-xs cursor-pointer';
+                        labelHtml = `<span class="text-xs leading-none">🎯</span><span class="text-[8.5px] font-black leading-none mt-0.5 truncate max-w-full">${escapeHtml(occShort)}</span>`;
+                        clickAttr = `onclick="selectRsLayoutAllItem('${escapeHtml(occ.uid)}')"`;
+                        disabledAttr = '';
+                    } else {
+                        btnClass = 'bg-amber-100 hover:bg-amber-200 border-amber-500 text-amber-900 cursor-pointer active:scale-95';
+                        labelHtml = `<span class="text-[9px] font-black leading-none truncate max-w-full">${escapeHtml(occShort)}</span><span class="text-[7.5px] opacity-75 leading-none mt-0.5">${gx + 1},${gy + 1}</span>`;
+                        clickAttr = `onclick="selectRsLayoutAllItem('${escapeHtml(occ.uid)}')"`;
+                        disabledAttr = '';
+                    }
+                } else if (isBlockedBand) {
+                    btnClass = 'bg-rose-50 border-rose-200 text-rose-400 cursor-not-allowed';
+                    labelHtml = `<span class="text-[9px] leading-none">🚫</span>`;
+                } else if (selectedItem && selMeta) {
+                    const isZoneMatch = !coopSideBlocked && !isBlockedBand && selMeta.zone === tileZone;
+                    const adjConflict = isZoneMatch && rsEquipNeedsSpacing(selMeta)
+                        && rsHasAdjacentTableConflict(draftItems, gx, gy, selectedItem.uid, selMeta, modalBoundsAll.isCoop);
+                    if (isZoneMatch && !adjConflict) {
+                        btnClass = 'bg-emerald-100/90 hover:bg-emerald-200 border-emerald-500 text-emerald-900 cursor-pointer active:scale-95';
+                        labelHtml = `<span class="text-[9.5px] font-black leading-none">${gx + 1},${gy + 1}</span>`;
+                        clickAttr = `onclick="moveRsLayoutAllSelectedTo(${gx}, ${gy})"`;
+                        disabledAttr = '';
+                    } else if (adjConflict) {
+                        btnClass = 'bg-emerald-50/40 border-dashed border-emerald-300 text-emerald-500 cursor-not-allowed';
+                        labelHtml = `<span class="text-[8.5px] leading-none">間隔</span>`;
+                    } else {
+                        btnClass = isKitchen
+                            ? 'bg-amber-50/50 border-amber-200/70 text-amber-400 cursor-not-allowed'
+                            : (isPassBand ? 'bg-sky-50/60 border-sky-200/70 text-sky-400 cursor-not-allowed' : 'bg-gray-50 border-gray-200 text-gray-300 cursor-not-allowed');
+                    }
+                }
+
+                allCellsHtml += `
+                    <button type="button" ${clickAttr} ${disabledAttr}
+                        style="min-height:${minCellPx}px;"
+                        class="rounded-lg border flex flex-col items-center justify-center p-0.5 transition select-none ${btnClass}"
+                        title="第 ${gy + 1} 排・第 ${gx + 1} 格">
+                        ${labelHtml}
+                    </button>
+                `;
+            }
+        }
+
+        bodyEl.innerHTML = `
+            <div class="flex flex-wrap items-center justify-between gap-2 text-[11px] font-bold text-[#5a3e2b] bg-[#F8EFEA] px-3 py-2 rounded-xl border border-[#D9C3B8]">
+                <span>目前選取：<strong class="text-[#D94E4F]">${selectedItem ? `${escapeHtml(selMeta.name)}（第 ${Number(selectedItem.gy) + 1} 排・第 ${Number(selectedItem.gx) + 1} 格）` : '尚未選取（請點橘色物件）'}</strong></span>
+                <div class="flex items-center gap-2">
+                    <span>已移動：<strong class="text-[#065F46]">${movedCount}</strong> 件</span>
+                    ${movedCount > 0 ? `<button type="button" onclick="resetRsLayoutAllDraft()" class="px-2 py-0.5 rounded-lg bg-white border border-[#DFC9C2] text-[10px] font-bold text-[#5a3e2b] hover:bg-[#FCF7F2]">↺ 還原</button>` : ''}
+                </div>
+            </div>
+
+            <div class="flex flex-wrap items-center gap-2 text-[10px] font-bold text-[#6e503b]">
+                <span class="inline-flex items-center gap-1"><span class="w-3 h-3 rounded bg-amber-100 border border-amber-500 inline-block"></span>可移動物件</span>
+                <span class="inline-flex items-center gap-1"><span class="w-3 h-3 rounded bg-[#D94E4F] inline-block"></span>目前選取物件</span>
+                <span class="inline-flex items-center gap-1"><span class="w-3 h-3 rounded bg-emerald-100 border border-emerald-500 inline-block"></span>可移動過去的空格</span>
+                <span class="inline-flex items-center gap-1"><span class="w-3 h-3 rounded bg-emerald-50 border border-dashed border-emerald-300 inline-block"></span>間隔格(不可放)</span>
+                <span class="inline-flex items-center gap-1"><span class="w-3 h-3 rounded bg-rose-50 border border-rose-200 inline-block"></span>🚫禁止區</span>
+            </div>
+
+            <div class="overflow-x-auto pb-1">
+                <div style="display:grid; grid-template-columns: repeat(${gridSize}, minmax(${minCellPx}px, 1fr)); gap: 4px; min-width: ${gridSize * (minCellPx + 4)}px;">
+                    ${allCellsHtml}
+                </div>
+            </div>
+
+            <div class="grid grid-cols-2 gap-2.5 pt-2 border-t border-[#E5D3CE]">
+                <button type="button" onclick="closeRsMoveEquipModal()"
+                    class="py-2.5 px-3 rounded-xl bg-[#F8EFEA] hover:bg-[#EFE2DA] border-2 border-[#8C5A3C] text-xs font-black text-[#382826] transition">
+                    取消
+                </button>
+                <button type="button" onclick="confirmSaveRsMoveEquipModal()"
+                    class="py-2.5 px-3 rounded-xl bg-gradient-to-b from-[#E85D5E] to-[#D94E4F] hover:opacity-95 border-2 border-[#73472E] text-xs font-black text-white shadow-sm transition active:scale-95">
+                    💾 保存全部佈置${movedCount > 0 ? `（${movedCount} 件）` : ''}
+                </button>
+            </div>
+        `;
+        return;
+    }
+
     const items = ctx.cafe.layoutItems || [];
 
     let movingItem = null;
@@ -855,6 +1066,14 @@ function renderRestaurantStreetsMainStage() {
             ];
             innerDrawer = `
                 <div class="space-y-3">
+                    <!-- 全部佈置快捷列 -->
+                    <div class="flex items-center justify-between gap-2 bg-[#F8EFEA] border border-[#DFC9C2] rounded-xl px-2.5 py-1.5">
+                        <span class="text-[10.5px] font-bold text-[#5a3e2b]">快速重新規劃店內動線與擺設</span>
+                        <button type="button" onclick="openRsLayoutAllModal()"
+                            class="px-3 py-1 rounded-lg bg-gradient-to-b from-[#D97706] to-[#B45309] hover:opacity-95 border border-[#78350F] text-[11px] font-black text-white shadow-xs transition active:scale-95 shrink-0">
+                            📐 全部佈置
+                        </button>
+                    </div>
                     <!-- 統一 6 大分頁導覽列 -->
                     <div class="grid grid-cols-3 sm:grid-cols-6 gap-1.5">
                         ${shopSubTabs.map(tab => {
