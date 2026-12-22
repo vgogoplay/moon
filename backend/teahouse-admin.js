@@ -197,6 +197,8 @@ async function refreshAdminTeahouseLeaderboard(manualClick = false) {
             if (!rawObj || typeof rawObj !== 'object') return false;
             if (isCoop) return true;
             if (rawObj.teahouseVisited === true) return true;
+            // 相容 yuelao_farm_index 輕量索引欄位：有 cafeExp、cafeShopName 或 exp > 0 者皆納入排行榜
+            if (Number(rawObj.cafeExp || 0) > 0 || Boolean(String(rawObj.cafeShopName || '').trim()) || Number(rawObj.exp || 0) > 0) return true;
             const cafe = (rawObj.streetsCafe && typeof rawObj.streetsCafe === 'object') ? rawObj.streetsCafe : null;
             if (!cafe) return false;
             if (cafe.visited === true) return true;
