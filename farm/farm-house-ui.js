@@ -85,7 +85,11 @@ function openRsBuyPlaceEquipModal(equipId) {
     const meta = RS_EQUIP_MAP[eid];
     if (!meta) return;
     if (ctx.stageInfo.lv < meta.unlockLv) {
-        showFarmToast('🔒 尚未解鎖此家具', `「${meta.name}」需茶屋達到 Lv.${meta.unlockLv} 才會解鎖喔！`);
+        showFarmToast('🔒 尚未解鎖此家具', `「${meta.name}」需達 Lv.${meta.unlockLv} 才會解鎖喔！`);
+        return;
+    }
+    if (typeof rsIsEquipUnlockedForCtx === 'function' && !rsIsEquipUnlockedForCtx(ctx, meta)) {
+        showFarmToast('🔒 尚未解鎖此設備', `請先於商店點擊「🔓 解鎖」（花費 $${Number(meta.unlockPrice || 0).toLocaleString()}）解鎖「${meta.name}」！`);
         return;
     }
     const myCoins = Math.max(0, Number(ctx.coins || 0));
@@ -194,9 +198,12 @@ function selectRsMoveTargetCell(gx, gy) {
         return;
     }
 
+    const _pickGridSz = rsGetGridSize(ctx);
     const isKitchen = ny === RS_KITCHEN_ROW;
-    const isPassBand = ny >= RS_PASS_START_ROW && ny <= RS_PASS_END_ROW;
-    const isBlockedBand = rsIsBlockedRow(ny);
+    const isPassBand = (typeof rsIsPassRowForFloor === 'function') ? rsIsPassRowForFloor(ny, ctx.isFloor2) : (ny >= RS_PASS_START_ROW && ny <= RS_PASS_END_ROW);
+    const _baseBlkPick = (typeof rsIsBlockedRowForFloor === 'function') ? rsIsBlockedRowForFloor(ny, ctx.isFloor2) : rsIsBlockedRow(ny);
+    const _inBigTblPick = Boolean(ctx.isFloor2 && typeof rsF2IsInsideBigTable === 'function' && rsF2IsInsideBigTable(nx, ny, _pickGridSz));
+    const isBlockedBand = _baseBlkPick || _inBigTblPick;
     const tileZone = isKitchen ? 'kitchen' : (isPassBand ? 'pass' : (isBlockedBand ? 'blocked' : 'dining'));
 
     if (isBlockedBand || meta.zone !== tileZone) {
@@ -236,7 +243,6 @@ async function confirmSaveRsMoveEquipModal() {
         _rsSavingMoveModal = true;
         try {
             await rsPersistState(cafe, Math.max(0, Number(ctx.coins || 0)), null, false, true);
-            if (typeof rsRenderAll === 'function') rsRenderAll();
             showFarmToast(
                 '📐 全部佈置已保存！',
                 movedCount > 0 ? `已成功移動 ${movedCount} 件設備位置並自動保存。` : '所有設備位置皆維持不變。'
@@ -277,7 +283,11 @@ async function confirmSaveRsMoveEquipModal() {
             storedItemObj = cafe.storedItems[sIdx];
         } else {
             if (ctx.stageInfo.lv < meta.unlockLv) {
-                showFarmToast('🔒 尚未解鎖', `需達到 Lv.${meta.unlockLv} 才能購置！`);
+                showFarmToast('🔒 尚未解鎖', `需達到 Lv.${meta.unlockLv} 才能解鎖！`);
+                return;
+            }
+            if (typeof rsIsEquipUnlockedForCtx === 'function' && !rsIsEquipUnlockedForCtx(ctx, meta)) {
+                showFarmToast('🔒 尚未解鎖', `請先花費 $${Number(meta.unlockPrice || 0).toLocaleString()} 解鎖「${meta.name}」！`);
                 return;
             }
             const myCoins = Math.max(0, Number(ctx.coins || 0));
@@ -291,12 +301,16 @@ async function confirmSaveRsMoveEquipModal() {
             showFarmToast('🚧 不可跨越雙人店中線', `你負責 ${boundsBuy.side} 區（第 ${boundsBuy.gxMin + 1}～${boundsBuy.gxMax + 1} 格），不可擺放到對方界線內！`);
             return;
         }
+        const _buyGridSz = rsGetGridSize(ctx);
         const isKitchen = ny === RS_KITCHEN_ROW;
-        const isPassBand = ny >= RS_PASS_START_ROW && ny <= RS_PASS_END_ROW;
-        const isBlockedBand = rsIsBlockedRow(ny);
+        const isPassBand = (typeof rsIsPassRowForFloor === 'function') ? rsIsPassRowForFloor(ny, ctx.isFloor2) : (ny >= RS_PASS_START_ROW && ny <= RS_PASS_END_ROW);
+        const _baseBlkBuy = (typeof rsIsBlockedRowForFloor === 'function') ? rsIsBlockedRowForFloor(ny, ctx.isFloor2) : rsIsBlockedRow(ny);
+        const _f2TblBuy = (ctx.isFloor2 && typeof rsF2GetSquareLoopBounds === 'function') ? rsF2GetSquareLoopBounds(_buyGridSz) : null;
+        const _inBigTblBuy = Boolean(_f2TblBuy && nx >= _f2TblBuy.minX && nx < _f2TblBuy.maxX && ny >= _f2TblBuy.minY && ny < _f2TblBuy.maxY);
+        const isBlockedBand = _baseBlkBuy || _inBigTblBuy;
         const tileZone = isKitchen ? 'kitchen' : (isPassBand ? 'pass' : (isBlockedBand ? 'blocked' : 'dining'));
         if (isBlockedBand || meta.zone !== tileZone) {
-            showFarmToast('🚫 無法擺放於此區域', '請選擇該設備所屬區域內的綠色空格！');
+            showFarmToast('🚫 無法擺放於此區域', _inBigTblBuy ? '迴轉大桌範圍內不可擺放設備！' : '請選擇該設備所屬區域內的綠色空格！');
             return;
         }
         const occupied = cafe.layoutItems.some(it => Number(it.gx) === nx && Number(it.gy) === ny);
@@ -386,12 +400,15 @@ async function confirmSaveRsMoveEquipModal() {
         showFarmToast('🚧 不可跨越雙人店中線', `你只能移動己方 ${boundsMove.side} 區（第 ${boundsMove.gxMin + 1}～${boundsMove.gxMax + 1} 格）內的設備！`);
         return;
     }
+    const _moveGridSz = rsGetGridSize(ctx);
     const isKitchen = ny === RS_KITCHEN_ROW;
-    const isPassBand = ny >= RS_PASS_START_ROW && ny <= RS_PASS_END_ROW;
-    const isBlockedBand = rsIsBlockedRow(ny);
+    const isPassBand = (typeof rsIsPassRowForFloor === 'function') ? rsIsPassRowForFloor(ny, ctx.isFloor2) : (ny >= RS_PASS_START_ROW && ny <= RS_PASS_END_ROW);
+    const _baseBlkMove = (typeof rsIsBlockedRowForFloor === 'function') ? rsIsBlockedRowForFloor(ny, ctx.isFloor2) : rsIsBlockedRow(ny);
+    const _inBigTblMove = Boolean(ctx.isFloor2 && typeof rsF2IsInsideBigTable === 'function' && rsF2IsInsideBigTable(nx, ny, _moveGridSz));
+    const isBlockedBand = _baseBlkMove || _inBigTblMove;
     const tileZone = isKitchen ? 'kitchen' : (isPassBand ? 'pass' : (isBlockedBand ? 'blocked' : 'dining'));
     if (!meta || isBlockedBand || meta.zone !== tileZone) {
-        showFarmToast('🚫 無法擺放於此區域', '請選擇該設備所屬區域內的綠色空格！');
+        showFarmToast('🚫 無法擺放於此區域', _inBigTblMove ? '迴轉大桌範圍內不可擺放設備！' : '請選擇該設備所屬區域內的綠色空格！');
         return;
     }
     const occupiedByOther = cafe.layoutItems.some(it => it.uid !== movingItem.uid && Number(it.gx) === nx && Number(it.gy) === ny);
@@ -445,7 +462,7 @@ function renderRsMoveEquipModal() {
         const selectedUid = String(_rsMoveModalState.selectedUid || '').trim();
         const selectedItem = selectedUid ? (draftItems.find(it => String(it.uid) === selectedUid) || null) : null;
         const selMeta = selectedItem ? (RS_EQUIP_MAP[selectedItem.id] || { name: '設備', zone: 'dining', role: 'decor' }) : null;
-        const zoneLabelMapAll = { kitchen: '🍳 內場區（第 1 排）', pass: '🛎️ 出餐區（第 4 排）', dining: `🍽️ 外場區（第 7～${gridRows} 排）` };
+        const zoneLabelMapAll = { kitchen: '🍳 內場區（第 1 排）', pass: ctx.isFloor2 ? '🛎️ 出餐區（第 3～4 排）' : '🛎️ 出餐區（第 4 排）', dining: `🍽️ 外場區（第 7～${gridRows} 排）` };
 
         if (titleEl) {
             titleEl.textContent = `📐 全部佈置（移動所有物件位置・${gridSize}×${gridSize}）`;
@@ -464,11 +481,14 @@ function renderRsMoveEquipModal() {
         let allCellsHtml = '';
         for (let gy = 0; gy < gridRows; gy++) {
             const isKitchen = gy === RS_KITCHEN_ROW;
-            const isPassBand = gy >= RS_PASS_START_ROW && gy <= RS_PASS_END_ROW;
-            const isBlockedBand = rsIsBlockedRow(gy);
-            const tileZone = isKitchen ? 'kitchen' : (isPassBand ? 'pass' : (isBlockedBand ? 'blocked' : 'dining'));
+            const isPassBand = (typeof rsIsPassRowForFloor === 'function') ? rsIsPassRowForFloor(gy, ctx.isFloor2) : (gy >= RS_PASS_START_ROW && gy <= RS_PASS_END_ROW);
+            const _baseBlkAll = (typeof rsIsBlockedRowForFloor === 'function') ? rsIsBlockedRowForFloor(gy, ctx.isFloor2) : rsIsBlockedRow(gy);
+            const _f2TblAll = (ctx.isFloor2 && typeof rsF2GetSquareLoopBounds === 'function') ? rsF2GetSquareLoopBounds(gridSize) : null;
 
             for (let gx = 0; gx < gridSize; gx++) {
+                const _inBigTblAll = Boolean(_f2TblAll && gx >= _f2TblAll.minX && gx < _f2TblAll.maxX && gy >= _f2TblAll.minY && gy < _f2TblAll.maxY);
+                const isBlockedBand = _baseBlkAll || _inBigTblAll;
+                const tileZone = isKitchen ? 'kitchen' : (isPassBand ? 'pass' : (isBlockedBand ? 'blocked' : 'dining'));
                 const occ = draftByCell.get(`${gx}_${gy}`);
                 const isSelected = Boolean(occ && selectedItem && String(occ.uid) === String(selectedItem.uid));
                 const coopSideBlocked = modalBoundsAll.isCoop && !rsIsGxAllowedInCoop(ctx, gx);
@@ -497,7 +517,7 @@ function renderRsMoveEquipModal() {
                     }
                 } else if (isBlockedBand) {
                     btnClass = 'bg-rose-50 border-rose-200 text-rose-400 cursor-not-allowed';
-                    labelHtml = `<span class="text-[9px] leading-none">🚫</span>`;
+                    labelHtml = `<span class="text-[8.5px] leading-none">${_inBigTblAll ? '大桌' : '🚫'}</span>`;
                 } else if (selectedItem && selMeta) {
                     const isZoneMatch = !coopSideBlocked && !isBlockedBand && selMeta.zone === tileZone;
                     const adjConflict = isZoneMatch && rsEquipNeedsSpacing(selMeta)
@@ -583,7 +603,7 @@ function renderRsMoveEquipModal() {
         if (!movingItem) return;
         meta = RS_EQUIP_MAP[movingItem.id] || { name: '設備', zone: 'dining', role: 'decor' };
     }
-    const zoneLabelMap = { kitchen: '🍳 內場區（第 1 排）', pass: '🛎️ 出餐區（第 4 排）', dining: `🍽️ 外場區（第 7～${gridRows} 排）` };
+    const zoneLabelMap = { kitchen: '🍳 內場區（第 1 排）', pass: ctx.isFloor2 ? '🛎️ 出餐區（第 3～4 排）' : '🛎️ 出餐區（第 4 排）', dining: `🍽️ 外場區（第 7～${gridRows} 排）` };
 
     if (titleEl) {
         titleEl.textContent = isBuyMode
@@ -608,11 +628,14 @@ function renderRsMoveEquipModal() {
     let cellsHtml = '';
     for (let gy = 0; gy < gridRows; gy++) {
         const isKitchen = gy === RS_KITCHEN_ROW;
-        const isPassBand = gy >= RS_PASS_START_ROW && gy <= RS_PASS_END_ROW;
-        const isBlockedBand = rsIsBlockedRow(gy);
-        const tileZone = isKitchen ? 'kitchen' : (isPassBand ? 'pass' : (isBlockedBand ? 'blocked' : 'dining'));
+        const isPassBand = (typeof rsIsPassRowForFloor === 'function') ? rsIsPassRowForFloor(gy, ctx.isFloor2) : (gy >= RS_PASS_START_ROW && gy <= RS_PASS_END_ROW);
+        const _baseBlkS = (typeof rsIsBlockedRowForFloor === 'function') ? rsIsBlockedRowForFloor(gy, ctx.isFloor2) : rsIsBlockedRow(gy);
+        const _f2TblS = (ctx.isFloor2 && typeof rsF2GetSquareLoopBounds === 'function') ? rsF2GetSquareLoopBounds(gridSize) : null;
 
         for (let gx = 0; gx < gridSize; gx++) {
+            const _inBigTblS = Boolean(_f2TblS && gx >= _f2TblS.minX && gx < _f2TblS.maxX && gy >= _f2TblS.minY && gy < _f2TblS.maxY);
+            const isBlockedBand = _baseBlkS || _inBigTblS;
+            const tileZone = isKitchen ? 'kitchen' : (isPassBand ? 'pass' : (isBlockedBand ? 'blocked' : 'dining'));
             const occ = itemByCell.get(`${gx}_${gy}`);
             const isOrigin = Boolean(!isBuyMode && !isWarehouseMode && movingItem && gx === Number(movingItem.gx) && gy === Number(movingItem.gy));
             const isPicked = gx === _rsMoveModalState.targetGx && gy === _rsMoveModalState.targetGy;
@@ -640,7 +663,7 @@ function renderRsMoveEquipModal() {
                 labelHtml = `<span class="text-[9px] font-bold leading-none truncate max-w-full">${escapeHtml(occShort)}</span>`;
             } else if (isBlockedBand) {
                 btnClass = 'bg-rose-50 border-rose-200 text-rose-400 cursor-not-allowed';
-                labelHtml = `<span class="text-[9px] leading-none">🚫</span>`;
+                labelHtml = `<span class="text-[8.5px] leading-none">${_inBigTblS ? '大桌' : '🚫'}</span>`;
             } else if (!isZoneMatch) {
                 btnClass = isKitchen
                     ? 'bg-amber-50/50 border-amber-200/70 text-amber-400 cursor-not-allowed'
@@ -810,10 +833,10 @@ function renderRestaurantStreetsMainStage() {
     const friends = rsGetFriendsList();
 
     const drawerTitleMap = {
-        recipes: '📦 進貨與定價',
-        shop: '🛒 商店與擴建',
-        layout: '🛒 商店與擴建',
-        staff: '⏰ 員工與合夥',
+        recipes: ctx.isFloor2 ? '🍣 2F 壽司進貨與定價' : '📦 進貨與定價',
+        shop: ctx.isFloor2 ? '🛒 2F 壽司商店與擴建' : '🛒 商店與擴建',
+        layout: ctx.isFloor2 ? '🛒 2F 壽司商店與擴建' : '🛒 商店與擴建',
+        staff: ctx.isFloor2 ? '👨‍🍳 2F 壽司員工與合夥' : '⏰ 員工與合夥',
         friends: '👥 街坊門店名冊',
         report: '📊 昨日收益報表',
         leaderboard: '🏆 全服門店排行榜',
@@ -907,8 +930,8 @@ function renderRestaurantStreetsMainStage() {
                         </div>
                     </div>
                     <div class="p-2.5 rounded-xl bg-[#F8EFEA] text-[11px] text-[#382826] space-y-1">
-                        <div>客訴：缺貨 ${rep.complaints.outOfStock} ・ 嫌貴 ${rep.complaints.tooExpensive} ・ 久候 ${rep.complaints.impatient}</div>
-                        <div class="font-bold text-[#5F8568]">銷量：${RS_DISH_RECIPES.map(r => `${r.icon}${rep.salesByDish[r.id] || 0}`).join(' / ')}</div>
+                        <div>客訴：缺貨 ${(rep.complaints && rep.complaints.outOfStock) || 0} ・ 嫌貴 ${(rep.complaints && rep.complaints.tooExpensive) || 0} ・ 久候 ${(rep.complaints && rep.complaints.impatient) || 0}</div>
+                        <div class="font-bold text-[#5F8568]">銷量：${rsGetActiveDishRecipes(ctx).map(r => `${r.icon}${(rep.salesByDish && rep.salesByDish[r.id]) || 0}`).join(' / ')}</div>
                     </div>
                 </div>
             ` : `
@@ -1044,9 +1067,10 @@ function renderRestaurantStreetsMainStage() {
                 </div>
             `;
         } else if (rsActiveDrawer === 'shop' || rsActiveDrawer === 'layout') {
-            const diningCatalog = RS_EQUIPMENT_CATALOG.filter(eq => eq.zone === 'dining' && eq.role !== 'waiting');
-            const kitchenCatalog = RS_EQUIPMENT_CATALOG.filter(eq => eq.zone === 'kitchen');
-            const otherCatalog = RS_EQUIPMENT_CATALOG.filter(eq => eq.zone === 'pass' || eq.role === 'waiting');
+            const activeEquipCatalog = (typeof rsGetActiveEquipmentCatalog === 'function') ? rsGetActiveEquipmentCatalog(ctx) : RS_EQUIPMENT_CATALOG;
+            const diningCatalog = activeEquipCatalog.filter(eq => eq.zone === 'dining' && eq.role !== 'waiting');
+            const kitchenCatalog = activeEquipCatalog.filter(eq => eq.zone === 'kitchen');
+            const otherCatalog = activeEquipCatalog.filter(eq => eq.zone === 'pass' || eq.role === 'waiting');
             const validTabs = ['kitchen', 'dining', 'other', 'warehouse', 'upgrade', 'expand'];
             const activeTab = validTabs.includes(rsShopSubTab) ? rsShopSubTab : 'kitchen';
             const orderedCatalog = activeTab === 'kitchen'
@@ -1056,12 +1080,15 @@ function renderRestaurantStreetsMainStage() {
             const hiddenCount = Math.max(0, orderedCatalog.length - 4);
             const placedList = Array.isArray(ctx.cafe.layoutItems) ? ctx.cafe.layoutItems : [];
             const storedList = Array.isArray(ctx.cafe.storedItems) ? ctx.cafe.storedItems : [];
+            const _f2MaxChTab = (typeof rsF2GetChairMaxForGrid === 'function') ? rsF2GetChairMaxForGrid(gridSize) : 12;
+            const _f2BoughtChTab = ctx.isFloor2 ? Math.max(0, Math.min(_f2MaxChTab, Math.floor(Number(ctx.cafe.f2BoughtChairs ?? 2)))) : 0;
+            const _totalUpgradeTabCnt = ctx.isFloor2 ? (2 + _f2BoughtChTab + placedList.length) : placedList.length;
             const shopSubTabs = [
                 { id: 'kitchen', label: '🍳 內場', count: kitchenCatalog.length },
-                { id: 'dining', label: '🪑 外場', count: diningCatalog.length },
+                { id: 'dining', label: '🪑 外場', count: ctx.isFloor2 ? 2 : diningCatalog.length },
                 { id: 'other', label: '🛎️ 其他', count: otherCatalog.length },
                 { id: 'warehouse', label: '📦 倉庫', count: storedList.length },
-                { id: 'upgrade', label: '⬆️ 升級', count: placedList.length },
+                { id: 'upgrade', label: '⬆️ 升級', count: _totalUpgradeTabCnt },
                 { id: 'expand', label: '📐 擴建', count: '' }
             ];
             innerDrawer = `
@@ -1088,7 +1115,65 @@ function renderRestaurantStreetsMainStage() {
                         }).join('')}
                     </div>
 
-                    ${(activeTab === 'kitchen' || activeTab === 'dining' || activeTab === 'other') ? `
+                    ${(ctx.isFloor2 && activeTab === 'dining') ? (() => {
+                        const maxCh = (typeof rsF2GetChairMaxForGrid === 'function') ? rsF2GetChairMaxForGrid(gridSize) : 12;
+                        const bought = Math.max(0, Math.min(maxCh, Math.floor(Number(ctx.cafe.f2BoughtChairs ?? 2))));
+                        const isMaxCh = bought >= maxCh;
+                        const chairPrice = (typeof rsF2GetNextChairPrice === 'function') ? rsF2GetNextChairPrice(bought) : ((typeof RS_F2_CHAIR_PRICE === 'number' ? RS_F2_CHAIR_PRICE : 2200));
+                        const curSlots = Math.max(4, Math.min(12, Math.floor(Number(ctx.cafe.f2BeltSlots ?? 4))));
+                        const isMaxSlots = curSlots >= 12;
+                        const nextSlotPrice = (typeof RS_F2_BELT_SLOT_PRICES !== 'undefined' && RS_F2_BELT_SLOT_PRICES[curSlots + 1]) || 2200;
+                        const f2DiningCards = [
+                            {
+                                icon: '🪑',
+                                name: '大桌吧台椅',
+                                tag: '外場',
+                                tagCls: 'bg-[#ECFDF5] text-[#365314]',
+                                priceText: isMaxCh ? '已滿' : `$${chairPrice.toLocaleString()}`,
+                                priceCls: isMaxCh ? 'text-[#5F8568]' : 'text-[#8C5A3C]',
+                                desc: `目前：${bought}/${maxCh} 張`,
+                                onClick: 'rsF2BuyBarChair()',
+                                disabled: isMaxCh
+                            },
+                            {
+                                icon: '🍣',
+                                name: '迴轉數量盤',
+                                tag: '外場',
+                                tagCls: 'bg-[#ECFDF5] text-[#365314]',
+                                priceText: isMaxSlots ? '已滿' : `$${nextSlotPrice.toLocaleString()}`,
+                                priceCls: isMaxSlots ? 'text-[#5F8568]' : 'text-[#8C5A3C]',
+                                desc: `目前：${curSlots}/12 盤`,
+                                onClick: 'rsF2BuyBeltSlot()',
+                                disabled: isMaxSlots
+                            }
+                        ];
+                        return `
+                            <div class="space-y-2">
+                                <div class="flex items-center justify-between text-[11px]">
+                                    <span class="font-black text-[#382826]">🛒 購買外場設備（點選直接購買）</span>
+                                </div>
+                                <div class="grid grid-cols-2 gap-2">
+                                    ${f2DiningCards.map(item => `
+                                        <button type="button" onclick="${item.onClick}" ${item.disabled ? 'disabled' : ''}
+                                            class="shrine-recipe-plaque p-2 text-left active:scale-98 ${item.disabled ? 'opacity-60 bg-[#F8EFEA] cursor-not-allowed' : ''}">
+                                            <div class="flex items-center gap-2">
+                                                <div class="w-9 h-9 flex items-center justify-center text-xl shrink-0 rounded-lg bg-[#FCF7F2] p-0.5 border border-[#E5D3CE] ${item.disabled ? 'grayscale' : ''}">${item.icon}</div>
+                                                <div class="min-w-0">
+                                                    <div class="font-jp-serif text-xs font-black text-[#382826] truncate">${escapeHtml(item.name)}</div>
+                                                    <div class="flex flex-wrap items-center gap-1 mt-0.5 text-[10px] font-bold tabular-nums">
+                                                        <span class="px-1 rounded ${item.tagCls}">${item.tag}</span>
+                                                        <span class="${item.priceCls}">${item.priceText}</span>
+                                                    </div>
+                                                    <div class="text-[9.5px] text-[#7A6563] truncate mt-0.5">${escapeHtml(item.desc)}</div>
+                                                </div>
+                                            </div>
+                                        </button>
+                                    `).join('')}
+                                </div>
+                            </div>
+                        `;
+                    })() : ''}
+                    ${(activeTab === 'kitchen' || (activeTab === 'dining' && !ctx.isFloor2) || activeTab === 'other') ? `
                         <div class="space-y-2">
                             <div class="flex items-center justify-between text-[11px]">
                                 <span class="font-black text-[#382826]">🛒 購買新設備（點選後開啟網格選位購買）</span>
@@ -1096,7 +1181,10 @@ function renderRestaurantStreetsMainStage() {
                             </div>
                             <div class="grid grid-cols-2 gap-2">
                                 ${visibleCatalog.map(eq => {
-                                    const locked = stg.lv < eq.unlockLv;
+                                    const lvLocked = stg.lv < eq.unlockLv;
+                                    const coinLocked = !lvLocked && (typeof rsIsEquipUnlockedForCtx === 'function' ? !rsIsEquipUnlockedForCtx(ctx, eq) : false);
+                                    const locked = lvLocked || coinLocked;
+                                    const uPrice = Math.max(0, Math.floor(Number(eq.unlockPrice || 0)));
                                     const isWaiting = eq.role === 'waiting';
                                     const isDecor = eq.role === 'decor';
                                     const zoneTag = isWaiting ? '候位' : (isDecor ? '裝飾' : (eq.zone === 'kitchen' ? '內場' : (eq.zone === 'pass' ? '送餐' : '外場')));
@@ -1107,18 +1195,26 @@ function renderRestaurantStreetsMainStage() {
                                             : (eq.zone === 'kitchen'
                                                 ? 'bg-[#FEF3C7] text-[#92400E]'
                                                 : (eq.zone === 'pass' ? 'bg-[#DBEAFE] text-[#1D4ED8]' : 'bg-[#ECFDF5] text-[#365314]')));
+                                    const cardClick = coinLocked
+                                        ? `rsF2UnlockEquip('${eq.id}')`
+                                        : (lvLocked && ctx.isFloor2 ? `rsF2UnlockEquip('${eq.id}')` : `rsSelectPlaceEquip('${eq.id}')`);
+                                    const statusBadge = lvLocked
+                                        ? `<span class="text-[#D94E4F]">Lv.${eq.unlockLv}${ctx.isFloor2 && uPrice > 0 ? `・$${uPrice.toLocaleString()}` : ''}</span>`
+                                        : (coinLocked
+                                            ? `<span class="px-1.5 py-0.2 rounded bg-[#D97706] text-white font-black">🔓解鎖$${uPrice.toLocaleString()}</span>`
+                                            : `<span class="text-[#8C5A3C]">$${Number(eq.price || 0).toLocaleString()}</span>`);
                                     return `
-                                        <button type="button" onclick="rsSelectPlaceEquip('${eq.id}')"
-                                            class="shrine-recipe-plaque p-2 text-left active:scale-98 ${locked ? 'opacity-60 bg-[#F8EFEA]' : ''}">
+                                        <button type="button" onclick="${cardClick}"
+                                            class="shrine-recipe-plaque p-2 text-left active:scale-98 ${coinLocked ? 'bg-[#FFFBEB] ring-1 ring-[#F59E0B]' : (lvLocked ? 'opacity-60 bg-[#F8EFEA]' : '')}">
                                             <div class="flex items-center gap-2">
                                                 <img src="${eq.sprite}" alt="${escapeHtml(eq.name)}" class="w-9 h-9 object-contain shrink-0 rounded-lg bg-[#FCF7F2] p-0.5 border border-[#E5D3CE] ${locked ? 'grayscale' : ''}"/>
                                                 <div class="min-w-0">
                                                     <div class="font-jp-serif text-xs font-black text-[#382826] truncate">${locked ? '🔒' : ''}${eq.name}</div>
-                                                    <div class="flex items-center gap-1 mt-0.5 text-[10px] font-bold tabular-nums">
+                                                    <div class="flex flex-wrap items-center gap-1 mt-0.5 text-[10px] font-bold tabular-nums">
                                                         <span class="px-1 rounded ${tagCls}">${zoneTag}</span>
-                                                        ${locked ? `<span class="text-[#D94E4F]">Lv.${eq.unlockLv}</span>` : `<span class="text-[#8C5A3C]">$${eq.price}</span>`}
+                                                        ${statusBadge}
                                                     </div>
-                                                    <div class="text-[9.5px] text-[#7A6563] truncate mt-0.5">${escapeHtml(eq.desc)}${(() => { const g = (typeof rsGetEquipRequiredSpacing === 'function') ? rsGetEquipRequiredSpacing(eq) : 0; return g > 0 ? `，需空 ${g} 格` : ''; })()}</div>
+                                                    <div class="text-[9.5px] text-[#7A6563] truncate mt-0.5">${escapeHtml(eq.desc)}${(() => { if (ctx.isFloor2) return ''; const g = (typeof rsGetEquipRequiredSpacing === 'function') ? rsGetEquipRequiredSpacing(eq) : 0; return g > 0 ? `，需空 ${g} 格` : ''; })()}</div>
                                                 </div>
                                             </div>
                                         </button>
@@ -1182,30 +1278,112 @@ function renderRestaurantStreetsMainStage() {
                     ` : ''}
 
                     ${activeTab === 'upgrade' ? `
-<!-- 2. 已擺放設備快速升級（預設 2×1 兩格一排，超過 2 件折疊展開） -->
-                    ${placedList.length > 0 ? (() => {
-                        const visiblePlacedList = rsPlacedUpgradeExpanded ? placedList : placedList.slice(0, 4);
-                        const hiddenPlacedCount = Math.max(0, placedList.length - 4);
-                        return `
+                    ${(() => {
+                        const upgradeEntries = [];
+                        if (ctx.isFloor2) {
+                            const maxCh = (typeof rsF2GetChairMaxForGrid === 'function') ? rsF2GetChairMaxForGrid(gridSize) : 12;
+                            const bought = Math.max(0, Math.min(maxCh, Math.floor(Number(ctx.cafe.f2BoughtChairs ?? 2))));
+                            const lvArr = rsToArray(ctx.cafe.f2ChairLevels);
+                            const upCosts = (typeof RS_F2_CHAIR_UPGRADE_COSTS !== 'undefined') ? RS_F2_CHAIR_UPGRADE_COSTS : [0, 1600, 2800, 4600, 7200];
+                            const cMults = (typeof RS_F2_CHAIR_COIN_MULTS !== 'undefined') ? RS_F2_CHAIR_COIN_MULTS : [1.0, 1.0, 1.04, 1.08, 1.12, 1.18];
+                            const cTips = (typeof RS_F2_CHAIR_TIP_BONUS !== 'undefined') ? RS_F2_CHAIR_TIP_BONUS : [0, 0, 3, 6, 9, 12];
+
+                            const tLv = Math.max(1, Math.min(5, Math.floor(Number(ctx.cafe.f2BigTableLv ?? 1))));
+                            const tCosts = (typeof RS_F2_BIG_TABLE_UPGRADE_COSTS !== 'undefined') ? RS_F2_BIG_TABLE_UPGRADE_COSTS : [0, 2600, 4800, 8000, 12500];
+                            const tSpds = (typeof RS_F2_BIG_TABLE_SPEED_MULTS !== 'undefined') ? RS_F2_BIG_TABLE_SPEED_MULTS : [1.0, 1.0, 1.03, 1.06, 1.10, 1.14];
+                            const tCurMult = tSpds[tLv] || 1.0;
+                            const tCost = tCosts[tLv] || 2600;
+                            upgradeEntries.push({
+                                isEmoji: true,
+                                icon: '🌀',
+                                name: '迴轉大桌',
+                                lv: tLv,
+                                desc: `目前：速度 +${Math.round((tCurMult - 1) * 100)}%`,
+                                cost: tCost,
+                                onClick: 'rsF2UpgradeBigTable()',
+                                status: tLv >= 5 ? 'max' : 'up'
+                            });
+
+                            const curSlots = Math.max(4, Math.min(12, Math.floor(Number(ctx.cafe.f2BeltSlots ?? 4))));
+                            const bLv = Math.max(1, Math.min(5, Math.floor(Number(ctx.cafe.f2BeltAbilityLv ?? 1))));
+                            const bCost = (typeof RS_F2_BELT_ABILITY_COSTS !== 'undefined' && RS_F2_BELT_ABILITY_COSTS[bLv]) || 3500;
+                            const bMults = (typeof RS_F2_BELT_ABILITY_COIN_MULTS !== 'undefined') ? RS_F2_BELT_ABILITY_COIN_MULTS : [1.0, 1.0, 1.05, 1.10, 1.15, 1.22];
+                            const bCurMult = bMults[bLv] || 1.0;
+                            upgradeEntries.push({
+                                isEmoji: true,
+                                icon: '🍣',
+                                name: '迴轉數量盤',
+                                lv: bLv,
+                                desc: curSlots < 6 ? `目前：${curSlots} 盤（6盤可升）` : `目前：費用 +${Math.round((bCurMult - 1) * 100)}%`,
+                                cost: bCost,
+                                onClick: 'rsF2UpgradeBeltAbility()',
+                                status: bLv >= 5 ? 'max' : (curSlots < 6 ? 'locked6' : 'up')
+                            });
+
+                            for (let ci = 0; ci < bought; ci++) {
+                                const cLv = Math.max(1, Math.min(5, Math.floor(Number(lvArr[ci] || 1))));
+                                const uCost = upCosts[cLv] || 1600;
+                                const curFeePct = Math.round(((cMults[cLv] || 1.0) - 1) * 100);
+                                const curTip = cTips[cLv] || 0;
+                                upgradeEntries.push({
+                                    isEmoji: true,
+                                    icon: '🪑',
+                                    name: `吧台椅#${ci + 1}`,
+                                    lv: cLv,
+                                    desc: `目前：費用+${curFeePct}%・小費+$${curTip}`,
+                                    cost: uCost,
+                                    onClick: `rsF2UpgradeBarChair(${ci})`,
+                                    status: cLv >= 5 ? 'max' : 'up'
+                                });
+                            }
+                        }
+
+                        placedList.forEach((it) => {
+                            const m = RS_EQUIP_MAP[it.id];
+                            if (!m) return;
+                            const b = rsGetEquipLevelBonus(m, it.level);
+                            upgradeEntries.push({
+                                isEmoji: false,
+                                sprite: m.sprite,
+                                name: m.name,
+                                lv: b.lv,
+                                desc: b.label,
+                                cost: b.upgradeCost,
+                                onClick: `rsUpgradeEquipByUid('${escapeHtml(it.uid)}')`,
+                                status: b.lv >= 5 ? 'max' : 'up'
+                            });
+                        });
+
+                        const foldLimit = ctx.isFloor2 ? 6 : 4;
+                        const visibleUpEntries = rsPlacedUpgradeExpanded ? upgradeEntries : upgradeEntries.slice(0, foldLimit);
+                        const hiddenUpCount = Math.max(0, upgradeEntries.length - foldLimit);
+
+                        return upgradeEntries.length > 0 ? `
                             <div class="space-y-2">
                                 <div class="flex items-center justify-between gap-2 text-[11px]">
-                                    <span class="font-black text-[#382826]">⬆️ 已擺放設備升級（最高 Lv.5）</span>
+                                    <span class="font-black text-[#382826]">⬆️ ${ctx.isFloor2 ? '設備升級' : '已擺放設備升級'}（最高 Lv.5）</span>
                                     <div class="flex items-center gap-1.5 shrink-0">
-                                        <span class="text-[#7A6563]">共 ${placedList.length} 件</span>
-                                        <button type="button" onclick="rsToggleBatchUpgradePanel()"
-                                            class="px-2 py-0.5 rounded-lg bg-gradient-to-b from-[#FFE699] to-[#E6B450] border border-[#8C5A3C] text-[10.5px] font-black text-[#382826] active:scale-95 shadow-2xs">
-                                            ${window.rsBatchUpgradePanelOpen ? '收起 ▲' : '⚡ 一鍵升級 ▼'}
-                                        </button>
+                                        <span class="text-[#7A6563]">共 ${upgradeEntries.length} 件</span>
+                                        ${placedList.length > 0 ? `
+                                            <button type="button" onclick="rsToggleBatchUpgradePanel()"
+                                                class="px-2 py-0.5 rounded-lg bg-gradient-to-b from-[#FFE699] to-[#E6B450] border border-[#8C5A3C] text-[10.5px] font-black text-[#382826] active:scale-95 shadow-2xs">
+                                                ${window.rsBatchUpgradePanelOpen ? '收起 ▲' : '⚡ 一鍵升級 ▼'}
+                                            </button>
+                                        ` : ''}
                                     </div>
                                 </div>
-                                ${window.rsBatchUpgradePanelOpen ? `
+                                ${window.rsBatchUpgradePanelOpen && placedList.length > 0 ? `
                                     <div class="p-2 rounded-xl bg-[#FFFBEB] border border-[#F59E0B]/70 space-y-1.5">
-                                        <div class="text-[10.5px] font-bold text-[#92400E]">選擇目標等級（僅升級目前等級低於目標的設備）：</div>
+                                        <div class="text-[10.5px] font-bold text-[#92400E]">選擇目標等級（僅升級目前等級低於目標的已擺放設備）：</div>
                                         <div class="grid grid-cols-4 gap-1.5">
-                                            ${[2, 3, 4, 5].map(targetLv => {
+                                            ${(() => {
+                                                const _uiBatchBounds = (typeof rsGetCoopZoneBounds === 'function') ? rsGetCoopZoneBounds(ctx) : { isCoop: false };
+                                                return [2, 3, 4, 5].map(targetLv => {
                                                 let matchCount = 0;
                                                 let totalCost = 0;
                                                 placedList.forEach(it => {
+                                                    if (!it) return;
+                                                    if (_uiBatchBounds.isCoop && typeof rsIsGxAllowedInCoop === 'function' && !rsIsGxAllowedInCoop(ctx, it.gx)) return;
                                                     const m = RS_EQUIP_MAP[it.id];
                                                     if (!m) return;
                                                     let curLv = Math.max(1, Math.min(5, Math.floor(Number(it.level || 1))));
@@ -1224,45 +1402,47 @@ function renderRestaurantStreetsMainStage() {
                                                         <div class="text-[9.5px] font-bold tabular-nums">${matchCount > 0 ? `${matchCount}件・$${totalCost.toLocaleString()}` : '無可升級'}</div>
                                                     </button>
                                                 `;
-                                            }).join('')}
+                                            }).join('');
+                                            })()}
                                         </div>
                                     </div>
                                 ` : ''}
                                 <div class="grid grid-cols-2 gap-1.5">
-                                    ${visiblePlacedList.map((it) => {
-                                        const m = RS_EQUIP_MAP[it.id];
-                                        if (!m) return '';
-                                        const b = rsGetEquipLevelBonus(m, it.level);
-                                        return `
-                                            <div class="shrine-recipe-plaque p-2 flex items-center justify-between gap-1.5">
-                                                <div class="flex items-center gap-1.5 min-w-0">
-                                                    <img src="${m.sprite}" alt="${escapeHtml(m.name)}" class="w-7 h-7 object-contain shrink-0"/>
-                                                    <div class="min-w-0">
-                                                        <div class="text-[11px] font-black text-[#382826] truncate">${escapeHtml(m.name)} <span class="text-amber-700">Lv.${b.lv}</span></div>
-                                                        <div class="text-[9.5px] text-[#7A6563] truncate">${escapeHtml(b.label)}</div>
-                                                    </div>
+                                    ${visibleUpEntries.map((u) => `
+                                        <div class="shrine-recipe-plaque p-2 flex items-center justify-between gap-1.5 ${u.status === 'locked6' ? 'opacity-70 bg-[#F8EFEA]' : ''}">
+                                            <div class="flex items-center gap-1.5 min-w-0">
+                                                ${u.isEmoji
+                                                    ? `<div class="w-7 h-7 flex items-center justify-center text-base shrink-0 rounded-lg bg-[#FCF7F2] border border-[#E5D3CE]">${u.icon}</div>`
+                                                    : `<img src="${u.sprite}" alt="${escapeHtml(u.name)}" class="w-7 h-7 object-contain shrink-0"/>`}
+                                                <div class="min-w-0">
+                                                    <div class="text-[11px] font-black text-[#382826] truncate">${escapeHtml(u.name)} <span class="text-amber-700">Lv.${u.lv}</span></div>
+                                                    <div class="text-[9.5px] text-[#7A6563] truncate">${escapeHtml(u.desc)}</div>
                                                 </div>
-                                                ${b.lv < 5
-                                                    ? `<button type="button" onclick="rsUpgradeEquipByUid('${escapeHtml(it.uid)}')"
-                                                        class="px-1.5 py-1 rounded-lg bg-gradient-to-b from-[#FFE699] to-[#E6B450] border border-[#8C5A3C] text-[10px] font-black text-[#382826] shrink-0 tabular-nums">
-                                                        ⬆️$${b.upgradeCost}
-                                                    </button>`
-                                                    : `<span class="px-1.5 py-0.5 rounded bg-[#5F8568] text-white text-[9.5px] font-bold shrink-0">滿級</span>`}
                                             </div>
-                                        `;
-                                    }).join('')}
+                                            ${u.status === 'up'
+                                                ? `<button type="button" onclick="${u.onClick}"
+                                                    class="px-1.5 py-1 rounded-lg bg-gradient-to-b from-[#FFE699] to-[#E6B450] border border-[#8C5A3C] text-[10px] font-black text-[#382826] shrink-0 tabular-nums active:scale-95">
+                                                    ⬆️$${Number(u.cost || 0).toLocaleString()}
+                                                </button>`
+                                                : (u.status === 'locked6'
+                                                    ? `<span class="px-1.5 py-0.5 rounded bg-[#E5D3CE] text-[#7A6563] text-[9.5px] font-bold shrink-0">需6盤</span>`
+                                                    : `<span class="px-1.5 py-0.5 rounded bg-[#5F8568] text-white text-[9.5px] font-bold shrink-0">滿級</span>`)}
+                                        </div>
+                                    `).join('')}
                                 </div>
-                                ${hiddenPlacedCount > 0 ? `
+                                ${hiddenUpCount > 0 ? `
                                     <button type="button" onclick="rsTogglePlacedUpgradeList()"
                                         class="w-full py-1.5 rounded-xl bg-[#F8EFEA] border border-[#DFC9C2] text-[11px] font-bold text-[#5a3e2b]">
-                                        ${rsPlacedUpgradeExpanded ? '▲ 收起更多已擺放設備' : `▼ 展開更多已擺放設備（+${hiddenPlacedCount} 件）`}
+                                        ${rsPlacedUpgradeExpanded ? '▲ 收起更多設備' : `▼ 展開更多設備（+${hiddenUpCount} 件）`}
                                     </button>
                                 ` : ''}
                             </div>
+                        ` : `
+                            <div class="text-[10.5px] text-[#7A6563] bg-[#F8EFEA] rounded-xl px-3 py-2 border border-[#E5D3CE]">
+                                目前沒有可升級的設備。
+                            </div>
                         `;
-                    })() : ''}
-
-                    
+                    })()}
                     ` : ''}
 
                     ${activeTab === 'expand' ? `
@@ -1278,16 +1458,17 @@ function renderRestaurantStreetsMainStage() {
                             <span class="font-black text-[#382826]">📐 ${ctx.mode === 'coop' ? '雙人店面擴建' : '店面擴建'}（目前 ${gridSize}×${gridSize}）</span>
                         </div>
                             <div class="grid grid-cols-3 sm:grid-cols-5 gap-1.5">
-                                ${(ctx.mode === 'coop' ? RS_COOP_GRID_EXPANSIONS : RS_GRID_EXPANSIONS).map(exp => {
+                                ${(typeof rsGetActiveGridExpansions === 'function' ? rsGetActiveGridExpansions(ctx) : (ctx.mode === 'coop' ? RS_COOP_GRID_EXPANSIONS : RS_GRID_EXPANSIONS)).map(exp => {
                                     const isCur = gridSize === exp.size;
                                     const isDone = gridSize > exp.size;
                                     const lvOk = stg.lv >= exp.unlockLv;
+                                    const priceFmt = Number(exp.price || 0).toLocaleString();
                                     return `
                                         <button type="button" onclick="rsExpandGridSize(${exp.size})"
-                                            class="shrine-recipe-plaque px-2 py-1.5 text-center ${isCur ? 'ring-1 ring-[#D94E4F] bg-[#FFF5F5]' : (isDone ? 'bg-[#ECFDF5]' : (!lvOk ? 'opacity-60' : ''))}">
+                                            class="shrine-recipe-plaque px-2 py-1.5 text-center ${isCur ? 'ring-1 ring-[#D94E4F] bg-[#FFF5F5]' : (isDone ? 'bg-[#ECFDF5]' : (!lvOk ? 'opacity-60 bg-[#F8EFEA]' : ''))}">
                                             <div class="font-jp-serif text-xs font-black text-[#382826]">${exp.size}×${exp.size}</div>
-                                            <div class="text-[10px] font-bold mt-0.5 ${isCur ? 'text-[#D94E4F]' : (isDone ? 'text-[#5F8568]' : 'text-[#8C5A3C]')}">
-                                                ${isCur ? '目前' : (isDone ? '已擴建' : (lvOk ? `$${exp.price}` : `Lv.${exp.unlockLv}`))}
+                                            <div class="text-[10px] font-bold mt-0.5 tabular-nums ${isCur ? 'text-[#D94E4F]' : (isDone ? 'text-[#5F8568]' : (lvOk ? 'text-[#8C5A3C]' : 'text-[#D94E4F]'))}">
+                                                ${isCur ? '目前' : (isDone ? '已擴建' : (lvOk ? `$${priceFmt}` : `Lv.${exp.unlockLv}${ctx.isFloor2 && exp.price > 0 ? `・$${priceFmt}` : ''}`))}
                                             </div>
                                         </button>
                                     `;
@@ -1299,7 +1480,8 @@ function renderRestaurantStreetsMainStage() {
                 </div>
             `;
         } else if (rsActiveDrawer === 'recipes') {
-            const unlockedRecipes = RS_DISH_RECIPES.filter(r => stg.lv >= r.unlockLv);
+            const activeDishList = rsGetActiveDishRecipes(ctx);
+            const unlockedRecipes = (typeof rsGetUnlockedDishRecipes === 'function') ? rsGetUnlockedDishRecipes(ctx) : activeDishList.filter(r => stg.lv >= r.unlockLv);
             const batch10AllCost = unlockedRecipes.reduce((sum, r) => sum + rsGetUnitCostPrice(r) * 10, 0);
             innerDrawer = `
                 <div class="mb-2.5 p-2 rounded-xl bg-[#FCF7F2] border border-[#DFC9C2] flex flex-wrap items-center justify-between gap-2 text-xs">
@@ -1316,8 +1498,11 @@ function renderRestaurantStreetsMainStage() {
                     </div>
                 </div>
                 <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                    ${RS_DISH_RECIPES.map(r => {
-                        const locked = stg.lv < r.unlockLv;
+                    ${activeDishList.map(r => {
+                        const lvLocked = stg.lv < r.unlockLv;
+                        const coinLocked = !lvLocked && (typeof rsIsDishUnlockedForCtx === 'function' ? !rsIsDishUnlockedForCtx(ctx, r) : false);
+                        const locked = lvLocked || coinLocked;
+                        const dishUnlockPrice = Math.max(0, Math.floor(Number(r.unlockPrice || 0)));
                         const stat = (ctx.cafe.dishes && ctx.cafe.dishes[r.id]) || { level: 1, exp: 0 };
                         const activeMult = Number(rsRestaurantSim.priceMultiplier[r.id] || 1.0);
                         const draftMult = (rsDraftPriceMultiplier && typeof rsDraftPriceMultiplier[r.id] === 'number')
@@ -1333,7 +1518,7 @@ function renderRestaurantStreetsMainStage() {
                         const reqPlates = Number(stat.level || 1) * 30;
                         const curPlates = Math.max(0, Math.floor(Number(stat.exp || 0)));
                         return `
-                            <div class="shrine-recipe-plaque p-2.5 space-y-1.5 ${locked ? 'opacity-65 bg-[#F8EFEA]' : ''}">
+                            <div class="shrine-recipe-plaque p-2.5 space-y-1.5 ${coinLocked ? 'bg-[#FFFBEB] ring-1 ring-[#F59E0B]' : (lvLocked ? 'opacity-65 bg-[#F8EFEA]' : '')}">
                                 <div class="flex items-center justify-between gap-2">
                                     <div class="flex items-center gap-2 min-w-0">
                                         <img src="${r.sprite}" alt="${escapeHtml(r.name)}" class="w-8 h-8 object-contain shrink-0 rounded-lg bg-[#FCF7F2] p-0.5 border border-[#E5D3CE] ${locked ? 'grayscale' : ''}"/>
@@ -1363,7 +1548,12 @@ function renderRestaurantStreetsMainStage() {
                                         <span class="${pImpact.badgeCls} truncate">${pImpact.badgeText}${lvBonus > 0 ? `・熟練+$${lvBonus}` : ''}</span>
                                         <span>成本$${unitCost}・區間$${minSell}~$${maxSell}</span>
                                     </div>
-                                ` : `<div class="text-[10.5px] text-[#7A6563]">Lv.${r.unlockLv} 解鎖（成本 $${unitCost}）</div>`}
+                                ` : (coinLocked
+                                    ? `<div class="flex items-center justify-between gap-2 pt-0.5">
+                                        <span class="text-[10.5px] text-[#78350F] font-bold">成本 $${unitCost}</span>
+                                        <button type="button" onclick="rsF2UnlockDish('${r.id}')" class="px-2.5 py-1 rounded-lg bg-[#D97706] hover:bg-[#B45309] text-white text-[10.5px] font-black shadow-2xs active:scale-95 tabular-nums">🔓 解鎖 $${dishUnlockPrice.toLocaleString()}</button>
+                                    </div>`
+                                    : `<div class="text-[10.5px] text-[#7A6563]">Lv.${r.unlockLv} 解鎖${ctx.isFloor2 && dishUnlockPrice > 0 ? `（解鎖 $${dishUnlockPrice.toLocaleString()}・成本 $${unitCost}）` : `（成本 $${unitCost}）`}</div>`)}
                             </div>
                         `;
                     }).join('')}
@@ -1579,9 +1769,18 @@ function renderRestaurantStreetsMainStage() {
                             ` : ''}
                             <!-- 主廚 3x2 -->
                             <div class="space-y-1.5">
-                                <div class="text-[11px] font-black text-[#8C5A3C]">👨‍🍳 主廚編制 (${curChefs}/5)</div>
+                                <div class="text-[11px] font-black text-[#8C5A3C]">👨‍🍳 主廚編制 (${curChefs}/5${ctx.isFloor2 ? '・Lv.10 起解鎖' : ''})</div>
+                                ${ctx.isFloor2 ? (() => {
+                                    const maxSlots = Math.max(4, Math.min(12, Math.floor(Number(ctx.cafe.f2BeltSlots ?? 4))));
+                                    return `
+                                        <div class="px-2.5 py-1.5 rounded-xl bg-[#FFFBEB] border border-[#F59E0B] flex items-center justify-between gap-2 text-xs">
+                                            <span class="font-black text-[#92400E]">🍣 迴轉盤上限：${maxSlots} 盤</span>
+                                            <span class="text-[10.5px] font-bold text-[#78350F]">已解鎖食材隨機出餐</span>
+                                        </div>
+                                    `;
+                                })() : ''}
                                 <div class="grid grid-cols-2 sm:grid-cols-3 gap-1.5">
-                                    ${rsGetStaffUnlockTiers('chef', ctx.mode === 'coop').map(t => {
+                                    ${rsGetStaffUnlockTiers('chef', ctx.mode === 'coop', ctx.isFloor2).map(t => {
                                         const unlocked = curChefs >= t.slot;
                                         const isNext = t.slot === curChefs + 1;
                                         const lvOk = stg.lv >= t.unlockLv;
@@ -1612,9 +1811,9 @@ function renderRestaurantStreetsMainStage() {
 
                             <!-- 接待 3x2 -->
                             <div class="space-y-1.5 pt-2 border-t border-[#E5D3CE]/60">
-                                <div class="text-[11px] font-black text-[#8C5A3C]">🛎️ 接待編制 (${curWaiters}/5)</div>
+                                <div class="text-[11px] font-black text-[#8C5A3C]">🛎️ 接待編制 (${curWaiters}/5${ctx.isFloor2 ? '・Lv.10 起解鎖' : ''})</div>
                                 <div class="grid grid-cols-2 sm:grid-cols-3 gap-1.5">
-                                    ${rsGetStaffUnlockTiers('waiter', ctx.mode === 'coop').map(t => {
+                                    ${rsGetStaffUnlockTiers('waiter', ctx.mode === 'coop', ctx.isFloor2).map(t => {
                                         const unlocked = curWaiters >= t.slot;
                                         const isNext = t.slot === curWaiters + 1;
                                         const lvOk = stg.lv >= t.unlockLv;
@@ -1645,9 +1844,9 @@ function renderRestaurantStreetsMainStage() {
 
                             <!-- 招財貓 3x2 -->
                             <div class="space-y-1.5 pt-2 border-t border-[#E5D3CE]/60">
-                                <div class="text-[11px] font-black text-[#8C5A3C]">🐾 招財貓收盤編制 (${curPets}/5・Lv.5 起解鎖)</div>
+                                <div class="text-[11px] font-black text-[#8C5A3C]">🐾 招財貓收盤編制 (${curPets}/5・${ctx.isFloor2 ? 'Lv.10' : 'Lv.5'} 起解鎖)</div>
                                 <div class="grid grid-cols-2 sm:grid-cols-3 gap-1.5">
-                                    ${rsGetStaffUnlockTiers('pet', ctx.mode === 'coop').map(t => {
+                                    ${rsGetStaffUnlockTiers('pet', ctx.mode === 'coop', ctx.isFloor2).map(t => {
                                         const unlocked = curPets >= t.slot;
                                         const isNext = t.slot === curPets + 1;
                                         const lvOk = stg.lv >= t.unlockLv;
@@ -1706,6 +1905,24 @@ function renderRestaurantStreetsMainStage() {
         `;
     }
 
+    const _f2UnlockedNav = (typeof rsIsFloor2Unlocked === 'function') ? rsIsFloor2Unlocked(ctx) : false;
+    const _isF2NowNav = Boolean(ctx && ctx.isFloor2);
+    const _f2BtnLabelNav = _isF2NowNav ? '🏯切1F' : (_f2UnlockedNav ? '🍣切2F' : '🔒2F壽司');
+    const _f2BtnStyleNav = _isF2NowNav
+        ? 'bg-[#D97706] text-white font-black shadow-2xs'
+        : (_f2UnlockedNav
+            ? 'bg-[#FEF3C7] border border-[#F59E0B] text-[#92400E] font-black'
+            : 'bg-[#F8EFEA] border border-[#DFC9C2] text-[#7A6563] font-bold');
+    const showF2InCoopBanner = Boolean(
+        ctx.mode !== 'visit'
+        && !farmState.isReadOnlyGuest
+        && rsIncomingCoopInvites.length === 0
+        && rsMyCoopLock
+        && rsMyCoopLock.roomId
+    );
+    const f2SwitchBtnBannerHtml = `<button type="button" onclick="rsSwitchFloor(${_isF2NowNav ? 1 : 2})" class="px-2 py-0.5 rounded-lg text-[10.5px] shrink-0 active:scale-95 ${_f2BtnStyleNav}" title="切換 1F 神社茶屋 / 2F 迴轉壽司店">${_f2BtnLabelNav}</button>`;
+    const f2SwitchBtnDockHtml = `<button type="button" onclick="rsSwitchFloor(${_isF2NowNav ? 1 : 2})" class="px-2 py-0.5 rounded-full text-[10.5px] shrink-0 active:scale-95 ${_f2BtnStyleNav}" title="切換 1F 神社茶屋 / 2F 迴轉壽司店">${_f2BtnLabelNav}</button>`;
+
     const coopStatusBannerHtml = (ctx.mode !== 'visit' && !farmState.isReadOnlyGuest && (rsIncomingCoopInvites.length > 0 || (rsMyCoopLock && rsMyCoopLock.roomId))) ? `
         <div class="shrine-washi-scroll px-2.5 py-1.5 flex items-center justify-between gap-2 text-xs">
             ${rsIncomingCoopInvites.length > 0 ? `
@@ -1734,6 +1951,7 @@ function renderRestaurantStreetsMainStage() {
                                 }
                                 return `<button type="button" onclick="rsTriggerCoopCheer()" class="px-2 py-0.5 rounded-lg bg-gradient-to-r from-[#F59E0B] to-[#D97706] text-white text-[10.5px] font-black shadow-2xs active:scale-95" title="任一方點擊後，雙人店立即獲得 1 小時評論家星級推薦加成（1小時內僅可點擊一次）">📣 加油</button>`;
                             })() : ''}
+                            ${f2SwitchBtnBannerHtml}
                             <button type="button" onclick="rsSwitchMode('personal')" class="shrine-wood-tab-btn px-2 py-0.5 text-[10.5px] font-bold ${rsActiveMode === 'personal' ? 'is-active' : ''}">個人</button>
                             <button type="button" onclick="rsSwitchMode('coop')" class="shrine-wood-tab-btn px-2 py-0.5 text-[10.5px] font-bold ${rsActiveMode === 'coop' ? 'is-active' : (mgrLock.isLockedByPartner ? 'opacity-70 bg-[#FEF3C7] text-[#92400E]' : '')}">${coopBtnText}</button>
                             ${rsActiveMode === 'coop' ? `
@@ -1829,7 +2047,7 @@ function renderRestaurantStreetsMainStage() {
     `;
 
     const totalSeats = rsBuildSeatCatalog(ctx).length;
-    const totalStockVal = RS_DISH_RECIPES.filter(r => stg.lv >= r.unlockLv).reduce((acc, r) => acc + Math.max(0, Number(rsRestaurantSim.stock[r.id] ?? 0)), 0);
+    const totalStockVal = ((typeof rsGetUnlockedDishRecipes === 'function') ? rsGetUnlockedDishRecipes(ctx) : rsGetActiveDishRecipes(ctx).filter(r => stg.lv >= r.unlockLv)).reduce((acc, r) => acc + Math.max(0, Number(rsRestaurantSim.stock[r.id] ?? 0)), 0);
     const cleanVal = Math.round(rsRestaurantSim.cleanliness);
     const compactShopTitle = ctx.mode === 'visit'
         ? `${ctx.ownerName}的家`
@@ -1845,6 +2063,7 @@ function renderRestaurantStreetsMainStage() {
             <div class="flex items-center justify-between gap-1.5">
                 <div class="flex items-center gap-1.5 min-w-0">
                     <span class="font-jp-serif text-xs font-black text-[#382826] truncate max-w-[92px] sm:max-w-[170px]">${escapeHtml(compactShopTitle)}</span>
+                    ${showF2InCoopBanner ? '' : f2SwitchBtnDockHtml}
                     <button type="button" id="rsZeroGuestAlertBtn"
                         onclick="rsShowZeroGuestAlert(event)" ontouchend="event.preventDefault(); rsShowZeroGuestAlert(event);"
                         class="${rsRestaurantSim.zeroGuestReason ? '' : 'hidden'} px-1.5 py-0.2 rounded-full bg-[#FEE2E2] text-[#DC2626] text-[10.5px] font-black animate-pulse shrink-0"
@@ -1869,7 +2088,7 @@ function renderRestaurantStreetsMainStage() {
                     ${ctx.canEdit ? `
                         <button type="button" onclick="rsCollectCounterTips()"
                             class="px-2 py-0.5 rounded-full bg-gradient-to-b from-[#FFE699] to-[#E6B450] border border-[#C9AD9E] text-[11px] font-black text-[#382826] tabular-nums active:scale-95">
-                            結帳+$<span id="rsCounterTipsValue">${rsRestaurantSim.pendingTipsCoins}</span>
+                            ${(ctx && ctx.isFloor2) ? `疊盤(<span id="rsF2StackCount">${Number(rsRestaurantSim.f2StackedPlates || 0)}</span>)+$` : '結帳+$'}<span id="rsCounterTipsValue">${rsRestaurantSim.pendingTipsCoins}</span>
                         </button>
                         ${(() => {
                             const dirtyCnt = rsGetDirtyTableCount();
@@ -1904,6 +2123,7 @@ function renderRestaurantStreetsMainStage() {
                     <button type="button" onclick="rsLocalTestAddFriend()" class="px-2 py-1 rounded-lg bg-[#DCFCE7] border border-[#86EFAC] font-bold text-[#166534]">+好友</button>
                     <button type="button" onclick="rsLocalTestAddStranger()" class="px-2 py-1 rounded-lg bg-[#DBEAFE] border border-[#93C5FD] font-bold text-[#1E40AF]">+陌生人</button>
                     <button type="button" onclick="rsLocalTestResetPrankCooldown()" class="px-2 py-1 rounded-lg bg-[#FCE7F3] border border-[#F472B6] font-black text-[#9D174D]">🔄重置賴店CD</button>
+                    <button type="button" onclick="rsLocalTestResetShopAndStaff()" class="px-2 py-1 rounded-lg bg-[#FEE2E2] border border-[#DC2626] font-black text-[#991B1B]">🔄重置商店/員工/食材/鎖2F</button>
                 </div>
             </div>
         </details>

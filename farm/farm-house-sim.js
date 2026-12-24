@@ -17,7 +17,15 @@ const RS_DISH_TAGS = {
     matcha_parfait: { tags: ['甜點', '下午茶', '約會'], impulseAppeal: 0.82, shelfLifeHrs: 10 },
     sukiyaki_pot: { tags: ['飽足', '高單價', '熱食'], impulseAppeal: 0.55, shelfLifeHrs: 8 },
     salmon_don: { tags: ['招牌', '高單價', '約會'], impulseAppeal: 0.65, shelfLifeHrs: 8 },
-    sakura_wagashi_set: { tags: ['甜點', '招牌', '流行'], impulseAppeal: 0.90, shelfLifeHrs: 12 }
+    sakura_wagashi_set: { tags: ['甜點', '招牌', '流行'], impulseAppeal: 0.90, shelfLifeHrs: 12 },
+    f2_tamago: { tags: ['甜點', '流行', '分享'], impulseAppeal: 0.72, shelfLifeHrs: 10 },
+    f2_salmon_nigiri: { tags: ['招牌', '流行', '分享'], impulseAppeal: 0.80, shelfLifeHrs: 8 },
+    f2_shrimp_handroll: { tags: ['飽足', '流行', '下午茶'], impulseAppeal: 0.74, shelfLifeHrs: 8 },
+    f2_chawanmushi: { tags: ['熱食', '分享', '夜宵'], impulseAppeal: 0.68, shelfLifeHrs: 10 },
+    f2_scallop_aburi: { tags: ['招牌', '約會', '高單價'], impulseAppeal: 0.76, shelfLifeHrs: 8 },
+    f2_unagi_sushi: { tags: ['飽足', '熱食', '高單價'], impulseAppeal: 0.62, shelfLifeHrs: 8 },
+    f2_otoro_nigiri: { tags: ['招牌', '高單價', '約會'], impulseAppeal: 0.84, shelfLifeHrs: 8 },
+    f2_uni_gunkan: { tags: ['招牌', '高單價', '流行'], impulseAppeal: 0.88, shelfLifeHrs: 8 }
 };
 
 const RS_CROWD_GUEST_PROFILES = [
@@ -233,7 +241,8 @@ const rsRestaurantSim = {
 let rsHydratedOwnerKey = '';
 function rsHydrateSimFromContext(ctx) {
     if (!ctx || !ctx.cafe) return;
-    const curOwnerKey = `${ctx.mode || 'personal'}:${ctx.ownerId || ''}:${ctx.roomId || ''}`;
+    const isF2Hydrate = Boolean(ctx.isFloor2);
+    const curOwnerKey = `${ctx.mode || 'personal'}:${ctx.ownerId || ''}:${ctx.roomId || ''}:f${isF2Hydrate ? 2 : 1}`;
     if (rsRestaurantSim.hydratedFromSave && rsHydratedOwnerKey === curOwnerKey) return;
     rsRestaurantSim.hydratedFromSave = true;
     rsHydratedOwnerKey = curOwnerKey;
@@ -246,6 +255,11 @@ function rsHydrateSimFromContext(ctx) {
     rsRestaurantSim.cleanPlates = [];
     rsRestaurantSim.dirtyPlates = [];
     rsRestaurantSim.passDishes = [];
+    rsRestaurantSim.conveyorPlates = [];
+    rsRestaurantSim.f2InitialPlatesSeeded = false;
+    rsRestaurantSim.conveyorPlateSeq = 1;
+    rsRestaurantSim.f2StackedPlates = 0;
+    rsRestaurantSim.f2SpecialTimer = 28;
     rsRestaurantSim.activeEvent = null;
     rsRestaurantSim.mascotPet = null;
     rsRestaurantSim.visitBuyMealOpen = false;
@@ -253,25 +267,53 @@ function rsHydrateSimFromContext(ctx) {
     rsRestaurantSim.zeroGuestReason = '';
     rsRestaurantSim.popups = [];
     rsRestaurantSim.tourGroups = {};
+    rsRestaurantSim.tourGroupSpawnedDay = 0;
+    rsRestaurantSim.tourGroupTargetMinute = 0;
+    rsRestaurantSim.tourGroupNextDay = 2;
+    rsRestaurantSim.criticScheduleDay = 0;
+    rsRestaurantSim.criticScheduleMinutes = [];
+    rsRestaurantSim.criticSpawnedCountToday = 0;
+    rsRestaurantSim.lastCriticSpawnDay = 0;
+    rsRestaurantSim.lastCriticSpawnMinute = -999;
     rsRestaurantSim.criticPassedToday = false;
+    rsRestaurantSim.starPlaqueActive = false;
+    rsRestaurantSim.starPlaqueExpiresDay = 0;
+    rsRestaurantSim.starPlaqueExpiresMinute = 0;
+    rsRestaurantSim.lastDailyReport = null;
+    rsRestaurantSim.settledDayNumber = 0;
+    rsRestaurantSim.servedTodayCount = 0;
+    rsRestaurantSim.dailyStats = {
+        revenue: 0,
+        cogs: 0,
+        wages: 0,
+        rent: 45,
+        spoilageLoss: 0,
+        theftLoss: 0,
+        servedCount: 0,
+        impulseCount: 0,
+        complaints: { outOfStock: 0, tooExpensive: 0, impatient: 0, dirtyOrEvent: 0 },
+        salesByDish: {}
+    };
     rsRestaurantSim.pendingTipsCoins = 0;
     rsRestaurantSim.cleanliness = 100;
     rsRestaurantSim.securityLevel = 1;
     rsRestaurantSim.dayNumber = 1;
     rsRestaurantSim.clockMinutes = 8 * 60;
     rsRestaurantSim.promoDishId = '';
-    rsRestaurantSim.priceMultiplier = { roll_cake: 1.0, wagyu_steak: 1.0, truffle_pasta: 1.0, rose_latte: 1.0 };
+    rsRestaurantSim.priceMultiplier = isF2Hydrate ? { f2_tamago: 1.0 } : { roll_cake: 1.0, wagyu_steak: 1.0, truffle_pasta: 1.0, rose_latte: 1.0 };
     const defaultInitStock = {};
-    RS_DISH_RECIPES.forEach(r => { defaultInitStock[r.id] = r.unlockLv === 1 ? 8 : 0; });
+    rsGetActiveDishRecipes(ctx).forEach(r => { defaultInitStock[r.id] = (r.unlockLv === 1 || (isF2Hydrate && r.id === 'f2_tamago')) ? 10 : 0; });
     rsRestaurantSim.stock = defaultInitStock;
     if (typeof rsSyncTopHudMetrics === 'function') rsSyncTopHudMetrics();
-    const minStaffForMode = ctx.mode === 'coop' ? 2 : 1;
+    const minStaffForMode = (ctx.mode === 'coop' && !ctx.isFloor2) ? 2 : 1;
     rsRestaurantSim.unlockedChefs = Math.max(minStaffForMode, Math.min(5, Math.floor(Number(ctx.cafe.unlockedChefs ?? minStaffForMode))));
     rsRestaurantSim.unlockedWaiters = Math.max(minStaffForMode, Math.min(5, Math.floor(Number(ctx.cafe.unlockedWaiters ?? minStaffForMode))));
     rsRestaurantSim.unlockedPets = Math.max(0, Math.min(5, Math.floor(Number(ctx.cafe.unlockedPets ?? 0))));
-    const stPreview = (ctx.cafe.simState && typeof ctx.cafe.simState === 'object') ? ctx.cafe.simState : null;
-    const savedChefsArr = (stPreview && Array.isArray(stPreview.chefsEnergy)) ? stPreview.chefsEnergy : null;
-    const savedWaitersArr = (stPreview && Array.isArray(stPreview.waitersEnergy)) ? stPreview.waitersEnergy : null;
+    const _floorSimRaw = ctx.cafe.simState;
+    const stPreview = (_floorSimRaw && typeof _floorSimRaw === 'object') ? _floorSimRaw : null;
+    const savedChefsArr = (stPreview && stPreview.chefsEnergy) ? rsToArray(stPreview.chefsEnergy) : null;
+    const savedWaitersArr = (stPreview && stPreview.waitersEnergy) ? rsToArray(stPreview.waitersEnergy) : null;
+    const savedPetsArr = (stPreview && stPreview.petsEnergy) ? rsToArray(stPreview.petsEnergy) : null;
     const initChefE = Math.max(0, Math.min(100, Number(ctx.cafe.chefEnergy ?? 100)));
     const initWaiterE = Math.max(0, Math.min(100, Number(ctx.cafe.waiterEnergy ?? 100)));
     const initStoves = rsGetKitchenStoveSlots(ctx);
@@ -327,12 +369,29 @@ function rsHydrateSimFromContext(ctx) {
             w.targetGy = psSlot.waiterGy;
         }
     });
+    if (!Array.isArray(rsRestaurantSim.pets)) rsRestaurantSim.pets = [];
+    for (let idx = 0; idx < 5; idx++) {
+        const petEVal = (savedPetsArr && typeof savedPetsArr[idx] === 'number' && Number.isFinite(savedPetsArr[idx]))
+            ? Math.max(0, Math.min(100, Number(savedPetsArr[idx])))
+            : 100;
+        rsRestaurantSim.pets[idx] = {
+            slot: idx + 1,
+            gx: isF2Hydrate ? (1.2 + idx * 0.9) : (1.5 + idx * 1.1),
+            gy: isF2Hydrate ? 4.35 : 5.5,
+            energy: petEVal,
+            exhausted: petEVal <= 0,
+            state: 'idle',
+            activeSeatKey: '',
+            workTimer: 0,
+            statusBubble: ''
+        };
+    }
     rsRestaurantSim.chef.energy = rsRestaurantSim.chefs[0].energy;
     rsRestaurantSim.waiter.energy = rsRestaurantSim.waiters[0].energy;
     rsRestaurantSim.chef.exhausted = rsRestaurantSim.chef.energy <= 0;
     rsRestaurantSim.waiter.exhausted = rsRestaurantSim.waiter.energy <= 0;
 
-    const st = ctx.cafe.simState;
+    const st = _floorSimRaw;
     if (st && typeof st === 'object') {
         if (st.dayNumber) rsRestaurantSim.dayNumber = Math.max(1, Math.floor(Number(st.dayNumber)));
         if (typeof st.clockMinutes === 'number') rsRestaurantSim.clockMinutes = Number(st.clockMinutes);
@@ -342,7 +401,7 @@ function rsHydrateSimFromContext(ctx) {
         if (Number(st.schemaVer || 0) >= 3 && st.priceMultiplier && typeof st.priceMultiplier === 'object') {
             rsRestaurantSim.priceMultiplier = { ...rsRestaurantSim.priceMultiplier, ...st.priceMultiplier };
         } else {
-            rsRestaurantSim.priceMultiplier = { roll_cake: 1.0, wagyu_steak: 1.0, truffle_pasta: 1.0, rose_latte: 1.0 };
+            rsRestaurantSim.priceMultiplier = isF2Hydrate ? { f2_tamago: 1.0 } : { roll_cake: 1.0, wagyu_steak: 1.0, truffle_pasta: 1.0, rose_latte: 1.0 };
         }
         if (st.stock && typeof st.stock === 'object') {
             rsRestaurantSim.stock = { ...rsRestaurantSim.stock, ...st.stock };
@@ -354,6 +413,31 @@ function rsHydrateSimFromContext(ctx) {
         }
         if (typeof st.pendingTipsCoins === 'number') {
             rsRestaurantSim.pendingTipsCoins = Math.max(0, Math.floor(Number(st.pendingTipsCoins)));
+        }
+        if (isF2Hydrate) {
+            if (typeof st.f2StackedPlates === 'number') {
+                rsRestaurantSim.f2StackedPlates = Math.max(0, Math.floor(Number(st.f2StackedPlates)));
+            }
+            if (st.conveyorPlates !== undefined && st.conveyorPlates !== null) {
+                rsRestaurantSim.conveyorPlates = rsToArray(st.conveyorPlates)
+                    .filter(p => p && typeof p === 'object' && p.dishId)
+                    .slice(0, 16)
+                    .map((p, idx) => ({
+                        uid: String(p.uid || `f2p_r_${idx}_${Date.now()}`),
+                        dishId: String(p.dishId),
+                        dishIcon: String(p.dishIcon || '🍣'),
+                        dishName: String(p.dishName || '特選壽司'),
+                        tier: String(p.tier || (typeof rsF2GetPlateTierForDish === 'function' ? rsF2GetPlateTierForDish(p.dishId, Boolean(p.isSpecial)) : 'white')),
+                        progress: ((Number(p.progress || 0) % 1) + 1) % 1,
+                        isSpecial: Boolean(p.isSpecial)
+                    }));
+            }
+            if (typeof st.conveyorPlateSeq === 'number' && st.conveyorPlateSeq >= 1) {
+                rsRestaurantSim.conveyorPlateSeq = Math.floor(st.conveyorPlateSeq);
+            }
+            if (typeof st.f2SpecialTimer === 'number' && st.f2SpecialTimer > 0) {
+                rsRestaurantSim.f2SpecialTimer = Number(st.f2SpecialTimer);
+            }
         }
         if (st.lastDailyReport) {
             rsRestaurantSim.lastDailyReport = st.lastDailyReport;
@@ -371,8 +455,10 @@ function rsHydrateSimFromContext(ctx) {
         if (typeof st.criticScheduleDay === 'number') {
             rsRestaurantSim.criticScheduleDay = Math.max(0, Math.floor(Number(st.criticScheduleDay)));
         }
-        if (Array.isArray(st.criticScheduleMinutes)) {
-            rsRestaurantSim.criticScheduleMinutes = st.criticScheduleMinutes.map(m => Math.floor(Number(m) || 0));
+        if (st.criticScheduleMinutes !== undefined && st.criticScheduleMinutes !== null) {
+            rsRestaurantSim.criticScheduleMinutes = rsToArray(st.criticScheduleMinutes)
+                .filter(m => m !== undefined && m !== null && Number.isFinite(Number(m)))
+                .map(m => Math.floor(Number(m) || 0));
         }
         if (typeof st.criticSpawnedCountToday === 'number') {
             rsRestaurantSim.criticSpawnedCountToday = Math.max(0, Math.floor(Number(st.criticSpawnedCountToday)));
@@ -383,21 +469,34 @@ function rsHydrateSimFromContext(ctx) {
         if (typeof st.lastCriticSpawnMinute === 'number') {
             rsRestaurantSim.lastCriticSpawnMinute = Math.floor(Number(st.lastCriticSpawnMinute));
         }
-        if (Array.isArray(st.chefsEnergy)) {
+        if (st.chefsEnergy !== undefined && st.chefsEnergy !== null) {
+            const _ceArr = rsToArray(st.chefsEnergy);
             rsRestaurantSim.chefs.forEach((c, idx) => {
-                if (typeof st.chefsEnergy[idx] === 'number') {
-                    c.energy = Math.max(0, Math.min(100, Number(st.chefsEnergy[idx])));
+                if (typeof _ceArr[idx] === 'number' && Number.isFinite(_ceArr[idx])) {
+                    c.energy = Math.max(0, Math.min(100, Number(_ceArr[idx])));
                     c.exhausted = c.energy <= 0;
                 }
             });
         }
-        if (Array.isArray(st.waitersEnergy)) {
+        if (st.waitersEnergy !== undefined && st.waitersEnergy !== null) {
+            const _weArr = rsToArray(st.waitersEnergy);
             rsRestaurantSim.waiters.forEach((w, idx) => {
-                if (typeof st.waitersEnergy[idx] === 'number') {
-                    w.energy = Math.max(0, Math.min(100, Number(st.waitersEnergy[idx])));
+                if (typeof _weArr[idx] === 'number' && Number.isFinite(_weArr[idx])) {
+                    w.energy = Math.max(0, Math.min(100, Number(_weArr[idx])));
                     w.exhausted = w.energy <= 0;
                 }
             });
+        }
+        if (st.petsEnergy !== undefined && st.petsEnergy !== null) {
+            const _peArr = rsToArray(st.petsEnergy);
+            if (Array.isArray(rsRestaurantSim.pets)) {
+                rsRestaurantSim.pets.forEach((pt, idx) => {
+                    if (pt && typeof _peArr[idx] === 'number' && Number.isFinite(_peArr[idx])) {
+                        pt.energy = Math.max(0, Math.min(100, Number(_peArr[idx])));
+                        pt.exhausted = pt.energy <= 0;
+                    }
+                });
+            }
         }
         if (typeof st.tourGroupNextDay === 'number') {
             rsRestaurantSim.tourGroupNextDay = Math.max(1, Math.floor(Number(st.tourGroupNextDay)));
@@ -405,7 +504,17 @@ function rsHydrateSimFromContext(ctx) {
         if (st.dailyStats && typeof st.dailyStats === 'object') {
             rsRestaurantSim.dailyStats = {
                 ...rsRestaurantSim.dailyStats,
-                ...st.dailyStats
+                ...st.dailyStats,
+                complaints: {
+                    outOfStock: 0,
+                    tooExpensive: 0,
+                    impatient: 0,
+                    dirtyOrEvent: 0,
+                    ...(st.dailyStats.complaints && typeof st.dailyStats.complaints === 'object' ? st.dailyStats.complaints : {})
+                },
+                salesByDish: (st.dailyStats.salesByDish && typeof st.dailyStats.salesByDish === 'object')
+                    ? { ...st.dailyStats.salesByDish }
+                    : {}
             };
         }
         if (typeof st.simSpeed === 'number' && st.simSpeed > 0) {
@@ -432,26 +541,60 @@ function rsHydrateSimFromContext(ctx) {
                 }
             }
 
-            // 離線期間若有庫存與座位，按離線分鐘數結算穩健離線小費與營業額（最多計算 240 分鐘離線收益）
+            // 1F 與 2F 分開各自結算（點到哪一樓就結算哪一樓，單次最多計算 240 分鐘離線收益）
+            const isF2Offline = isF2Hydrate;
             const offlineActiveMin = Math.min(240, elapsedSec / 60);
             const curLv = ctx.stageInfo ? ctx.stageInfo.lv : 1;
-            const unlockedDishes = RS_DISH_RECIPES.filter(r => curLv >= r.unlockLv && Math.max(0, Number(rsRestaurantSim.stock[r.id] || 0)) > 0);
-            if (offlineActiveMin >= 1 && unlockedDishes.length > 0) {
+            const unlockedDishes = ((typeof rsGetUnlockedDishRecipes === 'function')
+                ? rsGetUnlockedDishRecipes(ctx)
+                : rsGetActiveDishRecipes(ctx).filter(r => curLv >= r.unlockLv))
+                .filter(r => Math.max(0, Number(rsRestaurantSim.stock[r.id] || 0)) > 0);
+            const f2MaxChairs = (isF2Offline && typeof rsF2GetChairMaxForGrid === 'function') ? rsF2GetChairMaxForGrid(rsGetGridSize(ctx)) : 12;
+            const f2BoughtChairs = isF2Offline ? Math.max(0, Math.min(f2MaxChairs, Math.floor(Number((ctx.cafe && ctx.cafe.f2BoughtChairs) ?? 2)))) : 0;
+            const f2ChairSeats = (isF2Offline && f2BoughtChairs > 0 && typeof rsF2BuildSquareBarSeats === 'function')
+                ? rsF2BuildSquareBarSeats(rsGetGridSize(ctx), f2BoughtChairs, ctx.cafe && ctx.cafe.f2ChairLevels)
+                : [];
+            const f2BeltAbilityLv = isF2Offline ? Math.max(1, Math.min(5, Math.floor(Number((ctx.cafe && ctx.cafe.f2BeltAbilityLv) ?? 1)))) : 1;
+            const f2BeltCoinMult = (isF2Offline && typeof RS_F2_BELT_ABILITY_COIN_MULTS !== 'undefined' && RS_F2_BELT_ABILITY_COIN_MULTS[f2BeltAbilityLv]) || 1.0;
+            const canSettleFloor = !isF2Offline || f2ChairSeats.length > 0;
+
+            if (offlineActiveMin >= 1 && unlockedDishes.length > 0 && canSettleFloor) {
                 const avgOfflineTraffic = unlockedDishes.reduce((s, r) => s + rsGetPricingImpactSummary(ctx, r).trafficMult, 0) / unlockedDishes.length;
                 const estOrders = Math.min(
                     unlockedDishes.reduce((s, r) => s + Math.max(0, Number(rsRestaurantSim.stock[r.id] || 0)), 0),
                     Math.max(0, Math.floor(offlineActiveMin * 0.45 * avgOfflineTraffic))
                 );
                 let offlineEarned = 0;
+                let totalPlateBonus = 0;
+                let totalChairFeeBonus = 0;
+                let totalChairTipBonus = 0;
                 for (let k = 0; k < estOrders; k++) {
                     const pick = unlockedDishes[k % unlockedDishes.length];
                     if ((rsRestaurantSim.stock[pick.id] || 0) > 0) {
                         rsRestaurantSim.stock[pick.id] -= 1;
-                        const earnOne = Math.max(1, rsGetUnitSellPrice(ctx, pick));
+                        const baseSell = Math.max(1, rsGetUnitSellPrice(ctx, pick));
+                        let earnOne = baseSell;
+                        if (isF2Offline) {
+                            const seat = f2ChairSeats[k % f2ChairSeats.length];
+                            const chairFeeMult = Math.max(1, Number((seat && seat.tableCoinMult) || 1.0));
+                            const afterChair = Math.max(1, Math.round(baseSell * chairFeeMult));
+                            const tierKey = (typeof rsF2GetPlateTierForDish === 'function') ? rsF2GetPlateTierForDish(pick.id, false) : 'white';
+                            const tierInfo = (typeof RS_F2_PLATE_TIERS !== 'undefined' && RS_F2_PLATE_TIERS[tierKey]) || { priceMult: 1.0 };
+                            const plateBonus = Math.max(0, Math.round(afterChair * (tierInfo.priceMult * f2BeltCoinMult - 1.0)));
+                            const chairTipBonus = Math.max(0, Math.floor(Number((seat && seat.tableTipBonus) || 0)));
+                            totalChairFeeBonus += Math.max(0, afterChair - baseSell);
+                            totalPlateBonus += plateBonus;
+                            totalChairTipBonus += chairTipBonus;
+                            earnOne = afterChair + plateBonus + chairTipBonus;
+                            rsRestaurantSim.f2StackedPlates = Number(rsRestaurantSim.f2StackedPlates || 0) + 1;
+                        }
                         offlineEarned += earnOne;
                         rsRestaurantSim.dailyStats.revenue += earnOne;
                         rsRestaurantSim.dailyStats.cogs += rsGetUnitCostPrice(pick);
                         rsRestaurantSim.dailyStats.servedCount += 1;
+                        if (rsRestaurantSim.dailyStats.salesByDish) {
+                            rsRestaurantSim.dailyStats.salesByDish[pick.id] = (rsRestaurantSim.dailyStats.salesByDish[pick.id] || 0) + 1;
+                        }
                     }
                 }
                 if (offlineEarned > 0 && estOrders > 0) {
@@ -469,22 +612,35 @@ function rsHydrateSimFromContext(ctx) {
                     rsRestaurantSim.cleanliness = Math.max(65, Math.round(rsRestaurantSim.cleanliness - Math.min(22, estOrders * 1.2)));
 
                     const minsLabel = Math.floor(offlineActiveMin);
+                    const stackedNow = Number(rsRestaurantSim.f2StackedPlates || 0);
+                    const f2StackUnit = (typeof RS_F2_STACK_BONUS_PER_PLATE === 'number') ? RS_F2_STACK_BONUS_PER_PLATE : 5;
+                    const f2StackExtra = estOrders * f2StackUnit;
                     setTimeout(() => {
                         if (typeof showFarmToast === 'function') {
-                            showFarmToast(
-                                `🏮 離線營業結算（約 ${minsLabel} 分鐘）`,
-                                `期間共售出 ${estOrders} 份料理，累計營收 +$${offlineEarned} 已存入「老闆結帳+$」，記得點擊領取喔！`
-                            );
+                            if (isF2Offline) {
+                                showFarmToast(
+                                    `🍣 2F 離線營業結算（約 ${minsLabel} 分鐘）`,
+                                    `售出 ${estOrders} 盤｜營收 +$${offlineEarned.toLocaleString()}（盤色/數量盤 +$${totalPlateBonus.toLocaleString()}・椅費用 +$${totalChairFeeBonus.toLocaleString()}・椅小費 +$${totalChairTipBonus.toLocaleString()}），已存入「疊盤(${stackedNow})+$」（領取另享 +$${f2StackExtra.toLocaleString()} 疊盤獎金）！`
+                                );
+                            } else {
+                                showFarmToast(
+                                    `🏮 1F 離線營業結算（約 ${minsLabel} 分鐘）`,
+                                    `期間共售出 ${estOrders} 份料理，累計營收 +$${offlineEarned.toLocaleString()} 已存入「結帳+$」，記得點擊領取喔！`
+                                );
+                            }
                         }
                     }, 900);
                 }
             }
 
-            // 若離線跨越了 00:00 結算線，補執行每日結算
+            // 若離線跨越了 00:00 結算線，補執行每日結算（跳過即時 auto-claim，統一由下方 rsPersistState 保存待領營收與疊盤數）
             if (rsRestaurantSim.dayNumber > prevDay && rsRestaurantSim.settledDayNumber < rsRestaurantSim.dayNumber - 1) {
-                rsCloseDailySettlement(ctx);
+                rsCloseDailySettlement(ctx, true);
             }
-            rsScheduleAutoSave(true);
+            // 直接持久化當前樓層狀態並更新 savedAtMs（保留待領金額在「結帳+$／疊盤+$」，不觸發自動領取）
+            if (typeof rsPersistState === 'function') {
+                rsPersistState({ ...ctx.cafe }, Number(ctx.coins || 0), Number(ctx.exp || 0), true, true);
+            }
         }
     } else {
         rsRestaurantSim.dayNumber = 1;
@@ -493,8 +649,13 @@ function rsHydrateSimFromContext(ctx) {
         rsRestaurantSim.pendingTipsCoins = 0;
         rsRestaurantSim.lastDailyReport = null;
         rsRestaurantSim.starPlaqueActive = false;
-        rsRestaurantSim.stock = { roll_cake: 16, wagyu_steak: 12, truffle_pasta: 12, rose_latte: 12 };
-        rsRestaurantSim.priceMultiplier = { roll_cake: 1.0, wagyu_steak: 1.0, truffle_pasta: 1.0, rose_latte: 1.0 };
+        if (isF2Hydrate) {
+            rsRestaurantSim.stock = { f2_tamago: 10 };
+            rsRestaurantSim.priceMultiplier = { f2_tamago: 1.0 };
+        } else {
+            rsRestaurantSim.stock = { roll_cake: 16, wagyu_steak: 12, truffle_pasta: 12, rose_latte: 12 };
+            rsRestaurantSim.priceMultiplier = { roll_cake: 1.0, wagyu_steak: 1.0, truffle_pasta: 1.0, rose_latte: 1.0 };
+        }
     }
 }
 
@@ -506,7 +667,8 @@ const _rsAStarPathCacheMap = new Map();
 function rsGetLayoutCacheSig(ctx) {
     const gridSize = rsGetGridSize(ctx);
     const items = ctx.cafe.layoutItems || [];
-    let h = `${gridSize}|${items.length}`;
+    const _sigChairLvs = (ctx && ctx.cafe && ctx.cafe.f2ChairLevels) ? rsToArray(ctx.cafe.f2ChairLevels).map(v => Math.floor(Number(v || 1))).join(',') : '';
+    let h = `F${(ctx && ctx.isFloor2) ? 2 : 1}|C${(ctx && ctx.cafe && ctx.cafe.f2BoughtChairs) ?? 2}:${_sigChairLvs}|${gridSize}|${items.length}`;
     for (let i = 0; i < items.length; i++) {
         const it = items[i];
         h += `;${it.uid}:${it.id}:${it.gx},${it.gy}:L${it.level || 1}:R${it.rot || 0}`;
@@ -519,6 +681,11 @@ function rsBuildSeatCatalog(ctx) {
     if (sig === _rsSeatCatalogCacheSig) return _rsSeatCatalogCacheVal;
     const seats = [];
     const gridSize = rsGetGridSize(ctx);
+    if (ctx && ctx.isFloor2 && typeof rsF2BuildSquareBarSeats === 'function') {
+        const maxCh = (typeof rsF2GetChairMaxForGrid === 'function') ? rsF2GetChairMaxForGrid(gridSize) : 12;
+        const boughtChairs = Math.max(0, Math.min(maxCh, Math.floor(Number((ctx && ctx.cafe && ctx.cafe.f2BoughtChairs) ?? 2))));
+        rsF2BuildSquareBarSeats(gridSize, boughtChairs, ctx && ctx.cafe && ctx.cafe.f2ChairLevels).forEach(s => seats.push(s));
+    }
     const items = ctx.cafe.layoutItems || [];
     items.forEach(it => {
         const meta = RS_EQUIP_MAP[it.id];
@@ -554,6 +721,28 @@ function rsBuildSeatCatalog(ctx) {
 
 function rsGetKitchenStoveSlots(ctx) {
     const gridSize = rsGetGridSize(ctx);
+    if (ctx && ctx.isFloor2) {
+        const f2Items = (ctx && ctx.cafe && Array.isArray(ctx.cafe.layoutItems)) ? ctx.cafe.layoutItems : [];
+        const f2Stoves = f2Items.filter(it => (RS_EQUIP_MAP[it.id] || {}).role === 'stove');
+        if (f2Stoves.length > 0) {
+            return f2Stoves
+                .slice()
+                .sort((a, b) => Number(a.gx || 0) - Number(b.gx || 0))
+                .map(st => {
+                    const b = rsGetEquipLevelBonus(RS_EQUIP_MAP[st.id], st.level);
+                    return {
+                        uid: st.uid,
+                        gx: Math.max(0.45, Math.min(gridSize - 0.45, Number(st.gx) + 0.45)),
+                        gy: 0.62,
+                        cookSec: b.cookSec,
+                        level: b.lv
+                    };
+                });
+        }
+        return [
+            { uid: 'f2_outer_chef_1', gx: 3.45, gy: 0.62, cookSec: 11.0, level: 1 }
+        ];
+    }
     const items = ctx.cafe.layoutItems || [];
     const stoves = items.filter(it => (RS_EQUIP_MAP[it.id] || {}).role === 'stove');
     if (stoves.length === 0) {
@@ -583,6 +772,31 @@ function rsGetBestStoveInfo(ctx) {
 
 function rsGetPassCounterSlots(ctx) {
     const gridSize = rsGetGridSize(ctx);
+    if (ctx && ctx.isFloor2) {
+        const f2Items = (ctx && ctx.cafe && Array.isArray(ctx.cafe.layoutItems)) ? ctx.cafe.layoutItems : [];
+        const f2Counters = f2Items.filter(it => (RS_EQUIP_MAP[it.id] || {}).role === 'counter');
+        if (f2Counters.length > 0) {
+            return f2Counters
+                .slice()
+                .sort((a, b) => Number(a.gx || 0) - Number(b.gx || 0))
+                .map(ct => {
+                    const gx = Math.max(0.45, Math.min(gridSize - 0.45, Number(ct.gx) + 0.5));
+                    const gy = Math.max(1.8, Math.min(3.55, Number(ct.gy ?? 2) + 0.45));
+                    return {
+                        uid: ct.uid,
+                        gx,
+                        gy,
+                        chefGx: gx,
+                        chefGy: Math.max(0.9, gy - 0.9),
+                        waiterGx: gx,
+                        waiterGy: Math.min(4.2, gy + 0.72)
+                    };
+                });
+        }
+        return [
+            { uid: 'f2_outer_pass_default', gx: 3.5, gy: 2.45, chefGx: 3.5, chefGy: 1.55, waiterGx: 3.5, waiterGy: 3.17 }
+        ];
+    }
     const items = ctx.cafe.layoutItems || [];
     const counters = items.filter(it => (RS_EQUIP_MAP[it.id] || {}).role === 'counter');
     if (counters.length === 0) {
@@ -665,6 +879,14 @@ function rsComputeGridLayoutMetrics(ctx) {
     items.forEach(it => {
         blocked.add(`${Number(it.gx)}_${Number(it.gy)}`);
     });
+    if (ctx && ctx.isFloor2 && typeof rsF2GetSquareLoopBounds === 'function') {
+        const b = rsF2GetSquareLoopBounds(gridSize);
+        for (let bx = b.minX; bx < b.maxX; bx++) {
+            for (let by = b.minY; by < b.maxY; by++) {
+                blocked.add(`${bx}_${by}`);
+            }
+        }
+    }
     let narrowCount = 0;
     const narrowCoords = [];
     const gridRows = rsGetGridRows(gridSize);
@@ -724,8 +946,9 @@ function rsFindAStarPath(startGx, startGy, goalGx, goalGy, blockedSet, gridSize 
     const gScore = new Map([[startKey, 0]]);
     const dirs = [[1, 0], [-1, 0], [0, 1], [0, -1]];
 
+    const maxIter = Math.max(600, gridSize * gridRows * 2);
     let iter = 0;
-    while (open.length > 0 && iter++ < 360) {
+    while (open.length > 0 && iter++ < maxIter) {
         let bestIdx = 0;
         for (let i = 1; i < open.length; i++) {
             if (open[i].f < open[bestIdx].f) bestIdx = i;
@@ -957,7 +1180,8 @@ function rsGetDoorQueueSlotCoords(ctx, slotIdx = 0) {
 function rsSpawnNewCustomer(ctx) {
     const gridSize = rsGetGridSize(ctx);
     const curLv = ctx.stageInfo.lv;
-    const baseMaxGuests = ctx.stageInfo.current.maxGuests + Math.max(0, gridSize - RS_BASE_GRID_SIZE);
+    const _baseGridSpawn = (ctx && ctx.isFloor2) ? (typeof RS_F2_BASE_GRID_SIZE === 'number' ? RS_F2_BASE_GRID_SIZE : 12) : RS_BASE_GRID_SIZE;
+    const baseMaxGuests = ctx.stageInfo.current.maxGuests + Math.max(0, gridSize - _baseGridSpawn);
     // 動態客人上限波動：依據基礎上限給予 +0 ~ +2 人的動態客流彈性（例如階段一 2~4 人、階段二 4~6 人、階段三 6~8 人、階段四 8~10 人）
     const nowSlot10m = Math.floor(Date.now() / 600000);
     const waveSeed = Math.abs(Math.sin(nowSlot10m * 12.9898 + ctx.stageInfo.current.stage * 78.233));
@@ -968,7 +1192,7 @@ function rsSpawnNewCustomer(ctx) {
 
     const allSeats = rsBuildSeatCatalog(ctx);
     if (allSeats.length === 0) {
-        rsRestaurantSim.lastNoGuestHint = '外場沒有擺放任何餐桌客席，請至「🛒 商店」購買餐桌！';
+        rsRestaurantSim.lastNoGuestHint = (ctx && ctx.isFloor2) ? '2F 大桌尚未購買任何吧台椅，請至「🛒 商店 → 外場」購買大桌吧台椅！' : '外場沒有擺放任何餐桌客席，請至「🛒 商店」購買餐桌！';
         return;
     }
     const freeSeat = rsFindFreeCleanSeat(ctx);
@@ -1016,33 +1240,50 @@ function rsSpawnNewCustomer(ctx) {
     const curStage = ctx.stageInfo.current.stage;
     const prof = rsPickWeightedCustomerProfile(curStage);
 
-    const unlockedDishes = RS_DISH_RECIPES.filter(d => curLv >= d.unlockLv);
-    const scoredDishes = unlockedDishes.map(d => {
-        const tagMeta = RS_DISH_TAGS[d.id] || { tags: [] };
-        const matchCnt = tagMeta.tags.filter(t => prof.preferredTags.includes(t)).length;
-        return { d, score: 1 + matchCnt * 1.8 };
-    });
-    const totalScore = scoredDishes.reduce((acc, x) => acc + x.score, 0);
-    let pickRoll = Math.random() * totalScore;
-    let pickedDish = unlockedDishes[0] || RS_DISH_RECIPES[0];
-    for (const s of scoredDishes) {
-        pickRoll -= s.score;
-        if (pickRoll <= 0) {
-            pickedDish = s.d;
-            break;
-        }
-    }
+    const isF2Spawn = Boolean(ctx && ctx.isFloor2);
+    const activeRecList = rsGetActiveDishRecipes(ctx);
+    const unlockedDishes = (typeof rsGetUnlockedDishRecipes === 'function') ? rsGetUnlockedDishRecipes(ctx) : activeRecList.filter(d => curLv >= d.unlockLv);
+    let pickedDish = unlockedDishes[0] || activeRecList[0];
 
-    const curStock = Math.max(0, Number(rsRestaurantSim.stock[pickedDish.id] ?? 0));
-    if (curStock <= 0) {
-        rsRestaurantSim.dailyStats.complaints.outOfStock += 1;
-        if (ctx.canEdit && ctx.cafe) {
-            ctx.cafe.popularity = Math.max(1, Number(ctx.cafe.popularity || 100) - 1);
-            rsScheduleAutoSave(false);
+    if (isF2Spawn) {
+        const beltPlates = Array.isArray(rsRestaurantSim.conveyorPlates) ? rsRestaurantSim.conveyorPlates : [];
+        if (beltPlates.length === 0) {
+            rsRestaurantSim.lastNoGuestHint = '迴轉盤上目前沒有壽司！只要盤子上有東西，客人就會陸續進店。';
+            return;
         }
-        rsRestaurantSim.lastNoGuestHint = `料理「${pickedDish.name}」庫存已售完（貨 0），請點下方「📦 進貨定價」補貨！`;
-        rsAddPopup(gridSize - 1.5, gridSize - 1.5, `？ ${pickedDish.name}缺貨 (-1口碑)`, '#3B82F6');
-        return;
+        if (unlockedDishes.length === 0) {
+            rsRestaurantSim.lastNoGuestHint = '目前沒有已解鎖的 2F 壽司食材！';
+            return;
+        }
+        // 客人隨機想吃任一道「已手動解鎖」的 2F 食材
+        pickedDish = unlockedDishes[Math.floor(Math.random() * unlockedDishes.length)];
+    } else {
+        const scoredDishes = unlockedDishes.map(d => {
+            const tagMeta = RS_DISH_TAGS[d.id] || { tags: [] };
+            const matchCnt = tagMeta.tags.filter(t => prof.preferredTags.includes(t)).length;
+            return { d, score: 1 + matchCnt * 1.8 };
+        });
+        const totalScore = scoredDishes.reduce((acc, x) => acc + x.score, 0);
+        let pickRoll = Math.random() * totalScore;
+        for (const s of scoredDishes) {
+            pickRoll -= s.score;
+            if (pickRoll <= 0) {
+                pickedDish = s.d;
+                break;
+            }
+        }
+
+        const curStock = Math.max(0, Number(rsRestaurantSim.stock[pickedDish.id] ?? 0));
+        if (curStock <= 0) {
+            rsRestaurantSim.dailyStats.complaints.outOfStock += 1;
+            if (ctx.canEdit && ctx.cafe) {
+                ctx.cafe.popularity = Math.max(1, Number(ctx.cafe.popularity || 100) - 1);
+                rsScheduleAutoSave(false);
+            }
+            rsRestaurantSim.lastNoGuestHint = `料理「${pickedDish.name}」庫存已售完（貨 0），請點下方「📦 進貨定價」補貨！`;
+            rsAddPopup(gridSize - 1.5, gridSize - 1.5, `？ ${pickedDish.name}缺貨 (-1口碑)`, '#3B82F6');
+            return;
+        }
     }
 
     const sellPrice = rsGetUnitSellPrice(ctx, pickedDish);
@@ -1073,7 +1314,11 @@ function rsSpawnNewCustomer(ctx) {
     }
     rsRestaurantSim.lastNoGuestHint = '';
 
-    rsRestaurantSim.stock[pickedDish.id] = curStock - 1;
+    // 2F 扣貨已在主廚接單補盤時執行，客人進店不再重複扣倉庫庫存
+    if (!isF2Spawn) {
+        const curStock = Math.max(0, Number(rsRestaurantSim.stock[pickedDish.id] ?? 0));
+        rsRestaurantSim.stock[pickedDish.id] = Math.max(0, curStock - 1);
+    }
     const { blocked } = rsComputeGridLayoutMetrics(ctx);
     const doorGx = gridSize - 0.8;
     const doorGy = rsGetGridRows(gridSize) - 1.0;
@@ -1126,8 +1371,8 @@ function rsTriggerRandomStoreEvent(ctx) {
             title: '🚨 店內小偷扒手出沒！',
             desc: '快點擊場上小偷抓賊，否則將竊取收銀機現金！',
             timer: 14,
-            gx: Math.min(gridSize - 1.5, 5.2),
-            gy: Math.min(gridSize - 1.5, 5.4)
+            gx: (ctx && ctx.isFloor2) ? 1.3 : Math.min(gridSize - 1.5, 5.2),
+            gy: (ctx && ctx.isFloor2) ? 7.5 : Math.min(gridSize - 1.5, 5.4)
         };
     } else if (roll < 0.72) {
         rsRestaurantSim.cleanliness = Math.max(20, rsRestaurantSim.cleanliness - 22);
@@ -1137,8 +1382,8 @@ function rsTriggerRandomStoreEvent(ctx) {
             title: '💢 奧客在走道鬧事打翻飲料！',
             desc: '清潔度大幅下降並影響顧客心情，點擊現場立即安撫清理！',
             timer: 15,
-            gx: 4.0,
-            gy: 4.2
+            gx: (ctx && ctx.isFloor2) ? Math.min(gridSize - 1.4, 8.5) : 4.0,
+            gy: (ctx && ctx.isFloor2) ? 4.35 : 4.2
         };
     } else {
         const stovePt = rsGetBestStoveInfo(ctx);
@@ -1174,7 +1419,8 @@ function rsResolveActiveStoreEvent() {
     rsSyncStoreEventAlertBadge();
 }
 
-function rsCloseDailySettlement(ctx) {
+function rsCloseDailySettlement(ctx, skipAutoSave = false) {
+    if (!ctx || !ctx.canEdit || ctx.mode === 'visit') return;
     const ds = rsRestaurantSim.dailyStats;
     const s = rsRestaurantSim.shifts;
     const curLv = ctx.stageInfo.lv;
@@ -1182,7 +1428,7 @@ function rsCloseDailySettlement(ctx) {
     const totalRent = 45;
 
     let spoilage = 0;
-    RS_DISH_RECIPES.forEach(r => {
+    rsGetActiveDishRecipes(ctx).forEach(r => {
         const rem = Math.max(0, Number(rsRestaurantSim.stock[r.id] || 0));
         if (rem > 8) {
             const spoiledUnits = Math.floor((rem - 8) * 0.3);
@@ -1225,9 +1471,15 @@ function rsCloseDailySettlement(ctx) {
         servedCount: 0,
         impulseCount: 0,
         complaints: { outOfStock: 0, tooExpensive: 0, impatient: 0, dirtyOrEvent: 0 },
-        salesByDish: { roll_cake: 0, wagyu_steak: 0, truffle_pasta: 0, rose_latte: 0 }
+        salesByDish: {}
     };
-    rsScheduleAutoSave(true);
+    if (!skipAutoSave) {
+        if (typeof rsFlushLocalProgressNow === 'function') {
+            rsFlushLocalProgressNow(true, true, false, false);
+        } else {
+            rsScheduleAutoSave(false);
+        }
+    }
     if (rsActiveDrawer === 'report' && typeof renderRestaurantStreetsMainStage === 'function') {
         renderRestaurantStreetsMainStage();
     }
@@ -1328,14 +1580,22 @@ function rsAddPopup(gx, gy, text, color = '#D94E4F') {
 
 function rsDiagnoseZeroGuestReason(ctx) {
     const curLv = (ctx && ctx.stageInfo) ? ctx.stageInfo.lv : 1;
-    const unlockedDishes = RS_DISH_RECIPES.filter(r => curLv >= r.unlockLv);
+    const unlockedDishes = (typeof rsGetUnlockedDishRecipes === 'function') ? rsGetUnlockedDishRecipes(ctx) : rsGetActiveDishRecipes(ctx).filter(r => curLv >= r.unlockLv);
+    const isF2Diag = Boolean(ctx && ctx.isFloor2);
     const totalStock = unlockedDishes.reduce((acc, r) => acc + Math.max(0, Number(rsRestaurantSim.stock[r.id] ?? 0)), 0);
-    if (totalStock <= 0) {
+    if (isF2Diag) {
+        const beltCnt = Array.isArray(rsRestaurantSim.conveyorPlates) ? rsRestaurantSim.conveyorPlates.length : 0;
+        if (beltCnt <= 0) {
+            return totalStock <= 0
+                ? '迴轉大桌與倉庫目前都沒有壽司（貨 0），請至「📦 進貨定價」補貨！'
+                : '迴轉盤目前空著，廚師與員工正在製作並放上大桌，放上就會有客人進店！';
+        }
+    } else if (totalStock <= 0) {
         return '倉庫庫存已全數售完（貨 0），客人點不到餐！請點下方「📦 進貨定價」補貨。';
     }
     const allSeats = rsBuildSeatCatalog(ctx);
     if (allSeats.length === 0) {
-        return '外場尚未擺放任何餐桌！請點下方「🛒 商店」購買並放置雙人圓桌。';
+        return isF2Diag ? '2F 大桌尚未購買任何吧台椅！請點下方「🛒 商店 → 外場」購買大桌吧台椅。' : '外場尚未擺放任何餐桌！請點下方「🛒 商店」購買並放置雙人圓桌。';
     }
     const freeSeat = rsFindFreeCleanSeat(ctx);
     if (!freeSeat) {
@@ -1363,7 +1623,9 @@ function rsStepRestaurantSimulation(dtSec, preCtx = null) {
 
     const ctx = preCtx || rsGetActiveContext();
     rsHydrateSimFromContext(ctx);
+    const isF2Step = Boolean(ctx && ctx.isFloor2);
     const gridSize = rsGetGridSize(ctx);
+    const _baseGridStep = isF2Step ? (typeof RS_F2_BASE_GRID_SIZE === 'number' ? RS_F2_BASE_GRID_SIZE : 12) : RS_BASE_GRID_SIZE;
     const doorGx = gridSize - 0.7;
     const doorGy = rsGetGridRows(gridSize) - 0.9;
     const stageCfg = ctx.stageInfo.current;
@@ -1378,14 +1640,19 @@ function rsStepRestaurantSimulation(dtSec, preCtx = null) {
         rsRestaurantSim.clockMinutes -= 24 * 60;
         rsRestaurantSim.dayNumber += 1;
     }
-    if (rsRestaurantSim.dayNumber > 1 && rsRestaurantSim.clockMinutes >= 1 && rsRestaurantSim.settledDayNumber < rsRestaurantSim.dayNumber - 1) {
+    if (ctx.canEdit && ctx.mode !== 'visit' && rsRestaurantSim.dayNumber > 1 && rsRestaurantSim.clockMinutes >= 1 && rsRestaurantSim.settledDayNumber < rsRestaurantSim.dayNumber - 1) {
         rsCloseDailySettlement(ctx);
     }
     const activeShift = rsGetActiveShiftInfo(rsRestaurantSim.clockMinutes);
     rsRestaurantSim.shiftName = activeShift.label;
 
 
-    if (rsRestaurantSim.activeEvent) {
+    if (!ctx.canEdit || ctx.mode === 'visit') {
+        if (rsRestaurantSim.activeEvent) {
+            rsRestaurantSim.activeEvent = null;
+            rsSyncStoreEventAlertBadge();
+        }
+    } else if (rsRestaurantSim.activeEvent) {
         rsRestaurantSim.activeEvent.timer -= simDt;
         if (rsRestaurantSim.activeEvent.timer <= 0) {
             const ev = rsRestaurantSim.activeEvent;
@@ -1450,7 +1717,7 @@ function rsStepRestaurantSimulation(dtSec, preCtx = null) {
             ? (rsRestaurantSim.clockMinutes - Number(rsRestaurantSim.lastCriticSpawnMinute ?? -999))
             : ((rsRestaurantSim.dayNumber - Number(rsRestaurantSim.lastCriticSpawnDay || 0)) * 24 * 60 + rsRestaurantSim.clockMinutes - Number(rsRestaurantSim.lastCriticSpawnMinute ?? -999));
 
-        if (!hasCriticOnStage && minsSinceLastCritic >= 60 && rsRestaurantSim.clockMinutes >= nextCriticMin && rsRestaurantSim.clockMinutes <= 22 * 60 + 30) {
+        if (ctx.canEdit && ctx.mode !== 'visit' && !hasCriticOnStage && minsSinceLastCritic >= 60 && rsRestaurantSim.clockMinutes >= nextCriticMin && rsRestaurantSim.clockMinutes <= 22 * 60 + 30) {
             const spawnedCritic = rsTrySpawnVipCritic(ctx);
             if (spawnedCritic) {
                 const nowMin = Math.floor(rsRestaurantSim.clockMinutes);
@@ -1478,7 +1745,7 @@ function rsStepRestaurantSimulation(dtSec, preCtx = null) {
     }
 
     // 每隔 2~3 天中午（11:30~13:30）或晚餐（17:30~20:00）出現 3~4 人「尖峰團客／預約包場」
-    if (rsRestaurantSim.dayNumber >= rsRestaurantSim.tourGroupNextDay && rsRestaurantSim.tourGroupSpawnedDay < rsRestaurantSim.dayNumber) {
+    if (ctx.canEdit && ctx.mode !== 'visit' && rsRestaurantSim.dayNumber >= rsRestaurantSim.tourGroupNextDay && rsRestaurantSim.tourGroupSpawnedDay < rsRestaurantSim.dayNumber) {
         const m = rsRestaurantSim.clockMinutes;
         const isPeakMeal = (m >= 11 * 60 + 30 && m <= 13 * 60 + 30) || (m >= 17 * 60 + 30 && m <= 20 * 60);
         if (isPeakMeal) {
@@ -1494,16 +1761,22 @@ function rsStepRestaurantSimulation(dtSec, preCtx = null) {
     if (rsRestaurantSim.mascotPet) {
         const pet = rsRestaurantSim.mascotPet;
         pet.timer -= simDt;
-        const arrived = rsMoveTowards(pet, pet.targetGx, pet.targetGy, 0.95, simDt);
+        const { blocked: mascotBlocked } = rsComputeGridLayoutMetrics(ctx);
+        const arrived = (isF2Step && typeof rsF2SafeMoveActor === 'function')
+            ? rsF2SafeMoveActor(pet, pet.targetGx, pet.targetGy, 0.95, simDt, mascotBlocked, gridSize)
+            : rsMoveTowards(pet, pet.targetGx, pet.targetGy, 0.95, simDt);
         if (arrived || Math.random() < simDt * 0.4) {
-            const { blocked } = rsComputeGridLayoutMetrics(ctx);
             const gridRows = rsGetGridRows(gridSize);
-            for (let attempt = 0; attempt < 10; attempt++) {
+            const isF2M = isF2Step;
+            const minMy = isF2M ? 4.1 : (RS_DINING_START_ROW + 0.3);
+            for (let attempt = 0; attempt < 12; attempt++) {
                 const rx = 0.6 + Math.random() * (gridSize - 1.4);
-                const ry = RS_DINING_START_ROW + 0.3 + Math.random() * Math.max(1, gridRows - RS_DINING_START_ROW - 0.8);
-                if (!blocked.has(`${Math.round(rx)}_${Math.round(ry)}`)) {
+                const ry = minMy + Math.random() * Math.max(1, gridRows - minMy - 0.6);
+                const inBigTbl = isF2M && typeof rsF2IsInsideBigTable === 'function' && rsF2IsInsideBigTable(rx, ry, gridSize);
+                if (!inBigTbl && !mascotBlocked.has(`${Math.round(rx)}_${Math.round(ry)}`)) {
                     pet.targetGx = rx;
                     pet.targetGy = ry;
+                    pet._f2Path = null;
                     break;
                 }
             }
@@ -1552,9 +1825,9 @@ function rsStepRestaurantSimulation(dtSec, preCtx = null) {
         rsRestaurantSim.spawnCooldown -= simDt;
         if (rsRestaurantSim.spawnCooldown <= 0) {
             rsSpawnNewCustomer(ctx);
-        const signFactor = 1 + (ctx.stageInfo.lv - 1) * 0.08 + (gridSize - RS_BASE_GRID_SIZE) * 0.06;
+        const signFactor = 1 + (ctx.stageInfo.lv - 1) * 0.08 + Math.max(0, gridSize - _baseGridStep) * 0.06;
         const cleanFactor = 0.65 + (rsRestaurantSim.cleanliness / 100) * 0.55;
-        const unlockedForTraffic = RS_DISH_RECIPES.filter(d => ctx.stageInfo.lv >= d.unlockLv);
+        const unlockedForTraffic = (typeof rsGetUnlockedDishRecipes === 'function') ? rsGetUnlockedDishRecipes(ctx) : rsGetActiveDishRecipes(ctx).filter(d => ctx.stageInfo.lv >= d.unlockLv);
         const avgPriceTrafficFactor = unlockedForTraffic.length > 0
             ? unlockedForTraffic.reduce((acc, d) => acc + rsGetPricingImpactSummary(ctx, d).trafficMult, 0) / unlockedForTraffic.length
             : 1.0;
@@ -1569,7 +1842,7 @@ function rsStepRestaurantSimulation(dtSec, preCtx = null) {
         }
     }
 
-    const baseMaxGuestsLoop = stageCfg.maxGuests + Math.max(0, gridSize - RS_BASE_GRID_SIZE);
+    const baseMaxGuestsLoop = stageCfg.maxGuests + Math.max(0, gridSize - _baseGridStep);
     const nowSlotLoop = Math.floor(Date.now() / 600000);
     const waveSeedLoop = Math.abs(Math.sin(nowSlotLoop * 12.9898 + stageCfg.stage * 78.233));
     const dynBonusLoop = waveSeedLoop < 0.34 ? 0 : (waveSeedLoop < 0.72 ? 1 : 2);
@@ -1602,13 +1875,27 @@ function rsStepRestaurantSimulation(dtSec, preCtx = null) {
                 const freedSeat = rsFindFreeCleanSeat(ctx);
                 if (freedSeat) {
                     const curLvNow = ctx.stageInfo.lv;
-                    const unlockedDishes = RS_DISH_RECIPES.filter(d => curLvNow >= d.unlockLv);
-                    const pickedDish = unlockedDishes.find(d => Math.max(0, Number(rsRestaurantSim.stock[d.id] ?? 0)) > 0) || unlockedDishes[0] || RS_DISH_RECIPES[0];
-                    const curStock = Math.max(0, Number(rsRestaurantSim.stock[pickedDish.id] ?? 0));
-                    if (curStock > 0) {
+                    const activeRecQ = rsGetActiveDishRecipes(ctx);
+                    const unlockedDishes = (typeof rsGetUnlockedDishRecipes === 'function') ? rsGetUnlockedDishRecipes(ctx) : activeRecQ.filter(d => curLvNow >= d.unlockLv);
+                    const isF2Q = isF2Step;
+                    const beltPlatesQ = Array.isArray(rsRestaurantSim.conveyorPlates) ? rsRestaurantSim.conveyorPlates : [];
+                    let pickedDish = unlockedDishes.find(d => Math.max(0, Number(rsRestaurantSim.stock[d.id] ?? 0)) > 0) || unlockedDishes[0] || activeRecQ[0];
+                    let canSeatQ = false;
+                    if (isF2Q) {
+                        if (beltPlatesQ.length > 0 && unlockedDishes.length > 0) {
+                            pickedDish = unlockedDishes[Math.floor(Math.random() * unlockedDishes.length)];
+                            canSeatQ = Boolean(pickedDish);
+                        }
+                    } else {
+                        const curStock = Math.max(0, Number(rsRestaurantSim.stock[pickedDish.id] ?? 0));
+                        if (curStock > 0) {
+                            canSeatQ = true;
+                            rsRestaurantSim.stock[pickedDish.id] = curStock - 1;
+                        }
+                    }
+                    if (canSeatQ) {
                         const sellPrice = rsGetUnitSellPrice(ctx, pickedDish);
                         const pricingImpact = rsGetPricingImpactSummary(ctx, pickedDish);
-                        rsRestaurantSim.stock[pickedDish.id] = curStock - 1;
                         rsRestaurantSim.seatRegistry.set(freedSeat.seatKey, {
                             state: 'occupied',
                             guestId: g.id,
@@ -1684,6 +1971,13 @@ function rsStepRestaurantSimulation(dtSec, preCtx = null) {
             }
             nextGuests.push(g);
         } else if (g.state === 'needs_order') {
+            if (isF2Step) {
+                g.state = 'waiting_food';
+                g.patience = Math.max(Number(g.patience || 30), 36);
+                g.emotion = g.dish ? g.dish.icon : '🍣';
+                nextGuests.push(g);
+                continue;
+            }
             const charmMitigation = 1 - Math.min(0.35, activeShift.charm * 0.05);
             const dirtyMult = rsRestaurantSim.cleanliness < 60 ? 1.35 : 1.0;
             g.patience -= simDt * charmMitigation * dirtyMult;
@@ -1709,6 +2003,41 @@ function rsStepRestaurantSimulation(dtSec, preCtx = null) {
             }
             nextGuests.push(g);
         } else if (g.state === 'waiting_food') {
+            if (isF2Step && liveSeat && Array.isArray(rsRestaurantSim.conveyorPlates)) {
+                let grabbedIdx = -1;
+                for (let pi = 0; pi < rsRestaurantSim.conveyorPlates.length; pi++) {
+                    const pl = rsRestaurantSim.conveyorPlates[pi];
+                    const gp = rsF2LoopProgressToGrid(pl.progress || 0, gridSize);
+                    const dist = Math.hypot(gp.gx - liveSeat.tableGx, gp.gy - liveSeat.tableGy);
+                    if (dist <= 1.35 && (pl.dishId === (g.dish && g.dish.id) || pl.isSpecial || Number(g.patience || 30) < 22)) {
+                        grabbedIdx = pi;
+                        break;
+                    }
+                }
+                if (grabbedIdx >= 0) {
+                    const grabbed = rsRestaurantSim.conveyorPlates.splice(grabbedIdx, 1)[0];
+                    const _grabbedDish = rsGetActiveDishRecipes(ctx).find(d => d.id === grabbed.dishId);
+                    if (_grabbedDish) {
+                        g.dish = _grabbedDish;
+                        g.unitPrice = rsGetUnitSellPrice(ctx, _grabbedDish);
+                    }
+                    g.grabbedIsSpecial = Boolean(grabbed.isSpecial);
+                    g.state = 'eating';
+                    g.timer = 5.2 + Math.random() * 2.2;
+                    g.emotion = '🍽️';
+                    if (grabbed.isSpecial) g.impulseBonus = Number(g.impulseBonus || 0) + 60;
+                    rsRestaurantSim.seatRegistry.set(liveSeat.seatKey, {
+                        state: 'occupied',
+                        guestId: g.id,
+                        dishIcon: grabbed.dishIcon || (g.dish && g.dish.icon) || '🍣',
+                        dishSprite: (g.dish && g.dish.sprite) || ''
+                    });
+                    rsAddPopup(g.gx, g.gy, `🍣 自取${grabbed.dishIcon || '🍣'}`, '#059669');
+                    if (typeof rsF2PlayChime === 'function') rsF2PlayChime(640, 1);
+                    nextGuests.push(g);
+                    continue;
+                }
+            }
             const charmMitigation = 1 - Math.min(0.35, activeShift.charm * 0.05);
             const dirtyMult = rsRestaurantSim.cleanliness < 60 ? 1.35 : 1.0;
             g.patience -= simDt * charmMitigation * dirtyMult;
@@ -1741,7 +2070,8 @@ function rsStepRestaurantSimulation(dtSec, preCtx = null) {
                 const coopCheerEarn = (typeof rsGetCoopCheerInfo === 'function') ? rsGetCoopCheerInfo(ctx) : { isCoopContext: false, active: false };
                 const plaqueMult = (rsRestaurantSim.starPlaqueActive || (coopCheerEarn.isCoopContext && coopCheerEarn.active)) ? 1.25 : 1.0;
                 const coopLvMult = rsGetCoopLevelBonusMult(ctx);
-                const earned = Math.max(1, Math.round(unitSell * tableMult * plaqueMult * coopLvMult) + Math.round(Number(g.impulseBonus || 0)));
+                const _baseDishEarned = Math.max(1, Math.round(unitSell * tableMult * plaqueMult * coopLvMult));
+                let earned = _baseDishEarned + Math.round(Number(g.impulseBonus || 0));
                 const cost = rsGetUnitCostPrice(g.dish);
 
                 // 定價與環境影響口碑（緩步累積，若環境髒亂或定價偏高則扣減口碑）
@@ -1792,7 +2122,7 @@ function rsStepRestaurantSimulation(dtSec, preCtx = null) {
                     } else {
                         const failReason = cleanVal < 85
                             ? '環境整潔度不夠完美'
-                            : (pMult > 1.25
+                            : (cMarkup > 65
                                 ? '覺得定價偏高性價比一般'
                                 : (patRatio < 0.35 ? '等餐時間略久' : '認為料理火候仍有進步空間'));
                         rsAddPopup(g.gx, g.gy, '🪶 評論家給出普通評價', '#7A6563');
@@ -1818,40 +2148,31 @@ function rsStepRestaurantSimulation(dtSec, preCtx = null) {
                     }
                 }
 
+                if (isF2Step && typeof rsF2GetPlateTierForDish === 'function') {
+                    const _tierKey = rsF2GetPlateTierForDish(g.dish && g.dish.id, Boolean(g.grabbedIsSpecial));
+                    const _tierInfo = (typeof RS_F2_PLATE_TIERS !== 'undefined' && RS_F2_PLATE_TIERS[_tierKey]) || { priceMult: 1.0, label: '白盤' };
+                    const _bLv = Math.max(1, Math.min(5, Math.floor(Number((ctx && ctx.cafe && ctx.cafe.f2BeltAbilityLv) ?? 1))));
+                    const _bCoinMult = (typeof RS_F2_BELT_ABILITY_COIN_MULTS !== 'undefined' && RS_F2_BELT_ABILITY_COIN_MULTS[_bLv]) || 1.0;
+                    const _f2PlateBonus = Math.max(0, Math.round(_baseDishEarned * (_tierInfo.priceMult * _bCoinMult - 1.0)));
+                    const _chairTipBonus = Math.max(0, Math.floor(Number((liveSeat && liveSeat.tableTipBonus) || 0)));
+                    earned += _f2PlateBonus + _chairTipBonus;
+                    rsRestaurantSim.f2StackedPlates = Number(rsRestaurantSim.f2StackedPlates || 0) + 1;
+                    if (_f2PlateBonus > 0 || _chairTipBonus > 0) {
+                        const _tipStr = _chairTipBonus > 0 ? ` 椅小費+$${_chairTipBonus}` : '';
+                        rsAddPopup(g.gx, g.gy - 0.35, `🍣${_tierInfo.label}費用+$${_f2PlateBonus}${_tipStr}`, '#D97706');
+                    }
+                }
                 rsRestaurantSim.pendingTipsCoins += earned;
                 rsRestaurantSim.servedTodayCount += 1;
                 rsRestaurantSim.dailyStats.revenue += earned;
-                rsRestaurantSim.dailyStats.cogs += cost;
+                rsRestaurantSim.dailyStats.cogs += g.grabbedIsSpecial ? 0 : cost;
                 rsRestaurantSim.dailyStats.servedCount += 1;
                 rsRestaurantSim.dailyStats.salesByDish[g.dish.id] = (rsRestaurantSim.dailyStats.salesByDish[g.dish.id] || 0) + 1;
                 rsRestaurantSim.cleanliness = Math.max(30, rsRestaurantSim.cleanliness - 1.5);
 
-                // 依客人用餐盤數自動累積料理熟練度（每滿 Lv×30 盤自動升一級，最高 Lv.10）
-                if (ctx.canEdit && ctx.cafe) {
-                    const dishes = { ...(ctx.cafe.dishes || {}) };
-                    const curStat = dishes[g.dish.id] || { level: 1, exp: 0 };
-                    let nextLv = Math.max(1, Math.min(15, Math.floor(Number(curStat.level || 1))));
-                    let nextPlates = Math.max(0, Math.floor(Number(curStat.exp || 0))) + 1;
-                    const reqPlates = nextLv * 30;
-                    let dishLeveledUp = false;
-                    if (nextLv < 15 && nextPlates >= reqPlates) {
-                        nextLv += 1;
-                        nextPlates -= reqPlates;
-                        dishLeveledUp = true;
-                        if (typeof showFarmToast === 'function') {
-                            showFarmToast(`✨ 料理熟練升級！${g.dish.name} Lv.${nextLv}`, `累積用餐達標，出餐售價永久提升！`);
-                        }
-                    }
-                    dishes[g.dish.id] = { level: nextLv, exp: nextPlates };
-                    ctx.cafe.dishes = dishes;
-                    if (ctx.mode === 'coop' && rsCachedCoopDoc) {
-                        rsCachedCoopDoc.dishes = dishes;
-                    } else if (farmState.myFarm && farmState.myFarm.streetsCafe) {
-                        farmState.myFarm.streetsCafe.dishes = dishes;
-                    }
-                    if (dishLeveledUp && typeof rsPersistState === 'function') {
-                        rsPersistState(ctx.cafe, nextCoins, nextExp, true, true);
-                    }
+                // 依客人用餐盤數自動累積料理熟練度（每滿 Lv×30 盤自動升一級，最高 Lv.15）
+                if (typeof rsRecordDishProficiency === 'function') {
+                    rsRecordDishProficiency(ctx, g.dish);
                 }
 
                 const multTag = tableMult > 1 ? ` (桌x${tableMult.toFixed(1)})` : '';
@@ -1885,11 +2206,12 @@ function rsStepRestaurantSimulation(dtSec, preCtx = null) {
     rsRestaurantSim.guests = nextGuests;
     rsRestaurantSim.liveCustomerCount = nextGuests.filter(g => g.state !== 'leaving').length;
     const _curLvForAlert = (ctx && ctx.stageInfo) ? ctx.stageInfo.lv : 1;
-    const _totalUnlockedStock = RS_DISH_RECIPES
-        .filter(r => _curLvForAlert >= r.unlockLv)
+    const _isF2Alert = isF2Step;
+    const _totalUnlockedStock = ((typeof rsGetUnlockedDishRecipes === 'function') ? rsGetUnlockedDishRecipes(ctx) : rsGetActiveDishRecipes(ctx).filter(r => _curLvForAlert >= r.unlockLv))
         .reduce((acc, r) => acc + Math.max(0, Number(rsRestaurantSim.stock[r.id] ?? 0)), 0);
+    const _beltCntAlert = (_isF2Alert && Array.isArray(rsRestaurantSim.conveyorPlates)) ? rsRestaurantSim.conveyorPlates.length : 0;
 
-    if (_totalUnlockedStock <= 0) {
+    if ((_isF2Alert ? (_beltCntAlert <= 0 && _totalUnlockedStock <= 0) : (_totalUnlockedStock <= 0))) {
         rsRestaurantSim.zeroGuestReason = rsDiagnoseZeroGuestReason(ctx);
     } else if (rsRestaurantSim.liveCustomerCount === 0) {
         rsRestaurantSim.zeroGuestDurationSec += dtSec;
@@ -2169,6 +2491,7 @@ function rsStepRestaurantSimulation(dtSec, preCtx = null) {
                 const arrivedPass = rsMoveTowards(chef, ord.passChefGx, ord.passChefGy, 2.15 * staffSpeedMult, simDt);
                 if (arrivedPass) {
                     ord.status = 'at_pass';
+
                     rsAddPopup(ord.passGx, ord.passGy, `🛎️ ${ord.dishIcon}已放送餐區`, '#2563EB');
                     chef.carryingDishIcon = '';
                     chef.carryingDishSprite = '';
@@ -2192,7 +2515,7 @@ function rsStepRestaurantSimulation(dtSec, preCtx = null) {
                 rsRestaurantSim.pets[i] = {
                     slot: i + 1,
                     gx: 1.5 + i * 1.1,
-                    gy: 5.5,
+                    gy: isF2Step ? 4.35 : 5.5,
                     energy: 100,
                     exhausted: false,
                     state: 'idle',
@@ -2204,21 +2527,26 @@ function rsStepRestaurantSimulation(dtSec, preCtx = null) {
             const pet = rsRestaurantSim.pets[i];
             if (typeof pet.slot !== 'number') pet.slot = i + 1;
             if (typeof pet.gx !== 'number') pet.gx = 1.5 + i * 1.1;
-            if (typeof pet.gy !== 'number') pet.gy = 5.5;
+            if (typeof pet.gy !== 'number') pet.gy = isF2Step ? 4.35 : 5.5;
             if (typeof pet.energy !== 'number') pet.energy = 100;
             if (!pet.state) pet.state = 'idle';
 
-            if (pet.energy <= 0) {
-                pet.energy = 0;
-                pet.exhausted = true;
-                pet.statusBubble = '😿 沒HP了';
+            if (pet.energy <= 0 || pet.exhausted) {
                 if (pet.activeSeatKey) {
                     const reg = rsRestaurantSim.seatRegistry.get(pet.activeSeatKey);
                     if (reg && reg.cleaningBy === `pet_${pet.slot}`) reg.cleaningBy = null;
                     pet.activeSeatKey = '';
                 }
                 pet.state = 'idle';
-                continue;
+                pet.exhausted = true;
+                pet.energy = Math.min(100, Math.max(0, Number(pet.energy || 0)) + simDt * 0.1);
+                if (pet.energy >= 1) {
+                    pet.exhausted = false;
+                    pet.statusBubble = '';
+                } else {
+                    pet.statusBubble = `💤 休養中(${Math.max(1, Math.ceil((1 - pet.energy) * 10))}s)`;
+                    continue;
+                }
             }
             pet.exhausted = false;
 
@@ -2236,9 +2564,10 @@ function rsStepRestaurantSimulation(dtSec, preCtx = null) {
                     pet.statusBubble = '🐾 去收盤';
                 } else {
                     hasReadyIdlePet = true;
-                    const homeGx = 1.5 + i * 1.1;
-                    const homeGy = 5.5;
-                    rsMoveTowards(pet, homeGx, homeGy, 1.5 * petSpeedMult, simDt);
+                    const isF2Pet = isF2Step;
+                    const homeGx = isF2Pet ? (1.2 + i * 0.9) : (1.5 + i * 1.1);
+                    const homeGy = isF2Pet ? 4.35 : 5.5;
+                    rsF2SafeMoveActor(pet, homeGx, homeGy, 1.5 * petSpeedMult, simDt, blocked, gridSize);
                     pet.statusBubble = pet.energy < 25 ? '😿 快沒力了' : '';
                 }
             } else if (pet.state === 'going_to_clean') {
@@ -2248,7 +2577,7 @@ function rsStepRestaurantSimulation(dtSec, preCtx = null) {
                     pet.activeSeatKey = '';
                     pet.statusBubble = '';
                 } else {
-                    const arrived = rsMoveTowards(pet, seat.serviceGx, seat.serviceGy, 2.2 * petSpeedMult, simDt);
+                    const arrived = rsF2SafeMoveActor(pet, seat.serviceGx, seat.serviceGy, 2.2 * petSpeedMult, simDt, blocked, gridSize);
                     if (arrived) {
                         pet.state = 'cleaning';
                         pet.workTimer = petCleanDuration;
@@ -2290,8 +2619,42 @@ function rsStepRestaurantSimulation(dtSec, preCtx = null) {
         const idleGx = Math.max(0.5, Math.min(gridSize - 0.5, homePass.waiterGx + waiterIdleOffset));
         const idleGy = homePass.waiterGy;
 
+        const releaseWaiterWork = (w) => {
+            if (w.activeOrderId) {
+                const dropOrd = rsRestaurantSim.orders.find(o => o.id === w.activeOrderId);
+                if (dropOrd && (dropOrd.status === 'being_delivered' || dropOrd.status === 'in_hand')) {
+                    dropOrd.status = 'at_pass';
+                    dropOrd.waiterSlot = null;
+                    if (!dropOrd.passSlotUid && passSlots[0]) {
+                        dropOrd.passSlotUid = passSlots[0].uid;
+                        dropOrd.passGx = passSlots[0].gx;
+                        dropOrd.passGy = passSlots[0].gy;
+                        dropOrd.passWaiterGx = passSlots[0].waiterGx;
+                        dropOrd.passWaiterGy = passSlots[0].waiterGy;
+                    }
+                    if (dropOrd.passSlotUid) occupiedPassUids.add(dropOrd.passSlotUid);
+                }
+                w.activeOrderId = null;
+            }
+            if (w.activeGuestId) {
+                const gRef = rsRestaurantSim.guests.find(g => g.id === w.activeGuestId);
+                if (gRef && gRef.orderTakenBy === w.slot) gRef.orderTakenBy = null;
+                w.activeGuestId = null;
+            }
+            if (w.activeSeatKey) {
+                const regRef = rsRestaurantSim.seatRegistry.get(w.activeSeatKey);
+                if (regRef && regRef.cleaningBy === w.slot) regRef.cleaningBy = null;
+                w.activeSeatKey = '';
+            }
+            w.activePassUid = '';
+            w.carryingDishIcon = '';
+            w.carryingDishSprite = '';
+            w.state = 'idle';
+            w._f2Path = null;
+        };
+
         if (waiter.energy <= 0 || waiter.exhausted) {
-            waiter.activePassUid = '';
+            releaseWaiterWork(waiter);
             waiter.exhausted = true;
             waiter.energy = Math.min(100, Number(waiter.energy || 0) + simDt * 0.1);
             if (waiter.energy >= 1) {
@@ -2311,7 +2674,7 @@ function rsStepRestaurantSimulation(dtSec, preCtx = null) {
         if (waiter.energy <= 0) {
             waiter.energy = 0;
             waiter.exhausted = true;
-            waiter.activePassUid = '';
+            releaseWaiterWork(waiter);
             waiter.statusBubble = '💤 體力歸0停工(每10秒+1%)';
             rsScheduleAutoSave(false);
             continue;
@@ -2346,7 +2709,7 @@ function rsStepRestaurantSimulation(dtSec, preCtx = null) {
                     waiter.statusBubble = '🧹 收盤中';
                 } else {
                     waiter.activePassUid = freeIdlePass ? freeIdlePass.uid : '';
-                    rsMoveTowards(waiter, idleGx, idleGy, 1.7 * activeShift.speedMult, simDt);
+                    rsF2SafeMoveActor(waiter, idleGx, idleGy, 1.7 * activeShift.speedMult, simDt, blocked, gridSize);
                     waiter.statusBubble = waiter.energy < 25 ? '😓 快沒力了' : '';
                 }
             }
@@ -2386,9 +2749,15 @@ function rsStepRestaurantSimulation(dtSec, preCtx = null) {
         } else if (waiter.state === 'fetching_from_pass') {
             const ord = rsRestaurantSim.orders.find(o => o.id === waiter.activeOrderId);
             if (!ord) {
+                waiter.activeOrderId = null;
+                waiter.activePassUid = '';
+                waiter.carryingDishIcon = '';
+                waiter.carryingDishSprite = '';
                 waiter.state = 'idle';
+                waiter.statusBubble = '';
+                waiter._f2Path = null;
             } else {
-                const arrivedPass = rsMoveTowards(waiter, ord.passWaiterGx, ord.passWaiterGy, 2.25 * curWaiterSpeedMult, simDt);
+                const arrivedPass = rsF2SafeMoveActor(waiter, ord.passWaiterGx, ord.passWaiterGy, 2.25 * curWaiterSpeedMult, simDt, blocked, gridSize);
                 if (arrivedPass) {
                     ord.status = 'in_hand';
                     ord.passSlotUid = '';
@@ -2400,6 +2769,30 @@ function rsStepRestaurantSimulation(dtSec, preCtx = null) {
             }
         } else if (waiter.state === 'serving_guest') {
             const ord = rsRestaurantSim.orders.find(o => o.id === waiter.activeOrderId);
+            if (ord && ord.isBeltReplenish) {
+                const b = (typeof rsF2GetSquareLoopBounds === 'function') ? rsF2GetSquareLoopBounds(gridSize) : { minX: 3, minY: 6, centerX: 5.5 };
+                const dropGx = b.centerX;
+                const dropGy = Math.max(3.6, b.minY - 0.92);
+                const arrivedBelt = rsF2SafeMoveActor(waiter, dropGx, dropGy, 2.35 * curWaiterSpeedMult, simDt, blocked, gridSize);
+                if (arrivedBelt) {
+                    const _dropP = (typeof rsF2FindOpenBeltProgress === 'function') ? rsF2FindOpenBeltProgress(0.12) : 0.12;
+                    const pushed = rsF2PushConveyorPlate(ord.dishId, ord.dishIcon, ord.dishName, false, _dropP);
+                    if (pushed) {
+                        rsAddPopup(dropGx, b.minY + 0.3, `🍣 補盤上架 ${ord.dishIcon}`, '#2563EB');
+                    } else if (ord.dishId && rsRestaurantSim.stock) {
+                        rsRestaurantSim.stock[ord.dishId] = Math.max(0, Number(rsRestaurantSim.stock[ord.dishId] || 0)) + 1;
+                        rsAddPopup(dropGx, b.minY + 0.3, `↩️ 軌道已滿，${ord.dishIcon}退回倉庫`, '#D97706');
+                        if (typeof rsScheduleAutoSave === 'function') rsScheduleAutoSave(false);
+                    }
+                    rsRestaurantSim.orders = rsRestaurantSim.orders.filter(o => o.id !== ord.id);
+                    waiter.carryingDishIcon = '';
+                    waiter.carryingDishSprite = '';
+                    waiter.activeOrderId = null;
+                    waiter.state = 'idle';
+                    waiter.statusBubble = '';
+                    waiter._f2Path = null;
+                }
+            } else {
             const guest = ord ? rsRestaurantSim.guests.find(g => g.id === ord.guestId) : null;
             const seat = ord ? seatByKey.get(ord.seatKey) : null;
             if (!ord || !guest || !seat) {
@@ -2408,7 +2801,7 @@ function rsStepRestaurantSimulation(dtSec, preCtx = null) {
                 waiter.carryingDishSprite = '';
                 waiter.activeOrderId = null;
             } else {
-                const arrived = rsMoveTowards(waiter, seat.serviceGx, seat.serviceGy, 2.25 * curWaiterSpeedMult, simDt);
+                const arrived = rsF2SafeMoveActor(waiter, seat.serviceGx, seat.serviceGy, 2.25 * curWaiterSpeedMult, simDt, blocked, gridSize);
                 if (arrived) {
                     guest.state = 'eating';
                     guest.timer = 4.6;
@@ -2431,13 +2824,14 @@ function rsStepRestaurantSimulation(dtSec, preCtx = null) {
                     waiter.statusBubble = '';
                 }
             }
+            }
         } else if (waiter.state === 'going_to_clean') {
             const seat = seatByKey.get(waiter.activeSeatKey);
             if (!seat || !rsRestaurantSim.seatRegistry.has(waiter.activeSeatKey)) {
                 waiter.state = 'idle';
                 waiter.activeSeatKey = '';
             } else {
-                const arrived = rsMoveTowards(waiter, seat.serviceGx, seat.serviceGy, 2.15 * curWaiterSpeedMult, simDt);
+                const arrived = rsF2SafeMoveActor(waiter, seat.serviceGx, seat.serviceGy, 2.15 * curWaiterSpeedMult, simDt, blocked, gridSize);
                 if (arrived) {
                     waiter.state = 'cleaning';
                     waiter.workTimer = 1.0;
@@ -2466,6 +2860,75 @@ function rsStepRestaurantSimulation(dtSec, preCtx = null) {
         if (v.state === 'dirty') dirtyCnt++;
     }
     rsRestaurantSim.dirtyPlatesCount = dirtyCnt;
+
+    // 🍣 2F 正方形回字形迴轉軌道即時模擬（固定維持 6 盤：拿走 1 盤 -> 師父現做 -> 員工放上軌道 -> 持續旋轉）
+    if (isF2Step) {
+        const gSize = rsGetGridSize(ctx);
+        const maxSlots = Math.max(4, Math.min(12, Math.floor(Number((ctx && ctx.cafe && ctx.cafe.f2BeltSlots) ?? 4))));
+        const beltAbilityLv = Math.max(1, Math.min(5, Math.floor(Number((ctx && ctx.cafe && ctx.cafe.f2BeltAbilityLv) ?? 1))));
+        const targetPlates = maxSlots;
+        if (!Array.isArray(rsRestaurantSim.conveyorPlates)) rsRestaurantSim.conveyorPlates = [];
+        const pool = (typeof rsGetUnlockedDishRecipes === 'function')
+            ? rsGetUnlockedDishRecipes(ctx)
+            : rsGetActiveDishRecipes(ctx).filter(r => Number(r.unlockLv || 1) <= Number((ctx.stageInfo && ctx.stageInfo.lv) || 1));
+
+        // 2F 迴轉盤初始為空：必須由內場廚師做完放到送餐區 -> 外場員工取餐放到大桌上才會開始迴轉！
+
+        // 檢查軌道上 + 廚師/員工正在補的盤數；不足目標盤數時，從「已解鎖且有庫存」食材純隨機挑選一項扣庫存並派廚師現做
+        const pendingBeltOrders = rsRestaurantSim.orders.filter(o => o.isBeltReplenish).length;
+        const missingPlates = targetPlates - (rsRestaurantSim.conveyorPlates.length + pendingBeltOrders);
+        if (missingPlates > 0 && pool.length > 0) {
+            const stockedPool = pool.filter(r => Number((rsRestaurantSim.stock && rsRestaurantSim.stock[r.id]) || 0) > 0);
+            if (stockedPool.length === 0) {
+                rsRestaurantSim.chefs.forEach(c => {
+                    if (c && c.state === 'idle') c.statusBubble = '📦 食材缺貨(貨0)';
+                });
+            } else {
+                rsRestaurantSim.chefs.forEach(c => {
+                    if (c && c.state === 'idle' && c.statusBubble === '📦 食材缺貨(貨0)') c.statusBubble = '';
+                });
+                const chosenDish = stockedPool[Math.floor(Math.random() * stockedPool.length)];
+                rsRestaurantSim.stock[chosenDish.id] = Math.max(0, Number(rsRestaurantSim.stock[chosenDish.id] || 0) - 1);
+                rsRestaurantSim.orders.push({
+                    id: `f2_belt_${Date.now()}_${Math.floor(Math.random() * 9999)}`,
+                    isBeltReplenish: true,
+                    guestId: null,
+                    dishId: chosenDish.id,
+                    dishIcon: chosenDish.icon || '🍣',
+                    dishName: chosenDish.name || '特選壽司',
+                    dishSprite: chosenDish.sprite || '',
+                    status: 'ordered',
+                    createdAt: Date.now()
+                });
+            }
+        }
+
+        // 所有軌道盤子持續順時針旋轉
+        const bigTableLv = Math.max(1, Math.min(5, Math.floor(Number((ctx && ctx.cafe && ctx.cafe.f2BigTableLv) ?? 1))));
+        const bigTableSpdMult = (typeof RS_F2_BIG_TABLE_SPEED_MULTS !== 'undefined' && RS_F2_BIG_TABLE_SPEED_MULTS[bigTableLv]) || 1.0;
+        const baseLoopSpd = typeof RS_F2_BASE_LOOP_SPEED === 'number' ? RS_F2_BASE_LOOP_SPEED : 0.055;
+        const loopSpeed = baseLoopSpd * bigTableSpdMult * simDt;
+        for (let i = 0; i < rsRestaurantSim.conveyorPlates.length; i++) {
+            const pl = rsRestaurantSim.conveyorPlates[i];
+            pl.progress = ((Number(pl.progress ?? 0) + loopSpeed) % 1 + 1) % 1;
+        }
+
+        // 每 75 秒主廚搖鈴放出 1 盤限時金盤
+        rsRestaurantSim.f2SpecialTimer = Number(rsRestaurantSim.f2SpecialTimer || 75) - simDt;
+        if (rsRestaurantSim.f2SpecialTimer <= 0) {
+            rsRestaurantSim.f2SpecialTimer = typeof RS_F2_SPECIAL_INTERVAL_SEC === 'number' ? RS_F2_SPECIAL_INTERVAL_SEC : 75;
+            const hasGold = rsRestaurantSim.conveyorPlates.some(p => p.isSpecial);
+            const _spPool = (typeof rsGetUnlockedDishRecipes === 'function') ? rsGetUnlockedDishRecipes(ctx) : rsGetActiveDishRecipes(ctx);
+            if (!hasGold && Array.isArray(_spPool) && _spPool.length > 0) {
+                const pick = _spPool[Math.floor(Math.random() * _spPool.length)];
+                const _goldP = (typeof rsF2FindOpenBeltProgress === 'function') ? rsF2FindOpenBeltProgress(0.02) : 0.02;
+                rsF2PushConveyorPlate(pick.id, pick.icon, pick.name, true, _goldP);
+                const gp = rsF2LoopProgressToGrid(_goldP, gSize);
+                rsAddPopup(gp.gx, gp.gy, '🔔 主廚限時金盤上架！點擊搶單', '#D97706');
+                if (typeof rsF2PlayChime === 'function') rsF2PlayChime(880, 2);
+            }
+        }
+    }
 
     rsRestaurantSim.popups = rsRestaurantSim.popups
         .map(p => ({ ...p, gy: p.gy - simDt * 0.42, life: p.life - simDt }))
@@ -2507,17 +2970,23 @@ function rsRenderSeatedOrStandingGuestSvg(g, ox, oy, tw, th) {
                     <rect x="-24" y="-10" width="48" height="14" rx="7" fill="${isUrgent ? '#FEE2E2' : '#FEF3C7'}" stroke="${isUrgent ? '#DC2626' : '#D97706'}" stroke-width="1.1"/>
                     <text x="0" y="-0.5" text-anchor="middle" font-size="8.5" font-weight="900" fill="${isUrgent ? '#B91C1C' : '#92400E'}">⏳候位#${Number(g.queueIndex || 0) + 1}</text>
                 </g>
-            ` : `
+            ` : (() => {
+                const _f2BubbleSprite = (g.state === 'waiting_food' && g.dish && String(g.dish.id || '').startsWith('f2_'))
+                    ? (g.dish.sprite || (typeof rsF2GetDishSprite === 'function' ? rsF2GetDishSprite(g.dish.id) : ''))
+                    : '';
+                return `
                 <g transform="translate(0, -49)">
-                    <circle cx="0" cy="-3" r="9.5" fill="${isUrgent ? '#FEE2E2' : (g.isVipCritic ? '#FFFBEB' : 'rgba(255,253,251,0.94)')}" stroke="${isUrgent ? '#DC2626' : (g.isVipCritic ? '#D97706' : '#C9AD9E')}" stroke-width="1.1"/>
-                    <text x="0" y="0.5" text-anchor="middle" font-size="10" font-weight="900" fill="${isUrgent ? '#DC2626' : '#382826'}">${g.emotion}</text>
-                </g>
-            `}
+                    <circle cx="0" cy="-3" r="${_f2BubbleSprite ? '11.5' : '9.5'}" fill="${isUrgent ? '#FEE2E2' : (g.isVipCritic ? '#FFFBEB' : 'rgba(255,253,251,0.96)')}" stroke="${isUrgent ? '#DC2626' : (g.isVipCritic ? '#D97706' : '#C9AD9E')}" stroke-width="1.2"/>
+                    ${_f2BubbleSprite
+                        ? `<image href="${_f2BubbleSprite}" x="-9.5" y="-12.5" width="19" height="19" preserveAspectRatio="xMidYMid meet"/>${isUrgent ? `<circle cx="9.5" cy="-11" r="4.5" fill="#DC2626" stroke="#FFFDFB" stroke-width="0.9"/><text x="9.5" y="-8.2" text-anchor="middle" font-size="7" font-weight="900" fill="#FFFDFB">!</text>` : ''}`
+                        : `<text x="0" y="0.5" text-anchor="middle" font-size="10" font-weight="900" fill="${isUrgent ? '#DC2626' : '#382826'}">${g.emotion}</text>`}
+                </g>`;
+            })()}
         </g>
     `;
 }
 
-function rsRenderStaffCharacterSvg(x, y, spriteUrl, nameLabel, statusText, carryingIcon, cookProgressPct = -1, energyPct = 100) {
+function rsRenderStaffCharacterSvg(x, y, spriteUrl, nameLabel, statusText, carryingIcon, cookProgressPct = -1, energyPct = 100, carryingSprite = '') {
     const eVal = Math.max(0, Math.min(100, Math.round(energyPct)));
     const eColor = eVal <= 15 ? '#DC2626' : (eVal <= 35 ? '#F59E0B' : '#22C55E');
     const isCriticalEnergy = eVal <= 15;
@@ -2526,10 +2995,12 @@ function rsRenderStaffCharacterSvg(x, y, spriteUrl, nameLabel, statusText, carry
         <g transform="translate(${x.toFixed(1)}, ${y.toFixed(1)})" pointer-events="none">
             <ellipse cx="0" cy="4" rx="13" ry="6" fill="rgba(56, 40, 38, 0.18)"/>
             <image href="${spriteUrl}" x="-23" y="-46" width="46" height="50" preserveAspectRatio="xMidYMax meet" opacity="${eVal <= 0 ? '0.62' : '1'}"/>
-            ${carryingIcon ? `
+            ${(carryingIcon || carryingSprite) ? `
                 <g transform="translate(14, -23)">
-                    <circle cx="0" cy="0" r="9" fill="#FFFDFB" stroke="#8C5A3C" stroke-width="1.2"/>
-                    <text x="0" y="3.2" text-anchor="middle" font-size="10.5">${carryingIcon}</text>
+                    <circle cx="0" cy="0" r="${carryingSprite && carryingSprite.includes('f2_') ? '10.5' : '9'}" fill="#FFFDFB" stroke="#8C5A3C" stroke-width="1.2"/>
+                    ${(carryingSprite && carryingSprite.includes('f2_'))
+                        ? `<image href="${carryingSprite}" x="-9" y="-9" width="18" height="18" preserveAspectRatio="xMidYMid meet"/>`
+                        : `<text x="0" y="3.2" text-anchor="middle" font-size="10.5">${carryingIcon}</text>`}
                 </g>
             ` : ''}
             ${cookProgressPct >= 0 ? `
@@ -2558,12 +3029,18 @@ function rsRenderTabletopDishesSvg(ctx, ox, oy, tw, th) {
     seats.forEach(s => {
         const reg = rsRestaurantSim.seatRegistry.get(s.seatKey);
         if (!reg) return;
-        const tablePt = rsIsoPoint(s.tableGx + 0.5, s.tableGy + 0.5, ox, oy, tw, th);
+        const _tblOff = s.isF2SquareBar ? 0 : 0.5;
+        const tablePt = rsIsoPoint(s.tableGx + _tblOff, s.tableGy + _tblOff, ox, oy, tw, th);
         const dx = tablePt.x + s.dishScreenDx;
         const dy = tablePt.y + s.dishScreenDy;
 
-        if (reg.state === 'occupied' && reg.dishIcon) {
-            html += `
+        if (reg.state === 'occupied' && (reg.dishIcon || reg.dishSprite)) {
+            const _useF2DishImg = Boolean(s.isF2SquareBar && reg.dishSprite);
+            html += _useF2DishImg ? `
+                <g transform="translate(${dx.toFixed(1)}, ${dy.toFixed(1)})" pointer-events="none">
+                    <image href="${reg.dishSprite}" x="-13" y="-11" width="26" height="22" preserveAspectRatio="xMidYMid meet"/>
+                </g>
+            ` : `
                 <g transform="translate(${dx.toFixed(1)}, ${dy.toFixed(1)})" pointer-events="none">
                     <ellipse cx="0" cy="2" rx="11" ry="6" fill="#FFFFFF" stroke="#8C5A3C" stroke-width="1.3"/>
                     <text x="0" y="3.5" text-anchor="middle" font-size="11.5">${reg.dishIcon}</text>
@@ -2596,6 +3073,45 @@ function rsGetIsoViewportMetrics(gridSize) {
 }
 
 function rsRenderPassDishesSvg(ox, oy, tw, th) {
+    const ctx = (typeof rsGetActiveContext === 'function') ? rsGetActiveContext() : null;
+    if (ctx && ctx.isFloor2) {
+        const gSize = ctx ? rsGetGridSize(ctx) : 12;
+        // 先渲染擺在「送餐桌」上等待外場員工來端去大桌的料理
+        const passOrdersF2 = rsRestaurantSim.orders.filter(o => o.status === 'at_pass' || o.status === 'being_delivered');
+        let html = passOrdersF2.map(ord => {
+            const pt = rsIsoPoint(ord.passGx || 3.5, (ord.passGy || 2.45) + 0.05, ox, oy, tw, th);
+            const _passSp = ord.dishSprite || (typeof rsF2GetDishSprite === 'function' ? rsF2GetDishSprite(ord.dishId) : '');
+            return `
+                <g transform="translate(${pt.x.toFixed(1)}, ${(pt.y - 24).toFixed(1)})" pointer-events="none">
+                    ${_passSp
+                        ? `<ellipse cx="0" cy="4" rx="13" ry="7" fill="rgba(37,99,235,0.18)" stroke="#2563EB" stroke-width="1.3"/><image href="${_passSp}" x="-13.5" y="-10" width="27" height="23" preserveAspectRatio="xMidYMid meet"/>`
+                        : `<ellipse cx="0" cy="3" rx="12" ry="6.5" fill="#FFFDFB" stroke="#2563EB" stroke-width="1.6"/><text x="0" y="4.5" text-anchor="middle" font-size="12">${ord.dishIcon || '🍣'}</text>`}
+                </g>
+            `;
+        }).join('');
+        // 再渲染已經由外場員工放上大桌、正在順時針迴轉的壽司盤
+        const plates = Array.isArray(rsRestaurantSim.conveyorPlates) ? rsRestaurantSim.conveyorPlates : [];
+        html += plates
+            .map(pl => ({ pl, gp: rsF2LoopProgressToGrid(pl.progress || 0, gSize) }))
+            .sort((a, b) => (a.gp.gx + a.gp.gy) - (b.gp.gx + b.gp.gy))
+            .map(({ pl, gp }) => {
+                const pt = rsIsoPoint(gp.gx, gp.gy, ox, oy, tw, th);
+                const tier = (typeof RS_F2_PLATE_TIERS !== 'undefined' && RS_F2_PLATE_TIERS[pl.tier]) || { fill: '#FFFDFB', stroke: '#94A3B8', label: '白盤' };
+                const _plSp = (typeof rsF2GetDishSprite === 'function') ? rsF2GetDishSprite(pl.dishId) : '';
+                return `
+                    <g transform="translate(${pt.x.toFixed(1)}, ${(pt.y - 24).toFixed(1)})" style="cursor:pointer;" onclick="rsF2ClickConveyorPlate('${pl.uid}')">
+                        ${pl.isSpecial ? '<ellipse cx="0" cy="3.5" rx="17.5" ry="10" fill="#FDE047" stroke="#D97706" stroke-width="1.4" opacity="0.72"/>' : ''}
+                        ${_plSp
+                            ? `<ellipse cx="0" cy="5.5" rx="13" ry="6.5" fill="rgba(56,40,38,0.18)"/><image href="${_plSp}" x="-15" y="-10" width="30" height="25" preserveAspectRatio="xMidYMid meet"/>`
+                            : `<ellipse cx="0" cy="4" rx="13" ry="7" fill="${tier.fill}" stroke="${tier.stroke}" stroke-width="${pl.isSpecial ? '2.4' : '1.8'}"/><text x="0" y="5" text-anchor="middle" font-size="12.5">${pl.dishIcon || '🍣'}</text>`}
+                        ${pl.isSpecial ? '<g transform="translate(0, -13)"><rect x="-18" y="-6.5" width="36" height="11" rx="5.5" fill="#FEF08A" stroke="#B45309" stroke-width="1"/><text x="0" y="1.5" text-anchor="middle" font-size="7.8" font-weight="900" fill="#92400E">🌟金盤</text></g>' : ''}
+                    </g>
+                `;
+            }).join('');
+
+        return html;
+    }
+
     const passOrders = rsRestaurantSim.orders.filter(o => o.status === 'at_pass' || o.status === 'being_delivered');
     if (passOrders.length === 0) return '';
     return passOrders.map(ord => {
@@ -2639,7 +3155,7 @@ function rsRenderDynamicActorsSvg(ctx, ox, oy, tw, th) {
                 rsRestaurantSim.pets[i] = {
                     slot: i + 1,
                     gx: 1.5 + i * 1.1,
-                    gy: 5.5,
+                    gy: (ctx && ctx.isFloor2) ? 4.35 : 5.5,
                     energy: 100,
                     exhausted: false,
                     statusBubble: ''
@@ -2647,7 +3163,7 @@ function rsRenderDynamicActorsSvg(ctx, ox, oy, tw, th) {
             }
             const pet = rsRestaurantSim.pets[i];
             if (typeof pet.gx !== 'number') pet.gx = 1.5 + i * 1.1;
-            if (typeof pet.gy !== 'number') pet.gy = 5.5;
+            if (typeof pet.gy !== 'number') pet.gy = (ctx && ctx.isFloor2) ? 4.35 : 5.5;
             if (typeof pet.slot !== 'number') pet.slot = i + 1;
             drawList.push({ kind: 3, depth: pet.gx + pet.gy, ref: pet });
         }
@@ -2676,7 +3192,8 @@ function rsRenderDynamicActorsSvg(ctx, ox, oy, tw, th) {
                 chef.statusBubble,
                 chef.carryingDishIcon,
                 pct,
-                chef.energy
+                chef.energy,
+                chef.carryingDishSprite || ''
             );
         } else if (item.kind === 1) {
             const waiter = item.ref;
@@ -2688,7 +3205,8 @@ function rsRenderDynamicActorsSvg(ctx, ox, oy, tw, th) {
                 waiter.statusBubble,
                 waiter.carryingDishIcon,
                 -1,
-                waiter.energy
+                waiter.energy,
+                waiter.carryingDishSprite || ''
             );
         } else if (item.kind === 3) {
             const pet = item.ref;
@@ -2769,8 +3287,8 @@ function rsRenderDynamicActorsSvg(ctx, ox, oy, tw, th) {
         const op = Math.max(0, Math.min(1, p.life / 1.2));
         actorsHtml += `
             <g transform="translate(${pt.x.toFixed(1)}, ${(pt.y - 54).toFixed(1)})" opacity="${op.toFixed(2)}" pointer-events="none">
-                <rect x="-40" y="-10" width="80" height="16" rx="8" fill="#FFFDFB" stroke="${p.color}" stroke-width="1.3"/>
-                <text x="0" y="1.5" text-anchor="middle" font-size="9.5" font-weight="900" fill="${p.color}">${p.text}</text>
+                <rect x="-40" y="-10" width="80" height="16" rx="8" fill="#FFFDFB" stroke="${escapeHtml(p.color)}" stroke-width="1.3"/>
+                <text x="0" y="1.5" text-anchor="middle" font-size="9.5" font-weight="900" fill="${escapeHtml(p.color)}">${escapeHtml(p.text)}</text>
             </g>
         `;
     });
@@ -2780,7 +3298,7 @@ function rsRenderDynamicActorsSvg(ctx, ox, oy, tw, th) {
 
 function rsOnGuestClick(guestId) {
     const ctx = rsGetActiveContext();
-    if (ctx && ctx.isPureShowcase) return;
+    if (!ctx || !ctx.canEdit || ctx.mode === 'visit' || ctx.isPureShowcase) return;
     const g = rsRestaurantSim.guests.find(x => x.id === guestId);
     if (!g) return;
     if (g.state === 'queuing') {
@@ -2802,7 +3320,7 @@ function rsOnGuestClick(guestId) {
 
 async function rsCleanDirtySeat(seatKey) {
     const ctx = rsGetActiveContext();
-    if (ctx && ctx.isPureShowcase) return;
+    if (!ctx || !ctx.canEdit || ctx.mode === 'visit' || ctx.isPureShowcase) return;
     const reg = rsRestaurantSim.seatRegistry.get(seatKey);
     if (!reg || reg.state !== 'dirty') return;
     rsRestaurantSim.seatRegistry.delete(seatKey);
@@ -2818,7 +3336,7 @@ async function rsCleanDirtySeat(seatKey) {
 
 function rsCleanAllDirtyTables() {
     const ctx = rsGetActiveContext();
-    if (ctx && ctx.isPureShowcase) return;
+    if (!ctx || !ctx.canEdit || ctx.mode === 'visit' || ctx.isPureShowcase) return;
     let cleaned = 0;
     for (const [k, v] of Array.from(rsRestaurantSim.seatRegistry.entries())) {
         if (v.state === 'dirty') {
@@ -2902,12 +3420,15 @@ function rsStartCrowdLoop() {
             setTextIfChanged(getEl('rsStaminaValue'), 'stamina', `${Math.round(rsRestaurantSim.waiters[0].energy)}%`);
         }
         setTextIfChanged(getEl('rsCounterTipsValue'), 'tips', rsRestaurantSim.pendingTipsCoins);
+        if (frameCtx && frameCtx.isFloor2) {
+            setTextIfChanged(getEl('rsF2StackCount'), 'f2stack', Math.max(0, Math.floor(Number(rsRestaurantSim.f2StackedPlates || 0))));
+        }
         setTextIfChanged(getEl('rsLiveCrowdCount'), 'crowd', rsRestaurantSim.liveCustomerCount);
 
         const stockSpan = getEl('rsTotalStockCount');
         if (stockSpan) {
             const curLv = frameCtx && frameCtx.stageInfo ? frameCtx.stageInfo.lv : 1;
-            const totalStock = RS_DISH_RECIPES.filter(r => curLv >= r.unlockLv).reduce((acc, r) => acc + Math.max(0, Number(rsRestaurantSim.stock[r.id] ?? 0)), 0);
+            const totalStock = ((typeof rsGetUnlockedDishRecipes === 'function') ? rsGetUnlockedDishRecipes(frameCtx) : rsGetActiveDishRecipes(frameCtx).filter(r => curLv >= r.unlockLv)).reduce((acc, r) => acc + Math.max(0, Number(rsRestaurantSim.stock[r.id] ?? 0)), 0);
             setTextIfChanged(stockSpan, 'stock', totalStock);
             const stockWrap = getEl('rsStockPillWrap');
             if (stockWrap) {
@@ -3104,15 +3625,26 @@ function rsSyncStoreEventAlertBadge() {
 async function rsCollectCounterTips() {
     const ctx = rsGetActiveContext();
     if (!ctx.canEdit) return;
-    const gain = Math.max(0, Math.floor(rsRestaurantSim.pendingTipsCoins));
+    const stackedCnt = (ctx && ctx.isFloor2)
+        ? Math.max(0, Math.floor(Number(rsRestaurantSim.f2StackedPlates || 0)))
+        : 0;
+    const stackUnit = (typeof RS_F2_STACK_BONUS_PER_PLATE === 'number') ? RS_F2_STACK_BONUS_PER_PLATE : 5;
+    const stackBonus = stackedCnt * stackUnit;
+    const gain = Math.max(0, Math.floor(rsRestaurantSim.pendingTipsCoins)) + stackBonus;
     if (gain <= 0) {
         showRsFloatingNotice('💰 收銀台目前沒有待領金額', 'neutral');
         return;
     }
     rsRestaurantSim.pendingTipsCoins = 0;
+    if (stackedCnt > 0) {
+        rsRestaurantSim.f2StackedPlates = 0;
+        if (typeof rsF2PlayChime === 'function') rsF2PlayChime(680, Math.min(6, stackedCnt));
+    }
     const prevLv = ctx.stageInfo.lv;
     const nextCoins = Math.max(0, Number(ctx.coins || 0)) + gain;
-    const expRate = prevLv <= 3 ? 0.22 : 0.12;
+    const expRate = (ctx && ctx.isFloor2)
+        ? ((typeof RS_F2_EXP_RATE === 'number') ? RS_F2_EXP_RATE : 0.09)
+        : (prevLv <= 3 ? 0.22 : 0.12);
     const nextExp = Math.max(0, Number(ctx.exp || 0)) + Math.max(2, Math.floor(gain * expRate));
     const nextCafe = {
         ...ctx.cafe,
@@ -3128,3 +3660,169 @@ async function rsCollectCounterTips() {
     }
 }
 
+
+
+// ==================== 🍣 2F 正方形迴轉壽司：放盤、點擊搶單 ====================
+function rsF2PushConveyorPlate(dishId, dishIcon, dishName, isSpecial = false, startProgress = 0.05) {
+    if (!Array.isArray(rsRestaurantSim.conveyorPlates)) rsRestaurantSim.conveyorPlates = [];
+    const maxP = typeof RS_F2_MAX_PLATES === 'number' ? RS_F2_MAX_PLATES : 12;
+    if (!isSpecial && rsRestaurantSim.conveyorPlates.length >= maxP) return null;
+    const tier = typeof rsF2GetPlateTierForDish === 'function' ? rsF2GetPlateTierForDish(dishId, isSpecial) : 'white';
+    const seq = (rsRestaurantSim.conveyorPlateSeq || 1);
+    rsRestaurantSim.conveyorPlateSeq = seq + 1;
+    const pNorm = ((Number(startProgress || 0) % 1) + 1) % 1;
+    const plate = {
+        uid: `f2p_${seq}_${Date.now()}`,
+        dishId: dishId || 'f2_tamago',
+        dishIcon: dishIcon || '🍣',
+        dishName: dishName || '特選壽司',
+        tier,
+        progress: pNorm,
+        isSpecial: Boolean(isSpecial)
+    };
+    rsRestaurantSim.conveyorPlates.push(plate);
+    return plate;
+}
+
+function rsF2ClickConveyorPlate(uid) {
+    const ctx = rsGetActiveContext();
+    if (!ctx || !ctx.isFloor2 || !ctx.canEdit) return;
+    const arr = Array.isArray(rsRestaurantSim.conveyorPlates) ? rsRestaurantSim.conveyorPlates : [];
+    const idx = arr.findIndex(p => p.uid === uid);
+    if (idx === -1) return;
+    const pl = arr[idx];
+    arr.splice(idx, 1);
+
+    const gSize = rsGetGridSize(ctx);
+    const gp = (typeof rsF2LoopProgressToGrid === 'function')
+        ? rsF2LoopProgressToGrid(pl.progress || 0, gSize)
+        : { gx: gSize / 2, gy: gSize / 2 };
+
+    const tierInfo = (typeof RS_F2_PLATE_TIERS !== 'undefined' && RS_F2_PLATE_TIERS[pl.tier]) || { label: '白盤', priceMult: 1.0 };
+    const _bLvClk = Math.max(1, Math.min(5, Math.floor(Number((ctx && ctx.cafe && ctx.cafe.f2BeltAbilityLv) ?? 1))));
+    const _bCoinClk = (typeof RS_F2_BELT_ABILITY_COIN_MULTS !== 'undefined' && RS_F2_BELT_ABILITY_COIN_MULTS[_bLvClk]) || 1.0;
+    const matchedDish = rsGetActiveDishRecipes(ctx).find(d => d.id === pl.dishId) || null;
+    const baseClickVal = pl.isSpecial
+        ? 120
+        : (matchedDish ? rsGetUnitSellPrice(ctx, matchedDish) : 30);
+    const coinGain = Math.max(1, Math.round(baseClickVal * tierInfo.priceMult * _bCoinClk));
+    rsRestaurantSim.pendingTipsCoins += coinGain;
+    rsRestaurantSim.f2StackedPlates = Number(rsRestaurantSim.f2StackedPlates || 0) + 1;
+    rsRestaurantSim.servedTodayCount += 1;
+    if (rsRestaurantSim.dailyStats) {
+        rsRestaurantSim.dailyStats.revenue += coinGain;
+        rsRestaurantSim.dailyStats.cogs += (pl.isSpecial || !matchedDish) ? 0 : rsGetUnitCostPrice(matchedDish);
+        rsRestaurantSim.dailyStats.servedCount += 1;
+        if (pl.dishId) {
+            rsRestaurantSim.dailyStats.salesByDish[pl.dishId] = (rsRestaurantSim.dailyStats.salesByDish[pl.dishId] || 0) + 1;
+        }
+    }
+    let _dishLeveledUpOnClick = false;
+    if (matchedDish && typeof rsRecordDishProficiency === 'function') {
+        _dishLeveledUpOnClick = Boolean(rsRecordDishProficiency(ctx, matchedDish, Boolean(pl.isSpecial)));
+    }
+
+    if (typeof rsF2PlayChime === 'function') {
+        rsF2PlayChime(pl.isSpecial ? 920 : 660, pl.isSpecial ? 3 : 1);
+    }
+    rsAddPopup(gp.gx, gp.gy, pl.isSpecial ? `🌟 限時金盤 VIP +$${coinGain}` : `🍣 ${tierInfo.label}售出 +$${coinGain}`, '#D97706');
+    if (pl.isSpecial && ctx.cafe) {
+        const nextExp = Number(ctx.exp || 0) + 20;
+        rsPersistState({ ...ctx.cafe }, Number(ctx.coins || 0), nextExp, true, true);
+    } else if (!_dishLeveledUpOnClick && typeof rsScheduleAutoSave === 'function') {
+        rsScheduleAutoSave(false);
+    }
+    if (typeof rsSyncTopHudMetrics === 'function') rsSyncTopHudMetrics();
+}
+
+
+
+// 🍣 2F 員工防穿牆／繞行外圍走道移動（嚴禁穿越正方形吧台桌子）
+function rsF2SafeMoveActor(actor, targetGx, targetGy, speed, dt, blocked, gridSize, isF2Override = null) {
+    const _isF2Mv = (isF2Override !== null)
+        ? Boolean(isF2Override)
+        : Boolean(typeof rsGetActiveContext === 'function' && (rsGetActiveContext() || {}).isFloor2);
+    if (!_isF2Mv) {
+        return rsMoveTowards(actor, targetGx, targetGy, speed, dt);
+    }
+    const goalKey = `${Math.round(targetGx * 10)}_${Math.round(targetGy * 10)}`;
+    const curLayoutSig = _rsAStarPathCacheSig || '';
+    if (!Array.isArray(actor._f2Path) || actor._f2GoalKey !== goalKey || actor._f2LayoutSig !== curLayoutSig) {
+        actor._f2GoalKey = goalKey;
+        actor._f2LayoutSig = curLayoutSig;
+        const path = rsFindAStarPath(actor.gx, actor.gy, targetGx, targetGy, blocked, gridSize);
+        actor._f2Path = (Array.isArray(path) && path.length > 0) ? path : [{ gx: targetGx, gy: targetGy }];
+    }
+    if (actor._f2Path.length === 0) {
+        return rsMoveTowards(actor, targetGx, targetGy, speed, dt);
+    }
+    const wp = actor._f2Path[0];
+    const reachedWp = rsMoveTowards(actor, wp.gx, wp.gy, speed, dt);
+    if (reachedWp) {
+        actor._f2Path.shift();
+    }
+    if (actor._f2Path.length === 0) {
+        return Math.hypot(actor.gx - targetGx, actor.gy - targetGy) <= 0.25;
+    }
+    return false;
+}
+
+
+// 🍣 安全累積料理熟練度（修正 2F 誤寫入 1F 根節點與 nextCoins 未定義錯誤）
+function rsRecordDishProficiency(ctx, dish, skipPersist = false) {
+    if (!ctx || !ctx.canEdit || !ctx.cafe || !dish || !dish.id) return false;
+    const dishes = { ...(ctx.cafe.dishes || {}) };
+    const curStat = dishes[dish.id] || { level: 1, exp: 0 };
+    let nextLv = Math.max(1, Math.min(15, Math.floor(Number(curStat.level || 1))));
+    let nextPlates = Math.max(0, Math.floor(Number(curStat.exp || 0))) + 1;
+    const reqPlates = nextLv * 30;
+    let dishLeveledUp = false;
+    if (nextLv < 15 && nextPlates >= reqPlates) {
+        nextLv += 1;
+        nextPlates -= reqPlates;
+        dishLeveledUp = true;
+        if (typeof showFarmToast === 'function') {
+            showFarmToast(`✨ 料理熟練升級！${dish.name} Lv.${nextLv}`, `累積用餐達標，出餐售價永久提升！`);
+        }
+    }
+    dishes[dish.id] = { level: nextLv, exp: nextPlates };
+    ctx.cafe.dishes = dishes;
+    const rootDoc = (ctx.mode === 'coop' && typeof rsCachedCoopDoc === 'object' && rsCachedCoopDoc)
+        ? rsCachedCoopDoc
+        : ((typeof farmState !== 'undefined' && farmState && farmState.myFarm && farmState.myFarm.streetsCafe) ? farmState.myFarm.streetsCafe : null);
+    if (rootDoc) {
+        if (ctx.isFloor2) {
+            rootDoc.floor2 = { ...(rootDoc.floor2 && typeof rootDoc.floor2 === 'object' ? rootDoc.floor2 : {}), dishes };
+        } else {
+            rootDoc.dishes = dishes;
+        }
+    }
+    if (!skipPersist && dishLeveledUp && typeof rsPersistState === 'function') {
+        rsPersistState(ctx.cafe, Number(ctx.coins || 0), Number(ctx.exp || 0), true, true);
+    }
+    return dishLeveledUp;
+}
+
+// 🍣 尋找迴轉軌道上與現有盤子間距最大的空位（避免連續補盤圖示重疊）
+function rsF2FindOpenBeltProgress(preferred = 0.12) {
+    const arr = Array.isArray(rsRestaurantSim.conveyorPlates) ? rsRestaurantSim.conveyorPlates : [];
+    if (arr.length === 0) return ((Number(preferred || 0) % 1) + 1) % 1;
+    const candidates = 24;
+    let bestP = ((Number(preferred || 0) % 1) + 1) % 1;
+    let bestMinDist = -1;
+    for (let i = 0; i < candidates; i++) {
+        const cand = (preferred + i / candidates) % 1;
+        let minDist = 1;
+        for (let j = 0; j < arr.length; j++) {
+            const p = ((Number(arr[j].progress || 0) % 1) + 1) % 1;
+            const rawDiff = Math.abs(cand - p);
+            const circDist = Math.min(rawDiff, 1 - rawDiff);
+            if (circDist < minDist) minDist = circDist;
+        }
+        if (minDist > bestMinDist) {
+            bestMinDist = minDist;
+            bestP = cand;
+        }
+    }
+    return bestP;
+}

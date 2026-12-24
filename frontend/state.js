@@ -1095,6 +1095,12 @@ async function switchTab(tabName) {
     closeBottomMoreMenu();
     document.querySelectorAll('.tab-view').forEach(el => el.classList.add('hidden'));
     document.getElementById(`tab-${tabName}`).classList.remove('hidden');
+    if (tabName === 'wishes') {
+        const _wishListEl = document.getElementById('wishWallPublicList');
+        if (_wishListEl && !_wishListEl.innerHTML.trim()) {
+            _wishListEl.innerHTML = '<div class="glass-card rounded-3xl p-8 text-center text-xs text-gray-400 border border-dashed border-pink-200 space-y-1.5"><span class="text-3xl block">🎐</span><p class="font-semibold text-gray-500">⏳ 載入祈願牆題目中...</p><p>正在同步最新紅線祈願題目，請稍候...</p></div>';
+        }
+    }
     if (typeof window.YuelaoLazyModules !== 'undefined' && typeof window.YuelaoLazyModules.ensureForTab === 'function') {
         try {
             await window.YuelaoLazyModules.ensureForTab(tabName);
@@ -1129,11 +1135,13 @@ async function switchTab(tabName) {
     }
 
     if (tabName === 'wishes') {
-        if (typeof CloudSync !== 'undefined' && CloudSync.initialized && !CloudSync.isLocalSandboxMode() && typeof CloudSync.pollPlayerNodes === 'function') {
-            CloudSync.pollPlayerNodes(['yuelao_wish_wall']).catch(() => {});
-        }
         if (typeof renderWishWallTab === 'function') {
-            renderWishWallTab(true);
+            renderWishWallTab(true, true);
+        }
+        if (typeof ensureWishWallLoaded === 'function' && (!ensureWishWallLoaded._isLazyStub)) {
+            ensureWishWallLoaded(false);
+        } else if (typeof CloudSync !== 'undefined' && !CloudSync.isLocalSandboxMode() && typeof CloudSync.pollPlayerNodes === 'function') {
+            CloudSync.pollPlayerNodes(['yuelao_wish_wall']).catch(() => {});
         }
     }
 

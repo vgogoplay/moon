@@ -43,7 +43,18 @@
         rsReleaseCoopManagerAndReturnPersonal: typeof rsReleaseCoopManagerAndReturnPersonal === 'function' ? rsReleaseCoopManagerAndReturnPersonal : null,
         rsToggleCoopFriendPicker: typeof rsToggleCoopFriendPicker === 'function' ? rsToggleCoopFriendPicker : null,
         rsSelectCoopInviteFriend: typeof rsSelectCoopInviteFriend === 'function' ? rsSelectCoopInviteFriend : null,
-        rsTriggerCoopCheer: typeof rsTriggerCoopCheer === 'function' ? rsTriggerCoopCheer : null
+        rsTriggerCoopCheer: typeof rsTriggerCoopCheer === 'function' ? rsTriggerCoopCheer : null,
+        rsSwitchFloor: typeof rsSwitchFloor === 'function' ? rsSwitchFloor : null,
+        rsOpenFloor2UnlockModal: typeof rsOpenFloor2UnlockModal === 'function' ? rsOpenFloor2UnlockModal : null,
+        rsConfirmUnlockFloor2: typeof rsConfirmUnlockFloor2 === 'function' ? rsConfirmUnlockFloor2 : null,
+        rsF2BuyBarChair: typeof rsF2BuyBarChair === 'function' ? rsF2BuyBarChair : null,
+        rsF2UpgradeBarChair: typeof rsF2UpgradeBarChair === 'function' ? rsF2UpgradeBarChair : null,
+        rsF2BuyBeltSlot: typeof rsF2BuyBeltSlot === 'function' ? rsF2BuyBeltSlot : null,
+        rsF2UpgradeBeltAbility: typeof rsF2UpgradeBeltAbility === 'function' ? rsF2UpgradeBeltAbility : null,
+        rsF2UpgradeBigTable: typeof rsF2UpgradeBigTable === 'function' ? rsF2UpgradeBigTable : null,
+        rsF2UnlockDish: typeof rsF2UnlockDish === 'function' ? rsF2UnlockDish : null,
+        rsF2UnlockEquip: typeof rsF2UnlockEquip === 'function' ? rsF2UnlockEquip : null,
+        rsF2ClickConveyorPlate: typeof rsF2ClickConveyorPlate === 'function' ? rsF2ClickConveyorPlate : null
     };
     Object.keys(ensureExports).forEach(k => {
         if (ensureExports[k] && typeof window[k] !== 'function') {

@@ -2428,9 +2428,12 @@ const CloudSync = {
         if (unique.includes(USER_INDEX_KEY)) {
             this.lastUserIndexPolledAt = Date.now();
         }
+        let changed = false;
+        let wishWallWasNull = false;
         await Promise.all(unique.map(p => {
             const getOpts = {
                 ...(options.skipEtagPreflight ? { skipEtagPreflight: true } : {}),
+                ...(options.force ? { force: true } : {}),
                 ...((p.startsWith(CHATS_KEY + '/') && !this.isBackendContext() && options.chatLimit)
                     ? { limit: Number(options.chatLimit) }
                     : {})
@@ -2438,13 +2441,25 @@ const CloudSync = {
             return this.conditionalGetNode(p, getOpts).then(r => {
                 if (r.status === 'changed') {
                     if (p.startsWith(CHATS_KEY + '/') && !this.isBackendContext()) {
-                        this.mergeChatRoomSnapshot(p, r.data, r._chatLimitMode !== undefined ? r._chatLimitMode : 1);
+                        if (this.mergeChatRoomSnapshot(p, r.data, r._chatLimitMode !== undefined ? r._chatLimitMode : 1)) {
+                            changed = true;
+                        }
                     } else {
                         this.applyStreamPatch(p, r.data);
+                        if (p === WISH_WALL_KEY && r.data === null) {
+                            wishWallWasNull = true;
+                        }
+                        changed = true;
                     }
                 }
             });
         }));
+        if (wishWallWasNull) {
+            this.writeLocalIfChanged(WISH_WALL_KEY, '[]');
+        }
+        if (changed && (this.initialized || unique.includes(WISH_WALL_KEY))) {
+            this.applyTreeToLocalStorage();
+        }
     },
 
     async pollPlayerNodes(paths) {
@@ -2465,6 +2480,7 @@ const CloudSync = {
         }
         const results = await Promise.all(unique.map(p => this.conditionalGetNode(p).then(r => ({ p, r }))));
         let changed = false;
+        let wishWallWasNull = false;
         results.forEach(({ p, r }) => {
             if (r.status === 'changed') {
                 if (p.startsWith(CHATS_KEY + '/') && !this.isBackendContext()) {
@@ -2473,14 +2489,24 @@ const CloudSync = {
                     }
                 } else {
                     this.applyStreamPatch(p, r.data);
+                    if (p === WISH_WALL_KEY && r.data === null) {
+                        wishWallWasNull = true;
+                    }
                     changed = true;
                 }
             }
         });
+        if (wishWallWasNull) {
+            this.writeLocalIfChanged(WISH_WALL_KEY, '[]');
+        }
         if (changed) {
             this.composePlayerUsers();
             this.chatsTreeVersion++;
-            this.scheduleApplyTreeToLocalStorage(120);
+            if (unique.includes(WISH_WALL_KEY)) {
+                this.applyTreeToLocalStorage();
+            } else {
+                this.scheduleApplyTreeToLocalStorage(120);
+            }
             if (typeof this.onUpdateCallback === 'function') this.onUpdateCallback();
         }
     },

@@ -2138,9 +2138,20 @@ function normalizeFarmDoc(rawDoc, playerId, nickname) {
             const rawS = (rawDoc.streetsCafe && typeof rawDoc.streetsCafe === 'object') ? rawDoc.streetsCafe : {};
             const rawDishes = (rawS.dishes && typeof rawS.dishes === 'object') ? rawS.dishes : {};
             const normDish = (d) => ({
-                level: Math.max(1, Math.min(10, Math.floor(Number((d && d.level) || 1)))),
+                level: Math.max(1, Math.min(15, Math.floor(Number((d && d.level) || 1)))),
                 exp: Math.max(0, Math.floor(Number((d && d.exp) || 0)))
             });
+            const normStaffLevels = (arr) => {
+                const src = (arr && typeof arr === 'object') ? arr : {};
+                return [0, 1, 2, 3, 4].map(idx => {
+                    const v = Array.isArray(src) ? src[idx] : (src[idx] !== undefined ? src[idx] : src[String(idx)]);
+                    const n = Math.floor(Number(v ?? 1));
+                    return Number.isFinite(n) ? Math.max(1, Math.min(10, n)) : 1;
+                });
+            };
+            const rawStored = Array.isArray(rawS.storedItems)
+                ? rawS.storedItems
+                : (rawS.storedItems && typeof rawS.storedItems === 'object' ? Object.values(rawS.storedItems) : []);
             const rawDecor = Array.isArray(rawS.decorIds)
                 ? rawS.decorIds
                 : (rawS.decorIds && typeof rawS.decorIds === 'object' ? Object.values(rawS.decorIds) : ['awning_striped', 'outdoor_table']);
@@ -2190,33 +2201,58 @@ function normalizeFarmDoc(rawDoc, playerId, nickname) {
                 stamina: Math.max(0, Math.min(100, Math.floor(Number(rawS.stamina ?? 100)))),
                 chefEnergy: Math.max(0, Math.min(100, Math.floor(Number(rawS.chefEnergy ?? 100)))),
                 waiterEnergy: Math.max(0, Math.min(100, Math.floor(Number(rawS.waiterEnergy ?? 100)))),
-                unlockedChefs: Math.max(1, Math.min(3, Math.floor(Number(rawS.unlockedChefs ?? 1)))),
-                unlockedWaiters: Math.max(1, Math.min(3, Math.floor(Number(rawS.unlockedWaiters ?? 1)))),
+                unlockedChefs: Math.max(1, Math.min(5, Math.floor(Number(rawS.unlockedChefs ?? 1)))),
+                unlockedWaiters: Math.max(1, Math.min(5, Math.floor(Number(rawS.unlockedWaiters ?? 1)))),
+                unlockedPets: Math.max(0, Math.min(5, Math.floor(Number(rawS.unlockedPets ?? 0)))),
+                chefLevels: normStaffLevels(rawS.chefLevels),
+                waiterLevels: normStaffLevels(rawS.waiterLevels),
+                petLevels: normStaffLevels(rawS.petLevels),
                 staffMeals: (() => {
                     const rm = (rawS.staffMeals && typeof rawS.staffMeals === 'object') ? rawS.staffMeals : {};
                     return {
                         chef_energy_meal: Math.max(0, Math.floor(Number(rm.chef_energy_meal || 0))),
                         waiter_tea_snack: Math.max(0, Math.floor(Number(rm.waiter_tea_snack || 0))),
                         onigiri_bento: Math.max(0, Math.floor(Number(rm.onigiri_bento || 0))),
-                        deluxe_feast: Math.max(0, Math.floor(Number(rm.deluxe_feast || 0)))
+                        deluxe_feast: Math.max(0, Math.floor(Number(rm.deluxe_feast || 0))),
+                        pet_food: Math.max(0, Math.floor(Number(rm.pet_food || 0)))
                     };
                 })(),
                 popularity: Math.max(0, Math.floor(Number(rawS.popularity ?? 100))),
                 likesCount: Math.max(0, Math.floor(Number(rawS.likesCount ?? 1))),
                 cashNotes: Math.max(0, Math.floor(Number(rawS.cashNotes ?? 5))),
                 activeViewMode: rawS.activeViewMode === 'garden' ? 'garden' : 'restaurant',
-                dishes: {
-                    roll_cake: normDish(rawDishes.roll_cake),
-                    wagyu_steak: normDish(rawDishes.wagyu_steak),
-                    rose_latte: normDish(rawDishes.rose_latte),
-                    truffle_pasta: normDish(rawDishes.truffle_pasta)
-                },
+                dishes: (() => {
+                    const out = {
+                        roll_cake: normDish(rawDishes.roll_cake),
+                        wagyu_steak: normDish(rawDishes.wagyu_steak),
+                        rose_latte: normDish(rawDishes.rose_latte),
+                        truffle_pasta: normDish(rawDishes.truffle_pasta),
+                        matcha_parfait: normDish(rawDishes.matcha_parfait),
+                        sukiyaki_pot: normDish(rawDishes.sukiyaki_pot),
+                        salmon_don: normDish(rawDishes.salmon_don),
+                        sakura_wagashi_set: normDish(rawDishes.sakura_wagashi_set),
+                        f2_tamago: normDish(rawDishes.f2_tamago),
+                        f2_salmon_nigiri: normDish(rawDishes.f2_salmon_nigiri),
+                        f2_shrimp_handroll: normDish(rawDishes.f2_shrimp_handroll),
+                        f2_chawanmushi: normDish(rawDishes.f2_chawanmushi),
+                        f2_scallop_aburi: normDish(rawDishes.f2_scallop_aburi),
+                        f2_unagi_sushi: normDish(rawDishes.f2_unagi_sushi),
+                        f2_otoro_nigiri: normDish(rawDishes.f2_otoro_nigiri),
+                        f2_uni_gunkan: normDish(rawDishes.f2_uni_gunkan)
+                    };
+                    Object.keys(rawDishes).forEach(k => {
+                        if (!(k in out) && rawDishes[k] && typeof rawDishes[k] === 'object') {
+                            out[k] = normDish(rawDishes[k]);
+                        }
+                    });
+                    return out;
+                })(),
                 staffRoster: {
                     chef1: normStaff(rawStaff.chef1, { role: 'chef', name: '主廚・小嵐', energy: 92, coat: '#ffffff' }),
                     waiter1: normStaff(rawStaff.waiter1, { role: 'waiter', name: '服務生・阿哲', energy: 88, coat: '#2b2d42' }),
                     waiter2: normStaff(rawStaff.waiter2, { role: 'waiter', name: '外場・晴晴', energy: 85, coat: '#e06883' })
                 },
-                layoutItems: (rawLayout && rawLayout.length > 0 ? rawLayout : defaultLayout)
+                layoutItems: (rawLayout && (rawLayout.length > 0 || rawStored.length > 0 || Number(rawS.updatedAt || 0) > 0) ? rawLayout : (!rawLayout && rawStored.length > 0 ? [] : defaultLayout))
                     .filter(it => it && typeof it === 'object' && it.id)
                     .map((it, idx) => ({
                         uid: String(it.uid || `st_${idx}`),
@@ -2227,9 +2263,41 @@ function normalizeFarmDoc(rawDoc, playerId, nickname) {
                         rot: Math.max(0, Math.min(3, Math.floor(Number(it.rot || 0))))
                     }))
                     .slice(0, 140),
+                storedItems: rawStored
+                    .filter(it => it && typeof it === 'object' && it.id)
+                    .map((it, idx) => ({
+                        uid: String(it.uid || `wh_${idx}`),
+                        id: String(it.id).trim(),
+                        level: Math.max(1, Math.min(5, Math.floor(Number(it.level || 1)))),
+                        rot: Math.max(0, Math.min(3, Math.floor(Number(it.rot || 0))))
+                    }))
+                    .slice(0, 200),
                 decorIds: rawDecor.map(x => String(x || '').trim()).filter(Boolean),
-                simState: (rawS.simState && typeof rawS.simState === 'object') ? rawS.simState : null,
-                simSnapshot: (rawS.simSnapshot && typeof rawS.simSnapshot === 'object') ? rawS.simSnapshot : null,
+                simState: (rawS.simState && typeof rawS.simState === 'object')
+                    ? rawS.simState
+                    : ((rawS.simSnapshot && typeof rawS.simSnapshot === 'object') ? rawS.simSnapshot : null),
+                floor2Unlocked: Boolean(rawS.floor2Unlocked),
+                floor2: (rawS.floor2 && typeof rawS.floor2 === 'object')
+                    ? (() => {
+                        const { simSnapshot: _omitF2Snap, ...cleanF2 } = rawS.floor2;
+                        return cleanF2;
+                    })()
+                    : null,
+                ...(Number(rawS.adminOverrideAt || 0) > 0 ? { adminOverrideAt: Math.max(0, Math.floor(Number(rawS.adminOverrideAt))) } : {}),
+                ...(Number(rawS.friendGiftEnergyAt || 0) > 0 ? { friendGiftEnergyAt: Math.max(0, Math.floor(Number(rawS.friendGiftEnergyAt))) } : {}),
+                ...(rawS.isCoopShop ? { isCoopShop: true } : {}),
+                ...(rawS.roomId ? { roomId: String(rawS.roomId).trim() } : {}),
+                ...(Array.isArray(rawS.members) ? { members: rawS.members.map(m => String(m || '').trim()) } : {}),
+                ...(rawS.member1Name ? { member1Name: String(rawS.member1Name).trim() } : {}),
+                ...(rawS.member2Name ? { member2Name: String(rawS.member2Name).trim() } : {}),
+                ...(Array.isArray(rawS.layoutItemsA) ? { layoutItemsA: rawS.layoutItemsA.slice(0, 70) } : {}),
+                ...(Array.isArray(rawS.layoutItemsB) ? { layoutItemsB: rawS.layoutItemsB.slice(0, 70) } : {}),
+                ...(Number(rawS.coopCheerExpiresAtMs || 0) > 0 ? {
+                    coopCheerExpiresAtMs: Math.max(0, Math.floor(Number(rawS.coopCheerExpiresAtMs || 0))),
+                    coopCheerById: String(rawS.coopCheerById || '').trim(),
+                    coopCheerByName: String(rawS.coopCheerByName || '').trim(),
+                    coopCheerAtMs: Math.max(0, Math.floor(Number(rawS.coopCheerAtMs || 0)))
+                } : {}),
                 guestbookNotes: rawNotes.filter(n => n && typeof n === 'object' && n.text).slice(0, 12),
                 prankSquatter: (() => {
                     const candA = (rawDoc.prankSquatter && typeof rawDoc.prankSquatter === 'object' && rawDoc.prankSquatter.senderId) ? rawDoc.prankSquatter : null;

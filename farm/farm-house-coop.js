@@ -470,13 +470,15 @@ async function rsVisitAnyPlayerRestaurant(targetId, targetNick = '', isFriendFla
 async function _rsVisitAnyPlayerRestaurantImpl(targetId, targetNick = '', isFriendFlag = false) {
     const pid = String(targetId || '').trim();
     if (!pid) return;
-    farmState.viewingPureShowcase = rsIsTopOneShowcaseOwner(pid);
-    rsResetPlacementSelectionState();
     const selfId = String((typeof farmState !== 'undefined' && farmState.playerId) || '').trim();
     if (pid === selfId) {
         if (typeof switchToMyFarm === 'function') switchToMyFarm();
         return;
     }
+    if (typeof rsRememberHomeFloorBeforeVisit === 'function') rsRememberHomeFloorBeforeVisit();
+    if (typeof rsCloseTransientFloorModals === 'function') rsCloseTransientFloorModals();
+    else rsResetPlacementSelectionState();
+    farmState.viewingPureShowcase = rsIsTopOneShowcaseOwner(pid);
     rsFlushLocalProgressNow();
     try {
         if (pid.startsWith('coop__')) {
@@ -504,6 +506,10 @@ async function _rsVisitAnyPlayerRestaurantImpl(targetId, targetNick = '', isFrie
             farmState.viewingOwnerId = pid;
             farmState.viewingIsFriend = Boolean(isFriendFlag || members.some(m => rsGetFriendsList().some(f => f.id === m)));
             farmState.viewingFarm = fakeFarmDoc;
+            rsActiveFloor = 1;
+            _rsNormDocCacheKey = '';
+            _rsNormDocCacheVal = null;
+            rsRestaurantSim.hydratedFromSave = false;
             rsHydratedOwnerKey = '';
             rsActiveDrawer = 'none';
             renderRestaurantStreetsMainStage();
@@ -517,6 +523,10 @@ async function _rsVisitAnyPlayerRestaurantImpl(targetId, targetNick = '', isFrie
         farmState.viewingOwnerId = pid;
         farmState.viewingIsFriend = Boolean(isFriendFlag || rsGetFriendsList().some(f => f.id === pid));
         farmState.viewingFarm = normDoc;
+        rsActiveFloor = 1;
+        _rsNormDocCacheKey = '';
+        _rsNormDocCacheVal = null;
+        rsRestaurantSim.hydratedFromSave = false;
         rsHydratedOwnerKey = '';
         rsActiveDrawer = 'none';
         renderRestaurantStreetsMainStage();
@@ -662,9 +672,16 @@ async function rsVisitRandomStrangerCafe() {
             const rawStranger = await fbGet(`${FARM_ROOT_NODE}/${picked.id}`);
             const normDoc = normalizeFarmDoc(rawStranger, picked.id, picked.nickname);
             normDoc.ownerName = normDoc.ownerName || picked.nickname;
+            if (typeof rsRememberHomeFloorBeforeVisit === 'function') rsRememberHomeFloorBeforeVisit();
+            if (typeof rsCloseTransientFloorModals === 'function') rsCloseTransientFloorModals();
             farmState.viewingOwnerId = picked.id;
             farmState.viewingIsFriend = false;
             farmState.viewingFarm = normDoc;
+            rsActiveFloor = 1;
+            _rsNormDocCacheKey = '';
+            _rsNormDocCacheVal = null;
+            rsRestaurantSim.hydratedFromSave = false;
+            rsHydratedOwnerKey = '';
             rsActiveDrawer = 'none';
         }
 
@@ -806,8 +823,13 @@ async function rsRefreshCoopMetaState(force = false) {
             rsSelectedPartnerId = '';
             _rsConfirmDissolveCoop = false;
             if (hadPrevCoop && rsActiveMode === 'coop') {
+                window._rsSavedCoopFloor = 1;
                 rsActiveMode = 'personal';
-                rsResetPlacementSelectionState();
+                rsActiveFloor = (window._rsSavedPersonalFloor === 2) ? 2 : 1;
+                if (typeof rsCloseTransientFloorModals === 'function') rsCloseTransientFloorModals();
+                else rsResetPlacementSelectionState();
+                _rsNormDocCacheKey = '';
+                _rsNormDocCacheVal = null;
                 rsRestaurantSim.hydratedFromSave = false;
                 rsHydratedOwnerKey = '';
                 renderRestaurantStreetsMainStage();
@@ -905,9 +927,13 @@ async function rsLoadCoopRoom(partnerId, forceCloudSync = true) {
             member2Name: raw.member2Name || '',
             ...norm
         };
+        rsActiveFloor = (norm.floor2Unlocked && window._rsSavedCoopFloor === 2) ? 2 : 1;
     } else {
         rsCachedCoopDoc = null;
+        rsActiveFloor = 1;
     }
+    _rsNormDocCacheKey = '';
+    _rsNormDocCacheVal = null;
     rsRestaurantSim.hydratedFromSave = false;
     rsHydratedOwnerKey = '';
     renderRestaurantStreetsMainStage();
@@ -940,8 +966,13 @@ async function rsSyncActiveCoopDocNow() {
             rsSelectedPartnerId = '';
             _rsConfirmDissolveCoop = false;
             if (rsActiveMode === 'coop') {
+                window._rsSavedCoopFloor = 1;
                 rsActiveMode = 'personal';
-                rsResetPlacementSelectionState();
+                rsActiveFloor = (window._rsSavedPersonalFloor === 2) ? 2 : 1;
+                if (typeof rsCloseTransientFloorModals === 'function') rsCloseTransientFloorModals();
+                else rsResetPlacementSelectionState();
+                _rsNormDocCacheKey = '';
+                _rsNormDocCacheVal = null;
                 rsRestaurantSim.hydratedFromSave = false;
                 rsHydratedOwnerKey = '';
                 renderRestaurantStreetsMainStage();
@@ -960,8 +991,13 @@ async function rsSyncActiveCoopDocNow() {
                 activeManagerName: lockCheck.managerName,
                 activeManagerLastActiveAt: Number(raw.activeManagerLastActiveAt || 0)
             };
+            window._rsSavedCoopFloor = (rsActiveFloor === 2) ? 2 : 1;
             rsActiveMode = 'personal';
-            rsResetPlacementSelectionState();
+            rsActiveFloor = (window._rsSavedPersonalFloor === 2) ? 2 : 1;
+            if (typeof rsCloseTransientFloorModals === 'function') rsCloseTransientFloorModals();
+            else rsResetPlacementSelectionState();
+            _rsNormDocCacheKey = '';
+            _rsNormDocCacheVal = null;
             rsRestaurantSim.hydratedFromSave = false;
             rsHydratedOwnerKey = '';
             renderRestaurantStreetsMainStage();
@@ -974,7 +1010,13 @@ async function rsSyncActiveCoopDocNow() {
         const remoteUpdatedAt = Number(raw.updatedAt || 0);
         const localUpdatedAt = Number((rsCachedCoopDoc && rsCachedCoopDoc.updatedAt) || 0);
         if (remoteUpdatedAt > localUpdatedAt) {
-            const prevLayoutSig = JSON.stringify((rsCachedCoopDoc && rsCachedCoopDoc.layoutItems) || []);
+            const _safeArr = (v) => (typeof rsToArray === 'function') ? rsToArray(v) : (Array.isArray(v) ? v : []);
+            const _f2SigOf = (doc) => {
+                if (!doc) return '';
+                const f2 = (doc.floor2 && typeof doc.floor2 === 'object') ? doc.floor2 : {};
+                return `${doc.floor2Unlocked ? 1 : 0}|${f2.gridSize || 12}|${f2.f2BoughtChairs ?? 2}|${_safeArr(f2.f2ChairLevels).join(',')}|${f2.f2BeltSlots || 4}|${f2.f2BigTableLv || 1}|${f2.f2BeltAbilityLv || 1}|${_safeArr(f2.f2UnlockedDishes).join(',')}|${_safeArr(f2.f2UnlockedEquips).join(',')}|${JSON.stringify(_safeArr(f2.layoutItems))}`;
+            };
+            const prevLayoutSig = JSON.stringify((rsCachedCoopDoc && rsCachedCoopDoc.layoutItems) || []) + '||' + _f2SigOf(rsCachedCoopDoc);
             const norm = rsNormalizeCafeDoc({ ...raw, isCoopShop: true }, false, `coop:${rsCachedCoopRoomId}`);
             if (Number(norm.coopCheerExpiresAtMs || 0) > Date.now()) {
                 rsSaveLocalCoopCheer(rsCachedCoopRoomId, norm);
@@ -983,7 +1025,13 @@ async function rsSyncActiveCoopDocNow() {
                 ...rsCachedCoopDoc,
                 ...norm
             };
-            const nextLayoutSig = JSON.stringify(norm.layoutItems || []);
+            if (rsActiveFloor === 2 && !norm.floor2Unlocked) {
+                rsActiveFloor = 1;
+                window._rsSavedCoopFloor = 1;
+            }
+            _rsNormDocCacheKey = '';
+            _rsNormDocCacheVal = null;
+            const nextLayoutSig = JSON.stringify(norm.layoutItems || []) + '||' + _f2SigOf(norm);
             if (prevLayoutSig !== nextLayoutSig) {
                 renderRestaurantStreetsMainStage();
             }
@@ -1252,7 +1300,13 @@ async function rsRespondCoopInvite(fromId, accept) {
     rsCachedCoopDoc = initCoopDoc;
     _rsCoopMyLastActiveAt = nowTs;
     _rsCoopManagerHeartbeatAt = nowTs;
+    window._rsSavedPersonalFloor = (rsActiveFloor === 2) ? 2 : 1;
+    window._rsSavedCoopFloor = 1;
     rsActiveMode = 'coop';
+    rsActiveFloor = 1;
+    if (typeof rsCloseTransientFloorModals === 'function') rsCloseTransientFloorModals();
+    _rsNormDocCacheKey = '';
+    _rsNormDocCacheVal = null;
     rsRestaurantSim.hydratedFromSave = false;
     rsHydratedOwnerKey = '';
 
@@ -1341,13 +1395,21 @@ async function rsDissolveCoopPartnership(confirmed = false) {
         }
     } catch (e) { /* ignore */ }
 
+    try {
+        if (rsCachedCoopRoomId) localStorage.removeItem(`yuelao_rs_f2_unlocked_coop_${rsCachedCoopRoomId}`);
+    } catch (e) {}
+    window._rsSavedCoopFloor = 1;
     rsMyCoopLock = null;
     rsCachedCoopDoc = null;
     rsCachedCoopRoomId = '';
     rsSelectedPartnerId = '';
     _rsConfirmDissolveCoop = false;
-    rsResetPlacementSelectionState();
+    if (typeof rsCloseTransientFloorModals === 'function') rsCloseTransientFloorModals();
+    else rsResetPlacementSelectionState();
     rsActiveMode = 'personal';
+    rsActiveFloor = (window._rsSavedPersonalFloor === 2) ? 2 : 1;
+    _rsNormDocCacheKey = '';
+    _rsNormDocCacheVal = null;
     const personalResetCtx = rsGetActiveContext();
     rsRestaurantSim.unlockedChefs = Math.max(1, Math.min(5, Math.floor(Number((personalResetCtx.cafe && personalResetCtx.cafe.unlockedChefs) || 1))));
     rsRestaurantSim.unlockedWaiters = Math.max(1, Math.min(5, Math.floor(Number((personalResetCtx.cafe && personalResetCtx.cafe.unlockedWaiters) || 1))));
@@ -1373,7 +1435,7 @@ async function rsReleaseCoopManagerAndReturnPersonal(reasonToastTitle = '', reas
     if (wasCoop && roomId && rsCachedCoopDoc) {
         try {
             // 先保存雙人店最新營業與家具進度至雲端，再清空管理員鎖定讓搭檔可立即接手
-            await rsFlushLocalProgressNow(true, true);
+            await rsFlushLocalProgressNow(true, true, false, false);
             if (typeof fbPatch === 'function') {
                 const liveRoom = await fbGet(`${RS_COOP_NODE}/${roomId}`).catch(() => null);
                 if (liveRoom && typeof liveRoom === 'object') {
@@ -1398,9 +1460,16 @@ async function rsReleaseCoopManagerAndReturnPersonal(reasonToastTitle = '', reas
             activeManagerLastActiveAt: 0
         };
     }
+    if (wasCoop) {
+        window._rsSavedCoopFloor = (rsActiveFloor === 2) ? 2 : 1;
+    }
     _rsCoopMyLastActiveAt = 0;
     _rsCoopManagerHeartbeatAt = 0;
+    if (typeof rsCloseTransientFloorModals === 'function') rsCloseTransientFloorModals();
     rsActiveMode = 'personal';
+    rsActiveFloor = (window._rsSavedPersonalFloor === 2) ? 2 : 1;
+    _rsNormDocCacheKey = '';
+    _rsNormDocCacheVal = null;
     rsRestaurantSim.hydratedFromSave = false;
     rsHydratedOwnerKey = '';
     renderRestaurantStreetsMainStage();
@@ -1491,6 +1560,13 @@ async function rsSwitchMode(mode) {
                 return;
             }
         }
+        if (rsActiveMode === 'personal') {
+            window._rsSavedPersonalFloor = (rsActiveFloor === 2) ? 2 : 1;
+            if (typeof rsFlushLocalProgressNow === 'function') {
+                rsFlushLocalProgressNow(true, true, false, false);
+            }
+        }
+        if (typeof rsCloseTransientFloorModals === 'function') rsCloseTransientFloorModals();
         rsActiveMode = 'coop';
         await rsLoadCoopRoom(rsMyCoopLock.partnerId, true);
         showFarmToast(

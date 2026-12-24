@@ -563,15 +563,15 @@
 
     <script src="../shared/auth.js?v=20261211moon2"></script>
     <!-- 御花園細粒度模組化載入（核心連線／花盆好友／守護寵物／同心花盆／小牧場／寵物賽跑／地端模擬賽） -->
-    <script src="farm-core.js?v=20261217maint60s"></script>
+    <script src="farm-core.js?v=20261224f2full35"></script>
     <script src="farm-house-assets.js?v=20261215teahouse141"></script>
-    <script src="farm-house-config.js?v=20261218coopgrid1"></script>
-    <script src="farm-house-sim.js?v=20261217teahouse154"></script>
-    <script src="farm-house-coop.js?v=20261218coopgrid2"></script>
-    <script src="farm-house-ui.js?v=20261218coopgrid3"></script>
-    <script src="farm-house-camera.js"></script>
-    <script src="farm-house.js?v=20261218coopgrid5"></script>
-    <script src="farm-house-mobile.js"></script>
+    <script src="farm-house-config.js?v=20261224f2full35"></script>
+    <script src="farm-house-sim.js?v=20261224f2full35"></script>
+    <script src="farm-house-coop.js?v=20261224f2full35"></script>
+    <script src="farm-house-ui.js?v=20261224f2full35"></script>
+    <script src="farm-house-camera.js?v=20261224f2full35"></script>
+    <script src="farm-house.js?v=20261224f2full35"></script>
+    <script src="farm-house-mobile.js?v=20261224f2full35"></script>
 
     <!-- ==================== 彈窗：結緣茶屋新手操作教學 ==================== -->
     <div id="teahouseTutorialModal" onclick="if(event.target===this) closeModalPanel('teahouseTutorialModal')" class="hidden fixed inset-0 bg-black/55 backdrop-blur-xs z-50 flex items-center justify-center p-3 sm:p-5">
@@ -587,7 +587,7 @@
                 </div>
                 <div class="p-2.5 rounded-xl bg-[#FFFDFB] border border-[#E5D3CE]">
                     <div class="font-black text-[#D94E4F]">2️⃣ 進貨補倉與定價（貨）</div>
-                    <p class="mt-0.5 text-[#5a3e2b]">點下方 <strong>「📦 進貨定價」</strong> 補貨及調價（需點「保存」生效）；賣出累積熟練度升級（最高 Lv.10 永久加價）。<strong>貨 0</strong> 時客人無法點餐。</p>
+                    <p class="mt-0.5 text-[#5a3e2b]">點下方 <strong>「📦 進貨定價」</strong> 補貨及調價（需點「保存」生效）；賣出累積熟練度升級（最高 Lv.15 永久加價）。<strong>貨 0</strong> 時客人無法點餐。</p>
                 </div>
                 <div class="p-2.5 rounded-xl bg-[#FFFDFB] border border-[#E5D3CE]">
                     <div class="font-black text-[#D94E4F]">3️⃣ 出餐動線與擦桌（潔）</div>
@@ -604,6 +604,10 @@
                 <div class="p-2.5 rounded-xl bg-[#FFFDFB] border border-[#E5D3CE]">
                     <div class="font-black text-[#D94E4F]">6️⃣ 隨機事件、街坊串門與報表</div>
                     <p class="mt-0.5 text-[#5a3e2b]">留意 <strong>🪶 評論家</strong>（好評享 1 小時星級加成）、<strong>🚩 團客</strong> 與 <strong>🐾 招財貓</strong>；拜訪好友可加體力或請吃飯，點 <strong>「📊報表」</strong> 看昨日收支。</p>
+                </div>
+                <div class="p-2.5 rounded-xl bg-[#FFFBEB] border border-[#F59E0B]">
+                    <div class="font-black text-[#B45309]">7️⃣ 2F 迴轉壽司店（Lv.10 解鎖）</div>
+                    <p class="mt-0.5 text-[#5a3e2b]">茶屋達 <strong>Lv.10</strong> 並花費 <strong>10,000 金幣</strong> 即可開通 2F，由置頂列 <strong>「🍣切2F／🏯切1F」</strong> 切換（與 1F 僅共用金幣與經驗）。可直接點擊軌道上移動的壽司盤搶單售出，累積並點擊 <strong>「疊盤(N)+$」</strong> 領取額外獎金（每盤 +$5）；進貨食材、設備與大桌吧台椅／數量盤／轉速升級皆在 2F 商店獨立管理。</p>
                 </div>
                 <button type="button" onclick="closeModalPanel('teahouseTutorialModal')"
                     class="w-full py-2.5 rounded-xl bg-gradient-to-b from-[#E85D5E] to-[#D94E4F] border border-[#73472E] text-white font-black text-xs shadow-xs">

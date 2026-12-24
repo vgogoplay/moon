@@ -55,7 +55,7 @@ function calcAdminTeahouseStageInfo(expVal) {
     let rem = Math.max(0, Math.floor(Number(expVal || 0)));
     let lv = 1;
     let nextReq = ADMIN_TEAHOUSE_LEVEL_EXP_REQ[1] || 1600;
-    while (lv < 20) {
+    while (lv < 25) {
         const req = ADMIN_TEAHOUSE_LEVEL_EXP_REQ[lv] || (38000 + (lv - 10) * 10000);
         if (rem >= req) {
             rem -= req;
@@ -713,9 +713,9 @@ async function adminLookupPlayerTeahouse(e) {
                 farmDoc = directFarm;
                 targetNickname = String(directFarm.ownerName || directFarm.nickname || `茶屋店長_${rawQuery}`);
             } else {
-                // 2. 從主站成員索引（yuelao_users_index / yuelao_users）與茶屋索引比對 ID、5 碼通行碼或暱稱
+                // 2. 從主站成員索引（yuelao_user_index / yuelao_users）與茶屋索引比對 ID、5 碼通行碼或暱稱
                 const [usersIdx, farmIdx] = await Promise.all([
-                    CloudSync.getNodeOnce('yuelao_users_index').catch(() => null),
+                    CloudSync.getNodeOnce('yuelao_user_index').catch(() => null),
                     CloudSync.getNodeOnce(ADMIN_TEAHOUSE_INDEX_NODE).catch(() => null)
                 ]);
                 const kwLower = rawQuery.toLowerCase();
@@ -852,6 +852,65 @@ function renderAdminTeahouseTuneForm() {
     if (popInp) popInp.value = String(Math.max(0, Math.floor(Number(cafeDoc.popularity ?? 100))));
 }
 
+
+function isAdminStorageQuotaError(err) {
+    return Boolean(
+        err && (
+            err.name === 'QuotaExceededError' ||
+            err.name === 'NS_ERROR_DOM_QUOTA_REACHED' ||
+            err.code === 22 ||
+            err.code === 1014
+        )
+    );
+}
+
+function slimAdminCafeForStorage(cafeObj) {
+    if (!cafeObj || typeof cafeObj !== 'object') return cafeObj;
+    const { simSnapshot: _omitDupSnap, ...slimRoot } = cafeObj;
+    if (slimRoot.floor2 && typeof slimRoot.floor2 === 'object' && 'simSnapshot' in slimRoot.floor2) {
+        const { simSnapshot: _omitF2DupSnap, ...slimF2 } = slimRoot.floor2;
+        slimRoot.floor2 = slimF2;
+    }
+    return slimRoot;
+}
+
+function pruneObsoleteAdminTeahouseAutosaves() {
+    try {
+        const keysToDrop = [];
+        for (let i = 0; i < localStorage.length; i++) {
+            const k = localStorage.key(i) || '';
+            if (
+                k.startsWith('yuelao_rs_autosave_') ||
+                k.startsWith('yuelao_streets_autosave_v1_') ||
+                (k.startsWith('yuelao_streets_autosave_v2_') && !k.endsWith('_personal') && !k.includes('coop_'))
+            ) {
+                keysToDrop.push(k);
+            }
+        }
+        keysToDrop.forEach(k => localStorage.removeItem(k));
+    } catch (e) {}
+}
+
+function safeAdminSetLocalItem(key, valueStr) {
+    try {
+        localStorage.setItem(key, valueStr);
+        return true;
+    } catch (err) {
+        if (isAdminStorageQuotaError(err)) {
+            pruneObsoleteAdminTeahouseAutosaves();
+            try {
+                localStorage.setItem(key, valueStr);
+                return true;
+            } catch (retryErr) {
+                console.warn('略過後台本機快取寫入（localStorage 空間已滿）：', key, retryErr);
+                return false;
+            }
+        }
+        console.warn('後台本機快取寫入失敗：', key, err);
+        return false;
+    }
+}
+
 async function adminSavePlayerTeahouseTune() {
     const { mode, targetId, nickname, rawParentDoc, cafeDoc } = adminTeahouseTuneState;
     if (!targetId || !cafeDoc) {
@@ -896,11 +955,11 @@ async function adminSavePlayerTeahouseTune() {
                 const rawTree = localStorage.getItem('yuelao_local_sandbox_farm_tree_v1');
                 const tree = rawTree ? (JSON.parse(rawTree) || {}) : {};
                 if (!tree.yuelao_streets_coop_cafes) tree.yuelao_streets_coop_cafes = {};
-                tree.yuelao_streets_coop_cafes[targetId] = { ...(rawParentDoc || {}), ...updatedCafeFields };
-                localStorage.setItem('yuelao_local_sandbox_farm_tree_v1', JSON.stringify(tree));
+                tree.yuelao_streets_coop_cafes[targetId] = slimAdminCafeForStorage({ ...(rawParentDoc || {}), ...updatedCafeFields });
+                safeAdminSetLocalItem('yuelao_local_sandbox_farm_tree_v1', JSON.stringify(tree));
             }
         } else {
-            const mergedCafe = { ...cafeDoc, ...updatedCafeFields };
+            const mergedCafe = slimAdminCafeForStorage({ ...cafeDoc, ...updatedCafeFields });
             if (!isSandbox && typeof CloudSync !== 'undefined') {
                 // 僅寫入該玩家自己的 yuelao_farm/{pid}/streetsCafe 的 coins 與 exp 欄位
                 await CloudSync.patchNode(`${ADMIN_TEAHOUSE_FARM_NODE}/${targetId}/streetsCafe`, {
@@ -924,10 +983,14 @@ async function adminSavePlayerTeahouseTune() {
                     const tree = rawTree ? (JSON.parse(rawTree) || {}) : {};
                     if (!tree.yuelao_farm) tree.yuelao_farm = {};
                     tree.yuelao_farm[targetId] = mergedFarm;
-                    localStorage.setItem('yuelao_local_sandbox_farm_tree_v1', JSON.stringify(tree));
+                    safeAdminSetLocalItem('yuelao_local_sandbox_farm_tree_v1', JSON.stringify(tree));
                 } catch (e) {}
-                localStorage.setItem(`yuelao_farm_${targetId}`, JSON.stringify(mergedFarm));
-                localStorage.setItem(`yuelao_streets_autosave_v2_${targetId}_personal`, JSON.stringify(mergedCafe));
+                pruneObsoleteAdminTeahouseAutosaves();
+                const _farmLocalOk = safeAdminSetLocalItem(`yuelao_farm_${targetId}`, JSON.stringify(mergedFarm));
+                const _autoLocalOk = safeAdminSetLocalItem(`yuelao_streets_autosave_v2_${targetId}_personal`, JSON.stringify(mergedCafe));
+                if (!_farmLocalOk && !_autoLocalOk) {
+                    console.warn('localStorage 已滿，無法寫入本機沙盒快取；建議先清除舊帳號快取。');
+                }
             }
         }
 
@@ -991,6 +1054,7 @@ async function clearAllAdminTeahouseData() {
                         Object.values(tree.yuelao_farm_index).forEach(idx => {
                             if (idx && typeof idx === 'object') {
                                 delete idx.teahouseVisited;
+                                delete idx.cafeCoins;
                                 delete idx.cafeExp;
                                 delete idx.cafePopularity;
                                 delete idx.cafeShopName;
@@ -998,7 +1062,8 @@ async function clearAllAdminTeahouseData() {
                         });
                     }
                     delete tree.yuelao_streets_coop_cafes;
-                    localStorage.setItem('yuelao_local_sandbox_farm_tree_v1', JSON.stringify(tree));
+                    delete tree.yuelao_streets_global_leaderboard;
+                    safeAdminSetLocalItem('yuelao_local_sandbox_farm_tree_v1', JSON.stringify(tree));
                 }
             } catch (e) {}
 
@@ -1012,7 +1077,7 @@ async function clearAllAdminTeahouseData() {
                         const doc = JSON.parse(localStorage.getItem(k) || 'null');
                         if (doc && typeof doc === 'object' && doc.streetsCafe) {
                             delete doc.streetsCafe;
-                            localStorage.setItem(k, JSON.stringify(doc));
+                            safeAdminSetLocalItem(k, JSON.stringify(doc));
                         }
                     } catch (e) {}
                 }
@@ -1037,6 +1102,7 @@ async function clearAllAdminTeahouseData() {
                     if (idxMap[pid] && typeof idxMap[pid] === 'object') {
                         patchTasks.push(CloudSync.patchNode(`${ADMIN_TEAHOUSE_INDEX_NODE}/${pid}`, {
                             teahouseVisited: null,
+                            cafeCoins: null,
                             cafeExp: null,
                             cafePopularity: null,
                             cafeShopName: null
@@ -1048,7 +1114,8 @@ async function clearAllAdminTeahouseData() {
             patchTasks.push(
                 CloudSync.putNode(ADMIN_TEAHOUSE_COOP_NODE, null).catch(() => {}),
                 CloudSync.putNode('yuelao_streets_coop_invites', null).catch(() => {}),
-                CloudSync.putNode('yuelao_streets_coop_locks', null).catch(() => {})
+                CloudSync.putNode('yuelao_streets_coop_locks', null).catch(() => {}),
+                CloudSync.putNode('yuelao_streets_global_leaderboard', null).catch(() => {})
             );
 
             await Promise.all(patchTasks);

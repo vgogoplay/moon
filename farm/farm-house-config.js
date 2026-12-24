@@ -1,6 +1,28 @@
 // ==================== ⚙️ 神社茶屋常數設定、食譜目錄、家具型錄與共用狀態模組 (farm-house-config.js) ====================
 /* farm/farm-house.js - 🍽️ Restaurant City / Restaurant Streets 經典高質感手繪矢量美食街引擎 */
 
+// 統一將陣列或 Firebase RTDB 轉成的數字鍵物件還原為陣列（保留索引順序，避免遺失椅子等級或解鎖項目）
+function rsToArray(val) {
+    if (Array.isArray(val)) return val;
+    if (val && typeof val === 'object') {
+        const keys = Object.keys(val);
+        if (keys.length === 0) return [];
+        if (keys.every(k => /^\d+$/.test(k))) {
+            const maxIdx = keys.reduce((m, k) => Math.max(m, Number(k)), -1);
+            if (maxIdx >= 0 && maxIdx < 256) {
+                const out = [];
+                for (let i = 0; i <= maxIdx; i++) {
+                    out.push(Object.prototype.hasOwnProperty.call(val, i) ? val[i] : undefined);
+                }
+                return out;
+            }
+            return keys.sort((a, b) => Number(a) - Number(b)).map(k => val[k]);
+        }
+        return Object.values(val);
+    }
+    return [];
+}
+
 const RS_BASE_GRID_SIZE = 9;
 const RS_MAX_GRID_SIZE = 20;
 const RS_GRID_EXPANSIONS = [
@@ -30,6 +52,36 @@ const RS_COOP_GRID_EXPANSIONS = [
     { size: 18, unlockLv: 9, price: 17000, label: '18×18 擴建' },
     { size: 20, unlockLv: 11, price: 24000, label: '20×20 擴建' }
 ];
+
+// 🍣 2F 迴轉壽司專屬擴建階梯（從 Lv.10 開始，12×12 初始，逐級花金幣解鎖）
+const RS_F2_GRID_EXPANSIONS = [
+    { size: 12, unlockLv: 10, price: 0, label: '12×12 初始' },
+    { size: 13, unlockLv: 11, price: 3200, label: '13×13 擴建' },
+    { size: 14, unlockLv: 12, price: 5200, label: '14×14 擴建' },
+    { size: 15, unlockLv: 14, price: 7800, label: '15×15 擴建' },
+    { size: 16, unlockLv: 15, price: 11000, label: '16×16 擴建' },
+    { size: 17, unlockLv: 16, price: 14800, label: '17×17 擴建' },
+    { size: 18, unlockLv: 18, price: 19500, label: '18×18 擴建' },
+    { size: 19, unlockLv: 19, price: 25000, label: '19×19 擴建' },
+    { size: 20, unlockLv: 20, price: 32000, label: '20×20 擴建' }
+];
+
+const RS_F2_COOP_GRID_EXPANSIONS = [
+    { size: 12, unlockLv: 10, price: 0, label: '12×12 初始' },
+    { size: 14, unlockLv: 12, price: 6500, label: '14×14 擴建' },
+    { size: 16, unlockLv: 15, price: 13500, label: '16×16 擴建' },
+    { size: 18, unlockLv: 18, price: 22500, label: '18×18 擴建' },
+    { size: 20, unlockLv: 20, price: 34000, label: '20×20 擴建' }
+];
+
+function rsGetActiveGridExpansions(ctx) {
+    const isCoop = Boolean(ctx && ctx.mode === 'coop');
+    const isF2 = (ctx && typeof ctx.isFloor2 === 'boolean') ? ctx.isFloor2 : (typeof rsActiveFloor !== 'undefined' && rsActiveFloor === 2);
+    if (isF2) {
+        return isCoop ? RS_F2_COOP_GRID_EXPANSIONS : RS_F2_GRID_EXPANSIONS;
+    }
+    return isCoop ? RS_COOP_GRID_EXPANSIONS : RS_GRID_EXPANSIONS;
+}
 const RS_COOP_MANAGER_IDLE_TIMEOUT_MS = 60000; // 雙人店管理員閒置 1 分鐘自動釋放並切回個人店
 let _rsCoopMyLastActiveAt = 0;
 let _rsCoopManagerHeartbeatAt = 0;
@@ -182,7 +234,7 @@ function rsGetStageInfoByExp(expVal) {
     let rem = Math.max(0, Math.floor(Number(expVal || 0)));
     let lv = 1;
     let nextReq = RS_LEVEL_EXP_REQ[1] || 1600;
-    while (lv < 20) {
+    while (lv < 25) {
         const req = RS_LEVEL_EXP_REQ[lv] || (38000 + (lv - 10) * 10000);
         if (rem >= req) {
             rem -= req;
@@ -289,8 +341,10 @@ function rsGetGridSize(ctx) {
         const clamped = Math.max(RS_COOP_GRID_SIZE, Math.min(RS_COOP_MAX_GRID_SIZE, Math.floor(rawCoop || RS_COOP_GRID_SIZE)));
         return clamped % 2 === 0 ? clamped : clamped - 1;
     }
-    const raw = ctx && ctx.cafe ? Number(ctx.cafe.gridSize || RS_BASE_GRID_SIZE) : RS_BASE_GRID_SIZE;
-    return Math.max(RS_BASE_GRID_SIZE, Math.min(RS_MAX_GRID_SIZE, Math.floor(raw)));
+    const isF2 = (ctx && typeof ctx.isFloor2 === 'boolean') ? ctx.isFloor2 : (typeof rsActiveFloor !== 'undefined' && rsActiveFloor === 2);
+    const baseMin = isF2 ? 12 : RS_BASE_GRID_SIZE;
+    const raw = ctx && ctx.cafe ? Number(ctx.cafe.gridSize || baseMin) : baseMin;
+    return Math.max(baseMin, Math.min(RS_MAX_GRID_SIZE, Math.floor(raw)));
 }
 
 // 設備等級數值加成計算（最高 Lv.5）：
@@ -315,13 +369,14 @@ function rsGetEquipLevelBonus(meta, level) {
         };
     }
     if (meta.role === 'stove') {
-        let cookSec = Math.max(6, 10 - (lv - 1) * 0.75); // 預設/窯烤壁爐: Lv.1=10s → Lv.5=7s
-        if (meta.id === 'grill_station') {
-            cookSec = Math.max(7, 10 - (lv - 1) * 0.75); // 廚師桌: Lv.1=10s, Lv.2=9.25s, Lv.3=8.5s, Lv.4=7.75s, Lv.5=7s
-        } else if (meta.id === 'brick_pizza_oven') {
-            cookSec = Math.max(6, 9 - (lv - 1) * 0.75); // 窯烤壁爐: Lv.1=9s → Lv.5=6s
-        } else if (meta.id === 'royal_teppan_grill') {
-            cookSec = Math.max(5.5, 8.5 - (lv - 1) * 0.75); // 御膳鐵板料理台: Lv.1=8.5s → Lv.5=5.5s
+        const baseStoveId = String(meta.baseEquipId || meta.id || '').replace(/^f2_/, '');
+        let cookSec = Math.max(6, 10 - (lv - 1) * 0.75); // 預設: Lv.1=10s → Lv.5=7s
+        if (baseStoveId === 'grill_station') {
+            cookSec = Math.max(7, 10 - (lv - 1) * 0.75); // 廚師桌 / 檜木壽司捏製台: Lv.1=10s → Lv.5=7s
+        } else if (baseStoveId === 'brick_pizza_oven') {
+            cookSec = Math.max(6, 9 - (lv - 1) * 0.75); // 窯烤壁爐 / 直火炙燒料理台: Lv.1=9s → Lv.5=6s
+        } else if (baseStoveId === 'royal_teppan_grill') {
+            cookSec = Math.max(5.5, 8.5 - (lv - 1) * 0.75); // 御膳鐵板料理台 / 極上板前割烹台: Lv.1=8.5s → Lv.5=5.5s
         }
         const cookSecLabel = Number(cookSec.toFixed(2)).toString();
         return {
@@ -633,11 +688,40 @@ const RS_PET_UNLOCK_TIERS = [
     { slot: 5, name: '招財貓 5 號', unlockLv: 13, price: 7800, desc: '五寵零延遲收盤' }
 ];
 
-function rsGetStaffUnlockTiers(role, isCoop = false) {
-    const base = role === 'chef' ? RS_CHEF_UNLOCK_TIERS : (role === 'pet' ? RS_PET_UNLOCK_TIERS : RS_WAITER_UNLOCK_TIERS);
-    if (!isCoop || role === 'pet') return base;
+const RS_F2_CHEF_UNLOCK_TIERS = [
+    { slot: 1, name: '主廚 1 號', unlockLv: 10, price: 0, desc: '2F 初始配置主廚' },
+    { slot: 2, name: '主廚 2 號', unlockLv: 12, price: 2400, desc: '雙台並行現捏壽司' },
+    { slot: 3, name: '主廚 3 號', unlockLv: 15, price: 4800, desc: '三廚全速補盤' },
+    { slot: 4, name: '主廚 4 號', unlockLv: 18, price: 8500, desc: '四廚豪華板前內場' },
+    { slot: 5, name: '主廚 5 號', unlockLv: 20, price: 14000, desc: '五廚壽司巔峰團隊' }
+];
+
+const RS_F2_WAITER_UNLOCK_TIERS = [
+    { slot: 1, name: '接待 1 號', unlockLv: 10, price: 0, desc: '2F 初始配置接待' },
+    { slot: 2, name: '接待 2 號', unlockLv: 11, price: 1900, desc: '雙接待同步補盤收盤' },
+    { slot: 3, name: '接待 3 號', unlockLv: 14, price: 3900, desc: '三接待極速繞場' },
+    { slot: 4, name: '接待 4 號', unlockLv: 17, price: 7000, desc: '四接待全場巡迴' },
+    { slot: 5, name: '接待 5 號', unlockLv: 20, price: 11500, desc: '五接待零延遲外場' }
+];
+
+const RS_F2_PET_UNLOCK_TIERS = [
+    { slot: 1, name: '招財貓 1 號', unlockLv: 11, price: 2500, desc: '自動繞行收盤清理' },
+    { slot: 2, name: '招財貓 2 號', unlockLv: 13, price: 4500, desc: '雙寵巡迴收盤加速' },
+    { slot: 3, name: '招財貓 3 號', unlockLv: 15, price: 7200, desc: '三寵全場極速收盤' },
+    { slot: 4, name: '招財貓 4 號', unlockLv: 18, price: 10800, desc: '四寵豪華清潔團隊' },
+    { slot: 5, name: '招財貓 5 號', unlockLv: 20, price: 15500, desc: '五寵零延遲收盤' }
+];
+
+function rsGetStaffUnlockTiers(role, isCoop = false, isFloor2 = null) {
+    const f2 = (isFloor2 === null)
+        ? (typeof rsActiveFloor !== 'undefined' && rsActiveFloor === 2)
+        : Boolean(isFloor2);
+    const base = f2
+        ? (role === 'chef' ? RS_F2_CHEF_UNLOCK_TIERS : (role === 'pet' ? RS_F2_PET_UNLOCK_TIERS : RS_F2_WAITER_UNLOCK_TIERS))
+        : (role === 'chef' ? RS_CHEF_UNLOCK_TIERS : (role === 'pet' ? RS_PET_UNLOCK_TIERS : RS_WAITER_UNLOCK_TIERS));
+    if (!isCoop || role === 'pet' || f2) return base;
     return base.map(t => t.slot === 2
-        ? { ...t, unlockLv: 1, price: 0, desc: role === 'chef' ? '雙人店初始配置雙主廚' : '雙人店初始配置雙接待' }
+        ? { ...t, unlockLv: f2 ? 10 : 1, price: 0, desc: role === 'chef' ? '雙人店初始配置雙主廚' : '雙人店初始配置雙接待' }
         : t);
 }
 
@@ -792,4 +876,350 @@ function rsGetCoopCheerInfo(ctxOverride = null) {
         remainingMins,
         byName
     };
+}
+
+
+// ==================== 🍣 2F 迴轉壽司店（迴轉軌道）專屬設定 ====================
+const RS_F2_UNLOCK_LV = 10;
+const RS_F2_UNLOCK_PRICE = 10000;
+const RS_F2_MAX_PLATES = 12;
+const RS_F2_TARGET_PLATES = 6; // 迴轉盤固定維持 6 盤，客人拿走一盤師父就現做補上
+const RS_F2_CONVEYOR_SPEED = 0.85; // 每秒前進網格數（沿 gy === RS_PASS_ROW）
+const RS_F2_SPECIAL_INTERVAL_SEC = 75; // 每 75 秒主廚搖鈴放出 1 盤限時金盤
+const RS_F2_STACK_BONUS_PER_PLATE = 5; // 2F 疊盤額外獎金（每盤 +$5，避免輾壓 1F 收益）
+const RS_F2_EXP_RATE = 0.09; // 2F 營收轉經驗倍率（1F Lv.4+ 為 0.12，抑制高倍率金盤經驗通膨）
+
+
+// 🍣 2F 迴轉壽司專屬進貨商品（獨立於 1F 茶屋食譜）
+const RS_F2_CHAIR_MAX = 12;
+const RS_F2_CHAIR_PRICE = 2200; // 2F 吧台椅起始價 $2,200，每多買 1 張 +$450（對應 1F Lv.10 收益微慢節奏）
+function rsF2GetNextChairPrice(boughtCount = 2) {
+    const cur = Math.max(0, Math.floor(Number(boughtCount || 0)));
+    return RS_F2_CHAIR_PRICE + Math.max(0, cur - 2) * 450;
+}
+const RS_F2_CHAIR_UPGRADE_COSTS = [0, 1600, 2800, 4600, 7200]; // 單張椅子 Lv.1→2..4→5 升級費（對應 Lv.10 收益慢節奏）
+const RS_F2_CHAIR_COIN_MULTS = [1.0, 1.0, 1.04, 1.08, 1.12, 1.18]; // 椅子費用倍率 Lv.1..5 (+0% / +4% / +8% / +12% / +18%)
+const RS_F2_CHAIR_TIP_BONUS = [0, 0, 3, 6, 9, 12]; // 椅子額外固定小費 Lv.1..5 (+$0 / +$3 / +$6 / +$9 / +$12)
+const RS_F2_BIG_TABLE_UPGRADE_COSTS = [0, 2600, 4800, 8000, 12500]; // 大桌速度升級 Lv.1→2..4→5
+const RS_F2_BIG_TABLE_SPEED_MULTS = [1.0, 1.0, 1.03, 1.06, 1.10, 1.14]; // 大桌軌道轉速倍率 Lv.1..5 (+0% / +3% / +6% / +10% / +14%)
+const RS_F2_BASE_LOOP_SPEED = 0.055; // 基礎每秒繞圈比例（Lv.1 約 18.2 秒/圈）
+const RS_F2_BELT_SLOT_MIN = 4;
+const RS_F2_BELT_SLOT_MAX = 12;
+const RS_F2_BELT_SLOT_PRICES = { 5: 2200, 6: 3800, 7: 6000, 8: 8800, 9: 12200, 10: 16200, 11: 21000, 12: 26800 };
+const RS_F2_BELT_ABILITY_COSTS = [0, 3500, 6500, 10500, 16000]; // 盤子費用升級 Lv.1→2..4→5
+const RS_F2_BELT_ABILITY_COIN_MULTS = [1.0, 1.0, 1.05, 1.10, 1.15, 1.22]; // 盤子費用倍率 Lv.1..5 (+0% / +5% / +10% / +15% / +22%)
+const RS_F2_BASE_GRID_SIZE = 12;
+const RS_F2_DISH_RECIPES = [
+    { id: 'f2_tamago', unlockLv: 10, unlockPrice: 0, icon: '🥚', sprite: `${rsGetAssetSrc('f2_tamago.webp')}`, name: '玉子燒握壽司', baseCoins: 15, unitCost: 10, expPerCook: 4, energyCost: 5, cookSec: 6.5, desc: '厚煎高湯玉子燒（白盤）' },
+    { id: 'f2_salmon_nigiri', unlockLv: 11, unlockPrice: 1800, icon: '🍣', sprite: `${rsGetAssetSrc('f2_salmon_nigiri.webp')}`, name: '鮭魚握壽司', baseCoins: 20, unitCost: 13, expPerCook: 5, energyCost: 6, cookSec: 7.0, desc: '鮮嫩挪威鮭魚（白盤）' },
+    { id: 'f2_shrimp_handroll', unlockLv: 13, unlockPrice: 3800, icon: '🍤', sprite: `${rsGetAssetSrc('f2_shrimp_handroll.webp')}`, name: '鮮蝦天婦羅手卷', baseCoins: 24, unitCost: 16, expPerCook: 5, energyCost: 6, cookSec: 7.5, desc: '酥脆海苔鮮蝦手卷（藍盤）' },
+    { id: 'f2_chawanmushi', unlockLv: 14, unlockPrice: 5800, icon: '🍮', sprite: `${rsGetAssetSrc('f2_chawanmushi.webp')}`, name: '干貝茶碗蒸', baseCoins: 29, unitCost: 19, expPerCook: 6, energyCost: 7, cookSec: 8.0, desc: '滑嫩高湯蒸蛋（藍盤）' },
+    { id: 'f2_scallop_aburi', unlockLv: 16, unlockPrice: 8800, icon: '🐚', sprite: `${rsGetAssetSrc('f2_scallop_aburi.webp')}`, name: '炙燒干貝壽司', baseCoins: 36, unitCost: 24, expPerCook: 7, energyCost: 8, cookSec: 8.5, desc: '直火炙燒生食級干貝（紅盤）' },
+    { id: 'f2_unagi_sushi', unlockLv: 17, unlockPrice: 12500, icon: '🍱', sprite: `${rsGetAssetSrc('f2_unagi_sushi.webp')}`, name: '蒲燒鰻魚押壽司', baseCoins: 45, unitCost: 30, expPerCook: 8, energyCost: 9, cookSec: 9.0, desc: '秘製醬汁炭烤鰻魚（紅盤）' },
+    { id: 'f2_otoro_nigiri', unlockLv: 19, unlockPrice: 18000, icon: '🐟', sprite: `${rsGetAssetSrc('f2_otoro_nigiri.webp')}`, name: '黑鮪魚大腹握壽司', baseCoins: 57, unitCost: 38, expPerCook: 9, energyCost: 10, cookSec: 9.5, desc: '入口即化極上大腹（金盤）' },
+    { id: 'f2_uni_gunkan', unlockLv: 20, unlockPrice: 25000, icon: '✨', sprite: `${rsGetAssetSrc('f2_uni_gunkan.webp')}`, name: '北海道海膽軍艦', baseCoins: 72, unitCost: 48, expPerCook: 11, energyCost: 11, cookSec: 10.0, desc: '濃郁鮮甜馬糞海膽（金盤）' }
+];
+
+function rsF2GetDishSprite(dishId) {
+    const id = String(dishId || '').trim();
+    if (!id) return '';
+    const hit = RS_F2_DISH_RECIPES.find(r => r.id === id);
+    return (hit && hit.sprite) ? hit.sprite : '';
+}
+
+function rsGetActiveDishRecipes(ctxOverride = null) {
+    const isF2 = (ctxOverride && typeof ctxOverride.isFloor2 === 'boolean')
+        ? ctxOverride.isFloor2
+        : (typeof rsActiveFloor !== 'undefined' && rsActiveFloor === 2);
+    return isF2 ? RS_F2_DISH_RECIPES : RS_DISH_RECIPES;
+}
+
+const RS_F2_PLATE_TIERS = {
+    white: { label: '白盤', fill: '#FFFDFB', stroke: '#94A3B8', text: '#334155', priceMult: 1.0 },
+    blue:  { label: '藍盤', fill: '#EFF6FF', stroke: '#2563EB', text: '#1D4ED8', priceMult: 1.15 },
+    red:   { label: '紅盤', fill: '#FEF2F2', stroke: '#DC2626', text: '#B91C1C', priceMult: 1.25 },
+    gold:  { label: '金盤', fill: '#FEF9C3', stroke: '#D97706', text: '#92400E', priceMult: 1.6 }
+};
+
+function rsF2GetPlateTierForDish(dishId, isSpecial = false) {
+    if (isSpecial) return 'gold';
+    if (dishId === 'f2_otoro_nigiri' || dishId === 'f2_uni_gunkan' || dishId === 'sakura_wagashi_set' || dishId === 'salmon_don' || dishId === 'sukiyaki_pot') return 'gold';
+    if (dishId === 'f2_scallop_aburi' || dishId === 'f2_unagi_sushi' || dishId === 'rose_latte' || dishId === 'matcha_parfait') return 'red';
+    if (dishId === 'f2_shrimp_handroll' || dishId === 'f2_chawanmushi' || dishId === 'wagyu_steak' || dishId === 'truffle_pasta') return 'blue';
+    return 'white';
+}
+
+// 🍣 2F 分區判定輔助（2F 送餐桌可放第 3 排 gy=2 或第 4 排 gy=3，不影響 1F）
+function rsIsPassRowForFloor(gy, isFloor2 = null) {
+    const f2 = (isFloor2 === null) ? (typeof rsActiveFloor !== 'undefined' && rsActiveFloor === 2) : Boolean(isFloor2);
+    if (f2) return gy === 2 || gy === 3;
+    return gy >= RS_PASS_START_ROW && gy <= RS_PASS_END_ROW;
+}
+
+function rsIsBlockedRowForFloor(gy, isFloor2 = null) {
+    const f2 = (isFloor2 === null) ? (typeof rsActiveFloor !== 'undefined' && rsActiveFloor === 2) : Boolean(isFloor2);
+    if (f2) return gy === 1 || gy === 4 || gy === 5;
+    return rsIsBlockedRow(gy);
+}
+
+// 🍣 2F 正方形「回字形」迴轉壽司吧台幾何（整體往下移避開送餐桌，擴建時同步放大）
+function rsF2GetSquareLoopBounds(gridSize) {
+    const n = Math.max(12, Math.floor(Number(gridSize || 12)));
+    const side = Math.min(10, 5 + Math.floor(Math.max(0, n - 12) / 2));
+    const minX = Math.floor((n - side) / 2);
+    const maxX = minX + side;
+    const maxY = n - 1;
+    const minY = maxY - side;
+    return {
+        gridSize: n,
+        side,
+        minX,
+        maxX,
+        minY,
+        maxY,
+        innerMinX: minX + 1,
+        innerMaxX: maxX - 1,
+        innerMinY: minY + 1,
+        innerMaxY: maxY - 1,
+        centerX: (minX + maxX) / 2,
+        centerY: (minY + maxY) / 2,
+        // 相容別名
+        minC: minX,
+        maxC: maxX,
+        innerMin: minX + 1,
+        innerMax: maxX - 1,
+        center: (minX + maxX) / 2
+    };
+}
+
+// 將軌道進度 progress (0..1) 轉換為正方形回字形四邊的 (gx, gy) 座標（順時針繞行）
+function rsF2LoopProgressToGrid(progress, gridSize) {
+    const b = rsF2GetSquareLoopBounds(gridSize);
+    const p = ((Number(progress || 0) % 1) + 1) % 1;
+    const ax = b.minX + 0.48;
+    const zx = b.maxX - 0.48;
+    const ay = b.minY + 0.48;
+    const zy = b.maxY - 0.48;
+    const seg = p * 4;
+    if (seg < 1) {
+        return { gx: ax + (zx - ax) * seg, gy: ay, side: 'top' };
+    } else if (seg < 2) {
+        return { gx: zx, gy: ay + (zy - ay) * (seg - 1), side: 'right' };
+    } else if (seg < 3) {
+        return { gx: zx - (zx - ax) * (seg - 2), gy: zy, side: 'bottom' };
+    } else {
+        return { gx: ax, gy: zy - (zy - ay) * (seg - 3), side: 'left' };
+    }
+}
+
+// 建立 2F 正方形吧台外圍四邊的內建木質吧台座位（自動隨擴建增加席位）
+function rsF2BuildSquareBarSeats(gridSize, boughtChairs = null, chairLevels = null) {
+    const b = rsF2GetSquareLoopBounds(gridSize);
+    const spanX = b.maxX - b.minX;
+    const spanY = b.maxY - b.minY;
+    const countPerSide = Math.max(3, Math.min(6, Math.floor(rsF2GetChairMaxForGrid(gridSize) / 4)));
+    const seats = [];
+    const addSideSeat = (side, idx, gx, gy, sgx, sgy, tableGx, tableGy, ddx, ddy) => {
+        seats.push({
+            seatKey: `f2_sq_${side}_${idx}`,
+            tableUid: `f2_sq_counter_${side}`,
+            tableLevel: 1,
+            tableCoinMult: 1.0,
+            tableTipBonus: 0,
+            tableGx,
+            tableGy,
+            anchorId: `${side}_${idx}`,
+            side,
+            isF2SquareBar: true,
+            chairGx: gx,
+            chairGy: gy,
+            serviceGx: sgx,
+            serviceGy: sgy,
+            seatScreenDx: 0,
+            seatScreenDy: -4,
+            dishScreenDx: ddx,
+            dishScreenDy: ddy
+        });
+    };
+
+    for (let i = 0; i < countPerSide; i++) {
+        const t = (i + 0.5) / countPerSide;
+        const posX = b.minX + 0.55 + t * (spanX - 1.1);
+        const posY = b.minY + 0.55 + t * (spanY - 1.1);
+        // 上邊外緣（面向右下軌道）
+        addSideSeat('top', i, posX, b.minY - 0.38, posX, Math.max(3.6, b.minY - 0.92), posX, b.minY + 0.25, 4, 4);
+        // 右邊外緣（面向左下軌道）
+        addSideSeat('right', i, b.maxX + 0.38, posY, Math.min(b.gridSize - 0.55, b.maxX + 0.92), posY, b.maxX - 0.25, posY, -6, -4);
+        // 下邊外緣（面向左上軌道）
+        addSideSeat('bottom', i, posX, b.maxY + 0.38, posX, Math.min(b.gridSize - 0.55, b.maxY + 0.92), posX, b.maxY - 0.25, -4, -14);
+        // 左邊外緣（面向右上軌道）
+        addSideSeat('left', i, b.minX - 0.38, posY, Math.max(0.55, b.minX - 0.92), posY, b.minX + 0.25, posY, 6, -8);
+    }
+    const out = (typeof boughtChairs === 'number')
+        ? seats.slice(0, Math.max(0, Math.min(rsF2GetChairMaxForGrid(gridSize), Math.floor(boughtChairs))))
+        : seats;
+    const lvArr = rsToArray(chairLevels);
+    for (let i = 0; i < out.length; i++) {
+        const cLv = Math.max(1, Math.min(5, Math.floor(Number(lvArr[i] || 1))));
+        out[i].chairIndex = i;
+        out[i].tableLevel = cLv;
+        out[i].tableCoinMult = RS_F2_CHAIR_COIN_MULTS[cLv] || 1.0;
+        out[i].tableTipBonus = (typeof RS_F2_CHAIR_TIP_BONUS !== 'undefined' && RS_F2_CHAIR_TIP_BONUS[cLv]) || 0;
+    }
+    return out;
+}
+
+// 🍣 2F 迴轉壽司專屬設備商店（與 1F 完全相同的 16 項數量、分區與等級解鎖機制）
+const RS_F2_EQUIP_NAME_MAP = {
+    bistro_round_table: { name: '壽司雙人卡座', desc: '座位+2' },
+    food_display_counter: { name: '迴轉上盤送餐台', desc: '出餐轉盤用' },
+    grill_station: { name: '檜木壽司捏製台', desc: '基礎捏製台' },
+    teahouse_queue_stanchion: { name: '壽司抽取叫號機', desc: '候位+1' },
+    sakura_waiting_bench: { name: '白木候位長椅', desc: '候位+2' },
+    bamboo_tea_gazebo: { name: '暖簾候位休息區', desc: '候位+3' },
+    royal_koi_waiting_lounge: { name: '極上魚池候位貴賓區', desc: '候位+4' },
+    lion_stone_fountain: { name: '清酒木桶造景', desc: '人氣裝飾' },
+    wood_banquet_table: { name: '壽司四人家庭卡座', desc: '座位+4' },
+    brick_pizza_oven: { name: '直火炙燒料理台', desc: '炙燒加速' },
+    wisteria_pergola: { name: '暖燈木格柵拱門', desc: '人氣裝飾' },
+    street_fruit_cart: { name: '鮮魚冰鮮展示台', desc: '小費裝飾' },
+    sakura_pavilion_table: { name: '和風四人包廂座', desc: '座位+4' },
+    royal_teppan_grill: { name: '極上板前割烹台', desc: '頂級加速' },
+    golden_maneki_shrine: { name: '招財鮪魚大旗神龕', desc: '人氣裝飾' },
+    moonlight_vip_booth: { name: '極上金盤 VIP 席', desc: 'VIP座位+4' }
+};
+
+// 2F 設備依 Lv.10～Lv.20 平均分層解鎖，並使用獨立 2F 購買價（避免沿用 1F Lv.1~11 低價）
+const RS_F2_EQUIP_UNLOCK_LV_MAP = {
+    grill_station: 10,
+    food_display_counter: 10,
+    teahouse_queue_stanchion: 11,
+    lion_stone_fountain: 12,
+    sakura_waiting_bench: 13,
+    brick_pizza_oven: 14,
+    wisteria_pergola: 15,
+    bamboo_tea_gazebo: 16,
+    street_fruit_cart: 17,
+    royal_teppan_grill: 19,
+    royal_koi_waiting_lounge: 20,
+    golden_maneki_shrine: 20
+};
+
+const RS_F2_EQUIP_UNLOCK_PRICE_MAP = {
+    grill_station: 0,
+    food_display_counter: 0,
+    teahouse_queue_stanchion: 2400,
+    lion_stone_fountain: 3200,
+    sakura_waiting_bench: 4500,
+    brick_pizza_oven: 6800,
+    wisteria_pergola: 7500,
+    bamboo_tea_gazebo: 9200,
+    street_fruit_cart: 11800,
+    royal_teppan_grill: 16500,
+    royal_koi_waiting_lounge: 19800,
+    golden_maneki_shrine: 21000
+};
+
+const RS_F2_EQUIP_PRICE_MAP = {
+    grill_station: 1800,
+    food_display_counter: 1600,
+    teahouse_queue_stanchion: 1800,
+    lion_stone_fountain: 2400,
+    sakura_waiting_bench: 3000,
+    brick_pizza_oven: 4200,
+    wisteria_pergola: 4800,
+    bamboo_tea_gazebo: 5800,
+    street_fruit_cart: 7200,
+    royal_teppan_grill: 9800,
+    royal_koi_waiting_lounge: 11500,
+    golden_maneki_shrine: 12800
+};
+
+const RS_F2_EQUIP_SPRITE_MAP = {
+    grill_station: 'f2_grill_station.webp',
+    brick_pizza_oven: 'f2_brick_pizza_oven.webp',
+    royal_teppan_grill: 'f2_royal_teppan_grill.webp',
+    food_display_counter: 'f2_food_display_counter.webp',
+    teahouse_queue_stanchion: 'f2_teahouse_queue_stanchion.webp',
+    sakura_waiting_bench: 'f2_sakura_waiting_bench.webp',
+    bamboo_tea_gazebo: 'f2_bamboo_tea_gazebo.webp',
+    royal_koi_waiting_lounge: 'f2_royal_koi_waiting_lounge.webp',
+    lion_stone_fountain: 'f2_lion_stone_fountain.webp',
+    wisteria_pergola: 'f2_wisteria_pergola.webp',
+    street_fruit_cart: 'f2_street_fruit_cart.webp',
+    golden_maneki_shrine: 'f2_golden_maneki_shrine.webp'
+};
+
+const RS_F2_EQUIPMENT_CATALOG = RS_EQUIPMENT_CATALOG
+    .filter(eq => eq.role !== 'table') // 2F 外場只賣迴轉大桌吧台椅，不賣一般餐桌
+    .map(eq => {
+        const ov = RS_F2_EQUIP_NAME_MAP[eq.id] || { name: `2F ${eq.name}`, desc: eq.desc || '' };
+        const f2SpriteFile = RS_F2_EQUIP_SPRITE_MAP[eq.id];
+        return {
+            ...eq,
+            id: `f2_${eq.id}`,
+            baseEquipId: eq.id,
+            floor: 2,
+            sprite: f2SpriteFile ? rsGetAssetSrc(f2SpriteFile) : eq.sprite,
+            price: RS_F2_EQUIP_PRICE_MAP[eq.id] ?? Math.round(Number(eq.price || 720) * 2.5),
+            unlockLv: RS_F2_EQUIP_UNLOCK_LV_MAP[eq.id] || Math.max(10, Number(eq.unlockLv || 10)),
+            unlockPrice: RS_F2_EQUIP_UNLOCK_PRICE_MAP[eq.id] ?? 0,
+            name: ov.name,
+            desc: ov.desc
+        };
+    });
+
+// 🍣 2F 手動金幣解鎖判定（1F 維持原本等級自動解鎖；2F 個人店與雙人店皆須等級達標＋花金幣手動解鎖）
+function rsIsDishUnlockedForCtx(ctx, dish) {
+    if (!dish) return false;
+    const lv = Number((ctx && ctx.stageInfo && ctx.stageInfo.lv) || 1);
+    if (lv < Number(dish.unlockLv || 1)) return false;
+    const isF2 = (ctx && typeof ctx.isFloor2 === 'boolean') ? ctx.isFloor2 : (typeof rsActiveFloor !== 'undefined' && rsActiveFloor === 2);
+    if (!isF2) return true;
+    if (Number(dish.unlockPrice || 0) <= 0 || dish.id === 'f2_tamago') return true;
+    const _rawDishesU = ctx && ctx.cafe ? rsToArray(ctx.cafe.f2UnlockedDishes) : [];
+    const unlockedArr = _rawDishesU.length > 0 ? _rawDishesU : ['f2_tamago'];
+    return unlockedArr.includes(dish.id);
+}
+
+function rsGetUnlockedDishRecipes(ctx) {
+    const isF2 = (ctx && typeof ctx.isFloor2 === 'boolean') ? ctx.isFloor2 : (typeof rsActiveFloor !== 'undefined' && rsActiveFloor === 2);
+    const list = isF2 ? RS_F2_DISH_RECIPES : RS_DISH_RECIPES;
+    return list.filter(d => rsIsDishUnlockedForCtx(ctx, d));
+}
+
+function rsIsEquipUnlockedForCtx(ctx, meta) {
+    if (!meta) return false;
+    const lv = Number((ctx && ctx.stageInfo && ctx.stageInfo.lv) || 1);
+    if (lv < Number(meta.unlockLv || 1)) return false;
+    const isF2 = (ctx && typeof ctx.isFloor2 === 'boolean') ? (ctx.isFloor2 || meta.floor === 2) : ((typeof rsActiveFloor !== 'undefined' && rsActiveFloor === 2) || meta.floor === 2);
+    if (!isF2) return true;
+    if (Number(meta.unlockPrice || 0) <= 0 || meta.id === 'f2_grill_station' || meta.id === 'f2_food_display_counter') return true;
+    const _rawEquipsU = ctx && ctx.cafe ? rsToArray(ctx.cafe.f2UnlockedEquips) : [];
+    const unlockedArr = _rawEquipsU.length > 0 ? _rawEquipsU : ['f2_grill_station', 'f2_food_display_counter'];
+    return unlockedArr.includes(meta.id);
+}
+
+RS_F2_EQUIPMENT_CATALOG.forEach(eq => {
+    RS_EQUIP_MAP[eq.id] = eq;
+});
+
+function rsGetActiveEquipmentCatalog(ctxOverride = null) {
+    const isF2 = (ctxOverride && typeof ctxOverride.isFloor2 === 'boolean')
+        ? ctxOverride.isFloor2
+        : (typeof rsActiveFloor !== 'undefined' && rsActiveFloor === 2);
+    return isF2 ? RS_F2_EQUIPMENT_CATALOG : RS_EQUIPMENT_CATALOG;
+}
+
+function rsF2IsInsideBigTable(gx, gy, gridSize) {
+    const b = rsF2GetSquareLoopBounds(gridSize);
+    const x = Math.floor(Number(gx));
+    const y = Math.floor(Number(gy));
+    return x >= b.minX && x < b.maxX && y >= b.minY && y < b.maxY;
+}
+
+// 每擴建 2 格（12→14→16→18）四邊各新增 1 席，確保上限與實際繪製座位數 100% 一致（12/16/20/24）
+function rsF2GetChairMaxForGrid(gridSize) {
+    const n = Math.max(12, Math.floor(Number(gridSize || 12)));
+    return Math.min(24, 12 + Math.floor(Math.max(0, n - 12) / 2) * 4);
 }

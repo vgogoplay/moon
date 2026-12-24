@@ -357,13 +357,123 @@ function handleHeaderAddWishClick() {
     }
 }
 
-async function refreshWishWallManual() {
-    if (typeof CloudSync !== 'undefined' && typeof CloudSync.fetchPlayerPaths === 'function' && CloudSync.inFlightWrites === 0) {
-        await CloudSync.fetchPlayerPaths([WISH_WALL_KEY]);
+async function ensureWishWallLoaded(force = false) {
+    const wwKey = (typeof WISH_WALL_KEY !== 'undefined') ? WISH_WALL_KEY : 'yuelao_wish_wall';
+    if (typeof CloudSync === 'undefined' || CloudSync.isLocalSandboxMode()) {
+        window._wishWallCloudLoaded = true;
+        return false;
     }
+    if (window._wishWallOnDemandPromise) {
+        return window._wishWallOnDemandPromise;
+    }
+
+    // 若記憶體樹已有資料但 localStorage 尚未寫入，立即同步以利 0ms 秒顯
+    try {
+        if (CloudSync.tree && CloudSync.tree[wwKey] !== undefined && localStorage.getItem(wwKey) === null && typeof CloudSync.applyTreeToLocalStorage === 'function') {
+            CloudSync.applyTreeToLocalStorage();
+        }
+    } catch (eSyncLocal) {}
+
+    window._wishWallOnDemandFetching = true;
+    const prevLastSig = lastWishWallRenderSig;
     lastWishWallRenderSig = '';
-    renderWishWallTab(true);
-    updateWishNavBadge();
+    const tabEl = document.getElementById('tab-wishes');
+    if (tabEl && !tabEl.classList.contains('hidden')) {
+        renderWishWallTab(true, true);
+    }
+
+    const fetchTask = (async () => {
+        let updated = false;
+        let fetchFailed = false;
+        try {
+            // 若剛開首頁立刻點擊，先等待 CloudSync 初始化或匿名登入完成（最多 4 秒），確保帶上 auth token
+            if (!CloudSync.initialized) {
+                if (CloudSync._initPromise) {
+                    await Promise.race([
+                        CloudSync._initPromise.catch(() => {}),
+                        new Promise(r => setTimeout(r, 4000))
+                    ]);
+                } else if (typeof yuelaoAuth !== 'undefined' && yuelaoAuth && typeof yuelaoAuth.init === 'function') {
+                    await Promise.race([
+                        yuelaoAuth.init().catch(() => {}),
+                        new Promise(r => setTimeout(r, 4000))
+                    ]);
+                }
+            }
+
+            if (CloudSync.inFlightWrites > 0) {
+                return false;
+            }
+
+            let missingLocalCache = false;
+            try {
+                missingLocalCache = localStorage.getItem(wwKey) === null;
+            } catch (eLs) {}
+
+            if (typeof CloudSync.conditionalGetNode === 'function') {
+                const reqOpts = (force || missingLocalCache) ? { force: true } : {};
+                let r = await CloudSync.conditionalGetNode(wwKey, reqOpts);
+                if (r.status === 'error') {
+                    await new Promise(resolve => setTimeout(resolve, 350));
+                    r = await CloudSync.conditionalGetNode(wwKey, reqOpts);
+                }
+                if (r.status === 'changed') {
+                    CloudSync.applyStreamPatch(wwKey, r.data);
+                    if (r.data === null) {
+                        if (typeof CloudSync.writeLocalIfChanged === 'function') {
+                            CloudSync.writeLocalIfChanged(wwKey, '[]');
+                        } else {
+                            try { localStorage.setItem(wwKey, '[]'); } catch (eW) {}
+                            if (typeof LocalJsonCache !== 'undefined') LocalJsonCache.invalidate(wwKey);
+                        }
+                    } else if (typeof CloudSync.applyTreeToLocalStorage === 'function') {
+                        CloudSync.applyTreeToLocalStorage();
+                    }
+                    window._wishWallCloudLoaded = true;
+                    window._wishWallLastFetchFailedAt = 0;
+                    updated = true;
+                } else if (r.status === 'unchanged') {
+                    if (missingLocalCache && CloudSync.tree && CloudSync.tree[wwKey] !== undefined && typeof CloudSync.applyTreeToLocalStorage === 'function') {
+                        CloudSync.applyTreeToLocalStorage();
+                        updated = true;
+                    }
+                    window._wishWallCloudLoaded = true;
+                    window._wishWallLastFetchFailedAt = 0;
+                } else if (r.status === 'error') {
+                    fetchFailed = true;
+                    window._wishWallLastFetchFailedAt = Date.now();
+                }
+            } else if (typeof CloudSync.fetchPlayerPaths === 'function') {
+                await CloudSync.fetchPlayerPaths([wwKey], { force: Boolean(force || missingLocalCache) });
+                window._wishWallCloudLoaded = true;
+                window._wishWallLastFetchFailedAt = 0;
+                updated = true;
+            }
+        } catch (err) {
+            fetchFailed = true;
+            window._wishWallLastFetchFailedAt = Date.now();
+            console.warn('ensureWishWallLoaded 失敗：', err);
+        } finally {
+            window._wishWallOnDemandFetching = false;
+            window._wishWallOnDemandPromise = null;
+            lastWishWallRenderSig = '';
+            if (typeof updateWishNavBadge === 'function') updateWishNavBadge();
+            if (typeof renderWishWallTab === 'function') {
+                renderWishWallTab(true, true);
+            }
+            if (!updated && !fetchFailed && prevLastSig === '') {
+                lastWishWallRenderSig = '';
+            }
+        }
+        return updated;
+    })();
+
+    window._wishWallOnDemandPromise = fetchTask;
+    return fetchTask;
+}
+
+async function refreshWishWallManual() {
+    await ensureWishWallLoaded(true);
 }
 
 function updateWishNavBadge() {
@@ -1055,21 +1165,17 @@ async function skipWishSelectionAndSettle(wishId) {
 }
 
 // ==================== 渲染紅線祈願牆分頁 ====================
-function renderWishWallTab(forceRender = false) {
+function renderWishWallTab(forceRender = false, fromFetchFinish = false) {
     const creatorBox = document.getElementById('wishWallFemaleCreatorSection');
     const publicListBox = document.getElementById('wishWallPublicList');
     const pastHistoryBox = document.getElementById('wishWallPastHistorySection');
     const openBadge = document.getElementById('wishWallOpenCountBadge');
     if (!creatorBox || !publicListBox) return;
-    if (typeof CloudSync !== 'undefined' && !CloudSync.isLocalSandboxMode() && CloudSync.tree &&
-        CloudSync.tree[WISH_WALL_KEY] === undefined && !window._wishWallOnDemandFetching) {
-        window._wishWallOnDemandFetching = true;
-        CloudSync.fetchPlayerPaths([WISH_WALL_KEY]).then(() => {
-            if (typeof updateWishNavBadge === 'function') updateWishNavBadge();
-            renderWishWallTab(true);
-        }).catch(() => {}).finally(() => {
-            window._wishWallOnDemandFetching = false;
-        });
+    if (!fromFetchFinish && typeof CloudSync !== 'undefined' && !CloudSync.isLocalSandboxMode() &&
+        !window._wishWallCloudLoaded && !window._wishWallOnDemandFetching &&
+        (Date.now() - Number(window._wishWallLastFetchFailedAt || 0) > 5000)) {
+        ensureWishWallLoaded(false);
+        return;
     }
 
     const wishes = (typeof Store !== 'undefined' && typeof Store.getWishWallPosts === 'function')
@@ -1128,7 +1234,9 @@ function renderWishWallTab(forceRender = false) {
         creatorOpen: isWishCreatorFormOpen,
         draftQCount: wishDraftQuestions.length,
         draftDays: wishDraftOpenDays,
-        draftSelections: wishDraftSelections
+        draftSelections: wishDraftSelections,
+        isFetching: Boolean(window._wishWallOnDemandFetching),
+        fetchFailedAt: Number(window._wishWallLastFetchFailedAt || 0)
     });
 
     if (!forceRender && renderSig === lastWishWallRenderSig && publicListBox.dataset.rendered === '1') {
@@ -1478,19 +1586,40 @@ function renderWishWallTab(forceRender = false) {
     });
 
     if (filteredOpenWishes.length === 0) {
-        const emptyTitle = openWishes.length === 0
-            ? '目前祈願牆上尚無開放中的題目'
-            : `目前沒有「${wishPublicGenderFilter}」發起的開放中祈願題目`;
-        const emptySub = openWishes.length === 0
-            ? '點擊右上角「➕ 新增祈願題目」發布二選一祈願後，將即時顯示於此！'
-            : '可切換上方篩選為「全部」查看其他開放中的祈願題目！';
-        publicListBox.innerHTML = `
-            <div class="glass-card rounded-3xl p-8 text-center text-xs text-gray-400 border border-dashed border-pink-200 space-y-1.5">
-                <span class="text-3xl block">🎐</span>
-                <p class="font-semibold text-gray-500">${emptyTitle}</p>
-                <p>${emptySub}</p>
-            </div>
-        `;
+        const isLoadingWish = Boolean(window._wishWallOnDemandFetching && wishes.length === 0);
+        const isFailedWish = Boolean(!isLoadingWish && Number(window._wishWallLastFetchFailedAt || 0) > 0 && wishes.length === 0);
+        if (isLoadingWish) {
+            publicListBox.innerHTML = `
+                <div class="glass-card rounded-3xl p-8 text-center text-xs text-gray-400 border border-dashed border-pink-200 space-y-1.5">
+                    <span class="text-3xl block">🎐</span>
+                    <p class="font-semibold text-gray-500">⏳ 載入祈願牆題目中...</p>
+                    <p>正在同步最新紅線祈願題目，請稍候...</p>
+                </div>
+            `;
+        } else if (isFailedWish) {
+            publicListBox.innerHTML = `
+                <div class="glass-card rounded-3xl p-8 text-center text-xs text-gray-400 border border-dashed border-pink-200 space-y-2.5">
+                    <span class="text-3xl block">🎐</span>
+                    <p class="font-semibold text-gray-500">祈願牆暫時載入失敗</p>
+                    <p>請確認網路連線後再點一次重新載入。</p>
+                    <button type="button" onclick="refreshWishWallManual()" class="btn-sakura px-4 py-1.5 rounded-xl text-xs font-bold shadow-2xs">↻ 重新載入</button>
+                </div>
+            `;
+        } else {
+            const emptyTitle = openWishes.length === 0
+                ? '目前祈願牆上尚無開放中的題目'
+                : `目前沒有「${wishPublicGenderFilter}」發起的開放中祈願題目`;
+            const emptySub = openWishes.length === 0
+                ? '點擊右上角「➕ 新增祈願題目」發布二選一祈願後，將即時顯示於此！'
+                : '可切換上方篩選為「全部」查看其他開放中的祈願題目！';
+            publicListBox.innerHTML = `
+                <div class="glass-card rounded-3xl p-8 text-center text-xs text-gray-400 border border-dashed border-pink-200 space-y-1.5">
+                    <span class="text-3xl block">🎐</span>
+                    <p class="font-semibold text-gray-500">${emptyTitle}</p>
+                    <p>${emptySub}</p>
+                </div>
+            `;
+        }
         if (publicPaginationBar) {
             publicPaginationBar.classList.add('hidden');
             publicPaginationBar.innerHTML = '';
@@ -1775,6 +1904,7 @@ function renderWishWallTab(forceRender = false) {
 }
 
 window.handleHeaderAddWishClick = handleHeaderAddWishClick;
+window.ensureWishWallLoaded = ensureWishWallLoaded;
 window.refreshWishWallManual = refreshWishWallManual;
 window.togglePublicWishExpand = togglePublicWishExpand;
 window.toggleWishAnonListExpand = toggleWishAnonListExpand;
