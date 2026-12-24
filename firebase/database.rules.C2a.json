@@ -151,6 +151,10 @@
     "yuelao_weekly_top1_snapshot": {
       ".read": true,
       ".write": "root.child('yuelao_admin_uids/' + auth.uid).val() === true"
+    },
+    "yuelao_site_theme": {
+      ".read": true,
+      ".write": "root.child('yuelao_admin_uids/' + auth.uid).val() === true"
     }
   }
 }

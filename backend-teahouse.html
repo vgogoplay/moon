@@ -13,6 +13,9 @@
 </head>
 <body data-admin-page="teahouse">
     <div id="adminLayoutMount" class="space-y-6">
+        <!-- ==================== 0. 🎨 前台網站風格切換（原本的 / 聖誕節風格） ==================== -->
+        <div id="adminSiteThemeMount"></div>
+
         <!-- ==================== 1. 🏆 茶屋等級排行榜（個人門店 ＆ 雙人合夥店） ==================== -->
         <div class="card-jp rounded-2xl p-5 md:p-6 border-2 border-amber-300 bg-gradient-to-r from-white via-[#fffbeb] to-rose-50/40 space-y-4">
             <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
@@ -186,6 +189,7 @@
     <!-- 後台共用狀態與頁面模組 -->
     <script src="backend/state.js?v=20261211unifiedstats1"></script>
     <script src="backend/teahouse-admin.js?v=20261224thadm9"></script>
+    <script src="backend/holiday-theme-admin.js?v=20261224xmas3"></script>
     <!-- 渲染左側選單與登入驗證 -->
     <script src="backend/layout.js?v=20261211moon2"></script>
 </body>
