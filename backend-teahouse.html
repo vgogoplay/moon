@@ -32,11 +32,11 @@
                         ↻ 刷新排行榜
                     </button>
                     <button type="button" id="adminTeahouseSyncFrontBtn" onclick="syncAdminTeahouseFrontLeaderboardSnapshot()"
-                        class="px-3 py-1.5 rounded-xl bg-amber-500 hover:bg-amber-600 text-white text-xs font-bold shadow-2xs transition">
+                        class="px-3 py-1.5 rounded-xl bg-amber-500 hover:bg-amber-600 text-white text-xs font-bold shadow-[0_1px_1px_rgba(0,0,0,0.05)] transition">
                         🏆 同步刷新前台茶屋排行快照
                     </button>
                     <button type="button" id="adminTeahouseClearAllBtn" onclick="clearAllAdminTeahouseData()"
-                        class="px-3 py-1.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold shadow-2xs transition">
+                        class="px-3 py-1.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold shadow-[0_1px_1px_rgba(0,0,0,0.05)] transition">
                         🗑️ 一鍵清除資料
                     </button>
                 </div>
@@ -168,8 +168,9 @@
                         <span class="font-bold text-gray-500">⚡ 快速經驗預設：</span>
                         <button type="button" onclick="adminPresetTeahouseExp(0)" class="px-2.5 py-1 rounded-lg bg-gray-100 hover:bg-gray-200 font-bold text-gray-700">Lv.1 (0 EXP)</button>
                         <button type="button" onclick="adminPresetTeahouseExp(3600)" class="px-2.5 py-1 rounded-lg bg-amber-100 hover:bg-amber-200 font-bold text-amber-900">Lv.3 (3,600 EXP)</button>
-                        <button type="button" onclick="adminPresetTeahouseExp(8800)" class="px-2.5 py-1 rounded-lg bg-emerald-100 hover:bg-emerald-200 font-bold text-emerald-900">Lv.5 (8,800 EXP)</button>
-                        <button type="button" onclick="adminPresetTeahouseExp(22600)" class="px-2.5 py-1 rounded-lg bg-rose-100 hover:bg-rose-200 font-bold text-rose-900">Lv.8 (22,600 EXP)</button>
+                        <button type="button" onclick="adminPresetTeahouseExp(14900)" class="px-2.5 py-1 rounded-lg bg-emerald-100 hover:bg-emerald-200 font-bold text-emerald-900">Lv.5 (14,900 EXP)</button>
+                        <button type="button" onclick="adminPresetTeahouseExp(54900)" class="px-2.5 py-1 rounded-lg bg-rose-100 hover:bg-rose-200 font-bold text-rose-900">Lv.8 (54,900 EXP)</button>
+                        <button type="button" onclick="adminPresetTeahouseExp(107900)" class="px-2.5 py-1 rounded-lg bg-indigo-100 hover:bg-indigo-200 font-bold text-indigo-900">Lv.10 (107,900 EXP・2F)</button>
                     </div>
                     <button type="button" id="adminTeahouseSaveBtn" onclick="adminSavePlayerTeahouseTune()"
                         class="px-5 py-2.5 rounded-xl bg-gradient-to-r from-[#e79aa8] to-[#c96a7b] text-white text-xs font-bold shadow hover:opacity-95 transition">
@@ -188,8 +189,8 @@
     <script src="shared/cloud-domain-stores.js?v=20261211malequota3"></script>
     <!-- 後台共用狀態與頁面模組 -->
     <script src="backend/state.js?v=20261211unifiedstats1"></script>
-    <script src="backend/teahouse-admin.js?v=20261224thadm9"></script>
-    <script src="backend/holiday-theme-admin.js?v=20261224xmas3"></script>
+    <script src="backend/teahouse-admin.js?v=20261226fix38"></script>
+    <script src="backend/holiday-theme-admin.js?v=20261226fix38"></script>
     <!-- 渲染左側選單與登入驗證 -->
     <script src="backend/layout.js?v=20261211moon2"></script>
 </body>

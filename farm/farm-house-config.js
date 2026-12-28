@@ -301,7 +301,11 @@ function rsEquipNeedsSpacing(meta) {
 // - Lv.8+ 高階設備（緣結餐車／櫻花雅座／錦鯉貴賓閣）：空 4 格
 function rsGetEquipRequiredSpacing(meta) {
     if (!meta || !rsEquipNeedsSpacing(meta)) return 0;
-    const ulv = Number(meta.unlockLv || 1);
+    let ulv = Number(meta.unlockLv || 1);
+    if (meta.floor === 2 && meta.baseEquipId && typeof RS_EQUIPMENT_CATALOG !== 'undefined') {
+        const baseMeta = RS_EQUIPMENT_CATALOG.find(e => e.id === meta.baseEquipId);
+        if (baseMeta) ulv = Number(baseMeta.unlockLv || ulv);
+    }
     if (ulv >= 8) return 4;
     if (ulv >= 5) return 3;
     return 2;
@@ -1216,6 +1220,17 @@ function rsF2IsInsideBigTable(gx, gy, gridSize) {
     const x = Math.floor(Number(gx));
     const y = Math.floor(Number(gy));
     return x >= b.minX && x < b.maxX && y >= b.minY && y < b.maxY;
+}
+
+// 2F 家具擺放禁區：包含迴轉大桌本體＋外圍四側緊貼的吧台椅區（防止裝飾與候位區壓住木椅／客人；走道尋路仍只鎖大桌本體）
+function rsF2IsBigTableOrChairZone(gx, gy, gridSize) {
+    const b = rsF2GetSquareLoopBounds(gridSize);
+    const x = Math.floor(Number(gx));
+    const y = Math.floor(Number(gy));
+    if (x >= b.minX && x < b.maxX && y >= b.minY && y < b.maxY) return true;
+    if ((x === b.minX - 1 || x === b.maxX) && y >= b.minY && y < b.maxY) return true;
+    if ((y === b.minY - 1 || y === b.maxY) && x >= b.minX && x < b.maxX) return true;
+    return false;
 }
 
 // 每擴建 2 格（12→14→16→18）四邊各新增 1 席，確保上限與實際繪製座位數 100% 一致（12/16/20/24）

@@ -202,7 +202,7 @@ function selectRsMoveTargetCell(gx, gy) {
     const isKitchen = ny === RS_KITCHEN_ROW;
     const isPassBand = (typeof rsIsPassRowForFloor === 'function') ? rsIsPassRowForFloor(ny, ctx.isFloor2) : (ny >= RS_PASS_START_ROW && ny <= RS_PASS_END_ROW);
     const _baseBlkPick = (typeof rsIsBlockedRowForFloor === 'function') ? rsIsBlockedRowForFloor(ny, ctx.isFloor2) : rsIsBlockedRow(ny);
-    const _inBigTblPick = Boolean(ctx.isFloor2 && typeof rsF2IsInsideBigTable === 'function' && rsF2IsInsideBigTable(nx, ny, _pickGridSz));
+    const _inBigTblPick = Boolean(ctx.isFloor2 && ((typeof rsF2IsBigTableOrChairZone === 'function' && rsF2IsBigTableOrChairZone(nx, ny, _pickGridSz)) || (typeof rsF2IsInsideBigTable === 'function' && rsF2IsInsideBigTable(nx, ny, _pickGridSz))));
     const isBlockedBand = _baseBlkPick || _inBigTblPick;
     const tileZone = isKitchen ? 'kitchen' : (isPassBand ? 'pass' : (isBlockedBand ? 'blocked' : 'dining'));
 
@@ -305,12 +305,11 @@ async function confirmSaveRsMoveEquipModal() {
         const isKitchen = ny === RS_KITCHEN_ROW;
         const isPassBand = (typeof rsIsPassRowForFloor === 'function') ? rsIsPassRowForFloor(ny, ctx.isFloor2) : (ny >= RS_PASS_START_ROW && ny <= RS_PASS_END_ROW);
         const _baseBlkBuy = (typeof rsIsBlockedRowForFloor === 'function') ? rsIsBlockedRowForFloor(ny, ctx.isFloor2) : rsIsBlockedRow(ny);
-        const _f2TblBuy = (ctx.isFloor2 && typeof rsF2GetSquareLoopBounds === 'function') ? rsF2GetSquareLoopBounds(_buyGridSz) : null;
-        const _inBigTblBuy = Boolean(_f2TblBuy && nx >= _f2TblBuy.minX && nx < _f2TblBuy.maxX && ny >= _f2TblBuy.minY && ny < _f2TblBuy.maxY);
+        const _inBigTblBuy = Boolean(ctx.isFloor2 && ((typeof rsF2IsBigTableOrChairZone === 'function' && rsF2IsBigTableOrChairZone(nx, ny, _buyGridSz)) || (typeof rsF2IsInsideBigTable === 'function' && rsF2IsInsideBigTable(nx, ny, _buyGridSz))));
         const isBlockedBand = _baseBlkBuy || _inBigTblBuy;
         const tileZone = isKitchen ? 'kitchen' : (isPassBand ? 'pass' : (isBlockedBand ? 'blocked' : 'dining'));
         if (isBlockedBand || meta.zone !== tileZone) {
-            showFarmToast('🚫 無法擺放於此區域', _inBigTblBuy ? '迴轉大桌範圍內不可擺放設備！' : '請選擇該設備所屬區域內的綠色空格！');
+            showFarmToast('🚫 無法擺放於此區域', _inBigTblBuy ? '迴轉大桌與吧台椅範圍內不可擺放設備！' : '請選擇該設備所屬區域內的綠色空格！');
             return;
         }
         const occupied = cafe.layoutItems.some(it => Number(it.gx) === nx && Number(it.gy) === ny);
@@ -404,11 +403,11 @@ async function confirmSaveRsMoveEquipModal() {
     const isKitchen = ny === RS_KITCHEN_ROW;
     const isPassBand = (typeof rsIsPassRowForFloor === 'function') ? rsIsPassRowForFloor(ny, ctx.isFloor2) : (ny >= RS_PASS_START_ROW && ny <= RS_PASS_END_ROW);
     const _baseBlkMove = (typeof rsIsBlockedRowForFloor === 'function') ? rsIsBlockedRowForFloor(ny, ctx.isFloor2) : rsIsBlockedRow(ny);
-    const _inBigTblMove = Boolean(ctx.isFloor2 && typeof rsF2IsInsideBigTable === 'function' && rsF2IsInsideBigTable(nx, ny, _moveGridSz));
+    const _inBigTblMove = Boolean(ctx.isFloor2 && ((typeof rsF2IsBigTableOrChairZone === 'function' && rsF2IsBigTableOrChairZone(nx, ny, _moveGridSz)) || (typeof rsF2IsInsideBigTable === 'function' && rsF2IsInsideBigTable(nx, ny, _moveGridSz))));
     const isBlockedBand = _baseBlkMove || _inBigTblMove;
     const tileZone = isKitchen ? 'kitchen' : (isPassBand ? 'pass' : (isBlockedBand ? 'blocked' : 'dining'));
     if (!meta || isBlockedBand || meta.zone !== tileZone) {
-        showFarmToast('🚫 無法擺放於此區域', _inBigTblMove ? '迴轉大桌範圍內不可擺放設備！' : '請選擇該設備所屬區域內的綠色空格！');
+        showFarmToast('🚫 無法擺放於此區域', _inBigTblMove ? '迴轉大桌與吧台椅範圍內不可擺放設備！' : '請選擇該設備所屬區域內的綠色空格！');
         return;
     }
     const occupiedByOther = cafe.layoutItems.some(it => it.uid !== movingItem.uid && Number(it.gx) === nx && Number(it.gy) === ny);
@@ -483,10 +482,10 @@ function renderRsMoveEquipModal() {
             const isKitchen = gy === RS_KITCHEN_ROW;
             const isPassBand = (typeof rsIsPassRowForFloor === 'function') ? rsIsPassRowForFloor(gy, ctx.isFloor2) : (gy >= RS_PASS_START_ROW && gy <= RS_PASS_END_ROW);
             const _baseBlkAll = (typeof rsIsBlockedRowForFloor === 'function') ? rsIsBlockedRowForFloor(gy, ctx.isFloor2) : rsIsBlockedRow(gy);
-            const _f2TblAll = (ctx.isFloor2 && typeof rsF2GetSquareLoopBounds === 'function') ? rsF2GetSquareLoopBounds(gridSize) : null;
+            const _f2BlkAll = ctx.isFloor2 ? (typeof rsF2IsBigTableOrChairZone === 'function' ? rsF2IsBigTableOrChairZone : (typeof rsF2IsInsideBigTable === 'function' ? rsF2IsInsideBigTable : null)) : null;
 
             for (let gx = 0; gx < gridSize; gx++) {
-                const _inBigTblAll = Boolean(_f2TblAll && gx >= _f2TblAll.minX && gx < _f2TblAll.maxX && gy >= _f2TblAll.minY && gy < _f2TblAll.maxY);
+                const _inBigTblAll = Boolean(_f2BlkAll && _f2BlkAll(gx, gy, gridSize));
                 const isBlockedBand = _baseBlkAll || _inBigTblAll;
                 const tileZone = isKitchen ? 'kitchen' : (isPassBand ? 'pass' : (isBlockedBand ? 'blocked' : 'dining'));
                 const occ = draftByCell.get(`${gx}_${gy}`);
@@ -505,7 +504,7 @@ function renderRsMoveEquipModal() {
                         btnClass = 'bg-gray-100 border-gray-300 text-gray-400 cursor-not-allowed opacity-70';
                         labelHtml = `<span class="text-[9px] font-bold leading-none truncate max-w-full">${escapeHtml(occShort)}</span>`;
                     } else if (isSelected) {
-                        btnClass = 'bg-[#D94E4F] border-[#73472E] text-white ring-2 ring-amber-400 shadow-xs cursor-pointer';
+                        btnClass = 'bg-[#D94E4F] border-[#73472E] text-white ring-2 ring-amber-400 shadow-sm cursor-pointer';
                         labelHtml = `<span class="text-xs leading-none">🎯</span><span class="text-[8.5px] font-black leading-none mt-0.5 truncate max-w-full">${escapeHtml(occShort)}</span>`;
                         clickAttr = `onclick="selectRsLayoutAllItem('${escapeHtml(occ.uid)}')"`;
                         disabledAttr = '';
@@ -630,10 +629,10 @@ function renderRsMoveEquipModal() {
         const isKitchen = gy === RS_KITCHEN_ROW;
         const isPassBand = (typeof rsIsPassRowForFloor === 'function') ? rsIsPassRowForFloor(gy, ctx.isFloor2) : (gy >= RS_PASS_START_ROW && gy <= RS_PASS_END_ROW);
         const _baseBlkS = (typeof rsIsBlockedRowForFloor === 'function') ? rsIsBlockedRowForFloor(gy, ctx.isFloor2) : rsIsBlockedRow(gy);
-        const _f2TblS = (ctx.isFloor2 && typeof rsF2GetSquareLoopBounds === 'function') ? rsF2GetSquareLoopBounds(gridSize) : null;
+        const _f2BlkS = ctx.isFloor2 ? (typeof rsF2IsBigTableOrChairZone === 'function' ? rsF2IsBigTableOrChairZone : (typeof rsF2IsInsideBigTable === 'function' ? rsF2IsInsideBigTable : null)) : null;
 
         for (let gx = 0; gx < gridSize; gx++) {
-            const _inBigTblS = Boolean(_f2TblS && gx >= _f2TblS.minX && gx < _f2TblS.maxX && gy >= _f2TblS.minY && gy < _f2TblS.maxY);
+            const _inBigTblS = Boolean(_f2BlkS && _f2BlkS(gx, gy, gridSize));
             const isBlockedBand = _baseBlkS || _inBigTblS;
             const tileZone = isKitchen ? 'kitchen' : (isPassBand ? 'pass' : (isBlockedBand ? 'blocked' : 'dining'));
             const occ = itemByCell.get(`${gx}_${gy}`);
@@ -651,7 +650,7 @@ function renderRsMoveEquipModal() {
             let labelHtml = `<span class="text-[9px] opacity-60">${gx + 1},${gy + 1}</span>`;
 
             if (isPicked) {
-                btnClass = 'bg-[#D94E4F] border-[#73472E] text-white ring-2 ring-amber-400 shadow-xs cursor-pointer';
+                btnClass = 'bg-[#D94E4F] border-[#73472E] text-white ring-2 ring-amber-400 shadow-sm cursor-pointer';
                 labelHtml = `<span class="text-xs leading-none">🎯</span><span class="text-[8.5px] font-black leading-none mt-0.5">${isBuyMode ? '擺放' : (isOrigin ? '原位' : '新位')}</span>`;
             } else if (isOrigin) {
                 btnClass = 'bg-amber-100 border-amber-500 text-amber-900 cursor-pointer';
@@ -881,9 +880,9 @@ function renderRestaurantStreetsMainStage() {
                     ` : entries.map(row => {
                         const medal = row.rank === 1 ? '🥇 1' : (row.rank === 2 ? '🥈 2' : (row.rank === 3 ? '🥉 3' : `#${row.rank}`));
                         const relTag = row.isSelf
-                            ? '<span class="px-1.5 py-0.2 rounded bg-[#D94E4F] text-white text-[9.5px] font-bold">本人</span>'
+                            ? '<span class="px-1.5 py-[1px] rounded bg-[#D94E4F] text-white text-[9.5px] font-bold">本人</span>'
                             : (row.isFriend
-                                ? '<span class="px-1.5 py-0.2 rounded bg-[#5F8568] text-white text-[9.5px] font-bold">好友</span>'
+                                ? '<span class="px-1.5 py-[1px] rounded bg-[#5F8568] text-white text-[9.5px] font-bold">好友</span>'
                                 : '');
                         return `
                             <div class="py-2 px-1 flex items-center justify-between gap-2 text-xs ${row.isSelf ? 'bg-[#FFF5F5] rounded-lg' : ''}">
@@ -931,7 +930,13 @@ function renderRestaurantStreetsMainStage() {
                     </div>
                     <div class="p-2.5 rounded-xl bg-[#F8EFEA] text-[11px] text-[#382826] space-y-1">
                         <div>客訴：缺貨 ${(rep.complaints && rep.complaints.outOfStock) || 0} ・ 嫌貴 ${(rep.complaints && rep.complaints.tooExpensive) || 0} ・ 久候 ${(rep.complaints && rep.complaints.impatient) || 0}</div>
-                        <div class="font-bold text-[#5F8568]">銷量：${rsGetActiveDishRecipes(ctx).map(r => `${r.icon}${(rep.salesByDish && rep.salesByDish[r.id]) || 0}`).join(' / ')}</div>
+                        <div class="font-bold text-[#5F8568] flex flex-wrap items-center gap-x-2 gap-y-1"><span>銷量：</span>${rsGetActiveDishRecipes(ctx).map(r => {
+                            const cnt = (rep.salesByDish && rep.salesByDish[r.id]) || 0;
+                            if (ctx.isFloor2 && r.sprite) {
+                                return `<span class="inline-flex items-center gap-0.5 tabular-nums"><img src="${r.sprite}" alt="${escapeHtml(r.name)}" class="w-4 h-4 object-contain shrink-0"/>${cnt}</span>`;
+                            }
+                            return `<span class="tabular-nums">${r.icon}${cnt}</span>`;
+                        }).join('')}</div>
                     </div>
                 </div>
             ` : `
@@ -1085,7 +1090,7 @@ function renderRestaurantStreetsMainStage() {
             const _totalUpgradeTabCnt = ctx.isFloor2 ? (2 + _f2BoughtChTab + placedList.length) : placedList.length;
             const shopSubTabs = [
                 { id: 'kitchen', label: '🍳 內場', count: kitchenCatalog.length },
-                { id: 'dining', label: '🪑 外場', count: ctx.isFloor2 ? 2 : diningCatalog.length },
+                { id: 'dining', label: '🪑 外場', count: ctx.isFloor2 ? (2 + diningCatalog.length) : diningCatalog.length },
                 { id: 'other', label: '🛎️ 其他', count: otherCatalog.length },
                 { id: 'warehouse', label: '📦 倉庫', count: storedList.length },
                 { id: 'upgrade', label: '⬆️ 升級', count: _totalUpgradeTabCnt },
@@ -1097,7 +1102,7 @@ function renderRestaurantStreetsMainStage() {
                     <div class="flex items-center justify-between gap-2 bg-[#F8EFEA] border border-[#DFC9C2] rounded-xl px-2.5 py-1.5">
                         <span class="text-[10.5px] font-bold text-[#5a3e2b]">快速重新規劃店內動線與擺設</span>
                         <button type="button" onclick="openRsLayoutAllModal()"
-                            class="px-3 py-1 rounded-lg bg-gradient-to-b from-[#D97706] to-[#B45309] hover:opacity-95 border border-[#78350F] text-[11px] font-black text-white shadow-xs transition active:scale-95 shrink-0">
+                            class="px-3 py-1 rounded-lg bg-gradient-to-b from-[#D97706] to-[#B45309] hover:opacity-95 border border-[#78350F] text-[11px] font-black text-white shadow-sm transition active:scale-95 shrink-0">
                             📐 全部佈置
                         </button>
                     </div>
@@ -1107,7 +1112,7 @@ function renderRestaurantStreetsMainStage() {
                             const isActiveTab = activeTab === tab.id;
                             return `
                                 <button type="button" onclick="rsSetShopSubTab('${tab.id}')"
-                                    class="py-1.5 px-1.5 rounded-xl border text-[11px] font-black flex items-center justify-center gap-0.5 transition active:scale-95 ${isActiveTab ? 'bg-[#D94E4F] text-white border-[#B91C1C] shadow-xs' : 'bg-[#FFFDFB] text-[#382826] border-[#DFC9C2] hover:bg-[#FCF7F2]'}">
+                                    class="py-1.5 px-1.5 rounded-xl border text-[11px] font-black flex items-center justify-center gap-0.5 transition active:scale-95 ${isActiveTab ? 'bg-[#D94E4F] text-white border-[#B91C1C] shadow-sm' : 'bg-[#FFFDFB] text-[#382826] border-[#DFC9C2] hover:bg-[#FCF7F2]'}">
                                     <span>${tab.label}</span>
                                     ${tab.count !== '' ? `<span class="text-[9.5px] opacity-85">(${tab.count})</span>` : ''}
                                 </button>
@@ -1155,7 +1160,7 @@ function renderRestaurantStreetsMainStage() {
                                 <div class="grid grid-cols-2 gap-2">
                                     ${f2DiningCards.map(item => `
                                         <button type="button" onclick="${item.onClick}" ${item.disabled ? 'disabled' : ''}
-                                            class="shrine-recipe-plaque p-2 text-left active:scale-98 ${item.disabled ? 'opacity-60 bg-[#F8EFEA] cursor-not-allowed' : ''}">
+                                            class="shrine-recipe-plaque p-2 text-left active:scale-[0.98] ${item.disabled ? 'opacity-60 bg-[#F8EFEA] cursor-not-allowed' : ''}">
                                             <div class="flex items-center gap-2">
                                                 <div class="w-9 h-9 flex items-center justify-center text-xl shrink-0 rounded-lg bg-[#FCF7F2] p-0.5 border border-[#E5D3CE] ${item.disabled ? 'grayscale' : ''}">${item.icon}</div>
                                                 <div class="min-w-0">
@@ -1173,10 +1178,10 @@ function renderRestaurantStreetsMainStage() {
                             </div>
                         `;
                     })() : ''}
-                    ${(activeTab === 'kitchen' || (activeTab === 'dining' && !ctx.isFloor2) || activeTab === 'other') ? `
-                        <div class="space-y-2">
+                    ${(activeTab === 'kitchen' || (activeTab === 'dining' && (!ctx.isFloor2 || diningCatalog.length > 0)) || activeTab === 'other') ? `
+                        <div class="space-y-2 ${ctx.isFloor2 && activeTab === 'dining' ? 'pt-2 border-t border-[#E5D3CE]' : ''}">
                             <div class="flex items-center justify-between text-[11px]">
-                                <span class="font-black text-[#382826]">🛒 購買新設備（點選後開啟網格選位購買）</span>
+                                <span class="font-black text-[#382826]">${ctx.isFloor2 && activeTab === 'dining' ? '🎐 購買外場裝飾（點選後開啟網格選位購買）' : '🛒 購買新設備（點選後開啟網格選位購買）'}</span>
                                 <span class="text-[#7A6563] hidden sm:inline">桌椅／候位區須保留間隔（1～3格）</span>
                             </div>
                             <div class="grid grid-cols-2 gap-2">
@@ -1201,11 +1206,11 @@ function renderRestaurantStreetsMainStage() {
                                     const statusBadge = lvLocked
                                         ? `<span class="text-[#D94E4F]">Lv.${eq.unlockLv}${ctx.isFloor2 && uPrice > 0 ? `・$${uPrice.toLocaleString()}` : ''}</span>`
                                         : (coinLocked
-                                            ? `<span class="px-1.5 py-0.2 rounded bg-[#D97706] text-white font-black">🔓解鎖$${uPrice.toLocaleString()}</span>`
+                                            ? `<span class="px-1.5 py-[1px] rounded bg-[#D97706] text-white font-black">🔓解鎖$${uPrice.toLocaleString()}</span>`
                                             : `<span class="text-[#8C5A3C]">$${Number(eq.price || 0).toLocaleString()}</span>`);
                                     return `
                                         <button type="button" onclick="${cardClick}"
-                                            class="shrine-recipe-plaque p-2 text-left active:scale-98 ${coinLocked ? 'bg-[#FFFBEB] ring-1 ring-[#F59E0B]' : (lvLocked ? 'opacity-60 bg-[#F8EFEA]' : '')}">
+                                            class="shrine-recipe-plaque p-2 text-left active:scale-[0.98] ${coinLocked ? 'bg-[#FFFBEB] ring-1 ring-[#F59E0B]' : (lvLocked ? 'opacity-60 bg-[#F8EFEA]' : '')}">
                                             <div class="flex items-center gap-2">
                                                 <img src="${eq.sprite}" alt="${escapeHtml(eq.name)}" class="w-9 h-9 object-contain shrink-0 rounded-lg bg-[#FCF7F2] p-0.5 border border-[#E5D3CE] ${locked ? 'grayscale' : ''}"/>
                                                 <div class="min-w-0">
@@ -1214,7 +1219,7 @@ function renderRestaurantStreetsMainStage() {
                                                         <span class="px-1 rounded ${tagCls}">${zoneTag}</span>
                                                         ${statusBadge}
                                                     </div>
-                                                    <div class="text-[9.5px] text-[#7A6563] truncate mt-0.5">${escapeHtml(eq.desc)}${(() => { if (ctx.isFloor2) return ''; const g = (typeof rsGetEquipRequiredSpacing === 'function') ? rsGetEquipRequiredSpacing(eq) : 0; return g > 0 ? `，需空 ${g} 格` : ''; })()}</div>
+                                                    <div class="text-[9.5px] text-[#7A6563] truncate mt-0.5">${escapeHtml(eq.desc)}${(() => { const g = (typeof rsGetEquipRequiredSpacing === 'function') ? rsGetEquipRequiredSpacing(eq) : 0; return g > 0 ? `，需空 ${g} 格` : ''; })()}</div>
                                                 </div>
                                             </div>
                                         </button>
@@ -1366,7 +1371,7 @@ function renderRestaurantStreetsMainStage() {
                                         <span class="text-[#7A6563]">共 ${upgradeEntries.length} 件</span>
                                         ${placedList.length > 0 ? `
                                             <button type="button" onclick="rsToggleBatchUpgradePanel()"
-                                                class="px-2 py-0.5 rounded-lg bg-gradient-to-b from-[#FFE699] to-[#E6B450] border border-[#8C5A3C] text-[10.5px] font-black text-[#382826] active:scale-95 shadow-2xs">
+                                                class="px-2 py-0.5 rounded-lg bg-gradient-to-b from-[#FFE699] to-[#E6B450] border border-[#8C5A3C] text-[10.5px] font-black text-[#382826] active:scale-95 shadow-[0_1px_1px_rgba(0,0,0,0.05)]">
                                                 ${window.rsBatchUpgradePanelOpen ? '收起 ▲' : '⚡ 一鍵升級 ▼'}
                                             </button>
                                         ` : ''}
@@ -1492,7 +1497,7 @@ function renderRestaurantStreetsMainStage() {
                             全部 +10 ($${batch10AllCost})
                         </button>
                         <button type="button" onclick="openRsCustomRestockAllModal()"
-                            class="px-2.5 py-1 rounded-lg bg-gradient-to-b from-[#FFE699] to-[#E6B450] border border-[#8C5A3C] text-[11px] font-black text-[#382826] active:scale-95 shadow-2xs">
+                            class="px-2.5 py-1 rounded-lg bg-gradient-to-b from-[#FFE699] to-[#E6B450] border border-[#8C5A3C] text-[11px] font-black text-[#382826] active:scale-95 shadow-[0_1px_1px_rgba(0,0,0,0.05)]">
                             ✨ 一鍵自訂進貨
                         </button>
                     </div>
@@ -1522,7 +1527,14 @@ function renderRestaurantStreetsMainStage() {
                                 <div class="flex items-center justify-between gap-2">
                                     <div class="flex items-center gap-2 min-w-0">
                                         <img src="${r.sprite}" alt="${escapeHtml(r.name)}" class="w-8 h-8 object-contain shrink-0 rounded-lg bg-[#FCF7F2] p-0.5 border border-[#E5D3CE] ${locked ? 'grayscale' : ''}"/>
-                                        <div class="font-jp-serif text-xs font-black text-[#382826] truncate">${locked ? '🔒' : ''}${r.name}</div>
+                                        <div class="min-w-0">
+                                            <div class="font-jp-serif text-xs font-black text-[#382826] truncate">${locked ? '🔒' : ''}${r.name}</div>
+                                            ${ctx.isFloor2 && typeof rsF2GetPlateTierForDish === 'function' && typeof RS_F2_PLATE_TIERS !== 'undefined' ? (() => {
+                                                const _tKey = rsF2GetPlateTierForDish(r.id, false);
+                                                const _tMeta = RS_F2_PLATE_TIERS[_tKey] || RS_F2_PLATE_TIERS.white;
+                                                return `<span class="inline-block mt-0.5 px-1.5 py-[1px] rounded text-[9.5px] font-black border" style="background:${_tMeta.fill};border-color:${_tMeta.stroke};color:${_tMeta.text};">${_tMeta.label} ×${Number(_tMeta.priceMult || 1).toFixed(2).replace(/\.00$/, '.0')}</span>`;
+                                            })() : ''}
+                                        </div>
                                     </div>
                                     <div class="flex items-center gap-1 shrink-0 tabular-nums">
                                         ${!locked ? `<span class="px-1.5 py-0.5 rounded bg-[#FEF3C7] text-[#92400E] text-[10px] font-bold">熟練Lv.${stat.level}${stat.level >= 15 ? '(MAX)' : `(${curPlates}/${reqPlates})`}</span>` : ''}
@@ -1551,7 +1563,7 @@ function renderRestaurantStreetsMainStage() {
                                 ` : (coinLocked
                                     ? `<div class="flex items-center justify-between gap-2 pt-0.5">
                                         <span class="text-[10.5px] text-[#78350F] font-bold">成本 $${unitCost}</span>
-                                        <button type="button" onclick="rsF2UnlockDish('${r.id}')" class="px-2.5 py-1 rounded-lg bg-[#D97706] hover:bg-[#B45309] text-white text-[10.5px] font-black shadow-2xs active:scale-95 tabular-nums">🔓 解鎖 $${dishUnlockPrice.toLocaleString()}</button>
+                                        <button type="button" onclick="rsF2UnlockDish('${r.id}')" class="px-2.5 py-1 rounded-lg bg-[#D97706] hover:bg-[#B45309] text-white text-[10.5px] font-black shadow-[0_1px_1px_rgba(0,0,0,0.05)] active:scale-95 tabular-nums">🔓 解鎖 $${dishUnlockPrice.toLocaleString()}</button>
                                     </div>`
                                     : `<div class="text-[10.5px] text-[#7A6563]">Lv.${r.unlockLv} 解鎖${ctx.isFloor2 && dishUnlockPrice > 0 ? `（解鎖 $${dishUnlockPrice.toLocaleString()}・成本 $${unitCost}）` : `（成本 $${unitCost}）`}</div>`)}
                             </div>
@@ -1628,7 +1640,7 @@ function renderRestaurantStreetsMainStage() {
                                                     📣 已加油(${cInfo.remainingMins}分)
                                                 </button>`
                                                 : `<button type="button" onclick="rsTriggerCoopCheer()"
-                                                    class="px-2.5 py-1 rounded-lg bg-gradient-to-r from-[#F59E0B] to-[#D97706] text-white shadow-2xs font-black text-[10.5px] shrink-0 active:scale-95">
+                                                    class="px-2.5 py-1 rounded-lg bg-gradient-to-r from-[#F59E0B] to-[#D97706] text-white shadow-[0_1px_1px_rgba(0,0,0,0.05)] font-black text-[10.5px] shrink-0 active:scale-95">
                                                     📣 雙人加油
                                                 </button>`}
                                         </div>
@@ -1682,11 +1694,11 @@ function renderRestaurantStreetsMainStage() {
                     <!-- 員工 2 大分頁導覽列 -->
                     <div class="grid grid-cols-2 gap-1.5">
                         <button type="button" onclick="rsSetStaffSubTab('food')"
-                            class="py-1.5 px-2 rounded-xl border text-xs font-black flex items-center justify-center gap-1 transition active:scale-95 ${activeStaffTab === 'food' ? 'bg-[#D94E4F] text-white border-[#B91C1C] shadow-xs' : 'bg-[#FFFDFB] text-[#382826] border-[#DFC9C2] hover:bg-[#FCF7F2]'}">
+                            class="py-1.5 px-2 rounded-xl border text-xs font-black flex items-center justify-center gap-1 transition active:scale-95 ${activeStaffTab === 'food' ? 'bg-[#D94E4F] text-white border-[#B91C1C] shadow-sm' : 'bg-[#FFFDFB] text-[#382826] border-[#DFC9C2] hover:bg-[#FCF7F2]'}">
                             <span>🍱 食物補給</span>
                         </button>
                         <button type="button" onclick="rsSetStaffSubTab('staff')"
-                            class="py-1.5 px-2 rounded-xl border text-xs font-black flex items-center justify-center gap-1 transition active:scale-95 ${activeStaffTab === 'staff' ? 'bg-[#D94E4F] text-white border-[#B91C1C] shadow-xs' : 'bg-[#FFFDFB] text-[#382826] border-[#DFC9C2] hover:bg-[#FCF7F2]'}">
+                            class="py-1.5 px-2 rounded-xl border text-xs font-black flex items-center justify-center gap-1 transition active:scale-95 ${activeStaffTab === 'staff' ? 'bg-[#D94E4F] text-white border-[#B91C1C] shadow-sm' : 'bg-[#FFFDFB] text-[#382826] border-[#DFC9C2] hover:bg-[#FCF7F2]'}">
                             <span>👥 員工 (${curChefs + curWaiters + curPets}/15)</span>
                         </button>
                     </div>
@@ -1708,7 +1720,7 @@ function renderRestaurantStreetsMainStage() {
                                                     <div class="text-[9.5px] text-[#7A6563] truncate">${meal.desc}</div>
                                                 </div>
                                             </div>
-                                            <span class="px-1.5 py-0.2 rounded-full ${ownedQty > 0 ? 'bg-[#5F8568] text-white' : 'bg-[#F8EFEA] text-[#7A6563]'} text-[10px] font-bold shrink-0 tabular-nums">${ownedQty}</span>
+                                            <span class="px-1.5 py-[1px] rounded-full ${ownedQty > 0 ? 'bg-[#5F8568] text-white' : 'bg-[#F8EFEA] text-[#7A6563]'} text-[10px] font-bold shrink-0 tabular-nums">${ownedQty}</span>
                                         </div>
                                         <div class="grid grid-cols-2 gap-1">
                                             <button type="button" onclick="rsBuyStaffMeal('${meal.id}')" class="py-1 rounded-lg bg-[#D94E4F] text-white text-[10.5px] font-black tabular-nums">買 $${typeof rsGetStaffMealPrice === 'function' ? rsGetStaffMealPrice(meal, ctx.stageInfo.lv) : meal.price}</button>
@@ -1730,7 +1742,7 @@ function renderRestaurantStreetsMainStage() {
                             <div class="flex items-center justify-between gap-2 text-[11px]">
                                 <span class="font-black text-[#382826]">⬆️ 員工與招財貓能力（最高 Lv.10）</span>
                                 <button type="button" onclick="rsToggleBatchStaffUpgradePanel()"
-                                    class="px-2 py-0.5 rounded-lg bg-gradient-to-b from-[#FFE699] to-[#E6B450] border border-[#8C5A3C] text-[10.5px] font-black text-[#382826] active:scale-95 shadow-2xs shrink-0">
+                                    class="px-2 py-0.5 rounded-lg bg-gradient-to-b from-[#FFE699] to-[#E6B450] border border-[#8C5A3C] text-[10.5px] font-black text-[#382826] active:scale-95 shadow-[0_1px_1px_rgba(0,0,0,0.05)] shrink-0">
                                     ${window.rsBatchStaffUpgradePanelOpen ? '收起 ▲' : '⚡ 一鍵升級 ▼'}
                                 </button>
                             </div>
@@ -1792,7 +1804,7 @@ function renderRestaurantStreetsMainStage() {
                                                 <div class="min-w-0">
                                                     <div class="font-bold text-[#382826] flex items-center gap-1 text-[11px]">
                                                         <span class="truncate">${unlocked ? '✅' : '🔒'} ${t.name}</span>
-                                                        ${unlocked ? `<span class="px-1 py-0.2 rounded bg-[#FEF3C7] text-[#92400E] text-[9px] font-black shrink-0">Lv.${cLv}</span>` : ''}
+                                                        ${unlocked ? `<span class="px-1 py-[1px] rounded bg-[#FEF3C7] text-[#92400E] text-[9px] font-black shrink-0">Lv.${cLv}</span>` : ''}
                                                     </div>
                                                     <div class="text-[9.5px] text-[#7A6563] truncate mt-0.5">${unlocked ? `體力 ${Math.round(cObj.energy)}%・${cBonus.summary}` : `Lv.${t.unlockLv} 解鎖`}</div>
                                                 </div>
@@ -1825,7 +1837,7 @@ function renderRestaurantStreetsMainStage() {
                                                 <div class="min-w-0">
                                                     <div class="font-bold text-[#382826] flex items-center gap-1 text-[11px]">
                                                         <span class="truncate">${unlocked ? '✅' : '🔒'} ${t.name}</span>
-                                                        ${unlocked ? `<span class="px-1 py-0.2 rounded bg-[#FEF3C7] text-[#92400E] text-[9px] font-black shrink-0">Lv.${wLv}</span>` : ''}
+                                                        ${unlocked ? `<span class="px-1 py-[1px] rounded bg-[#FEF3C7] text-[#92400E] text-[9px] font-black shrink-0">Lv.${wLv}</span>` : ''}
                                                     </div>
                                                     <div class="text-[9.5px] text-[#7A6563] truncate mt-0.5">${unlocked ? `體力 ${Math.round(wObj.energy)}%・${wBonus.summary}` : `Lv.${t.unlockLv} 解鎖`}</div>
                                                 </div>
@@ -1860,7 +1872,7 @@ function renderRestaurantStreetsMainStage() {
                                                     <div class="min-w-0">
                                                         <div class="font-bold text-[#382826] flex items-center gap-1 text-[11px]">
                                                             <span class="truncate">${t.name}</span>
-                                                            ${unlocked ? `<span class="px-1 py-0.2 rounded bg-amber-100 text-amber-800 text-[9px] font-black shrink-0">Lv.${pLv}</span>` : ''}
+                                                            ${unlocked ? `<span class="px-1 py-[1px] rounded bg-amber-100 text-amber-800 text-[9px] font-black shrink-0">Lv.${pLv}</span>` : ''}
                                                         </div>
                                                         <div class="text-[9.5px] text-[#7A6563] truncate">${unlocked ? `HP ${Math.round(pObj.energy ?? 100)}%・${pBonus.summary}` : `Lv.${t.unlockLv} 解鎖`}</div>
                                                     </div>
@@ -1909,7 +1921,7 @@ function renderRestaurantStreetsMainStage() {
     const _isF2NowNav = Boolean(ctx && ctx.isFloor2);
     const _f2BtnLabelNav = _isF2NowNav ? '🏯切1F' : (_f2UnlockedNav ? '🍣切2F' : '🔒2F壽司');
     const _f2BtnStyleNav = _isF2NowNav
-        ? 'bg-[#D97706] text-white font-black shadow-2xs'
+        ? 'bg-[#D97706] text-white font-black shadow-[0_1px_1px_rgba(0,0,0,0.05)]'
         : (_f2UnlockedNav
             ? 'bg-[#FEF3C7] border border-[#F59E0B] text-[#92400E] font-black'
             : 'bg-[#F8EFEA] border border-[#DFC9C2] text-[#7A6563] font-bold');
@@ -1949,7 +1961,7 @@ function renderRestaurantStreetsMainStage() {
                                 if (cheerInfo.active) {
                                     return `<button type="button" disabled aria-disabled="true" class="px-2 py-0.5 rounded-lg bg-[#F3F4F6] border border-[#D1D5DB] text-[#9CA3AF] text-[10.5px] font-black cursor-not-allowed pointer-events-none select-none" title="評論家星級推薦生效中，需滿 1 小時後才可再次點擊">📣 已加油(${cheerInfo.remainingMins}分)</button>`;
                                 }
-                                return `<button type="button" onclick="rsTriggerCoopCheer()" class="px-2 py-0.5 rounded-lg bg-gradient-to-r from-[#F59E0B] to-[#D97706] text-white text-[10.5px] font-black shadow-2xs active:scale-95" title="任一方點擊後，雙人店立即獲得 1 小時評論家星級推薦加成（1小時內僅可點擊一次）">📣 加油</button>`;
+                                return `<button type="button" onclick="rsTriggerCoopCheer()" class="px-2 py-0.5 rounded-lg bg-gradient-to-r from-[#F59E0B] to-[#D97706] text-white text-[10.5px] font-black shadow-[0_1px_1px_rgba(0,0,0,0.05)] active:scale-95" title="任一方點擊後，雙人店立即獲得 1 小時評論家星級推薦加成（1小時內僅可點擊一次）">📣 加油</button>`;
                             })() : ''}
                             ${f2SwitchBtnBannerHtml}
                             <button type="button" onclick="rsSwitchMode('personal')" class="shrine-wood-tab-btn px-2 py-0.5 text-[10.5px] font-bold ${rsActiveMode === 'personal' ? 'is-active' : ''}">個人</button>
@@ -2003,7 +2015,7 @@ function renderRestaurantStreetsMainStage() {
                         <button type="button" onclick="rsBuyStaffMealForFriend('${meal.id}')"
                             class="shrine-recipe-plaque p-1.5 flex items-center justify-between gap-1 bg-white">
                             <span class="font-jp-serif text-[11px] font-bold text-[#382826] truncate">${meal.icon} ${meal.name}</span>
-                            <span class="px-1.5 py-0.2 rounded bg-[#D94E4F] text-white text-[10px] font-black shrink-0 tabular-nums">$${meal.price * 2}</span>
+                            <span class="px-1.5 py-[1px] rounded bg-[#D94E4F] text-white text-[10px] font-black shrink-0 tabular-nums">$${meal.price * 2}</span>
                         </button>
                     `).join('')}
                 </div>
@@ -2013,7 +2025,7 @@ function renderRestaurantStreetsMainStage() {
 
     // Mobile-First 底部固定導覽列（取代佔位抽屜與長清單）
     const bottomNavBarHtml = `
-        <nav class="rs-bottom-nav-bar fixed bottom-0 left-0 right-0 z-40 max-w-[1440px] mx-auto bg-[#FFFDFB]/96 backdrop-blur-xs border-t border-[#E5D3CE] shadow-[0_-2px_12px_rgba(56,40,38,0.07)] px-2 pt-1.5">
+        <nav class="rs-bottom-nav-bar fixed bottom-0 left-0 right-0 z-40 max-w-[1440px] mx-auto bg-[#FFFDFB]/96 backdrop-blur-[2px] border-t border-[#E5D3CE] shadow-[0_-2px_12px_rgba(56,40,38,0.07)] px-2 pt-1.5">
             <div class="grid ${ctx.canEdit ? 'grid-cols-5' : 'grid-cols-2'} gap-1.5">
                 ${ctx.canEdit ? `
                     <button type="button" onclick="rsToggleDrawer('recipes')"
@@ -2057,8 +2069,8 @@ function renderRestaurantStreetsMainStage() {
 
     const topControlDockEl = document.getElementById('rsTopControlDock');
     if (topControlDockEl) {
-        const stockAlertCls = totalStockVal <= 3 ? 'px-1.5 py-0.2 rounded bg-[#FEE2E2] text-[#DC2626] font-black' : 'text-[#5a3e2b]';
-        const cleanAlertCls = cleanVal < 65 ? 'px-1.5 py-0.2 rounded bg-[#FEF3C7] text-[#B45309] font-black' : 'text-[#5a3e2b]';
+        const stockAlertCls = totalStockVal <= 3 ? 'px-1.5 py-[1px] rounded bg-[#FEE2E2] text-[#DC2626] font-black' : 'text-[#5a3e2b]';
+        const cleanAlertCls = cleanVal < 65 ? 'px-1.5 py-[1px] rounded bg-[#FEF3C7] text-[#B45309] font-black' : 'text-[#5a3e2b]';
         topControlDockEl.innerHTML = `
             <div class="flex items-center justify-between gap-1.5">
                 <div class="flex items-center gap-1.5 min-w-0">
@@ -2066,7 +2078,7 @@ function renderRestaurantStreetsMainStage() {
                     ${showF2InCoopBanner ? '' : f2SwitchBtnDockHtml}
                     <button type="button" id="rsZeroGuestAlertBtn"
                         onclick="rsShowZeroGuestAlert(event)" ontouchend="event.preventDefault(); rsShowZeroGuestAlert(event);"
-                        class="${rsRestaurantSim.zeroGuestReason ? '' : 'hidden'} px-1.5 py-0.2 rounded-full bg-[#FEE2E2] text-[#DC2626] text-[10.5px] font-black animate-pulse shrink-0"
+                        class="${rsRestaurantSim.zeroGuestReason ? '' : 'hidden'} px-1.5 py-[1px] rounded-full bg-[#FEE2E2] text-[#DC2626] text-[10.5px] font-black animate-pulse shrink-0"
                         title="點擊查看異常原因">⚠️</button>
                     <div class="flex items-center gap-1.5 text-[10.5px] font-bold text-[#7A6563] tabular-nums shrink-0">
                         <span>席<strong id="rsLiveCrowdCount" class="text-[#382826]">${rsRestaurantSim.liveCustomerCount}</strong>/${totalSeats}</span>
@@ -2078,10 +2090,10 @@ function renderRestaurantStreetsMainStage() {
                         const isCoopCheerShow = Boolean(cHud.isCoopContext && cHud.active);
                         const isPlaqueShow = Boolean(rsRestaurantSim.starPlaqueActive || isCoopCheerShow);
                         const plaqueLabel = isCoopCheerShow ? `📣加油推薦(${cHud.remainingMins}分)` : '🏅星級';
-                        return `<span id="rsStarPlaqueBadge" class="${isPlaqueShow ? '' : 'hidden'} px-1.5 py-0.2 rounded bg-[#FEF3C7] text-[10px] font-black text-[#B45309] shrink-0">${plaqueLabel}</span>`;
+                        return `<span id="rsStarPlaqueBadge" class="${isPlaqueShow ? '' : 'hidden'} px-1.5 py-[1px] rounded bg-[#FEF3C7] text-[10px] font-black text-[#B45309] shrink-0">${plaqueLabel}</span>`;
                     })()}
                     <button type="button" id="rsNarrowAisleWarn" onclick="rsShowNarrowAisleAlert()"
-                        class="${Number(rsRestaurantSim.narrowAisleCount || 0) > 0 ? '' : 'hidden'} px-1.5 py-0.2 rounded bg-[#FEE2E2] text-[10px] font-black text-[#DC2626] shrink-0">窄×${Number(rsRestaurantSim.narrowAisleCount || 0)}</button>
+                        class="${Number(rsRestaurantSim.narrowAisleCount || 0) > 0 ? '' : 'hidden'} px-1.5 py-[1px] rounded bg-[#FEE2E2] text-[10px] font-black text-[#DC2626] shrink-0">窄×${Number(rsRestaurantSim.narrowAisleCount || 0)}</button>
                 </div>
 
                 <div class="flex items-center gap-1 shrink-0">

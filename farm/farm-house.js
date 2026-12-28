@@ -92,9 +92,9 @@ function findFirstValidCellForEquip(ctx, meta, excludeUid = '') {
         const isBlockedBand = (typeof rsIsBlockedRowForFloor === 'function') ? rsIsBlockedRowForFloor(gy, ctx.isFloor2) : rsIsBlockedRow(gy);
         const tileZone = isKitchen ? 'kitchen' : (isPassBand ? 'pass' : (isBlockedBand ? 'blocked' : 'dining'));
         if (isBlockedBand || meta.zone !== tileZone) continue;
-        const _f2TblFF = (ctx.isFloor2 && typeof rsF2GetSquareLoopBounds === 'function') ? rsF2GetSquareLoopBounds(gridSize) : null;
+        const _f2BlkCheckFF = ctx.isFloor2 ? (typeof rsF2IsBigTableOrChairZone === 'function' ? rsF2IsBigTableOrChairZone : (typeof rsF2IsInsideBigTable === 'function' ? rsF2IsInsideBigTable : null)) : null;
         for (let gx = bounds.gxMin; gx <= bounds.gxMax; gx++) {
-            if (_f2TblFF && gx >= _f2TblFF.minX && gx < _f2TblFF.maxX && gy >= _f2TblFF.minY && gy < _f2TblFF.maxY) continue;
+            if (_f2BlkCheckFF && _f2BlkCheckFF(gx, gy, gridSize)) continue;
             if (occSet.has(`${gx}_${gy}`)) continue;
             if (rsEquipNeedsSpacing(meta) && rsHasAdjacentTableConflict(items, gx, gy, excludeUid, meta, bounds.isCoop)) continue;
             return { gx, gy };
@@ -744,7 +744,7 @@ function rsNormalizeCafeDoc(rawS, allowLocalSnap = false, scopeId = '') {
         let bestDist = 999999;
         for (let y = minY; y <= maxY; y++) {
             for (let x = minX; x <= maxX; x++) {
-                if (isF2Scope && typeof rsF2IsInsideBigTable === 'function' && rsF2IsInsideBigTable(x, y, gridSize)) continue;
+                if (isF2Scope && ((typeof rsF2IsBigTableOrChairZone === 'function' && rsF2IsBigTableOrChairZone(x, y, gridSize)) || (typeof rsF2IsInsideBigTable === 'function' && rsF2IsInsideBigTable(x, y, gridSize)))) continue;
                 if (usedCells.has(`${x}_${y}`)) continue;
                 const d = Math.abs(x - preferGx) + Math.abs(y - preferGy);
                 if (d < bestDist) {
@@ -783,7 +783,7 @@ function rsNormalizeCafeDoc(rawS, allowLocalSnap = false, scopeId = '') {
                 gy = Math.min(gridRows - 1, RS_DINING_START_ROW);
             }
             let cellKey = `${gx}_${gy}`;
-            const _collidesF2BigTbl = Boolean(isF2Scope && meta && meta.zone === 'dining' && typeof rsF2IsInsideBigTable === 'function' && rsF2IsInsideBigTable(gx, gy, gridSize));
+            const _collidesF2BigTbl = Boolean(isF2Scope && meta && meta.zone === 'dining' && ((typeof rsF2IsBigTableOrChairZone === 'function' && rsF2IsBigTableOrChairZone(gx, gy, gridSize)) || (typeof rsF2IsInsideBigTable === 'function' && rsF2IsInsideBigTable(gx, gy, gridSize))));
             if (usedCells.has(cellKey) || _collidesF2BigTbl) {
                 const fb = findNearestFallbackCell(gx, gy, (meta && meta.zone) || 'dining');
                 if (!fb) return;
@@ -1707,7 +1707,7 @@ async function rsOnGridTileClick(gx, gy) {
             const _clickGridSize = rsGetGridSize(ctx);
             const isKitchen = gy === RS_KITCHEN_ROW;
             const isPassBand = (typeof rsIsPassRowForFloor === 'function') ? rsIsPassRowForFloor(gy, ctx.isFloor2) : (gy >= RS_PASS_START_ROW && gy <= RS_PASS_END_ROW);
-            const _inF2BigTableClick = Boolean(ctx.isFloor2 && typeof rsF2GetSquareLoopBounds === 'function' && (() => { const _tb = rsF2GetSquareLoopBounds(_clickGridSize); return gx >= _tb.minX && gx < _tb.maxX && gy >= _tb.minY && gy < _tb.maxY; })());
+            const _inF2BigTableClick = Boolean(ctx.isFloor2 && ((typeof rsF2IsBigTableOrChairZone === 'function' && rsF2IsBigTableOrChairZone(gx, gy, _clickGridSize)) || (typeof rsF2IsInsideBigTable === 'function' && rsF2IsInsideBigTable(gx, gy, _clickGridSize))));
             const isBlockedBand = ((typeof rsIsBlockedRowForFloor === 'function') ? rsIsBlockedRowForFloor(gy, ctx.isFloor2) : rsIsBlockedRow(gy)) || _inF2BigTableClick;
             const tileZone = isKitchen ? 'kitchen' : (isPassBand ? 'pass' : (isBlockedBand ? 'blocked' : 'dining'));
             const inOwnZone = Boolean(meta && !isBlockedBand && meta.zone === tileZone);
@@ -1741,9 +1741,9 @@ async function rsOnGridTileClick(gx, gy) {
         }
         const _placeGridSize = rsGetGridSize(ctx);
         const _isBlkPlace = (typeof rsIsBlockedRowForFloor === 'function') ? rsIsBlockedRowForFloor(gy, ctx.isFloor2) : rsIsBlockedRow(gy);
-        const _inF2BigTablePlace = Boolean(ctx.isFloor2 && typeof rsF2GetSquareLoopBounds === 'function' && (() => { const _tb = rsF2GetSquareLoopBounds(_placeGridSize); return gx >= _tb.minX && gx < _tb.maxX && gy >= _tb.minY && gy < _tb.maxY; })());
+        const _inF2BigTablePlace = Boolean(ctx.isFloor2 && ((typeof rsF2IsBigTableOrChairZone === 'function' && rsF2IsBigTableOrChairZone(gx, gy, _placeGridSize)) || (typeof rsF2IsInsideBigTable === 'function' && rsF2IsInsideBigTable(gx, gy, _placeGridSize))));
         if (_isBlkPlace || _inF2BigTablePlace) {
-            showRsFloatingNotice(_inF2BigTablePlace ? '🚫 迴轉大桌範圍不可擺放' : '🚫 禁止區隔離走道不可擺放', 'red');
+            showRsFloatingNotice(_inF2BigTablePlace ? '🚫 迴轉大桌與吧台椅範圍不可擺放' : '🚫 禁止區隔離走道不可擺放', 'red');
             return;
         }
         if (meta.zone === 'kitchen' && gy !== RS_KITCHEN_ROW) {
@@ -2428,7 +2428,11 @@ function rsTrySpawnTourGroup(ctx) {
         groupDish = unlockedDishes.find(d => d.id === pickPl.dishId) || unlockedDishes[0];
         if (!groupDish) return false;
     } else {
-        groupDish = unlockedDishes.find(d => Math.max(0, Number(rsRestaurantSim.stock[d.id] ?? 0)) >= groupSize);
+        const eligibleGroupDishes = unlockedDishes.filter(d => Math.max(0, Number(rsRestaurantSim.stock[d.id] ?? 0)) >= groupSize);
+        if (eligibleGroupDishes.length === 0) return false;
+        groupDish = (typeof rsPickWeightedDishForGuest === 'function')
+            ? rsPickWeightedDishForGuest(eligibleGroupDishes, null)
+            : eligibleGroupDishes[Math.floor(Math.random() * eligibleGroupDishes.length)];
         if (!groupDish) return false;
         rsRestaurantSim.stock[groupDish.id] = Math.max(0, Number(rsRestaurantSim.stock[groupDish.id] ?? 0)) - groupSize;
     }
@@ -4071,7 +4075,7 @@ async function bootStandaloneTeahousePage() {
                         clockMinutes: 8 * 60,
                         cleanliness: 96,
                         pendingTipsCoins: 0,
-                        stock: { roll_cake: 16, wagyu_steak: 12, truffle_pasta: 12, rose_latte: 12 },
+                        stock: { roll_cake: 12, wagyu_steak: 12, truffle_pasta: 12, rose_latte: 12 },
                         priceMultiplier: { roll_cake: 1.0, wagyu_steak: 1.0, truffle_pasta: 1.0, rose_latte: 1.0 }
                     };
                 }
@@ -4257,7 +4261,7 @@ async function bootStandaloneTeahousePage() {
                         clockMinutes: 8 * 60,
                         cleanliness: 96,
                         pendingTipsCoins: 0,
-                        stock: { roll_cake: 16, wagyu_steak: 12, truffle_pasta: 12, rose_latte: 12 },
+                        stock: { roll_cake: 12, wagyu_steak: 12, truffle_pasta: 12, rose_latte: 12 },
                         priceMultiplier: { roll_cake: 1.0, wagyu_steak: 1.0, truffle_pasta: 1.0, rose_latte: 1.0 }
                     };
                 }
@@ -4307,7 +4311,12 @@ function rsFlushLocalProgressNow(alsoPushCloud = false, forceCloud = false, rele
             const shouldAutoClaim = (forceClaimPending === null) ? Boolean(alsoPushCloud && forceCloud) : Boolean(forceClaimPending);
             if (shouldAutoClaim && rawPendingGain > 0) {
                 rsRestaurantSim.pendingTipsCoins = 0;
-                if (isF2Flush) rsRestaurantSim.f2StackedPlates = 0;
+                if (isF2Flush) {
+                    rsRestaurantSim.f2StackedPlates = 0;
+                    if (flushStackBonus > 0 && rsRestaurantSim.dailyStats) {
+                        rsRestaurantSim.dailyStats.revenue = Number(rsRestaurantSim.dailyStats.revenue || 0) + flushStackBonus;
+                    }
+                }
                 nextCoins += rawPendingGain;
                 const flushExpRate = isF2Flush
                     ? ((typeof RS_F2_EXP_RATE === 'number') ? RS_F2_EXP_RATE : 0.09)

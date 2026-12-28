@@ -424,7 +424,7 @@
 <body>
     <div class="shrine-garden-stage rs-mode-active pt-[78px] sm:pt-[80px] pb-[82px]">
         <!-- ==================== 冷啟動載入遮罩 ==================== -->
-        <div id="farmInitLoadingMask" class="fixed inset-0 z-50 bg-gradient-to-b from-[#fde9ee] to-[#f6dce3] backdrop-blur-xs flex flex-col items-center justify-center p-6 text-center space-y-3">
+        <div id="farmInitLoadingMask" class="fixed inset-0 z-50 bg-gradient-to-b from-[#fde9ee] to-[#f6dce3] backdrop-blur-[2px] flex flex-col items-center justify-center p-6 text-center space-y-3">
             <div class="text-5xl anim-float">⛩️</div>
             <div class="font-jp-serif font-black text-base text-[#8f4452] tracking-wider">正在推開參道暖簾進入結緣茶屋...</div>
             <div class="text-xs font-bold text-[#6e503b]">載入茶屋爐台與街坊客席中 🏮</div>
@@ -432,7 +432,7 @@
 
 
         <!-- ==================== 頂部 HUD 列（精簡雙層・異常高亮） ==================== -->
-        <header class="fixed top-0 left-0 right-0 z-40 max-w-[1440px] mx-auto px-2.5 sm:px-4 pt-1.5 pb-1.5 bg-[#FCF7F2]/96 backdrop-blur-xs border-b border-[#E5D3CE] shadow-[0_2px_10px_rgba(56,40,38,0.06)] space-y-1">
+        <header class="fixed top-0 left-0 right-0 z-40 max-w-[1440px] mx-auto px-2.5 sm:px-4 pt-1.5 pb-1.5 bg-[#FCF7F2]/96 backdrop-blur-[2px] border-b border-[#E5D3CE] shadow-[0_2px_10px_rgba(56,40,38,0.06)] space-y-1">
             <!-- 第一排：資金・等級・導覽 -->
             <div class="flex items-center justify-between gap-1.5">
                 <div class="flex items-center gap-1.5 min-w-0">
@@ -452,7 +452,7 @@
                     </div>
 
                     <div class="washi-hud-pill px-2 py-0.5 gap-1.5 min-w-0" title="茶屋等級與經驗">
-                        <span id="teahouseLevelBadge" class="text-[10.5px] px-1.5 py-0.2 rounded-full bg-gradient-to-b from-[#E85D5E] to-[#D94E4F] border border-[#593a28] text-white font-black shrink-0">Lv.1</span>
+                        <span id="teahouseLevelBadge" class="text-[10.5px] px-1.5 py-[1px] rounded-full bg-gradient-to-b from-[#E85D5E] to-[#D94E4F] border border-[#593a28] text-white font-black shrink-0">Lv.1</span>
                         <div class="w-12 sm:w-20 h-2 rounded-full bg-[#e2cfb0] border border-[#593a28] overflow-hidden shrink-0">
                             <div id="teahouseExpBar" class="h-full bg-gradient-to-r from-[#E88A93] via-[#D94E4F] to-[#B8393A] transition-all duration-300" style="width: 0%"></div>
                         </div>
@@ -546,7 +546,7 @@
 
     <!-- ==================== 🌙 閒置 1 分鐘零流量省電休眠遮罩 ==================== -->
     <div id="farmIdleSleepMask" onclick="wakeFarmFromSleepMode(event)" ontouchend="event.preventDefault(); wakeFarmFromSleepMode(event);"
-        class="hidden fixed inset-0 z-[90] bg-[#2a1b14]/75 backdrop-blur-xs items-center justify-center p-4 cursor-pointer select-none">
+        class="hidden fixed inset-0 z-[90] bg-[#2a1b14]/75 backdrop-blur-[2px] items-center justify-center p-4 cursor-pointer select-none">
         <div class="shrine-modal-card max-w-sm w-full p-6 text-center space-y-3 border-3 border-[#6b4430] bg-[#fffaf0] shadow-2xl"
             onclick="wakeFarmFromSleepMode(event)">
             <div class="text-4xl animate-bounce">🌙</div>
@@ -555,7 +555,7 @@
                 偵測到你已閒置超過 1 分鐘，目前已暫停畫面運算與雲端同步（0 流量消耗），喚醒後將自動補算期間營業收益。
             </p>
             <button type="button" onclick="wakeFarmFromSleepMode(event)" ontouchend="event.preventDefault(); wakeFarmFromSleepMode(event);"
-                class="w-full py-2.5 px-4 rounded-xl bg-gradient-to-b from-[#ffe27a] to-[#f4c44e] hover:opacity-95 border-2 border-[#593a28] text-sm font-black text-[#4a3228] shadow-2xs">
+                class="w-full py-2.5 px-4 rounded-xl bg-gradient-to-b from-[#ffe27a] to-[#f4c44e] hover:opacity-95 border-2 border-[#593a28] text-sm font-black text-[#4a3228] shadow-[0_1px_1px_rgba(0,0,0,0.05)]">
                 ✨ 點擊任意處喚醒茶屋
             </button>
         </div>
@@ -563,18 +563,18 @@
 
     <script src="../shared/auth.js?v=20261211moon2"></script>
     <!-- 御花園細粒度模組化載入（核心連線／花盆好友／守護寵物／同心花盆／小牧場／寵物賽跑／地端模擬賽） -->
-    <script src="farm-core.js?v=20261224f2full35"></script>
+    <script src="farm-core.js?v=20261226fix38"></script>
     <script src="farm-house-assets.js?v=20261215teahouse141"></script>
-    <script src="farm-house-config.js?v=20261224f2full35"></script>
-    <script src="farm-house-sim.js?v=20261224f2full35"></script>
-    <script src="farm-house-coop.js?v=20261224f2full35"></script>
-    <script src="farm-house-ui.js?v=20261224f2full35"></script>
-    <script src="farm-house-camera.js?v=20261224f2full35"></script>
-    <script src="farm-house.js?v=20261224f2full35"></script>
-    <script src="farm-house-mobile.js?v=20261224f2full35"></script>
+    <script src="farm-house-config.js?v=20261226fix38"></script>
+    <script src="farm-house-sim.js?v=20261226fix38"></script>
+    <script src="farm-house-coop.js?v=20261226fix38"></script>
+    <script src="farm-house-ui.js?v=20261226fix38"></script>
+    <script src="farm-house-camera.js?v=20261226fix38"></script>
+    <script src="farm-house.js?v=20261226fix38"></script>
+    <script src="farm-house-mobile.js?v=20261226fix38"></script>
 
     <!-- ==================== 彈窗：結緣茶屋新手操作教學 ==================== -->
-    <div id="teahouseTutorialModal" onclick="if(event.target===this) closeModalPanel('teahouseTutorialModal')" class="hidden fixed inset-0 bg-black/55 backdrop-blur-xs z-50 flex items-center justify-center p-3 sm:p-5">
+    <div id="teahouseTutorialModal" onclick="if(event.target===this) closeModalPanel('teahouseTutorialModal')" class="hidden fixed inset-0 bg-black/55 backdrop-blur-[2px] z-50 flex items-center justify-center p-3 sm:p-5">
         <div class="shrine-modal-card max-w-lg w-full overflow-hidden">
             <div class="bg-gradient-to-r from-[#ffe6ec] to-[#f8e7c8] border-b-2 border-[#8C5A3C] px-4 py-3 flex items-center justify-between">
                 <h3 class="font-jp-serif font-black text-base text-[#382826]">📖 結緣茶屋・新手經營教學</h3>
@@ -610,14 +610,14 @@
                     <p class="mt-0.5 text-[#5a3e2b]">茶屋達 <strong>Lv.10</strong> 並花費 <strong>10,000 金幣</strong> 即可開通 2F，由置頂列 <strong>「🍣切2F／🏯切1F」</strong> 切換（與 1F 僅共用金幣與經驗）。可直接點擊軌道上移動的壽司盤搶單售出，累積並點擊 <strong>「疊盤(N)+$」</strong> 領取額外獎金（每盤 +$5）；進貨食材、設備與大桌吧台椅／數量盤／轉速升級皆在 2F 商店獨立管理。</p>
                 </div>
                 <button type="button" onclick="closeModalPanel('teahouseTutorialModal')"
-                    class="w-full py-2.5 rounded-xl bg-gradient-to-b from-[#E85D5E] to-[#D94E4F] border border-[#73472E] text-white font-black text-xs shadow-xs">
+                    class="w-full py-2.5 rounded-xl bg-gradient-to-b from-[#E85D5E] to-[#D94E4F] border border-[#73472E] text-white font-black text-xs shadow-sm">
                     ✨ 開始經營茶屋！
                 </button>
             </div>
         </div>
     </div>
     <!-- ==================== 📐 彈窗：長壓調整家具／桌子位置（網格選位＋保存） ==================== -->
-    <div id="rsMoveEquipModal" onclick="if(event.target===this) closeRsMoveEquipModal()" class="hidden fixed inset-0 bg-black/55 backdrop-blur-xs z-[120] flex items-center justify-center p-3 sm:p-5">
+    <div id="rsMoveEquipModal" onclick="if(event.target===this) closeRsMoveEquipModal()" class="hidden fixed inset-0 bg-black/55 backdrop-blur-[2px] z-[120] flex items-center justify-center p-3 sm:p-5">
         <div class="shrine-modal-card max-w-lg w-full overflow-hidden flex flex-col max-h-[90vh]" onclick="event.stopPropagation()">
             <div class="bg-gradient-to-r from-[#ffe6ec] via-[#fff5e4] to-[#f8e7c8] border-b-2 border-[#8C5A3C] px-4 py-3 flex items-center justify-between shrink-0">
                 <div>
@@ -631,7 +631,7 @@
     </div>
 
     <!-- ==================== 📦 自訂進貨數量彈窗 ==================== -->
-    <div id="rsCustomRestockModal" onclick="if(event.target===this) closeRsCustomRestockModal()" class="hidden fixed inset-0 bg-black/50 backdrop-blur-xs z-[82] flex items-center justify-center p-4">
+    <div id="rsCustomRestockModal" onclick="if(event.target===this) closeRsCustomRestockModal()" class="hidden fixed inset-0 bg-black/50 backdrop-blur-[2px] z-[82] flex items-center justify-center p-4">
         <div class="shrine-modal-card max-w-xs w-full overflow-hidden" onclick="event.stopPropagation()">
             <div class="bg-gradient-to-r from-[#ffe6ec] to-[#f8e7c8] border-b-3 border-[#6b4430] px-4 py-3 flex items-center justify-between">
                 <h3 id="rsCustomRestockTitle" class="font-jp-serif font-black text-sm text-[#5a3e2b]">📦 自訂進貨數量</h3>
@@ -651,14 +651,14 @@
                 <p id="rsCustomRestockCostPreview" class="text-[11px] font-bold text-[#8C5A3C] bg-[#F8EFEA] p-2 rounded-xl border border-[#E5D3CE] text-center">計算進貨成本中...</p>
                 <div class="grid grid-cols-2 gap-2 pt-1">
                     <button type="button" onclick="closeRsCustomRestockModal()" class="py-2 rounded-xl bg-[#F8EFEA] border border-[#8C5A3C] font-black text-[#382826]">取消</button>
-                    <button type="button" onclick="confirmRsCustomRestock()" class="py-2 rounded-xl bg-gradient-to-b from-[#E85D5E] to-[#D94E4F] border border-[#73472E] text-white font-black shadow-xs">確認進貨</button>
+                    <button type="button" onclick="confirmRsCustomRestock()" class="py-2 rounded-xl bg-gradient-to-b from-[#E85D5E] to-[#D94E4F] border border-[#73472E] text-white font-black shadow-sm">確認進貨</button>
                 </div>
             </div>
         </div>
     </div>
 
     <!-- ==================== 🧭 前往選擇彈窗（御花園 / 主頁，與首頁／御花園統一樣式） ==================== -->
-    <div id="rsGoNavModal" onclick="if(event.target===this) closeRsGoNavModal()" class="hidden fixed inset-0 bg-black/50 backdrop-blur-xs z-[80] flex items-center justify-center p-4">
+    <div id="rsGoNavModal" onclick="if(event.target===this) closeRsGoNavModal()" class="hidden fixed inset-0 bg-black/50 backdrop-blur-[2px] z-[80] flex items-center justify-center p-4">
         <div class="shrine-modal-card max-w-xs w-full overflow-hidden" onclick="event.stopPropagation()">
             <div class="bg-gradient-to-r from-[#ffe6ec] to-[#f8e7c8] border-b-3 border-[#6b4430] px-5 py-3 flex items-center justify-between">
                 <h3 class="font-jp-serif font-black text-base text-[#5a3e2b]">🧭 選擇前往目的地</h3>

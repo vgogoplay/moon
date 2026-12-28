@@ -5,7 +5,9 @@ const ADMIN_TEAHOUSE_STAGES = [
     { stage: 1, minLv: 1, title: '階段一：參道小茶攤' },
     { stage: 2, minLv: 3, title: '階段二：街角結緣屋' },
     { stage: 3, minLv: 5, title: '階段三：雅緻神社茶樓' },
-    { stage: 4, minLv: 8, title: '階段四：名滿參道大茶莊' }
+    { stage: 4, minLv: 8, title: '階段四：名滿參道大茶莊' },
+    { stage: 5, minLv: 10, title: '階段五：櫻花雅宴大茶樓' },
+    { stage: 6, minLv: 13, title: '階段六：御膳御用名茶莊' }
 ];
 const ADMIN_TEAHOUSE_COOP_NODE = 'yuelao_streets_coop_cafes';
 const ADMIN_TEAHOUSE_FARM_NODE = 'yuelao_farm';
@@ -583,7 +585,7 @@ function renderAdminTeahouseLeaderboard() {
                 <td class="py-2.5 px-3 text-center font-mono text-[11px] text-gray-600">${item.gridSize}×${item.gridSize}</td>
                 <td class="py-2.5 px-3 text-center">
                     <button type="button" onclick="quickSelectTeahouseForTune('${escapeTeahouseAdminHtml(item.lookupQuery)}')"
-                        class="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-bold shadow-2xs transition whitespace-nowrap">
+                        class="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-bold shadow-[0_1px_1px_rgba(0,0,0,0.05)] transition whitespace-nowrap">
                         ✏️ 查詢微調
                     </button>
                 </td>

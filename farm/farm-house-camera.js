@@ -238,7 +238,7 @@ function rsBindViewportCameraEvents() {
                         const isKitchen = cell.gy === RS_KITCHEN_ROW;
                         const isPassBand = (typeof rsIsPassRowForFloor === 'function') ? rsIsPassRowForFloor(cell.gy, ctx.isFloor2) : (cell.gy >= RS_PASS_START_ROW && cell.gy <= RS_PASS_END_ROW);
                         const _baseBlkDrag = (typeof rsIsBlockedRowForFloor === 'function') ? rsIsBlockedRowForFloor(cell.gy, ctx.isFloor2) : rsIsBlockedRow(cell.gy);
-                        const _inBigTblDrag = Boolean(ctx.isFloor2 && typeof rsF2IsInsideBigTable === 'function' && rsF2IsInsideBigTable(cell.gx, cell.gy, _dragGridSz));
+                        const _inBigTblDrag = Boolean(ctx.isFloor2 && ((typeof rsF2IsBigTableOrChairZone === 'function' && rsF2IsBigTableOrChairZone(cell.gx, cell.gy, _dragGridSz)) || (typeof rsF2IsInsideBigTable === 'function' && rsF2IsInsideBigTable(cell.gx, cell.gy, _dragGridSz))));
                         const isBlockedBand = _baseBlkDrag || _inBigTblDrag;
                         const tileZone = isKitchen ? 'kitchen' : (isPassBand ? 'pass' : (isBlockedBand ? 'blocked' : 'dining'));
                         const dragBounds = rsGetCoopZoneBounds(ctx);
@@ -309,12 +309,12 @@ function rsBindViewportCameraEvents() {
                         const _dragInBigTbl = Boolean(
                             ctx && ctx.isFloor2 &&
                             dragSnap.hoverGx >= 0 && dragSnap.hoverGy >= 0 &&
-                            typeof rsF2IsInsideBigTable === 'function' &&
-                            rsF2IsInsideBigTable(dragSnap.hoverGx, dragSnap.hoverGy, rsGetGridSize(ctx))
+                            ((typeof rsF2IsBigTableOrChairZone === 'function' && rsF2IsBigTableOrChairZone(dragSnap.hoverGx, dragSnap.hoverGy, rsGetGridSize(ctx))) ||
+                             (typeof rsF2IsInsideBigTable === 'function' && rsF2IsInsideBigTable(dragSnap.hoverGx, dragSnap.hoverGy, rsGetGridSize(ctx))))
                         );
                         showRsFloatingNotice(
                             _dragInBigTbl
-                                ? '⚠️ 迴轉大桌範圍不可擺放'
+                                ? '⚠️ 迴轉大桌與吧台椅範圍不可擺放'
                                 : `⚠️ 該格不可擺放（須同區域且間隔 ${reqGap} 格）`,
                             'red'
                         );
@@ -872,7 +872,7 @@ function buildFullRestaurantStreetsMainSvg(ctx) {
             const isPartnerHalf = coopBounds.isCoop && !rsIsGxAllowedInCoop(ctx, gx);
             const isKitchen = gy === RS_KITCHEN_ROW;
             const isPassBand = (typeof rsIsPassRowForFloor === 'function') ? rsIsPassRowForFloor(gy, ctx.isFloor2) : (gy >= RS_PASS_START_ROW && gy <= RS_PASS_END_ROW);
-            const _inF2BigTable = Boolean(ctx.isFloor2 && typeof rsF2GetSquareLoopBounds === 'function' && (() => { const _tb = rsF2GetSquareLoopBounds(gridSize); return gx >= _tb.minX && gx < _tb.maxX && gy >= _tb.minY && gy < _tb.maxY; })());
+            const _inF2BigTable = Boolean(ctx.isFloor2 && ((typeof rsF2IsBigTableOrChairZone === 'function' && rsF2IsBigTableOrChairZone(gx, gy, gridSize)) || (typeof rsF2IsInsideBigTable === 'function' && rsF2IsInsideBigTable(gx, gy, gridSize))));
             const isBlockedBand = ((typeof rsIsBlockedRowForFloor === 'function') ? rsIsBlockedRowForFloor(gy, ctx.isFloor2) : rsIsBlockedRow(gy)) || _inF2BigTable;
             const existing = itemByCell.get(`${gx}_${gy}`);
             const isSel = existing && existing.uid === rsSelectedPlacedUid;
@@ -1014,10 +1014,10 @@ function buildFullRestaurantStreetsMainSvg(ctx) {
     const placeMeta = (ctx.canEdit && !selObj && rsSelectedPlaceEquipId) ? RS_EQUIP_MAP[rsSelectedPlaceEquipId] : null;
 
     const inStageContextBarHtml = selObj && selMeta && selBonus ? `
-        <div class="absolute top-2 left-2 right-2 z-20 flex items-center justify-between gap-1.5 px-2.5 py-1.5 rounded-xl bg-[#FFFDFB]/94 backdrop-blur-xs border border-[#DFC9C2] shadow-sm text-xs">
+        <div class="absolute top-2 left-2 right-2 z-20 flex items-center justify-between gap-1.5 px-2.5 py-1.5 rounded-xl bg-[#FFFDFB]/94 backdrop-blur-[2px] border border-[#DFC9C2] shadow-sm text-xs">
             <div class="flex items-center gap-1.5 min-w-0">
                 <span class="font-jp-serif font-black text-[#382826] truncate">${escapeHtml(selMeta.name)}</span>
-                <span class="px-1.5 py-0.2 rounded bg-amber-100 text-amber-900 text-[10px] font-black shrink-0">Lv.${selBonus.lv}</span>
+                <span class="px-1.5 py-[1px] rounded bg-amber-100 text-amber-900 text-[10px] font-black shrink-0">Lv.${selBonus.lv}</span>
                 <span class="hidden sm:inline text-[10.5px] text-[#7A6563] truncate">拖曳或點綠格移動</span>
             </div>
             <div class="flex items-center gap-1 shrink-0">
@@ -1041,7 +1041,7 @@ function buildFullRestaurantStreetsMainSvg(ctx) {
             </div>
         </div>
     ` : (placeMeta ? `
-        <div class="absolute top-2 left-2 right-2 z-20 flex items-center justify-between gap-1.5 px-2.5 py-1.5 rounded-xl bg-[#FFFBEB]/95 backdrop-blur-xs border border-[#F59E0B] shadow-sm text-xs">
+        <div class="absolute top-2 left-2 right-2 z-20 flex items-center justify-between gap-1.5 px-2.5 py-1.5 rounded-xl bg-[#FFFBEB]/95 backdrop-blur-[2px] border border-[#F59E0B] shadow-sm text-xs">
             <div class="flex items-center gap-1.5 min-w-0">
                 <span class="text-sm shrink-0">📍</span>
                 <span class="font-jp-serif font-black text-[#92400E] truncate">點綠格放置「${escapeHtml(placeMeta.name)}」($${placeMeta.price})</span>
@@ -1088,7 +1088,7 @@ function buildFullRestaurantStreetsMainSvg(ctx) {
                 </svg>
 
                 <!-- 精簡角落縮放膠囊（支援雙指捏合縮放） -->
-                <div class="absolute bottom-2 right-2 z-20 flex items-center gap-0.5 bg-[#FFFDFB]/88 backdrop-blur-xs border border-[#DFC9C2] rounded-full px-1.5 py-0.5 shadow-xs">
+                <div class="absolute bottom-2 right-2 z-20 flex items-center gap-0.5 bg-[#FFFDFB]/88 backdrop-blur-[2px] border border-[#DFC9C2] rounded-full px-1.5 py-0.5 shadow-sm">
                     <button type="button" onclick="rsZoomStep(-0.2)" class="w-5 h-5 rounded-full bg-[#F8EFEA] text-[11px] font-black text-[#382826] flex items-center justify-center">－</button>
                     <button type="button" onclick="rsResetCameraView()" id="rsZoomPercentLabel" title="點擊重置視角（支援雙指縮放）" class="px-1 text-[10px] font-bold text-[#7A6563] tabular-nums min-w-[34px] text-center">${Math.round(rsCameraState.zoom * 100)}%</button>
                     <button type="button" onclick="rsZoomStep(0.2)" class="w-5 h-5 rounded-full bg-[#F8EFEA] text-[11px] font-black text-[#382826] flex items-center justify-center">＋</button>

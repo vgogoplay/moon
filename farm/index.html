@@ -291,7 +291,7 @@
 <body>
     <div class="shrine-garden-stage">
         <!-- ==================== 冷啟動載入遮罩 ==================== -->
-        <div id="farmInitLoadingMask" class="fixed inset-0 z-50 bg-gradient-to-b from-[#fde9ee] to-[#f6dce3] backdrop-blur-xs flex flex-col items-center justify-center p-6 text-center space-y-3">
+        <div id="farmInitLoadingMask" class="fixed inset-0 z-50 bg-gradient-to-b from-[#fde9ee] to-[#f6dce3] backdrop-blur-[2px] flex flex-col items-center justify-center p-6 text-center space-y-3">
             <div class="text-5xl anim-float">⛩️</div>
             <div class="font-jp-serif font-black text-base text-[#8f4452] tracking-wider">正在推開朱紅鳥居進入庭園...</div>
             <div class="text-xs font-bold text-[#6e503b]">同步御花園花盆與排行榜數據中 🌸</div>
@@ -320,7 +320,7 @@
                     </div>
 
                     <div class="washi-hud-pill px-2.5 sm:px-3 py-1 gap-1.5">
-                        <span id="farmLevelBadge" class="text-[11px] px-2 py-0.2 rounded-full bg-gradient-to-b from-[#ffeb94] to-[#f7c844] border border-[#593a28] text-[#452b20] font-black shrink-0 shadow-2xs">Lv.1</span>
+                        <span id="farmLevelBadge" class="text-[11px] px-2 py-[1px] rounded-full bg-gradient-to-b from-[#ffeb94] to-[#f7c844] border border-[#593a28] text-[#452b20] font-black shrink-0 shadow-[0_1px_1px_rgba(0,0,0,0.05)]">Lv.1</span>
                         <div class="w-14 sm:w-20 h-2.5 rounded-full bg-[#e2cfb0] border border-[#593a28] overflow-hidden shrink-0 shadow-inner">
                             <div id="farmExpBar" class="h-full bg-gradient-to-r from-[#ff9eb5] via-[#f26682] to-[#d94362] transition-all duration-300" style="width: 0%"></div>
                         </div>
@@ -665,7 +665,7 @@
 
                     <div class="flex flex-wrap items-center gap-1.5 shrink-0">
                         <button type="button" id="pendingFriendRequestsBtn" onclick="openPendingFriendRequestsModal()"
-                            class="hidden px-2.5 py-1 rounded-full bg-gradient-to-b from-[#ff9eb5] to-[#e06883] border-2 border-[#593a28] text-[10px] font-black text-white shadow-2xs animate-bounce">
+                            class="hidden px-2.5 py-1 rounded-full bg-gradient-to-b from-[#ff9eb5] to-[#e06883] border-2 border-[#593a28] text-[10px] font-black text-white shadow-[0_1px_1px_rgba(0,0,0,0.05)] animate-bounce">
                             💌 結緣邀請 (<span id="pendingReqCountTag">0</span>)
                         </button>
                         <button type="button" id="openGuestbookModalBtn" onclick="openModalPanel('guestbookModal')" class="px-2.5 py-1 rounded-full bg-gradient-to-b from-[#fffdf8] to-[#f4e5c8] hover:brightness-105 border-2 border-[#6b422d] text-[10px] sm:text-[11px] font-black text-[#5a3e2b] shadow-[0_2px_0_#4a2b1c]">
@@ -684,11 +684,11 @@
                 <div class="pt-1.5 border-t border-dashed border-[#6b422d]/30 flex flex-wrap items-center justify-between gap-1.5 text-[10px] font-black text-[#5a3e2b]">
                     <div class="flex flex-wrap items-center gap-1">
                         <span>⛩️ 加成：</span>
-                        <span id="gardenBonusCoinTag" class="px-1.5 py-0.2 rounded-full bg-[#fff3c4] border border-[#6b4430] text-[#7c4d12]">金幣 +0%</span>
-                        <span id="gardenBonusExpTag" class="px-1.5 py-0.2 rounded-full bg-[#ffe6ec] border border-[#6b4430] text-[#8f4452]">經驗 +0%</span>
-                        <span id="gardenBonusTimeTag" class="px-1.5 py-0.2 rounded-full bg-[#e4f3d4] border border-[#6b4430] text-[#35521c]">時間 -0%</span>
+                        <span id="gardenBonusCoinTag" class="px-1.5 py-[1px] rounded-full bg-[#fff3c4] border border-[#6b4430] text-[#7c4d12]">金幣 +0%</span>
+                        <span id="gardenBonusExpTag" class="px-1.5 py-[1px] rounded-full bg-[#ffe6ec] border border-[#6b4430] text-[#8f4452]">經驗 +0%</span>
+                        <span id="gardenBonusTimeTag" class="px-1.5 py-[1px] rounded-full bg-[#e4f3d4] border border-[#6b4430] text-[#35521c]">時間 -0%</span>
                     </div>
-                    <button type="button" onclick="openModalPanel('sceneryUnlockModal')" class="px-2 py-0.2 rounded-full bg-gradient-to-b from-[#fff0f4] to-[#ffd6e0] hover:brightness-105 border border-[#593a28] text-[#8f4452] font-black shadow-2xs">
+                    <button type="button" onclick="openModalPanel('sceneryUnlockModal')" class="px-2 py-[1px] rounded-full bg-gradient-to-b from-[#fff0f4] to-[#ffd6e0] hover:brightness-105 border border-[#593a28] text-[#8f4452] font-black shadow-[0_1px_1px_rgba(0,0,0,0.05)]">
                         🏯 景觀 (<span id="sceneryUnlockedCountTag">0</span>/8)
                     </button>
                 </div>
@@ -759,7 +759,7 @@
         </div>
 
         <!-- ==================== 前往選擇彈窗（茶屋 / 主頁） ==================== -->
-        <div id="farmGoNavModal" onclick="if(event.target===this) closeFarmGoNavModal()" class="hidden fixed inset-0 bg-black/50 backdrop-blur-xs z-50 flex items-center justify-center p-4">
+        <div id="farmGoNavModal" onclick="if(event.target===this) closeFarmGoNavModal()" class="hidden fixed inset-0 bg-black/50 backdrop-blur-[2px] z-50 flex items-center justify-center p-4">
             <div class="shrine-modal-card max-w-xs w-full overflow-hidden" onclick="event.stopPropagation()">
                 <div class="bg-gradient-to-r from-[#ffe6ec] to-[#f8e7c8] border-b-3 border-[#6b4430] px-5 py-3 flex items-center justify-between">
                     <h3 class="font-jp-serif font-black text-base text-[#5a3e2b]">🧭 選擇前往目的地</h3>
@@ -847,7 +847,7 @@
     </div>
 
     <!-- ==================== 彈窗 1：選擇花種播種視窗（點擊空花盆自動跳出） ==================== -->
-    <div id="seedShopModal" onclick="if(event.target===this) closeModalPanel('seedShopModal')" class="hidden fixed inset-0 bg-black/50 backdrop-blur-xs z-50 flex items-center justify-center p-4">
+    <div id="seedShopModal" onclick="if(event.target===this) closeModalPanel('seedShopModal')" class="hidden fixed inset-0 bg-black/50 backdrop-blur-[2px] z-50 flex items-center justify-center p-4">
         <div class="shrine-modal-card max-w-xl w-full max-h-[85vh] flex flex-col overflow-hidden" onclick="event.stopPropagation()">
             <div class="bg-gradient-to-r from-[#ffe6ec] to-[#f8e7c8] border-b-3 border-[#6b4430] px-5 py-3.5 flex items-center justify-between shrink-0">
                 <h3 id="seedShopModalTitle" class="font-jp-serif font-black text-base text-[#5a3e2b]">🌱 選擇要種下的花種</h3>
@@ -863,7 +863,7 @@
     </div>
 
     <!-- ==================== 彈窗 2：好友名單 ＋ 隨機訪問非好友其他玩家 ==================== -->
-    <div id="friendsVisitModal" onclick="if(event.target===this) closeModalPanel('friendsVisitModal')" class="hidden fixed inset-0 bg-black/50 backdrop-blur-xs z-50 flex items-center justify-center p-4">
+    <div id="friendsVisitModal" onclick="if(event.target===this) closeModalPanel('friendsVisitModal')" class="hidden fixed inset-0 bg-black/50 backdrop-blur-[2px] z-50 flex items-center justify-center p-4">
         <div class="shrine-modal-card max-w-md w-full overflow-hidden">
             <div class="bg-gradient-to-r from-[#ffe6ec] to-[#f8e7c8] border-b-3 border-[#6b4430] px-5 py-3.5 flex items-center justify-between">
                 <h3 class="font-jp-serif font-black text-base text-[#5a3e2b]">串門子拜訪庭園</h3>
@@ -878,7 +878,7 @@
                     </div>
                     <div class="flex items-center gap-1.5">
                         <button type="button" id="farmLogTabBtn_friend" onclick="switchFarmVisitorLogsTab('friend')"
-                            class="flex-1 py-1.5 px-2 rounded-xl border-2 border-[#593a28] bg-[#ffe27a] text-[#4a3228] text-[11px] font-black shadow-2xs transition cursor-pointer">
+                            class="flex-1 py-1.5 px-2 rounded-xl border-2 border-[#593a28] bg-[#ffe27a] text-[#4a3228] text-[11px] font-black shadow-[0_1px_1px_rgba(0,0,0,0.05)] transition cursor-pointer">
                             💌 好友 (0)
                         </button>
                         <button type="button" id="farmLogTabBtn_stranger" onclick="switchFarmVisitorLogsTab('stranger')"
@@ -900,7 +900,7 @@
                             <div class="text-xs font-black text-[#5a3e2b]">🎲 隨機串門子（每日上限 20 次）</div>
                         </div>
                         <button type="button" id="randomStrangerVisitBtn" onclick="visitRandomStrangerGarden()"
-                            class="px-3.5 py-2 rounded-xl bg-gradient-to-b from-[#ff9eb5] to-[#e06883] border-2 border-[#593a28] text-white text-xs font-black shadow-2xs shrink-0">
+                            class="px-3.5 py-2 rounded-xl bg-gradient-to-b from-[#ff9eb5] to-[#e06883] border-2 border-[#593a28] text-white text-xs font-black shadow-[0_1px_1px_rgba(0,0,0,0.05)] shrink-0">
                             🎲 隨機拜訪
                         </button>
                     </div>
@@ -919,7 +919,7 @@
     </div>
 
     <!-- ==================== 彈窗 3：庭園留言板（總上限嚴格 10 則：釘選最多 3 則永不刪除 ＋ 普通留言最多 10 - 釘選數） ==================== -->
-    <div id="guestbookModal" onclick="if(event.target===this) closeModalPanel('guestbookModal')" class="hidden fixed inset-0 bg-black/50 backdrop-blur-xs z-50 flex items-center justify-center p-3 sm:p-5">
+    <div id="guestbookModal" onclick="if(event.target===this) closeModalPanel('guestbookModal')" class="hidden fixed inset-0 bg-black/50 backdrop-blur-[2px] z-50 flex items-center justify-center p-3 sm:p-5">
         <div class="shrine-modal-card max-w-lg sm:max-w-xl w-full overflow-hidden">
             <div class="bg-gradient-to-r from-[#ffe6ec] to-[#f8e7c8] border-b-3 border-[#6b4430] px-5 py-4 flex items-center justify-between">
                 <h3 id="guestbookModalTitle" class="font-jp-serif font-black text-base sm:text-lg text-[#5a3e2b]">💬 庭園留言板</h3>
@@ -944,7 +944,7 @@
 
 
     <!-- ==================== 彈窗 5：陌生人澆水累積 100 次・庭園主人加好友確認視窗 ==================== -->
-    <div id="strangerFriendOfferModal" class="hidden fixed inset-0 bg-black/55 backdrop-blur-xs z-50 flex items-center justify-center p-4">
+    <div id="strangerFriendOfferModal" class="hidden fixed inset-0 bg-black/55 backdrop-blur-[2px] z-50 flex items-center justify-center p-4">
         <div class="shrine-modal-card max-w-md w-full overflow-hidden">
             <div class="bg-gradient-to-r from-[#ffe6ec] to-[#fff2e2] border-b-3 border-[#6b4430] px-5 py-3.5 text-center">
                 <h3 class="font-jp-serif font-black text-base text-[#8f4452]">🌸 澆水結緣・加好友邀請</h3>
@@ -961,7 +961,7 @@
                         先不要
                     </button>
                     <button type="button" id="acceptStrangerFriendBtn" onclick="respondStrangerFriendOffer(true)"
-                        class="py-2.5 px-3 rounded-2xl bg-gradient-to-b from-[#ff9eb5] to-[#e06883] border-2.5 border-[#593a28] text-xs font-black text-white shadow-xs">
+                        class="py-2.5 px-3 rounded-2xl bg-gradient-to-b from-[#ff9eb5] to-[#e06883] border-2.5 border-[#593a28] text-xs font-black text-white shadow-sm">
                         💖 同意加好友
                     </button>
                 </div>
@@ -971,7 +971,7 @@
 
 
     <!-- ==================== 彈窗 6：神社庭園景觀解鎖（獲得永久微幅效益） ==================== -->
-    <div id="sceneryUnlockModal" onclick="if(event.target===this) closeModalPanel('sceneryUnlockModal')" class="hidden fixed inset-0 bg-black/50 backdrop-blur-xs z-50 flex items-center justify-center p-4">
+    <div id="sceneryUnlockModal" onclick="if(event.target===this) closeModalPanel('sceneryUnlockModal')" class="hidden fixed inset-0 bg-black/50 backdrop-blur-[2px] z-50 flex items-center justify-center p-4">
         <div class="shrine-modal-card max-w-md w-full overflow-hidden">
             <div class="bg-gradient-to-r from-[#ffe6ec] to-[#f8e7c8] border-b-3 border-[#6b4430] px-5 py-3.5 flex items-center justify-between">
                 <h3 class="font-jp-serif font-black text-base text-[#5a3e2b]">🏯 御花園景觀建築解鎖</h3>
@@ -985,7 +985,7 @@
 
 
     <!-- ==================== 彈窗 7：御花園寵物商店（購買狗狗/貓咪 500 金幣 ＋ 零食 100 金幣） ==================== -->
-    <div id="petShopModal" onclick="if(event.target===this) closeModalPanel('petShopModal')" class="hidden fixed inset-0 bg-black/50 backdrop-blur-xs z-50 flex items-center justify-center p-4">
+    <div id="petShopModal" onclick="if(event.target===this) closeModalPanel('petShopModal')" class="hidden fixed inset-0 bg-black/50 backdrop-blur-[2px] z-50 flex items-center justify-center p-4">
         <div class="shrine-modal-card max-w-xl w-full overflow-hidden">
             <div class="bg-gradient-to-r from-[#ffe6ec] to-[#f8e7c8] border-b-3 border-[#6b4430] px-5 py-3.5 flex items-center justify-between">
                 <h3 class="font-jp-serif font-black text-base text-[#5a3e2b]">🏪 御花園道具與寵物商店</h3>
@@ -996,7 +996,7 @@
     </div>
 
     <!-- ==================== 彈窗 8：守護寵物互動視窗（餵食零食 / 摸寵物 / 改名 / 續命狀態） ==================== -->
-    <div id="petInteractModal" onclick="if(event.target===this) closeModalPanel('petInteractModal')" class="hidden fixed inset-0 bg-black/50 backdrop-blur-xs z-50 flex items-center justify-center p-4">
+    <div id="petInteractModal" onclick="if(event.target===this) closeModalPanel('petInteractModal')" class="hidden fixed inset-0 bg-black/50 backdrop-blur-[2px] z-50 flex items-center justify-center p-4">
         <div class="shrine-modal-card max-w-xl w-full overflow-hidden">
             <div class="bg-gradient-to-r from-[#ffe6ec] to-[#fff2e2] border-b-3 border-[#6b4430] px-5 py-3.5 flex items-center justify-between">
                 <h3 id="petInteractModalTitle" class="font-jp-serif font-black text-base text-[#8f4452]">🐾 守護寵物互動</h3>
@@ -1007,7 +1007,7 @@
     </div>
 
     <!-- ==================== 彈窗 9：寵物 7 天壽命到期續約確認視窗 ==================== -->
-    <div id="petRenewModal" onclick="if(event.target===this) closeModalPanel('petRenewModal')" class="hidden fixed inset-0 bg-black/55 backdrop-blur-xs z-[80] flex items-center justify-center p-4">
+    <div id="petRenewModal" onclick="if(event.target===this) closeModalPanel('petRenewModal')" class="hidden fixed inset-0 bg-black/55 backdrop-blur-[2px] z-[80] flex items-center justify-center p-4">
         <div class="shrine-modal-card max-w-md w-full overflow-hidden" onclick="event.stopPropagation()">
             <div class="relative bg-gradient-to-r from-[#ffe6ec] to-[#fff2e2] border-b-3 border-[#6b4430] px-5 py-3.5 text-center">
                 <h3 class="font-jp-serif font-black text-base text-[#8f4452]">⏳ 7 天壽命已到期</h3>
@@ -1018,7 +1018,7 @@
     </div>
 
     <!-- ==================== 彈窗 9B：雞飼料盆上限擴充確認視窗 ==================== -->
-    <div id="ranchFeederUpgradeModal" onclick="if(event.target===this) closeModalPanel('ranchFeederUpgradeModal')" class="hidden fixed inset-0 bg-black/55 backdrop-blur-xs z-[60] flex items-center justify-center p-4">
+    <div id="ranchFeederUpgradeModal" onclick="if(event.target===this) closeModalPanel('ranchFeederUpgradeModal')" class="hidden fixed inset-0 bg-black/55 backdrop-blur-[2px] z-[60] flex items-center justify-center p-4">
         <div class="shrine-modal-card max-w-md w-full overflow-hidden" onclick="event.stopPropagation()">
             <div class="bg-gradient-to-r from-[#fff8eb] to-[#ffefc2] border-b-3 border-[#6b4430] px-5 py-3.5 flex items-center justify-between">
                 <h3 id="ranchFeederUpgradeModalTitle" class="font-jp-serif font-black text-base text-[#5a3e2b]">🥣 擴充雞飼料盆上限</h3>
@@ -1029,7 +1029,7 @@
     </div>
 
     <!-- ==================== 彈窗 11：🍽️ 月老美食街（Restaurant Streets 風格 × 爐台料理升級＆好友互請吃飯） ==================== -->
-    <div id="cozyHouseModal" onclick="if(event.target===this) closeModalPanel('cozyHouseModal')" class="hidden fixed inset-0 bg-black/55 backdrop-blur-xs z-50 flex items-center justify-center p-2 sm:p-4">
+    <div id="cozyHouseModal" onclick="if(event.target===this) closeModalPanel('cozyHouseModal')" class="hidden fixed inset-0 bg-black/55 backdrop-blur-[2px] z-50 flex items-center justify-center p-2 sm:p-4">
         <div class="shrine-modal-card max-w-4xl w-full max-h-[94vh] flex flex-col overflow-hidden" onclick="event.stopPropagation()">
             <div class="bg-gradient-to-r from-[#ffebd2] via-[#fff6e5] to-[#ffe0e9] border-b-3 border-[#6b4430] px-4 py-3 flex items-center justify-between shrink-0">
                 <h3 id="cozyHouseModalTitle" class="font-jp-serif font-black text-base text-[#8f4452] tracking-wide">🍽️ 月老美食街・幸福餐廳一條街</h3>
@@ -1040,7 +1040,7 @@
     </div>
 
     <!-- ==================== 彈窗 10：💞 紅線同心花盆・男女雙人協力共養中心 ==================== -->
-    <div id="coopHeartPotModal" onclick="if(event.target===this) closeModalPanel('coopHeartPotModal')" class="hidden fixed inset-0 bg-black/55 backdrop-blur-xs z-50 flex items-center justify-center p-4">
+    <div id="coopHeartPotModal" onclick="if(event.target===this) closeModalPanel('coopHeartPotModal')" class="hidden fixed inset-0 bg-black/55 backdrop-blur-[2px] z-50 flex items-center justify-center p-4">
         <div class="shrine-modal-card max-w-lg w-full overflow-hidden" onclick="event.stopPropagation()">
             <div class="bg-gradient-to-r from-[#ffd6e0] via-[#ffe6ec] to-[#fff2e2] border-b-3 border-[#6b4430] px-5 py-3.5 flex items-center justify-between">
                 <h3 class="font-jp-serif font-black text-base text-[#8f4452]">💞 紅線同心花盆・雙人協力共養</h3>
@@ -1051,7 +1051,7 @@
     </div>
 
     <!-- ==================== 彈窗 11：🎒 御花園背包（材料與道具） ==================== -->
-    <div id="gardenBagModal" onclick="if(event.target===this) closeModalPanel('gardenBagModal')" class="hidden fixed inset-0 bg-black/50 backdrop-blur-xs z-50 flex items-center justify-center p-4">
+    <div id="gardenBagModal" onclick="if(event.target===this) closeModalPanel('gardenBagModal')" class="hidden fixed inset-0 bg-black/50 backdrop-blur-[2px] z-50 flex items-center justify-center p-4">
         <div class="shrine-modal-card max-w-lg w-full overflow-hidden" onclick="event.stopPropagation()">
             <div class="bg-gradient-to-r from-[#ffe6ec] to-[#f8e7c8] border-b-3 border-[#6b4430] px-5 py-3.5 flex items-center justify-between">
                 <h3 class="font-jp-serif font-black text-base text-[#5a3e2b]">🎒 御花園背包・材料區</h3>
@@ -1062,7 +1062,7 @@
     </div>
 
     <!-- ==================== 彈窗 12：🐔 小牧場管理視窗（餵食小雞 / 撿蛋 / 查看狀態） ==================== -->
-    <div id="chickenRanchModal" onclick="if(event.target===this) closeModalPanel('chickenRanchModal')" class="hidden fixed inset-0 bg-black/50 backdrop-blur-xs z-50 flex items-center justify-center p-4">
+    <div id="chickenRanchModal" onclick="if(event.target===this) closeModalPanel('chickenRanchModal')" class="hidden fixed inset-0 bg-black/50 backdrop-blur-[2px] z-50 flex items-center justify-center p-4">
         <div class="shrine-modal-card max-w-lg w-full overflow-hidden" onclick="event.stopPropagation()">
             <div class="bg-gradient-to-r from-[#fff3c4] via-[#ffe6ec] to-[#f8e7c8] border-b-3 border-[#6b4430] px-5 py-3.5 flex items-center justify-between">
                 <h3 class="font-jp-serif font-black text-base text-[#5a3e2b]">🐔 後山小牧場・養雞與撿蛋</h3>
@@ -1073,7 +1073,7 @@
     </div>
 
     <!-- ==================== 彈窗 13：📜 每日牧場收蛋委託視窗（點擊牧場內收蛋委託圖示開啟） ==================== -->
-    <div id="dailyEggQuestModal" onclick="if(event.target===this) closeModalPanel('dailyEggQuestModal')" class="hidden fixed inset-0 bg-black/50 backdrop-blur-xs z-50 flex items-center justify-center p-4">
+    <div id="dailyEggQuestModal" onclick="if(event.target===this) closeModalPanel('dailyEggQuestModal')" class="hidden fixed inset-0 bg-black/50 backdrop-blur-[2px] z-50 flex items-center justify-center p-4">
         <div class="shrine-modal-card max-w-md w-full overflow-hidden" onclick="event.stopPropagation()">
             <div class="bg-gradient-to-r from-[#fff3c4] via-[#ffe6ec] to-[#f8e7c8] border-b-3 border-[#6b4430] px-5 py-3.5 flex items-center justify-between">
                 <h3 class="font-jp-serif font-black text-base text-[#5a3e2b]">📜 每日牧場收蛋委託</h3>
@@ -1084,7 +1084,7 @@
     </div>
 
     <!-- ==================== 彈窗 14：🎣 庭園錦鯉釣魚池（買魚設定 / 訪客釣魚） ==================== -->
-    <div id="gardenFishingPondModal" onclick="if(event.target===this) closeModalPanel('gardenFishingPondModal')" class="hidden fixed inset-0 bg-black/50 backdrop-blur-xs z-50 flex items-center justify-center p-4">
+    <div id="gardenFishingPondModal" onclick="if(event.target===this) closeModalPanel('gardenFishingPondModal')" class="hidden fixed inset-0 bg-black/50 backdrop-blur-[2px] z-50 flex items-center justify-center p-4">
         <div class="shrine-modal-card max-w-lg w-full overflow-hidden" onclick="event.stopPropagation()">
             <div class="bg-gradient-to-r from-[#e0f2fe] via-[#bae6fd] to-[#f8e7c8] border-b-3 border-[#6b4430] px-5 py-3.5 flex items-center justify-between">
                 <h3 class="font-jp-serif font-black text-base text-[#1e3a8a]">🎣 庭園錦鯉釣魚池</h3>
@@ -1096,7 +1096,7 @@
 
     <!-- ==================== 🌙 閒置 1 分鐘零流量省電休眠遮罩 ==================== -->
     <div id="farmIdleSleepMask" onclick="wakeFarmFromSleepMode(event)"
-        class="hidden fixed inset-0 z-[90] bg-[#2a1b14]/75 backdrop-blur-xs items-center justify-center p-4 cursor-pointer select-none">
+        class="hidden fixed inset-0 z-[90] bg-[#2a1b14]/75 backdrop-blur-[2px] items-center justify-center p-4 cursor-pointer select-none">
         <div class="shrine-modal-card max-w-sm w-full p-6 text-center space-y-3 border-3 border-[#6b4430] bg-[#fffaf0] shadow-2xl"
             onclick="wakeFarmFromSleepMode(event)">
             <div class="text-4xl animate-bounce">🌙</div>
@@ -1105,7 +1105,7 @@
                 偵測到你已離開超過 1 分鐘，目前已暫停所有背景資料同步以節省流量（0 流量消耗）。
             </p>
             <button type="button" onclick="wakeFarmFromSleepMode(event)"
-                class="w-full py-2.5 px-4 rounded-xl bg-gradient-to-b from-[#ffe27a] to-[#f4c44e] hover:opacity-95 border-2 border-[#593a28] text-sm font-black text-[#4a3228] shadow-2xs">
+                class="w-full py-2.5 px-4 rounded-xl bg-gradient-to-b from-[#ffe27a] to-[#f4c44e] hover:opacity-95 border-2 border-[#593a28] text-sm font-black text-[#4a3228] shadow-[0_1px_1px_rgba(0,0,0,0.05)]">
                 ✨ 點擊任意處喚醒庭園
             </button>
         </div>
@@ -1113,7 +1113,7 @@
 
     <script src="../shared/auth.js?v=20261211moon2"></script>
     <!-- 御花園細粒度模組化載入（核心連線／花盆好友／守護寵物／同心花盆／小牧場／寵物賽跑／地端模擬賽） -->
-    <script src="farm-core.js?v=20261224f2full35"></script>
+    <script src="farm-core.js?v=20261226fix38"></script>
     <script src="farm-garden.js?v=20261215daily2100v1"></script>
     <script src="farm-pets.js?v=20261212petfood61"></script>
     <script src="farm-coop.js?v=20261211lazy1"></script>

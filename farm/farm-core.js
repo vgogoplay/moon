@@ -1005,11 +1005,11 @@ function renderSceneryVisualsAndModal() {
                     </div>
                     <div class="grid grid-cols-2 gap-2">
                         <button type="button" onclick="sponsorToriiShrine(50)"
-                            class="py-2.5 px-3 rounded-xl bg-[#ffe27a] hover:bg-[#ffeb9e] border-2 border-[#593a28] text-xs sm:text-sm font-black text-[#4a3228] shadow-2xs">
+                            class="py-2.5 px-3 rounded-xl bg-[#ffe27a] hover:bg-[#ffeb9e] border-2 border-[#593a28] text-xs sm:text-sm font-black text-[#4a3228] shadow-[0_1px_1px_rgba(0,0,0,0.05)]">
                             ⛩️ 贊助 50 元
                         </button>
                         <button type="button" onclick="sponsorToriiShrine(100)"
-                            class="py-2.5 px-3 rounded-xl bg-gradient-to-b from-[#ff9eb5] to-[#e06883] border-2 border-[#593a28] text-xs sm:text-sm font-black text-white shadow-2xs">
+                            class="py-2.5 px-3 rounded-xl bg-gradient-to-b from-[#ff9eb5] to-[#e06883] border-2 border-[#593a28] text-xs sm:text-sm font-black text-white shadow-[0_1px_1px_rgba(0,0,0,0.05)]">
                             ⛩️ 贊助 100 元
                         </button>
                     </div>

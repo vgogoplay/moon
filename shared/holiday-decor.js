@@ -104,7 +104,8 @@
         lastCloudSyncAt: 0,
         cloudSyncBusy: false,
         cloudRetryCount: 0,
-        cloudRetryTimer: 0
+        cloudRetryTimer: 0,
+        manuallyDisabled: false
     };
 
     // ==================== 🛠️ 環境與設定判斷 ====================
@@ -262,7 +263,7 @@
     }
 
     async function syncThemeFromCloud(force = false) {
-        if (!HOLIDAY_CONFIG.enableCloudSync || state.hasUrlOverride || shouldSkipCurrentPage()) return;
+        if (state.manuallyDisabled || !HOLIDAY_CONFIG.enableCloudSync || state.hasUrlOverride || shouldSkipCurrentPage()) return;
         if (isLocalSandboxEnv()) {
             syncThemeFromLocalCache();
             return;
@@ -1059,19 +1060,34 @@
         scheduleSync();
     }
 
+    function stopCloudTimers() {
+        if (state.cloudPollTimer) { window.clearInterval(state.cloudPollTimer); state.cloudPollTimer = 0; }
+        if (state.cloudRetryTimer) { window.clearTimeout(state.cloudRetryTimer); state.cloudRetryTimer = 0; }
+        state.cloudRetryCount = 0;
+    }
+
+    function startCloudPollingIfNeeded() {
+        if (state.manuallyDisabled || !HOLIDAY_CONFIG.enableCloudSync || state.hasUrlOverride || isLocalSandboxEnv()) return;
+        if (state.cloudPollTimer) return;
+        const pollMs = Math.max(20000, Number(HOLIDAY_CONFIG.cloudPollIntervalMs || 60000));
+        state.cloudPollTimer = window.setInterval(() => {
+            if (!document.hidden && !state.manuallyDisabled) syncThemeFromCloud(false);
+        }, pollMs);
+    }
+
     function onStorageChange(e) {
-        if (!e || e.key !== HOLIDAY_CONFIG.localCacheKey || state.hasUrlOverride) return;
+        if (state.manuallyDisabled || !e || e.key !== HOLIDAY_CONFIG.localCacheKey || state.hasUrlOverride) return;
         syncThemeFromLocalCache();
     }
 
     function onVisibilityChange() {
-        if (document.hidden || state.hasUrlOverride) return;
+        if (state.manuallyDisabled || document.hidden || state.hasUrlOverride) return;
         if (isLocalSandboxEnv()) syncThemeFromLocalCache();
         else syncThemeFromCloud(false);
     }
 
     function onPageShow() {
-        if (state.hasUrlOverride) return;
+        if (state.manuallyDisabled || state.hasUrlOverride) return;
         if (isLocalSandboxEnv()) syncThemeFromLocalCache();
         else syncThemeFromCloud(false);
     }
@@ -1088,10 +1104,7 @@
 
         if (HOLIDAY_CONFIG.enableCloudSync && !state.hasUrlOverride && !isLocalSandboxEnv()) {
             syncThemeFromCloud(true);
-            const pollMs = Math.max(20000, Number(HOLIDAY_CONFIG.cloudPollIntervalMs || 60000));
-            state.cloudPollTimer = window.setInterval(() => {
-                if (!document.hidden) syncThemeFromCloud(false);
-            }, pollMs);
+            startCloudPollingIfNeeded();
         }
     }
 
@@ -1102,13 +1115,26 @@
         getActiveTab: () => state.activeTab,
         setTheme: (themeName, persistLocal = false) => {
             const clean = String(themeName || 'none').trim().toLowerCase();
+            state.manuallyDisabled = false;
             if (persistLocal && VALID_THEMES.has(clean)) writeCachedTheme(clean, Date.now());
             applyTheme(clean);
+            startCloudPollingIfNeeded();
         },
-        syncFromCloud: () => syncThemeFromCloud(true),
-        syncFromLocal: () => syncThemeFromLocalCache(),
+        syncFromCloud: () => {
+            state.manuallyDisabled = false;
+            startCloudPollingIfNeeded();
+            return syncThemeFromCloud(true);
+        },
+        syncFromLocal: () => {
+            state.manuallyDisabled = false;
+            syncThemeFromLocalCache();
+        },
         refresh: () => scheduleSync(),
-        disable: () => applyTheme('none')
+        disable: () => {
+            state.manuallyDisabled = true;
+            stopCloudTimers();
+            applyTheme('none');
+        }
     };
 
     if (document.readyState === 'loading') {
