@@ -1,977 +1,1678 @@
 <!DOCTYPE html>
-<html lang="zh-Hant-TW">
+<html lang="zh-TW">
 <head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>2027 IU〈A Known Person〉高雄場 · 應援 ibon 共享站</title>
-  <link rel="preconnect" href="https://fonts.googleapis.com" />
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700;800&family=Noto+Sans+TC:wght@400;500;600;700&family=Noto+Serif+TC:wght@500;600;700;900&display=swap" rel="stylesheet" />
-  <script src="https://cdn.tailwindcss.com"></script>
-  <script src="https://unpkg.com/lucide@latest"></script>
-  <link rel="stylesheet" href="./css/styles.css" />
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
+    <meta http-equiv="Pragma" content="no-cache">
+    <meta http-equiv="Expires" content="0">
+    <title>月老牽線計畫 🌸 戀愛手札與七日紅線</title>
+    <link rel="preconnect" href="https://moon-8b627-default-rtdb.asia-southeast1.firebasedatabase.app" crossorigin>
+    <link rel="preconnect" href="https://identitytoolkit.googleapis.com" crossorigin>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="style.css?v=20261214compactui3">
+    <script>
+        (function(){
+            try {
+                var raw = localStorage.getItem('yuelao_system_batch');
+                if (raw && JSON.parse(raw).siteMaintenance === true) {
+                    document.documentElement.style.overflow = 'hidden';
+                }
+            } catch(e) {}
+        })();
+    </script>
 </head>
-<body class="min-h-screen flex flex-col pb-20 md:pb-0">
+<body class="pb-20 md:pb-[88px]">
+    <!-- 已停止櫻花飄落動畫 -->
+    <style>#sakuraContainer, .sakura-petal, .sakura-bg { display: none !important; animation: none !important; }
+</style>
 
-  <!-- Sticky Top Navigation -->
-  <header class="sticky top-0 z-40 backdrop-blur-md border-b" style="border-color: var(--border-subtle);" id="top-header">
-    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-2">
-      <button type="button" onclick="switchTab('gallery')" class="flex items-center gap-2.5 text-left group min-w-0">
-        <div class="w-9 h-9 rounded-xl flex items-center justify-center shrink-0 text-white font-serif-tc font-bold text-sm shadow-sm" style="background-color: var(--primary);">IU</div>
-        <div class="min-w-0">
-          <div class="font-serif-tc font-bold text-sm sm:text-base truncate leading-tight" style="color: var(--secondary);">〈A Known Person〉高雄場</div>
-          <div class="text-[11px] truncate" style="color: var(--text-muted);">應援 ibon 共享站</div>
-        </div>
-      </button>
-
-      <nav class="hidden md:flex items-center gap-1 p-1 rounded-full theme-soft">
-        <button type="button" data-nav="gallery" onclick="switchTab('gallery')" class="nav-btn px-4 py-1.5 rounded-full text-sm font-medium transition-all">應援共享牆</button>
-        <button type="button" data-nav="forum" onclick="switchTab('forum')" class="nav-btn px-4 py-1.5 rounded-full text-sm font-medium transition-all inline-flex items-center gap-1.5">
-          <span>討論區</span>
-          <span class="px-1.5 py-0.2 rounded-full text-[10px] font-bold text-white" style="background-color: var(--primary);">Hot</span>
-        </button>
-        <button type="button" data-nav="upload" onclick="switchTab('upload')" class="nav-btn px-4 py-1.5 rounded-full text-sm font-medium transition-all">+ 上傳作品</button>
-        <button type="button" data-nav="guide" onclick="switchTab('guide')" class="nav-btn px-4 py-1.5 rounded-full text-sm font-medium transition-all">ibon 列印教學</button>
-        <button type="button" id="nav-admin-btn" data-nav="admin" onclick="switchTab('admin')" class="nav-btn hidden px-3.5 py-1.5 rounded-full text-sm font-medium transition-all inline-flex items-center gap-1">
-          <i data-lucide="shield-check" class="w-3.5 h-3.5"></i><span>管理後台</span>
-        </button>
-      </nav>
-
-      <div class="flex items-center gap-2 shrink-0">
-        <button type="button" id="theme-toggle-btn" onclick="toggleTheme()" class="flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-medium theme-surface hover:opacity-90 transition-all" title="切換應援主題色">
-          <span id="theme-dot" class="w-3 h-3 rounded-full" style="background-color: var(--primary);"></span>
-          <span id="theme-label" class="hidden sm:inline">Ver.1 Green</span>
-        </button>
-        <button type="button" id="header-admin-btn" onclick="openAdminOrTab()" class="relative w-8 h-8 rounded-full theme-surface flex items-center justify-center hover:opacity-90 transition" title="站長管理登入">
-          <i data-lucide="shield" class="w-4 h-4" style="color: var(--secondary);"></i>
-          <span id="header-admin-dot" class="hidden absolute -top-0.5 -right-0.5 w-2.5 h-2.5 rounded-full bg-[#128050] border-2 border-white"></span>
-        </button>
-        <button type="button" onclick="openQueueDrawer()" class="relative flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs sm:text-sm font-semibold btn-secondary shadow-sm">
-          <i data-lucide="printer" class="w-4 h-4"></i>
-          <span class="hidden sm:inline">列印清單</span>
-          <span id="queue-count-badge" class="inline-flex items-center justify-center min-w-[20px] h-5 px-1.5 rounded-full text-[11px] font-bold bg-white" style="color: var(--secondary);">0</span>
-        </button>
-      </div>
-    </div>
-  </header>
-
-  <!-- Site Announcement Banner (site_config/public) -->
-  <div id="site-announcement-bar" class="hidden announcement-bar px-4 py-2 text-xs sm:text-sm">
-    <div class="max-w-7xl mx-auto flex items-center justify-between gap-3">
-      <div class="flex items-center gap-2 min-w-0">
-        <i data-lucide="megaphone" class="w-4 h-4 shrink-0 text-amber-300"></i>
-        <p id="site-announcement-text" class="truncate sm:whitespace-normal leading-snug"></p>
-      </div>
-      <button type="button" onclick="dismissAnnouncement()" class="shrink-0 opacity-80 hover:opacity-100 p-1" title="暫時關閉公告">
-        <i data-lucide="x" class="w-4 h-4"></i>
-      </button>
-    </div>
-  </div>
-
-  <!-- Emergency Uploads Paused Strip -->
-  <div id="global-pause-banner" class="hidden bg-red-600 text-white px-4 py-2 text-xs sm:text-sm font-semibold text-center">
-    <span class="inline-flex items-center gap-1.5">
-      <i data-lucide="pause-circle" class="w-4 h-4 shrink-0"></i>
-      站長已暫時停止開放新增作品與留言（維護中），現有應援編號仍可瀏覽與複製列印。
-    </span>
-  </div>
-
-  <main class="flex-1 w-full">
-
-    <!-- Hero Section -->
-    <section id="hero-section" class="hero-bg border-b" style="border-color: var(--border-subtle);">
-      <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-12 lg:py-14">
-        <div class="grid lg:grid-cols-12 gap-8 items-center">
-          <div class="lg:col-span-7 space-y-5">
-            <div class="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full text-xs font-semibold tracking-wide" style="background-color: var(--primary-soft); color: var(--primary);">
-              <span class="w-2 h-2 rounded-full animate-pulse" style="background-color: var(--primary);"></span>
-              UAENA 非營利應援共享平台
-            </div>
-            <div class="space-y-2">
-              <p class="font-serif-tc text-sm sm:text-base font-semibold tracking-[0.14em] uppercase" style="color: var(--text-muted);">2027 IU WORLD TOUR CONCERT</p>
-              <h1 class="font-serif-tc text-3xl sm:text-4xl lg:text-5xl font-black leading-tight tracking-tight" style="color: var(--secondary);">
-                〈A Known Person〉<br class="sm:hidden" />IN KAOHSIUNG
-              </h1>
-            </div>
-            <div class="inline-flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3 rounded-2xl theme-surface text-sm">
-              <div class="flex items-center gap-2 font-medium">
-                <i data-lucide="calendar-heart" class="w-4 h-4 shrink-0" style="color: var(--primary);"></i>
-                <span>2027.02.13 (六) – 02.14 (日) 18:30</span>
-              </div>
-              <span class="hidden sm:inline opacity-30">|</span>
-              <div class="flex items-center gap-2 font-medium">
-                <i data-lucide="map-pin" class="w-4 h-4 shrink-0" style="color: var(--primary);"></i>
-                <span id="hero-venue-text">高雄國家體育場（世運主場館）</span>
-              </div>
-            </div>
-            <div class="flex flex-wrap items-center gap-3 pt-1">
-              <button type="button" onclick="switchTab('upload')" class="btn-primary px-5 py-3 rounded-2xl text-sm font-semibold inline-flex items-center gap-2 shadow-sm">
-                <i data-lucide="upload-cloud" class="w-4 h-4"></i>+ 上傳我的應援作品
-              </button>
-              <button type="button" onclick="scrollToWall()" class="theme-surface px-5 py-3 rounded-2xl text-sm font-semibold inline-flex items-center gap-2 hover:opacity-90 transition">
-                <i data-lucide="sparkles" class="w-4 h-4" style="color: var(--primary);"></i>瀏覽應援牆
-              </button>
-              <button type="button" onclick="switchTab('guide')" class="px-4 py-3 rounded-2xl text-sm font-medium inline-flex items-center gap-1.5 underline underline-offset-4 hover:opacity-80 transition" style="color: var(--secondary);">
-                <i data-lucide="book-open" class="w-4 h-4"></i>7-11 列印教學
-              </button>
-            </div>
-          </div>
-
-          <div class="lg:col-span-5">
-            <div class="theme-surface rounded-3xl p-6 sm:p-7 relative overflow-hidden">
-              <div class="absolute -right-8 -top-8 w-28 h-28 rounded-full opacity-10" style="background-color: var(--primary);"></div>
-              <div class="flex items-center justify-between mb-4">
-                <div>
-                  <div class="text-xs font-semibold tracking-wider uppercase" style="color: var(--primary);">Countdown to Day 1</div>
-                  <h2 class="font-serif-tc text-lg font-bold mt-0.5" style="color: var(--secondary);">距離首場開演還有</h2>
+    <!-- 頂部品牌與狀態列（精簡緊湊版，省出更多可視閱讀高度） -->
+    <header class="sticky top-0 z-30 glass-header px-2.5 py-1.5">
+        <div class="max-w-4xl mx-auto space-y-1.5">
+            <div class="flex items-center justify-between gap-1.5">
+                <button type="button" onclick="closeBottomMoreMenu(); switchTab('home');"
+                    class="journal-pill inline-flex items-center gap-1 text-[11px] px-2.5 py-1 rounded-full font-bold text-[#5A2434]">
+                    <span>🧭</span>
+                    <h1 class="text-[11px] font-black font-serif-jp text-[#5A2434] leading-none whitespace-nowrap">月老牽線計畫</h1>
+                    <span class="hidden sm:inline text-[9.5px] font-bold text-[#C84B6E] tracking-wider leading-none whitespace-nowrap">THREADS 七日紅線手帳</span>
+                </button>
+                <div class="flex items-center gap-1.5">
+                    <button type="button" onclick="openMailboxModal()" class="journal-pill relative text-[11px] px-2.5 py-1 rounded-full font-bold text-[#5A2434]">
+                        ✉️ 信件
+                        <span id="mailboxUnreadBadge" class="hidden -top-1.5 -right-1.5 absolute min-w-[15px] h-[15px] px-1 rounded-full bg-rose-500 border border-[#5A2434] text-white text-[9px] font-bold flex items-center justify-center">0</span>
+                    </button>
+                    <button type="button" onclick="openReportModal()" class="journal-pill relative text-[11px] px-2.5 py-1 rounded-full font-bold text-[#5A2434]">
+                        📮 回報
+                        <span id="reportReplyUnreadBadge" class="hidden -top-1.5 -right-1.5 absolute min-w-[15px] h-[15px] px-1 rounded-full bg-rose-500 border border-[#5A2434] text-white text-[9px] font-bold flex items-center justify-center">0</span>
+                    </button>
+                    <div id="headerStatusBadge" class="hidden sm:block text-[10.5px] px-2.5 py-1 rounded-full bg-[#FFEAF0] border-[1.5px] border-[#5A2434] text-[#5A2434] font-bold shadow-[2px_2px_0_#5A2434]">
+                        讀取緣分狀態中...
+                    </div>
                 </div>
-                <span class="px-2.5 py-1 rounded-full text-[11px] font-semibold" style="background-color: var(--ibon-soft); color: var(--ibon-green);">UTC+8 台灣時間</span>
-              </div>
-              <div class="grid grid-cols-4 gap-2.5 sm:gap-3 text-center">
-                <div class="theme-soft rounded-2xl py-3 px-1"><div id="cd-days" class="font-mono-code text-2xl sm:text-3xl font-extrabold" style="color: var(--secondary);">--</div><div class="text-[11px] mt-1 font-medium" style="color: var(--text-muted);">天</div></div>
-                <div class="theme-soft rounded-2xl py-3 px-1"><div id="cd-hours" class="font-mono-code text-2xl sm:text-3xl font-extrabold" style="color: var(--secondary);">--</div><div class="text-[11px] mt-1 font-medium" style="color: var(--text-muted);">時</div></div>
-                <div class="theme-soft rounded-2xl py-3 px-1"><div id="cd-mins" class="font-mono-code text-2xl sm:text-3xl font-extrabold" style="color: var(--secondary);">--</div><div class="text-[11px] mt-1 font-medium" style="color: var(--text-muted);">分</div></div>
-                <div class="theme-soft rounded-2xl py-3 px-1"><div id="cd-secs" class="font-mono-code text-2xl sm:text-3xl font-extrabold" style="color: var(--primary);">--</div><div class="text-[11px] mt-1 font-medium" style="color: var(--text-muted);">秒</div></div>
-              </div>
-              <div class="mt-4 pt-4 border-t flex items-center justify-between text-xs" style="border-color: var(--border-subtle); color: var(--text-muted);">
-                <span>2027-02-13 18:30 準時見面 💛</span>
-                <span id="db-status-indicator" class="inline-flex items-center gap-1.5 font-medium">
-                  <span class="w-2 h-2 rounded-full bg-amber-400"></span>連線中...
-                </span>
-              </div>
             </div>
-          </div>
+
+            <!-- 頂部固定快捷列（緊湊單列膠囊） -->
+            <div id="homeQuickJumpBar" class="flex items-center gap-1 sm:gap-1.5 pt-1 border-t border-[#5A2434]/15">
+                <span class="text-[11px] sm:text-xs font-black text-[#5A2434] whitespace-nowrap shrink-0">列表：</span>
+                <div class="flex-1 min-w-0 grid grid-cols-4 gap-1 sm:gap-1.5">
+                    <button type="button" onclick="closeBottomMoreMenu(); switchTab('lucky-number');" data-top-tab="lucky-number"
+                        class="journal-pill inline-flex items-center justify-center gap-0.5 px-1 sm:px-2 py-1 rounded-full text-[10px] sm:text-xs font-extrabold tracking-tight truncate">
+                        <span id="topLuckyNumDot" class="hidden w-1.5 h-1.5 rounded-full bg-rose-500 shrink-0"></span>
+                        <span class="truncate">🔢 幸運數</span>
+                    </button>
+                    <button type="button" onclick="openPlaygroundZoneMenu(event)" data-top-tab="shrine-garden"
+                        class="journal-pill px-1 sm:px-2 py-1 rounded-full text-[10px] sm:text-xs font-extrabold tracking-tight truncate">
+                        🎮 遊樂區
+                    </button>
+                    <button type="button" onclick="closeBottomMoreMenu(); switchTab('forum');" data-top-tab="forum"
+                        class="journal-pill px-1 sm:px-2 py-1 rounded-full text-[10px] sm:text-xs font-extrabold tracking-tight truncate">
+                        📋 討論區
+                    </button>
+                    <button type="button" onclick="closeBottomMoreMenu(); switchTab('wishes');" data-top-tab="wishes"
+                        class="journal-pill px-1 sm:px-2 py-1 rounded-full text-[10px] sm:text-xs font-extrabold tracking-tight truncate">
+                        🏮 祈願牆
+                    </button>
+                </div>
+            </div>
         </div>
-      </div>
-    </section>
+    </header>
 
-    <!-- TAB 1: Gallery Wall -->
-    <section id="tab-gallery" class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-10">
-      <div id="wall-anchor" class="theme-surface rounded-2xl p-4 sm:p-5 mb-7 space-y-4">
-        <div class="flex flex-col md:flex-row gap-3 items-stretch md:items-center justify-between">
-          <div class="relative flex-1 max-w-xl">
-            <i data-lucide="search" class="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2" style="color: var(--text-muted);"></i>
-            <input id="search-input" type="text" placeholder="搜尋作品名稱、創作者、ibon 取件編號或標籤..." class="w-full pl-10 pr-4 py-2.5 rounded-xl text-sm outline-none transition border" style="background-color: var(--bg-paper); border-color: var(--border-subtle); color: var(--text-main);" oninput="applyFilters()" />
-          </div>
-          <div class="flex flex-wrap sm:flex-nowrap items-center gap-2.5">
-            <select id="session-filter" onchange="applyFilters()" class="flex-1 sm:flex-none px-3.5 py-2.5 rounded-xl text-sm border outline-none cursor-pointer" style="background-color: var(--bg-paper); border-color: var(--border-subtle); color: var(--text-main);">
-              <option value="全部">場次／期限：全部</option>
-              <option value="ibon 無期限">ibon 無期限</option>
-              <option value="高雄場">高雄場</option>
-              <option value="台北場">台北場</option>
-              <option value="限時列印">限時列印</option>
-              <option value="僅顯示有效">僅顯示有效編號</option>
-            </select>
-            <select id="sort-select" onchange="applyFilters()" class="flex-1 sm:flex-none px-3.5 py-2.5 rounded-xl text-sm border outline-none cursor-pointer" style="background-color: var(--bg-paper); border-color: var(--border-subtle); color: var(--text-main);">
-              <option value="newest">排序：最新上傳</option>
-              <option value="likes">排序：最多愛心</option>
-              <option value="copies">排序：最多複製列印</option>
-            </select>
-          </div>
+    <!-- 輕量化小視窗通知氣泡 -->
+    <div id="miniNoticeWindow" class="hidden mini-window !max-w-sm border-pink-300 !z-[99]">
+        <div class="flex items-start justify-between gap-3">
+            <div class="space-y-1">
+                <h4 id="miniNoticeTitle" class="text-sm font-bold font-serif-jp text-[#8f4452]">🌸 系統提示</h4>
+                <p id="miniNoticeBody" class="text-xs text-gray-600 leading-relaxed whitespace-pre-line"></p>
+            </div>
+            <button type="button" onclick="closeMiniNotice()" class="text-gray-400 hover:text-gray-700 text-base leading-none">✕</button>
         </div>
-        <div class="flex items-center gap-2 overflow-x-auto no-scrollbar pb-0.5" id="category-pills"></div>
-      </div>
-
-      <div class="flex items-center justify-between mb-4 px-1">
-        <p class="text-sm" style="color: var(--text-muted);">共找到 <strong id="result-count" class="font-bold" style="color: var(--secondary);">0</strong> 件應援作品</p>
-        <button type="button" onclick="resetFilters()" class="text-xs font-medium hover:underline" style="color: var(--primary);">重設篩選條件</button>
-      </div>
-
-      <div id="gallery-grid" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6"></div>
-
-      <div id="gallery-empty" class="hidden theme-surface rounded-3xl p-12 text-center my-8">
-        <div class="w-14 h-14 rounded-2xl mx-auto mb-4 flex items-center justify-center" style="background-color: var(--primary-soft); color: var(--primary);">
-          <i data-lucide="search-x" class="w-7 h-7"></i>
-        </div>
-        <h3 class="font-serif-tc text-lg font-bold mb-1">找不到符合條件的應援作品</h3>
-        <p class="text-sm mb-5" style="color: var(--text-muted);">試著清除關鍵字或切換其他分類看看吧！</p>
-        <button type="button" onclick="resetFilters()" class="btn-primary px-5 py-2.5 rounded-xl text-sm font-semibold">顯示全部作品</button>
-      </div>
-    </section>
-
-    <!-- TAB 2: UAENA Discussion Forum -->
-    <section id="tab-forum" class="hidden max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8">
-      <div class="lg:hidden mb-4 space-y-2.5">
-        <div class="flex items-center justify-between gap-2">
-          <div>
-            <h2 class="font-serif-tc text-xl font-bold" style="color: var(--secondary);">UAENA 討論區</h2>
-            <p class="text-xs" style="color: var(--text-muted);">世運攻略、應援心得與認親都在這裡聊</p>
-          </div>
-          <button type="button" onclick="openComposeModal()" class="btn-primary px-4 py-2 rounded-full text-xs font-bold inline-flex items-center gap-1.5 shrink-0 shadow-sm">
-            <i data-lucide="pen-square" class="w-3.5 h-3.5"></i>發表文章
-          </button>
-        </div>
-        <div id="forum-mobile-boards" class="flex items-center gap-2 overflow-x-auto no-scrollbar pb-1"></div>
-      </div>
-
-      <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-        <aside class="hidden lg:block lg:col-span-3 sticky top-20 space-y-4">
-          <div class="theme-surface rounded-2xl p-4 space-y-3">
-            <div class="px-2">
-              <div class="text-[11px] font-bold uppercase tracking-wider" style="color: var(--primary);">UAENA Board</div>
-              <h2 class="font-serif-tc text-lg font-bold" style="color: var(--secondary);">看板分類</h2>
-            </div>
-            <div class="space-y-1 text-sm" id="forum-desktop-boards"></div>
-          </div>
-          <div class="theme-surface rounded-2xl p-4 space-y-3">
-            <div class="flex items-center gap-1.5 px-1">
-              <i data-lucide="hash" class="w-4 h-4" style="color: var(--primary);"></i>
-              <h3 class="font-serif-tc text-sm font-bold" style="color: var(--secondary);">熱門話題標籤</h3>
-            </div>
-            <div id="forum-hot-tags" class="flex flex-wrap gap-1.5"></div>
-          </div>
-        </aside>
-
-        <div class="lg:col-span-6 space-y-3">
-          <div class="theme-surface rounded-2xl overflow-hidden">
-            <div class="px-4 pt-3 border-b flex items-center justify-between gap-2" style="border-color: var(--border-subtle);">
-              <div class="flex items-center gap-5">
-                <button type="button" id="forum-sort-hot" onclick="setForumSort('hot')" class="pb-3 text-sm transition forum-tab-active">熱門</button>
-                <button type="button" id="forum-sort-latest" onclick="setForumSort('latest')" class="pb-3 text-sm transition" style="color: var(--text-muted);">最新</button>
-              </div>
-              <button type="button" onclick="openComposeModal()" class="hidden lg:inline-flex mb-2 btn-primary px-3.5 py-1.5 rounded-full text-xs font-bold items-center gap-1.5 shadow-sm">
-                <i data-lucide="plus" class="w-3.5 h-3.5"></i>發表文章
-              </button>
-            </div>
-            <div class="p-3 flex flex-wrap sm:flex-nowrap items-center gap-2" style="background-color: var(--bg-soft);">
-              <div class="relative flex-1 min-w-[180px]">
-                <i data-lucide="search" class="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2" style="color: var(--text-muted);"></i>
-                <input id="forum-search-input" type="text" placeholder="搜尋討論標題、內文或 #標籤..." oninput="renderForumFeed()" class="w-full pl-9 pr-3 py-2 rounded-xl text-xs sm:text-sm bg-white border outline-none" style="border-color: var(--border-subtle); color: var(--text-main);" />
-              </div>
-              <button type="button" id="forum-clear-filter-btn" onclick="resetForumFilters()" class="hidden shrink-0 px-3 py-2 rounded-xl text-xs font-semibold bg-white border hover:opacity-80" style="border-color: var(--border-subtle); color: var(--primary);">清除篩選</button>
-            </div>
-          </div>
-          <div id="forum-active-filter-bar" class="hidden px-2 flex items-center gap-2 text-xs" style="color: var(--text-muted);"></div>
-          <div id="forum-post-list" class="theme-surface rounded-2xl divide-y overflow-hidden" style="border-color: var(--border-subtle);"></div>
-          <div id="forum-empty-state" class="hidden theme-surface rounded-2xl p-10 text-center space-y-2">
-            <div class="w-12 h-12 rounded-2xl mx-auto flex items-center justify-center" style="background-color: var(--primary-soft); color: var(--primary);">
-              <i data-lucide="message-square-off" class="w-6 h-6"></i>
-            </div>
-            <h3 class="font-serif-tc font-bold text-base">目前沒有符合條件的討論</h3>
-            <p class="text-xs" style="color: var(--text-muted);">換個關鍵字看看，或當第一個發起話題的 UAENA 吧！</p>
-            <button type="button" onclick="resetForumFilters()" class="mt-2 btn-primary px-4 py-2 rounded-xl text-xs font-bold">顯示全部文章</button>
-          </div>
-        </div>
-
-        <aside class="hidden lg:block lg:col-span-3 sticky top-20 space-y-4">
-          <div class="theme-surface rounded-2xl p-4 space-y-3">
-            <div class="flex items-center justify-between">
-              <span class="text-[11px] font-bold uppercase tracking-wider" style="color: var(--primary);">高雄世運倒數</span>
-              <span class="text-[10px] font-semibold px-2 py-0.5 rounded-full" style="background-color: var(--ibon-soft); color: var(--ibon-green);">2/13–14</span>
-            </div>
-            <div class="grid grid-cols-3 gap-2 text-center">
-              <div class="theme-soft rounded-xl py-2"><div id="forum-cd-days" class="font-mono-code text-xl font-extrabold" style="color: var(--secondary);">--</div><div class="text-[10px]" style="color: var(--text-muted);">天</div></div>
-              <div class="theme-soft rounded-xl py-2"><div id="forum-cd-hours" class="font-mono-code text-xl font-extrabold" style="color: var(--secondary);">--</div><div class="text-[10px]" style="color: var(--text-muted);">時</div></div>
-              <div class="theme-soft rounded-xl py-2"><div id="forum-cd-mins" class="font-mono-code text-xl font-extrabold" style="color: var(--primary);">--</div><div class="text-[10px]" style="color: var(--text-muted);">分</div></div>
-            </div>
-          </div>
-          <div class="rounded-2xl p-4 bg-amber-50 border border-amber-200 space-y-2">
-            <div class="flex items-center gap-1.5 text-amber-900 font-bold text-xs">
-              <i data-lucide="shield-alert" class="w-4 h-4 shrink-0"></i>票務防詐小提醒
-            </div>
-            <p class="text-[11px] leading-relaxed text-amber-950/85">換票／讓票請務必謹慎查證，<strong>切勿提前匯款</strong>或點擊不明第三方連結，建議透過官方管道或當面確認序號後再交易，保護好自己的荷包！</p>
-          </div>
-          <div class="theme-surface rounded-2xl p-4 space-y-2.5">
-            <h3 class="font-serif-tc text-sm font-bold" style="color: var(--secondary);">快速傳送門</h3>
-            <button type="button" onclick="switchTab('gallery')" class="w-full p-2.5 rounded-xl theme-soft flex items-center justify-between text-xs font-semibold hover:opacity-85 transition">
-              <span class="flex items-center gap-2"><i data-lucide="layout-grid" class="w-4 h-4" style="color: var(--primary);"></i>逛逛應援共享牆</span>
-              <i data-lucide="chevron-right" class="w-4 h-4 opacity-50"></i>
+        <div class="mt-3 text-right">
+            <button type="button" onclick="closeMiniNotice()" class="btn-sakura px-4 py-1.5 rounded-xl text-xs font-bold">
+                我知道了
             </button>
-            <button type="button" onclick="switchTab('guide')" class="w-full p-2.5 rounded-xl theme-soft flex items-center justify-between text-xs font-semibold hover:opacity-85 transition">
-              <span class="flex items-center gap-2"><i data-lucide="printer" class="w-4 h-4" style="color: var(--ibon-green);"></i>7-11 ibon 列印教學</span>
-              <i data-lucide="chevron-right" class="w-4 h-4 opacity-50"></i>
+        </div>
+    </div>
+
+    <!-- 主內容區 -->
+    <main class="max-w-4xl mx-auto px-3 sm:px-4 pt-3 sm:pt-4 relative z-10">
+
+        <!-- 警告帳號橫幅 -->
+        <div id="warningAccountBanner" class="hidden mb-6 p-4 rounded-2xl bg-rose-50 border-2 border-rose-400 text-center space-y-1 shadow-sm">
+            <p class="text-sm md:text-base font-bold text-rose-700">⚠️ 目前警告帳號 不提供配對</p>
+            <p id="warningAccountReason" class="text-xs text-rose-600">系統偵測到您的個人資料包含受限制的內容，請修正後重新保存。</p>
+        </div>
+
+        <!-- ==================== 分頁 1：緣分首頁與報名（日系手帳硬邊陰影卡片風） ==================== -->
+        <section id="tab-home" class="tab-view active space-y-3">
+
+            <!-- 即時緣分動態牆（公告通知跑馬燈） -->
+            <div id="homeFateWallCard" class="glass-card bg-[#FFF9FB] rounded-2xl px-3 py-1.5 md:px-3.5 md:py-2 flex items-center gap-2.5 md:gap-3 overflow-hidden">
+                
+                <div id="homeFateWallMarqueeBox" class="flex-1 min-w-0">
+                    <div class="flex items-center justify-between gap-2 min-w-0">
+                        <span class="text-xs md:text-sm text-[#5A2434] font-bold truncate">
+                            🌸 目前尚無最新動態，管理月老隨時會在此分享最新喜訊！
+                        </span>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 卡片 1（奶油杏）：報名與活動排程主控制台 -->
+            <div id="homeMainConsoleCard" class="glass-card journal-card-apricot rounded-[18px] p-3.5 sm:p-4 text-center space-y-2.5 relative overflow-hidden">
+                <div class="flex flex-wrap items-center justify-center sm:justify-start gap-1.5 text-left">
+                    <div class="flex flex-wrap gap-1.5">
+                        <span class="journal-tag"># 七日紅線</span>
+                        <span class="journal-tag"># 週二四六配對</span>
+                        <span class="journal-tag"># 週日開始報名</span>
+                    </div>
+                </div>
+
+                <div class="space-y-1.5">
+                    <h2 class="text-lg sm:text-xl font-black font-serif-jp text-[#5A2434] tracking-wide">
+                        月老牽線・當期報名出發
+                    </h2>
+                    <p class="text-xs sm:text-sm font-semibold text-[#854B5D]">
+                        ⚠️ 每週需「手動」報名下一屆，月老才會知道「弟子＆信女」的心意喔！
+                    </p>
+                </div>
+
+                <div class="inline-block px-4 py-1.5 rounded-xl bg-white border-2 border-[#5A2434] shadow-[3px_3px_0_#5A2434]">
+                    <p class="text-[11px] font-bold text-[#854B5D] mb-0.5">距離下一次月老牽線開獎還有</p>
+                    <div id="nextMatchCountdown" class="text-base sm:text-lg md:text-xl font-black font-serif-jp text-[#C84B6E] tracking-wider">
+                        計算中...
+                    </div>
+                </div>
+
+                <div id="registrationAlertBox" class="max-w-lg mx-auto p-2.5 rounded-xl bg-white/95 border-[1.5px] border-[#5A2434] text-xs text-[#5A2434] font-medium leading-relaxed"></div>
+
+                <div class="pt-0.5 flex justify-center">
+                    <button id="mainApplyBtn" type="button" onclick="handleApplyClick()" class="btn-sakura px-6 py-2 rounded-full font-black text-xs sm:text-sm tracking-wider inline-flex items-center gap-2">
+                        <span>🌸 我要報名參加配對</span>
+                        <span>→</span>
+                    </button>
+                </div>
+
+                <!-- 獨立專屬活動區（拆分顯示於常規場次報名按鈕下方） -->
+                <div id="customActivitySection" class="hidden pt-4 mt-2 border-t-2 border-dashed border-[#5A2434]/30 space-y-3">
+                    <div id="customActivityAlertBox" class="hidden max-w-lg mx-auto p-3 rounded-2xl bg-white border-[1.5px] border-[#5A2434] text-xs text-[#5A2434] font-semibold leading-relaxed"></div>
+
+                    <div id="customActivitiesBtnContainer" class="hidden flex flex-wrap justify-center items-center gap-2"></div>
+                </div>
+            </div>
+
+            <!-- 卡片 2（薄荷綠）：前台「紅線企劃・人數統計」 -->
+            <div id="homeStatsCard" class="glass-card journal-card-mint rounded-[18px] p-3 sm:p-4 space-y-2">
+                <div class="flex flex-wrap items-center justify-between gap-2 border-b-[1.5px] border-[#5A2434]/20 pb-2.5">
+                    <div class="min-w-0">
+                        <h3 class="text-base sm:text-lg font-black font-serif-jp text-[#5A2434] flex flex-wrap items-center gap-2">
+                            <span>📊 紅線企劃・人數統計</span>
+                            <span id="homeStatsTotalBadge" class="text-[11px] px-2.5 py-0.5 rounded-full bg-white border-[1.5px] border-[#5A2434] text-[#5A2434] font-black">總計 0 人</span>
+                        </h3>
+                        <p class="text-[11px] text-[#C84B6E] font-bold mt-1 leading-snug">
+                            💖 有成功脫單的弟子＆信女 記得回報給管理月老 💖 幫你們添加幸福牆 獻上滿滿的祝福！
+                        </p>
+                    </div>
+                    <div class="inline-flex flex-wrap items-center gap-1.5" role="group" aria-label="切換統計項目">
+                        <button type="button" id="homeStatsTabBtn_gender" onclick="onHomeStatsDimensionChange('gender')"
+                            class="text-[11px] px-2.5 py-1 rounded-full bg-[#C84B6E] text-white border-[1.5px] border-[#5A2434] font-bold transition cursor-pointer">
+                            👫 男/女
+                        </button>
+                        <button type="button" id="homeStatsTabBtn_mbti" onclick="onHomeStatsDimensionChange('mbti')"
+                            class="text-[11px] px-2.5 py-1 rounded-full bg-white border-[1.5px] border-[#5A2434] text-[#5A2434] font-bold hover:bg-[#FFF2F6] transition cursor-pointer">
+                            🧠 MBTI
+                        </button>
+                        <button type="button" id="homeStatsTabBtn_region" onclick="onHomeStatsDimensionChange('region')"
+                            class="text-[11px] px-2.5 py-1 rounded-full bg-white border-[1.5px] border-[#5A2434] text-[#5A2434] font-bold hover:bg-[#FFF2F6] transition cursor-pointer">
+                            🗺️ 地區
+                        </button>
+                    </div>
+                </div>
+
+                <!-- 1. 男／女人數統計 -->
+                <div id="homeStatsPanelGender" class="p-3 sm:p-3.5 rounded-2xl bg-white border-[1.5px] border-[#5A2434] flex flex-col justify-between space-y-2.5">
+                    <div class="flex items-center justify-between">
+                        <span class="text-xs font-black text-[#5A2434]">👫 男／女人數統計</span>
+                        <span id="genderRatioSummaryTag" class="text-[11px] font-bold text-[#C84B6E] bg-[#FFEAF0] px-2.5 py-0.5 rounded-full border border-[#5A2434]">
+                            男 0 女 0（每日 21:00 更新）
+                        </span>
+                    </div>
+
+                    <div id="homeStatsGenderContentBox" class="flex items-center justify-center gap-3 sm:gap-5">
+                        <div id="genderDonutChartBox" class="relative w-20 h-20 sm:w-24 sm:h-24 shrink-0 flex items-center justify-center"></div>
+
+                        <div class="flex-1 max-w-md space-y-2">
+                            <div class="space-y-0.5">
+                                <div class="flex items-center justify-between text-[11px] sm:text-xs font-bold">
+                                    <span class="text-sky-800 flex items-center gap-1">
+                                        <span class="w-2.5 h-2.5 rounded-full bg-sky-400 border border-[#5A2434] inline-block"></span>
+                                        男生人數
+                                    </span>
+                                    <span id="statMaleText" class="text-sky-800 font-mono">0 人 (0%)</span>
+                                </div>
+                                <div class="w-full h-2.5 rounded-full bg-sky-100 border border-[#5A2434]/30 overflow-hidden">
+                                    <div id="statMaleBar" class="h-full rounded-full bg-sky-400 transition-all duration-500" style="width: 0%"></div>
+                                </div>
+                            </div>
+
+                            <div class="space-y-0.5">
+                                <div class="flex items-center justify-between text-[11px] sm:text-xs font-bold">
+                                    <span class="text-rose-800 flex items-center gap-1">
+                                        <span class="w-2.5 h-2.5 rounded-full bg-rose-400 border border-[#5A2434] inline-block"></span>
+                                        女生人數
+                                    </span>
+                                    <span id="statFemaleText" class="text-rose-800 font-mono">0 人 (0%)</span>
+                                </div>
+                                <div class="w-full h-2.5 rounded-full bg-rose-100 border border-[#5A2434]/30 overflow-hidden">
+                                    <div id="statFemaleBar" class="h-full rounded-full bg-rose-400 transition-all duration-500" style="width: 0%"></div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 2. MBTI 人格統計圖表 -->
+                <div id="homeStatsPanelMbti" class="hidden p-3 sm:p-3.5 rounded-2xl bg-white border-[1.5px] border-[#5A2434] flex flex-col justify-between space-y-2">
+                    <div class="flex items-center justify-between">
+                        <span class="text-xs font-black text-[#5A2434]">🧠 MBTI 人格統計圖表</span>
+                    </div>
+
+                    <div class="flex items-center justify-center gap-3 sm:gap-5">
+                        <div id="ieDonutChartBox" class="relative w-20 h-20 sm:w-24 sm:h-24 shrink-0 flex items-center justify-center"></div>
+
+                        <div class="flex-1 max-w-md space-y-1.5">
+                            <div class="space-y-0.5">
+                                <div class="flex items-center justify-between text-[11px] sm:text-xs font-bold">
+                                    <span class="text-indigo-800 flex items-center gap-1">
+                                        <span class="w-2 h-2 rounded-full bg-indigo-400 inline-block"></span>
+                                        I人（內向型）
+                                    </span>
+                                    <span id="statMbtiIText" class="text-indigo-800 font-mono">0 人 (0%)</span>
+                                </div>
+                                <div class="w-full h-2 rounded-full bg-indigo-100 border border-[#5A2434]/25 overflow-hidden">
+                                    <div id="statMbtiIBar" class="h-full rounded-full bg-indigo-400 transition-all duration-500" style="width: 0%"></div>
+                                </div>
+                            </div>
+
+                            <div class="space-y-0.5">
+                                <div class="flex items-center justify-between text-[11px] sm:text-xs font-bold">
+                                    <span class="text-amber-800 flex items-center gap-1">
+                                        <span class="w-2 h-2 rounded-full bg-amber-400 inline-block"></span>
+                                        E人（外向型）
+                                    </span>
+                                    <span id="statMbtiEText" class="text-amber-800 font-mono">0 人 (0%)</span>
+                                </div>
+                                <div class="w-full h-2 rounded-full bg-amber-100 border border-[#5A2434]/25 overflow-hidden">
+                                    <div id="statMbtiEBar" class="h-full rounded-full bg-amber-400 transition-all duration-500" style="width: 0%"></div>
+                                </div>
+                            </div>
+
+                            <div class="space-y-0.5">
+                                <div class="flex items-center justify-between text-[11px] sm:text-xs font-bold">
+                                    <span class="text-slate-700 flex items-center gap-1">
+                                        <span class="w-2 h-2 rounded-full bg-slate-400 inline-block"></span>
+                                        不知道 / 沒測過
+                                    </span>
+                                    <span id="statMbtiUntestedText" class="text-slate-700 font-mono">0 人 (0%)</span>
+                                </div>
+                                <div class="w-full h-2 rounded-full bg-slate-100 border border-[#5A2434]/25 overflow-hidden">
+                                    <div id="statMbtiUntestedBar" class="h-full rounded-full bg-slate-400 transition-all duration-500" style="width: 0%"></div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 3. 人數分布地區 -->
+                <div id="homeStatsPanelRegion" class="hidden p-3 sm:p-3.5 rounded-2xl bg-white border-[1.5px] border-[#5A2434] flex flex-col justify-between space-y-2">
+                    <div class="flex items-center justify-between">
+                        <span class="text-xs font-black text-[#5A2434]">🗺️ 人數分布地區</span>
+                    </div>
+
+                    <div class="grid grid-cols-4 gap-2">
+                        <div class="p-2 rounded-xl bg-[#FFE8F2] border-[1.5px] border-[#5A2434] text-center space-y-0.5">
+                            <div class="text-[11px] font-black text-[#5A2434]">🏙️ 北部</div>
+                            <div id="statRegionNorthCount" class="text-sm sm:text-base font-extrabold font-mono text-[#5A2434]">0 人</div>
+                            <div class="w-full h-1.5 rounded-full bg-white border border-[#5A2434]/30 overflow-hidden">
+                                <div id="statRegionNorthBar" class="h-full rounded-full bg-sky-400 transition-all duration-500" style="width: 0%"></div>
+                            </div>
+                            <div id="statRegionNorthPct" class="text-[10px] text-[#854B5D] font-mono font-bold">0%</div>
+                        </div>
+
+                        <div class="p-2 rounded-xl bg-[#FFF0EB] border-[1.5px] border-[#5A2434] text-center space-y-0.5">
+                            <div class="text-[11px] font-black text-[#5A2434]">🌤️ 中部</div>
+                            <div id="statRegionCentralCount" class="text-sm sm:text-base font-extrabold font-mono text-[#5A2434]">0 人</div>
+                            <div class="w-full h-1.5 rounded-full bg-white border border-[#5A2434]/30 overflow-hidden">
+                                <div id="statRegionCentralBar" class="h-full rounded-full bg-emerald-400 transition-all duration-500" style="width: 0%"></div>
+                            </div>
+                            <div id="statRegionCentralPct" class="text-[10px] text-[#854B5D] font-mono font-bold">0%</div>
+                        </div>
+
+                        <div class="p-2 rounded-xl bg-[#FFEAF0] border-[1.5px] border-[#5A2434] text-center space-y-0.5">
+                            <div class="text-[11px] font-black text-[#5A2434]">☀️ 南部</div>
+                            <div id="statRegionSouthCount" class="text-sm sm:text-base font-extrabold font-mono text-[#5A2434]">0 人</div>
+                            <div class="w-full h-1.5 rounded-full bg-white border border-[#5A2434]/30 overflow-hidden">
+                                <div id="statRegionSouthBar" class="h-full rounded-full bg-amber-400 transition-all duration-500" style="width: 0%"></div>
+                            </div>
+                            <div id="statRegionSouthPct" class="text-[10px] text-[#854B5D] font-mono font-bold">0%</div>
+                        </div>
+
+                        <div class="p-2 rounded-xl bg-[#F7EAFA] border-[1.5px] border-[#5A2434] text-center space-y-0.5">
+                            <div class="text-[11px] font-black text-[#5A2434]">🌊 東部</div>
+                            <div id="statRegionEastCount" class="text-sm sm:text-base font-extrabold font-mono text-[#5A2434]">0 人</div>
+                            <div class="w-full h-1.5 rounded-full bg-white border border-[#5A2434]/30 overflow-hidden">
+                                <div id="statRegionEastBar" class="h-full rounded-full bg-purple-400 transition-all duration-500" style="width: 0%"></div>
+                            </div>
+                            <div id="statRegionEastPct" class="text-[10px] text-[#854B5D] font-mono font-bold">0%</div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 卡片 3（晴空藍）：🌸 每日緣分小互動（💘 每日題目 / 🎋 每日詩籤） -->
+            <div id="homeDailyInteractiveGrid" class="glass-card journal-card-sky rounded-[18px] p-3 sm:p-4 flex flex-col justify-between space-y-2 relative overflow-hidden">
+                <div class="flex items-center justify-between gap-2 border-b-[1.5px] border-[#5A2434]/20 pb-2.5">
+                    <div class="inline-flex items-center gap-1.5 shrink-0 flex-wrap" role="group" aria-label="切換每日互動功能">
+                        <button type="button" id="dailySwitchBtn_poll" onclick="switchHomeDailyInteractiveMode('poll')"
+                            class="text-xs px-3 py-1 rounded-full bg-[#C84B6E] text-white border-[1.5px] border-[#5A2434] font-bold transition cursor-pointer whitespace-nowrap">
+                            💘 每日題目
+                        </button>
+                        <button type="button" id="dailySwitchBtn_fortune" onclick="switchHomeDailyInteractiveMode('fortune')"
+                            class="text-xs px-3 py-1 rounded-full bg-white text-[#5A2434] border-[1.5px] border-[#5A2434] font-bold hover:bg-[#FFF2F6] transition cursor-pointer whitespace-nowrap">
+                            🎋 每日詩籤
+                        </button>
+                    </div>
+                    <div class="ml-auto flex items-center justify-end gap-1.5 text-right shrink-0">
+                        <span id="dailyPollBadge" class="text-[11px] text-[#C84B6E] font-black whitespace-nowrap"></span>
+                        <span id="dailyFortuneDateBadge" class="hidden text-[11px] text-[#854B5D] font-bold whitespace-nowrap"></span>
+                    </div>
+                </div>
+
+                <!-- 預設分頁：💘 每日戀愛2選1（題目） -->
+                <div id="dailyLovePollPanel" class="flex-1 flex flex-col justify-between">
+                    <div id="dailyLovePollBody" class="flex-1 flex flex-col justify-between space-y-2.5">
+                        <!-- 由 frontend/activities.js 動態渲染今日投票題目與男女比例 -->
+                    </div>
+                </div>
+
+                <!-- 切換分頁：🎋 每日月老戀愛籤（月老籤） -->
+                <div id="dailyFortunePanel" class="hidden flex-1 flex flex-col justify-center">
+                    <div id="dailyFortuneCardBody" class="flex-1 flex flex-col justify-center">
+                        <!-- 由 frontend/activities.js 動態渲染抽籤前 / 抽籤後精緻籤詩卡 -->
+                    </div>
+                </div>
+            </div>
+
+            <!-- 卡片 4（薰衣草紫）：原創暖心語錄與紅線小約定 -->
+            <div class="glass-card journal-card-lavender rounded-[18px] p-3.5 sm:p-5 space-y-3">
+                <div class="space-y-2.5">
+                    <div class="flex flex-wrap items-center justify-between gap-2">
+                        <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white border-[1.5px] border-[#5A2434] text-xs font-black text-[#5A2434]">
+                            <span>🕯️</span>
+                            <span>寫給正在等待相遇的你</span>
+                        </span>
+                        <div class="flex flex-wrap gap-1.5">
+                            <span class="journal-tag"># 七日限定</span>
+                            <span class="journal-tag"># 真誠相遇</span>
+                        </div>
+                    </div>
+                    <p class="text-sm md:text-base font-serif-jp text-[#5A2434] leading-loose pt-1">
+                        微涼的晚風裡，總有一盞燈是為晚歸的人留著。<br class="hidden sm:inline">
+                        與其在無止盡的滑動裡消耗期待，不如花幾分鐘寫下真實的自己，讓月老在週二、週四與週六的夜色裡，為你牽起一段為期七天的溫柔相遇。<br class="hidden sm:inline">
+                        或許就在下個轉角，會有人端著熱飲、帶著剛剛好的笑容，走進你的日常。
+                    </p>
+                </div>
+
+                <div class="border-t-2 border-dashed border-[#5A2434]/25 pt-5 space-y-3.5">
+                    <div class="flex items-center justify-between">
+                        <h3 class="text-base md:text-lg font-black font-serif-jp text-[#5A2434]">
+                            寫下紅線之前，給彼此的小約定
+                        </h3>
+                        <span class="text-xs font-black text-[#C84B6E]">4 站守則</span>
+                    </div>
+
+                    <div class="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs md:text-sm text-[#5A2434]">
+                        <div class="p-3 rounded-xl bg-white border-[1.5px] border-[#5A2434] shadow-[3px_3px_0_#5A2434] flex items-start gap-3">
+                            <span class="w-6 h-6 rounded-full bg-[#FFEAF0] border-[1.5px] border-[#5A2434] text-[#5A2434] font-black text-xs flex items-center justify-center shrink-0 mt-0.5">1</span>
+                            <p class="leading-relaxed"><strong class="text-[#5A2434]">一人一封紅線：</strong>請由本人真誠填寫資料，若重複註冊或填寫異常資訊，系統將列入警告帳號並取消配對資格。</p>
+                        </div>
+
+                        <div class="p-3 rounded-xl bg-white border-[1.5px] border-[#5A2434] shadow-[3px_3px_0_#5A2434] flex items-start gap-3">
+                            <span class="w-6 h-6 rounded-full bg-[#FFF0EB] border-[1.5px] border-[#5A2434] text-[#5A2434] font-black text-xs flex items-center justify-center shrink-0 mt-0.5">2</span>
+                            <p class="leading-relaxed"><strong class="text-[#5A2434]">七日限定的溫柔：</strong>每一次牽線都是難得的相遇，請帶著尊重與禮貌開啟第一句破冰對話。</p>
+                        </div>
+
+                        <div class="p-3 rounded-xl bg-white border-[1.5px] border-[#5A2434] shadow-[3px_3px_0_#5A2434] flex items-start gap-3">
+                            <span class="w-6 h-6 rounded-full bg-[#FCE7F3] border-[1.5px] border-[#5A2434] text-[#5A2434] font-black text-xs flex items-center justify-center shrink-0 mt-0.5">3</span>
+                            <p class="leading-relaxed"><strong class="text-[#5A2434]">守護彼此的安全：</strong>若決定從線上走到線下見面，請務必約在明亮人多的公共場所，並讓親友知道行程。</p>
+                        </div>
+
+                        <div class="p-3 rounded-xl bg-white border-[1.5px] border-[#5A2434] shadow-[3px_3px_0_#5A2434] flex items-start gap-3">
+                            <span class="w-6 h-6 rounded-full bg-[#FFE8F2] border-[1.5px] border-[#5A2434] text-[#5A2434] font-black text-xs flex items-center justify-center shrink-0 mt-0.5">4</span>
+                            <p class="leading-relaxed"><strong class="text-[#5A2434]">把步調交給時間：</strong>七天後無論選擇繼續同行或各自祝福，每一次真誠交流都是更認識自己的過程。</p>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- ==================== 分頁 2：好友名單與七日對話（LINE 雙欄聯絡人＋氣泡聊天室風格） ==================== -->
+        <section id="tab-friends" class="tab-view hidden space-y-3">
+            <!-- 頂部七日緣分小提醒（可收合精簡條） -->
+            <details class="glass-card journal-card-apricot rounded-2xl px-3.5 py-2 text-xs text-[#5A2434]">
+                <summary class="cursor-pointer font-black flex items-center justify-between gap-2 select-none list-none">
+                    <div class="leading-snug">
+                        <div>💌 七日限定好友規則</div>
+                        <div class="text-rose-700 mt-0.5">⚠️安全提醒（點擊展開說明）</div>
+                    </div>
+                    <span class="text-[11px] font-bold text-[#C84B6E] shrink-0">每日 20:00 倒數 ▾</span>
+                </summary>
+                <p class="text-[11px] text-[#854B5D] leading-relaxed pt-2 mt-2 border-t border-[#5A2434]/15">
+                    每天 20:00 剩餘天數 -1；降至 0 天時雙方皆按繼續才保留，否則雙方清空好友。<br>
+                    ✨ 特別提醒：當好友名單擁有 3 個以上好友時，每隔 3 天 20:00 將會觸發「心動抉擇」全新事件！<br>
+                    <span class="text-rose-700 font-bold">🚨 安全提醒：若發現好友有任何異常行為、不當言語或疑似詐騙，可隨時透過右上角「📮 回報」通知管理員協助處理。</span>
+                </p>
+            </details>
+
+            <!-- LINE 雙欄主工作區：左側「聊天列表」、右側「對話視窗」 -->
+            <div class="glass-card rounded-[24px] overflow-hidden bg-white grid grid-cols-1 lg:grid-cols-12 min-h-[600px]">
+                <!-- 左欄：LINE 聯絡人聊天列表 -->
+                <aside id="lineFriendsListPane" class="lg:col-span-4 border-b-2 lg:border-b-0 lg:border-r-2 border-[#5A2434] bg-[#FFFDFD] flex flex-col">
+                    <!-- LINE 列表標題與搜尋欄 -->
+                    <div class="px-4 py-3 bg-[#FFEAF0] border-b-2 border-[#5A2434] space-y-2.5">
+                        <div class="flex items-center justify-between gap-2">
+                            <div class="flex items-center gap-2">
+                                <span class="text-lg leading-none">💬</span>
+                                <h2 class="text-base font-black font-serif-jp text-[#5A2434]">聊天</h2>
+                            </div>
+                            <span id="friendCountBadge" class="text-[11px] px-2.5 py-0.5 rounded-full bg-white border-[1.5px] border-[#5A2434] text-[#5A2434] font-black shadow-[2px_2px_0_#5A2434]">0 位好友</span>
+                        </div>
+                        <div class="relative">
+                            <span class="absolute left-3 top-1/2 -translate-y-1/2 text-xs text-[#854B5D] pointer-events-none">🔍</span>
+                            <input type="text" id="lineFriendSearchInput" oninput="onLineFriendSearchInput(this.value)"
+                                placeholder="搜尋好友暱稱或場次..."
+                                class="w-full pl-8 pr-3 py-1.5 rounded-full bg-white border-[1.5px] border-[#5A2434] text-xs text-[#5A2434] placeholder-[#854B5D]/70 focus:outline-none focus:shadow-[2px_2px_0_#5A2434] transition">
+                        </div>
+                    </div>
+
+                    <!-- LINE 緊湊單欄好友清單容器 -->
+                    <div id="friendsListContainer" class="flex-1 overflow-y-auto divide-y divide-[#5A2434]/12 max-h-[540px]"></div>
+                </aside>
+
+                <!-- 右欄：LINE 對話視窗與可折疊對方檔案抽屜 -->
+                <div id="activeChatWorkspace" class="hidden lg:col-span-8 flex flex-col bg-[#FFF7F9] h-[calc(100dvh-146px)] min-h-[400px] max-h-[520px] lg:h-[620px] lg:max-h-none max-w-full overflow-x-hidden">
+                    <!-- LINE 聊天室頂部導覽列 -->
+                    <div class="px-3.5 py-2.5 bg-white border-b-2 border-[#5A2434] flex items-center justify-between gap-2 shrink-0">
+                        <div class="flex items-center gap-2 min-w-0">
+                            <button type="button" onclick="backToLineFriendsListOnMobile()"
+                                class="lg:hidden px-2.5 py-1 rounded-full bg-[#FFEAF0] border-[1.5px] border-[#5A2434] text-xs font-black text-[#5A2434] shrink-0 active:scale-95">
+                                ‹ 列表
+                            </button>
+                            <div class="min-w-0">
+                                <div class="flex items-center gap-1.5 min-w-0">
+                                    <span class="w-2 h-2 rounded-full bg-emerald-500 shrink-0"></span>
+                                    <span id="chatHeaderTitle" class="font-black text-sm text-[#5A2434] truncate">與對方的專屬對話</span>
+                                </div>
+                                <p id="partnerCardTimer" class="text-[10.5px] text-[#C84B6E] font-bold truncate mt-0.5">⏳ 剩餘 7 天</p>
+                            </div>
+                        </div>
+                        <button type="button" id="partnerCardToggleBtn" onclick="togglePartnerProfileCard()" aria-expanded="false"
+                            class="journal-pill px-3 py-1.5 rounded-full text-xs font-black text-[#5A2434] flex items-center gap-1 shrink-0">
+                            <span>📋</span>
+                            <span id="partnerCardToggleHint">▾ 對方檔案</span>
+                        </button>
+                    </div>
+
+                    <!-- 對方公開檔案抽屜（點擊右上角「對方檔案」展開，不佔聊天空間） -->
+                    <div id="partnerCardCollapsibleBody" class="hidden px-4 py-3 bg-[#FFFDFB] border-b-2 border-[#5A2434] space-y-2.5 max-h-[260px] overflow-y-auto shrink-0">
+                        <div class="flex items-center justify-between gap-2">
+                            <h3 id="partnerCardName" class="text-sm font-black font-serif-jp text-[#5A2434] truncate">🌸 對方開放檔案</h3>
+                            <span class="text-[10px] font-bold text-[#854B5D]">每日逐步解鎖・滿 7 天開放 IG</span>
+                        </div>
+                        <div id="partnerUnlockedFields" class="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs"></div>
+                    </div>
+
+                    <!-- 管理員禁止發話提示橫幅 -->
+                    <div id="chatBannedBanner" class="hidden mx-3 mt-2.5 p-3 rounded-2xl bg-rose-100 border-2 border-rose-500 text-center shrink-0">
+                        <p class="text-xs font-black text-rose-700">🚫 目前聊天室已禁止發話，請聯繫管理員</p>
+                    </div>
+
+                    <!-- 剩餘 0 天到期續緣詢問橫幅（觸發時聊天室禁止發話） -->
+                    <div id="sevenDayDecisionBanner" class="hidden mx-3 mt-2.5 p-3.5 rounded-2xl bg-[#FFEAF0] border-2 border-[#5A2434] shadow-[3px_3px_0_#5A2434] space-y-2 shrink-0">
+                        <p class="text-sm font-black font-serif-jp text-[#5A2434]">⏳ 剩餘 0 天！你們要不要繼續配對？</p>
+                        <p id="sevenDayDecisionStatus" class="text-xs text-[#854B5D] font-medium">目前聊天室已暫停發話；兩個人都按「繼續配對」才配對成功，其中一人沒按則兩邊好友名單清空刪除。</p>
+                        <div class="flex gap-2 pt-0.5">
+                            <button type="button" onclick="respondSevenDayDecision(true)" class="btn-sakura px-4 py-1.5 rounded-full text-xs font-black">
+                                💖 繼續配對
+                            </button>
+                            <button type="button" onclick="respondSevenDayDecision(false)" class="px-4 py-1.5 rounded-full bg-white border-[1.5px] border-[#5A2434] text-[#5A2434] text-xs font-bold hover:bg-gray-50">
+                                🍃 不繼續（雙方清空好友）
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- LINE 對話訊息捲動區 -->
+                    <div id="chatMessagesBox" class="flex-1 overflow-y-auto px-3.5 py-3 space-y-3 bg-[#FFF5F8]"></div>
+
+                    <!-- 訊息規則提示條 -->
+                    <div class="px-3.5 py-1 bg-[#FFF9FB] border-t border-[#5A2434]/15 flex items-center justify-between text-[10px] text-[#854B5D] font-semibold shrink-0">
+                        <span>✨ 長按訊息氣泡可指定回覆</span>
+                        <span>保留近 250 則（1 張圖 = 10 則）</span>
+                    </div>
+
+                    <!-- 指定回覆引用預覽列 -->
+                    <div id="chatReplyPreviewBar" class="hidden mx-3 mt-1.5 px-3 py-1.5 rounded-xl bg-white border-[1.5px] border-[#5A2434] flex items-center justify-between gap-2 text-xs shrink-0">
+                        <div class="min-w-0 flex-1 border-l-[3px] border-[#C84B6E] pl-2.5">
+                            <div id="chatReplyPreviewSender" class="font-black text-[#5A2434] text-[11px] truncate">回覆對象</div>
+                            <div id="chatReplyPreviewText" class="text-[#854B5D] text-[11px] truncate mt-0.5">原訊息內容</div>
+                        </div>
+                        <button type="button" onclick="cancelChatReplyQuote()" title="取消回覆" class="w-6 h-6 rounded-full bg-[#FFEAF0] border border-[#5A2434] text-[#5A2434] flex items-center justify-center text-xs font-black shrink-0">✕</button>
+                    </div>
+
+                    <!-- LINE 底部輸入區（輸入框獨立一行＋下方功能與傳送按鈕列；16px 字級防止 iOS Safari 點擊放大跑版） -->
+                    <form id="chatSendForm" onclick="handleLockedChatClick()" class="p-2.5 bg-white border-t-2 border-[#5A2434] flex flex-col gap-2 shrink-0 w-full max-w-full overflow-x-hidden">
+                        <input type="text" id="chatInput" onfocus="handleChatInputMobileFocus()" class="w-full min-w-0 px-3.5 py-2 rounded-full bg-[#FFF7F9] border-[1.5px] border-[#5A2434] text-[16px] leading-snug text-[#5A2434] placeholder-[#854B5D]/70 focus:outline-none focus:bg-white transition" placeholder="寫下想對他說的話..." required>
+                        <div class="w-full flex items-center justify-between gap-1.5">
+                            <div class="flex items-center gap-1.5 shrink-0">
+                                <button type="button" id="randomTopicBtn" onclick="openRandomTopicModal()" title="選擇互動題目（冷卻 5 秒）"
+                                    class="px-3 py-1.5 rounded-full bg-[#FFEAF0] border-[1.5px] border-[#5A2434] text-[#5A2434] hover:bg-[#FCE7F3] disabled:opacity-50 disabled:cursor-not-allowed inline-flex items-center gap-1 text-xs font-black shrink-0 transition">
+                                    <span>🎲</span>
+                                    <span>互動</span>
+                                </button>
+                                <button type="button" id="chatImageBtn" onclick="triggerChatImageUpload()" title="傳送圖片（每 2 秒限 1 張）"
+                                    class="px-3 py-1.5 rounded-full bg-[#FFEAF0] border-[1.5px] border-[#5A2434] text-[#5A2434] hover:bg-[#FCE7F3] disabled:opacity-50 disabled:cursor-not-allowed inline-flex items-center gap-1 text-xs font-black shrink-0 transition">
+                                    <span>📷</span>
+                                    <span>圖片</span>
+                                </button>
+                                <input type="file" id="chatImageInput" accept="image/*" class="hidden" onchange="handleChatImageSelected(this)">
+                            </div>
+                            <button type="submit" id="chatSendBtn" class="btn-sakura px-4 sm:px-5 py-1.5 rounded-full text-xs sm:text-sm font-black shrink-0 whitespace-nowrap">
+                                傳送 ➤
+                            </button>
+                        </div>
+                    </form>
+                </div>
+            </div>
+        </section>
+
+        <!-- ==================== 分頁 3：我的個人檔案與隱私設定 ==================== -->
+        <section id="tab-profile" class="tab-view hidden space-y-5 pb-36">
+            <div class="glass-card rounded-3xl p-4 sm:p-6">
+                <div class="space-y-3 border-b-2 border-[#5A2434]/15 pb-4 mb-4">
+                    <div>
+                        <h2 class="text-lg sm:text-xl font-black font-serif-jp text-[#5A2434]">📝 我的個人資料與隱私控制</h2>
+                        <p class="text-xs text-[#854B5D] font-bold mt-0.5">
+                            可自行調整開放/隱藏資訊，部分固定開放
+                        </p>
+                    </div>
+
+                    <!-- 精簡三鍵工具列：備份/還原碼 ＋ 隱私全部開啟 / 全部隱藏 -->
+                    <div class="p-2.5 rounded-2xl bg-[#FFEAF0]/85 border-[1.5px] border-[#5A2434] grid grid-cols-3 gap-2">
+                        <button type="button" onclick="exportBackupCode()"
+                            class="btn-sakura text-[11px] sm:text-xs px-2 py-2 rounded-xl font-black inline-flex items-center justify-center gap-1 whitespace-nowrap">
+                            <span>🔑</span>
+                            <span>備份/還原碼</span>
+                        </button>
+                        <button type="button" onclick="setAllFieldsPrivacy('open')"
+                            class="journal-pill text-[11px] sm:text-xs px-2 py-2 rounded-xl bg-white text-[#C84B6E] font-black inline-flex items-center justify-center gap-1 whitespace-nowrap">
+                            <span>🌸</span>
+                            <span>全部開啟</span>
+                        </button>
+                        <button type="button" onclick="setAllFieldsPrivacy('closed')"
+                            class="journal-pill text-[11px] sm:text-xs px-2 py-2 rounded-xl bg-white text-[#5A2434] font-black inline-flex items-center justify-center gap-1 whitespace-nowrap">
+                            <span>🙈</span>
+                            <span>全部隱藏</span>
+                        </button>
+                    </div>
+                </div>
+
+                <form id="profileForm" class="space-y-8" novalidate>
+                    <div id="dynamicProfileSections" class="space-y-8"></div>
+
+                    <div class="fixed bottom-[54px] sm:bottom-[58px] inset-x-0 z-[25] pointer-events-none px-3 sm:px-4">
+                        <div class="max-w-4xl mx-auto pointer-events-auto bg-[#FFFDFD]/95 backdrop-blur-md px-3.5 py-2 rounded-2xl border-2 border-[#5A2434] shadow-[0_-4px_14px_rgba(90,36,52,0.14),3px_3px_0_#5A2434] flex items-center justify-between gap-2">
+                            <span id="profileCompletenessText" class="text-[11px] sm:text-xs font-bold text-[#5A2434] truncate min-w-0">
+                                尚未完成所有必填資料
+                            </span>
+                            <button type="submit" class="btn-sakura px-4 sm:px-6 py-2 rounded-xl font-black text-xs sm:text-sm shrink-0 whitespace-nowrap">
+                                💾 保存個人資料
+                            </button>
+                        </div>
+                    </div>
+                </form>
+            </div>
+        </section>
+
+        <!-- ==================== 分頁 4：紅線祈願牆 ==================== -->
+        
+        <!-- ==================== 📋 櫻花粉嫩風 PTT 討論區 ==================== -->
+        <section id="tab-forum" class="tab-view hidden space-y-4 pb-12 md:pb-16">
+            <div class="flex items-center justify-between pb-1 border-b-2 border-pink-200">
+                <h2 class="text-lg font-bold font-serif-jp text-[#8f4452]">📋 月老交友看板</h2>
+                <div class="flex gap-2">
+                    <button onclick="openForumPostModal()" class="px-3 py-1.5 rounded-xl bg-gradient-to-r from-[#e79aa8] to-[#c96a7b] text-white text-xs font-bold hover:opacity-95 transition shadow-sm">➕ 發文</button>
+                </div>
+            </div>
+            
+            <div class="flex items-center gap-1.5">
+                <button type="button" id="forumCatScrollLeftBtn" onclick="scrollForumCategoryBar(-160)" aria-label="向左滑動看板分類"
+                    class="hidden journal-pill w-7 h-7 rounded-full bg-white text-[#5A2434] text-xs font-black flex items-center justify-center shrink-0">
+                    ‹
+                </button>
+                <div id="forumCategoryScrollContainer" onscroll="syncForumCategoryScrollArrows()" class="flex-1 min-w-0 flex gap-2 py-0.5 overflow-x-auto hide-scrollbar scroll-smooth">
+                    <button onclick="filterForum('公告')" class="forum-filter-btn active px-3 py-1 rounded-full text-xs font-bold bg-[#8f4452] text-white whitespace-nowrap">📌 公告</button>
+                    <button onclick="filterForum('最新')" class="forum-filter-btn px-3 py-1 rounded-full text-xs font-bold bg-pink-100 text-[#8f4452] hover:bg-pink-200 whitespace-nowrap">✨ 最新</button>
+                    <button onclick="filterForum('熱門')" class="forum-filter-btn px-3 py-1 rounded-full text-xs font-bold bg-pink-100 text-[#8f4452] hover:bg-pink-200 whitespace-nowrap">🔥 熱門</button>
+                    <button onclick="filterForum('感情')" class="forum-filter-btn px-3 py-1 rounded-full text-xs font-bold bg-pink-100 text-[#8f4452] hover:bg-pink-200 whitespace-nowrap">🌸 感情</button>
+                    <button onclick="filterForum('心情')" class="forum-filter-btn px-3 py-1 rounded-full text-xs font-bold bg-pink-100 text-[#8f4452] hover:bg-pink-200 whitespace-nowrap">💭 心情</button>
+                    <button onclick="filterForum('女孩')" class="forum-filter-btn px-3 py-1 rounded-full text-xs font-bold bg-pink-100 text-[#8f4452] hover:bg-pink-200 whitespace-nowrap">🎀 女孩</button>
+                    <button onclick="filterForum('追星')" class="forum-filter-btn px-3 py-1 rounded-full text-xs font-bold bg-pink-100 text-[#8f4452] hover:bg-pink-200 whitespace-nowrap">⭐ 追星</button>
+                    <button onclick="filterForum('男孩')" class="forum-filter-btn px-3 py-1 rounded-full text-xs font-bold bg-pink-100 text-[#8f4452] hover:bg-pink-200 whitespace-nowrap">⚾ 男孩</button>
+                    <button onclick="filterForum('討論')" class="forum-filter-btn px-3 py-1 rounded-full text-xs font-bold bg-pink-100 text-[#8f4452] hover:bg-pink-200 whitespace-nowrap">💬 討論</button>
+                    <button onclick="filterForum('閒聊')" class="forum-filter-btn px-3 py-1 rounded-full text-xs font-bold bg-pink-100 text-[#8f4452] hover:bg-pink-200 whitespace-nowrap">☕ 閒聊</button>
+                    <button onclick="filterForum('寵物')" class="forum-filter-btn px-3 py-1 rounded-full text-xs font-bold bg-pink-100 text-[#8f4452] hover:bg-pink-200 whitespace-nowrap">🐾 寵物</button>
+                    <button onclick="filterForum('自己')" class="forum-filter-btn relative px-3 py-1 rounded-full text-xs font-bold bg-pink-100 text-[#8f4452] hover:bg-pink-200 whitespace-nowrap">👤 自己<span id="forumSelfFilterDot" class="hidden -top-0.5 -right-0.5 absolute w-2.5 h-2.5 rounded-full bg-rose-500 ring-2 ring-white"></span></button>
+                </div>
+                <button type="button" id="forumCatScrollRightBtn" onclick="scrollForumCategoryBar(160)" aria-label="向右滑動更多看板分類"
+                    class="journal-pill px-2 h-7 rounded-full bg-[#FFEAF0] text-[#C84B6E] text-xs font-black inline-flex items-center justify-center gap-0.5 shrink-0 animate-pulse">
+                    <span>›</span>
+                </button>
+            </div>
+
+            <!-- PTT 緊湊列表風 -->
+            <div id="forumPostList" class="bg-white/80 rounded-xl border-2 border-pink-200 divide-y divide-pink-200 shadow-sm overflow-hidden min-h-[300px]">
+                <div class="p-6 text-center text-gray-400 text-xs font-medium">載入中...</div>
+            </div>
+            
+            <div id="forumPaginationBar" class="flex justify-between items-center px-1 text-xs"></div>
+        </section>
+
+        <section id="tab-wishes" class="tab-view hidden space-y-6 pb-12 md:pb-16">
+            <!-- 頂部說明橫幅 -->
+            <div class="glass-card rounded-3xl p-6 md:p-7 border border-pink-200 space-y-2.5">
+                <div class="flex flex-wrap items-center justify-between gap-2.5">
+                    <div class="flex items-center gap-2">
+                        <span class="text-2xl">🏮</span>
+                        <div>
+                            <h2 class="text-lg md:text-xl font-bold font-serif-jp text-[#8f4452]">紅線祈願牆・二選一默契問答</h2>
+                        </div>
+                    </div>
+                    <div class="flex flex-wrap items-center gap-2 shrink-0">
+                        <span id="wishWallOpenCountBadge" class="text-xs px-3 py-1.5 rounded-full bg-pink-100 text-[#8f4452] font-bold">
+                            開放中 0 則
+                        </span>
+                        <button type="button" id="headerAddWishBtn" onclick="handleHeaderAddWishClick()" class="btn-sakura px-4 py-2 rounded-xl text-xs font-bold shadow-sm inline-flex items-center gap-1.5">
+                            <span>➕</span>
+                            <span>新增祈願題目</span>
+                        </button>
+                    </div>
+                </div>
+                <div class="p-3 rounded-2xl bg-rose-50/70 border border-pink-200/80 text-[11px] md:text-xs text-[#6e3a43] leading-relaxed">
+                    💡 <strong>玩法規則：</strong>男／女玩家每次皆可新增 <strong>1 組祈願題目</strong>（內含 N 題 2 選 1，開放 N 天，<strong>每日 20:00 計算 1 天</strong>），於時間結束後可挑選最心動的匿名答案直接配對成七日好友！
+                </div>
+            </div>
+
+            <!-- 女性玩家專屬：我的祈願管理（新增題目 / 進行中關閉 / 到期後挑選配對） -->
+            <div id="wishWallFemaleCreatorSection"></div>
+
+            <!-- 所有玩家皆可瀏覽與回答的祈願牆列表（每頁最多顯示 5 個，第 6 個在第二頁） -->
+            <div class="space-y-3">
+                <div class="flex flex-wrap items-center justify-between gap-2 px-1">
+                    <h3 class="text-base font-bold font-serif-jp text-[#8f4452]">🎐 祈願牆題目列表（需點擊後展開）</h3>
+                    <div id="wishWallGenderFilterGroup" class="inline-flex items-center gap-1.5 shrink-0" role="group" aria-label="篩選發起人性別">
+                        <button type="button" data-wish-gender="ALL" onclick="onWishPublicGenderFilterChange('ALL')" class="text-xs px-3 py-1.5 rounded-full bg-[#c96a7b] text-white border border-[#c96a7b] font-bold shadow-[0_1px_1px_rgba(0,0,0,0.05)] transition">
+                            全部
+                        </button>
+                        <button type="button" data-wish-gender="男" onclick="onWishPublicGenderFilterChange('男')" class="text-xs px-3 py-1.5 rounded-full bg-white border border-pink-200 text-[#8f4452] font-bold hover:bg-pink-50 transition">
+                            男
+                        </button>
+                        <button type="button" data-wish-gender="女" onclick="onWishPublicGenderFilterChange('女')" class="text-xs px-3 py-1.5 rounded-full bg-white border border-pink-200 text-[#8f4452] font-bold hover:bg-pink-50 transition">
+                            女
+                        </button>
+                    </div>
+                </div>
+                <div id="wishWallPublicList" class="space-y-2.5"></div>
+                <div id="wishWallPublicPaginationBar" class="hidden pt-1 flex flex-wrap items-center justify-between gap-2 text-xs"></div>
+            </div>
+
+            <!-- 已結束祈願歷史紀錄（僅記錄近 10 筆，每頁最多顯示 5 個，第 6 個在第二頁） -->
+            <div id="wishWallPastHistorySection" class="hidden space-y-3 pt-2 border-t border-dashed border-pink-200"></div>
+
+            <!-- 電腦版與手機版底部安全留白區塊：確保展開長題目時可完整往下捲動，不被下方導航列遮擋 -->
+            <div class="h-24 md:h-28 pointer-events-none" aria-hidden="true"></div>
+        </section>
+
+        <!-- ==================== 分頁 5：每日 1~100 幸運數字配對（從「功能列表」點擊進入） ==================== -->
+        <section id="tab-lucky-number" class="tab-view hidden space-y-4 pb-12 md:pb-16">
+            <div class="flex items-center justify-between gap-2 px-1">
+                <button type="button" onclick="switchTab('home')" class="text-xs px-3 py-1.5 rounded-full bg-white border border-pink-200 text-[#8f4452] font-bold hover:bg-pink-50 transition shadow-[0_1px_1px_rgba(0,0,0,0.05)]">
+                    ‹ 返回緣分首頁
+                </button>
+                <span class="text-[11px] text-[#c96a7b] font-bold">✨ 功能列表・每日幸運數字</span>
+            </div>
+            <!-- 🔢 每日 1~100 幸運數字碰撞配對（男 ⇄ 女挑選相同數字立即配對成好友，19:59 截止、20:00 重置） -->
+            <div id="homeDailyNumberMatchCard" class="glass-card rounded-3xl p-4 sm:p-5 border border-pink-200/90 space-y-3 relative overflow-hidden">
+                <!-- 由 frontend/activities.js 動態渲染 -->
+            </div>
+        </section>
+    </main>
+
+    <!-- 底部「功能列表」展開彈出選單（個人資料 / 幸運數字 / 御花園 / 祈願牆） -->
+    <div id="bottomMoreMenuBackdrop" onclick="closeBottomMoreMenu()" class="hidden fixed inset-0 z-30 bg-black/15"></div>
+    <div id="bottomMoreMenuPopup" class="hidden fixed bottom-[70px] right-2 sm:right-auto sm:left-1/2 sm:translate-x-[15px] z-40 w-[min(92vw,310px)] rounded-2xl bg-white/95 backdrop-blur-md border-2 border-pink-200 shadow-xl p-2 space-y-1">
+        <button type="button" onclick="closeBottomMoreMenu(); switchTab('profile');" data-more-tab="profile"
+            class="w-full flex items-center justify-between gap-2 px-3.5 py-2.5 rounded-xl hover:bg-pink-50 text-[#6e3a43] text-xs sm:text-sm font-bold transition text-left">
+            <span class="flex items-center gap-2.5"><span class="text-base">🔐</span><span>個人資料</span></span>
+            <span class="text-[11px] text-[#c96a7b] font-semibold">檔案隱私設定</span>
+        </button>
+        <button type="button" onclick="closeBottomMoreMenu(); switchTab('lucky-number');" data-more-tab="lucky-number"
+            class="w-full flex items-center justify-between gap-2 px-3.5 py-2.5 rounded-xl hover:bg-pink-50 text-[#6e3a43] text-xs sm:text-sm font-bold transition text-left">
+            <span class="flex items-center gap-2">
+                <span id="navLuckyNumDot" class="hidden w-2.5 h-2.5 rounded-full bg-rose-500 shrink-0"></span>
+                <span class="text-base">🔢</span>
+                <span>幸運數字</span>
+            </span>
+            <span class="text-[11px] text-[#c96a7b] font-semibold">選號碼即配對</span>
+        </button>
+        <button type="button" onclick="openPlaygroundZoneMenu(event);"
+            class="w-full flex items-center justify-between gap-2 px-3.5 py-2.5 rounded-xl hover:bg-pink-50 text-[#6e3a43] text-xs sm:text-sm font-bold transition text-left">
+            <span class="flex items-center gap-2.5"><span class="text-base">🎮</span><span>遊樂區</span></span>
+            <span class="text-[11px] text-[#c96a7b] font-semibold">御花園・結緣茶屋</span>
+        </button>
+        <button type="button" onclick="closeBottomMoreMenu(); switchTab('wishes');" data-more-tab="wishes"
+            class="w-full flex items-center justify-between gap-2 px-3.5 py-2.5 rounded-xl hover:bg-pink-50 text-[#6e3a43] text-xs sm:text-sm font-bold transition text-left">
+            <span class="flex items-center gap-2">
+                <span id="navWishDot" class="hidden w-2.5 h-2.5 rounded-full bg-rose-500 shrink-0"></span>
+                <span class="text-base">🏮</span>
+                <span>祈願牆</span>
+            </span>
+            <span class="text-[11px] text-[#c96a7b] font-semibold">寫題目挑對象</span>
+        </button>
+    </div>
+
+    <!-- 🎮 遊樂區選擇彈窗（御花園 / 茶屋） -->
+    <div id="playgroundZoneBackdrop" onclick="closePlaygroundZoneMenu()" class="hidden fixed inset-0 z-[75] bg-black/35 backdrop-blur-[2px]"></div>
+    <div id="playgroundZoneModal" onclick="if(event.target===this) closePlaygroundZoneMenu()" class="hidden fixed inset-0 z-[80] flex items-center justify-center p-4">
+        <div class="glass-card max-w-xs w-full rounded-3xl border-2 border-pink-200 bg-white/95 p-5 shadow-2xl space-y-4" onclick="event.stopPropagation()">
+            <div class="flex items-center justify-between border-b border-pink-100 pb-2.5">
+                <h3 class="text-base font-bold font-serif-jp text-[#8f4452]">🎮 選擇遊樂區</h3>
+                <button type="button" onclick="closePlaygroundZoneMenu()" class="text-gray-400 hover:text-gray-700 text-lg leading-none">✕</button>
+            </div>
+            <div class="grid grid-cols-2 gap-3">
+                <button type="button" onclick="closePlaygroundZoneMenu(); openShrineGardenPortal();"
+                    class="p-3.5 rounded-2xl bg-gradient-to-b from-emerald-50 to-pink-50 hover:from-emerald-100 hover:to-pink-100 border-2 border-pink-200 flex flex-col items-center justify-center gap-1.5 shadow-sm transition active:scale-95">
+                    <span class="text-2xl leading-none">🌱</span>
+                    <span class="text-sm font-extrabold font-serif-jp text-[#5a3e2b]">御花園</span>
+                    <span class="text-[10px] font-semibold text-[#c96a7b]">種花拜訪養寵</span>
+                </button>
+                <button type="button" onclick="closePlaygroundZoneMenu(); if(typeof openTeahousePortal==='function') openTeahousePortal();"
+                    class="p-3.5 rounded-2xl bg-gradient-to-b from-amber-50 to-rose-50 hover:from-amber-100 hover:to-rose-100 border-2 border-pink-200 flex flex-col items-center justify-center gap-1.5 shadow-sm transition active:scale-95">
+                    <span class="text-2xl leading-none">🍵</span>
+                    <span class="text-sm font-extrabold font-serif-jp text-[#8f4452]">茶屋</span>
+                    <span class="text-[10px] font-semibold text-[#b45309]">經營結緣茶屋</span>
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- 底部導航列（精簡緊湊版：首頁 / 討論區 / 好友清單 / 功能列表） -->
+    <nav class="fixed bottom-0 inset-x-0 z-30 glass-header border-t border-pink-200/80 px-2 sm:px-4 py-1">
+        <div class="max-w-lg mx-auto grid grid-cols-4 gap-1 sm:gap-1.5">
+            <button type="button" onclick="closeBottomMoreMenu(); switchTab('home');" data-tab-btn="home" class="nav-btn active">
+                <span class="text-base leading-none">🌸</span>
+                <span class="text-[11px] font-bold leading-tight mt-0.5">首頁</span>
             </button>
-          </div>
-        </aside>
-      </div>
-    </section>
+            <button type="button" onclick="closeBottomMoreMenu(); switchTab('forum');" data-tab-btn="forum" class="nav-btn relative">
+                <span class="text-base leading-none">📋</span>
+                <span class="text-[11px] font-bold leading-tight mt-0.5">討論區</span>
+                <span id="navForumDot" class="hidden absolute top-1 right-4 sm:right-8 w-2 h-2 rounded-full bg-rose-500"></span>
+            </button>
+            <button type="button" onclick="closeBottomMoreMenu(); switchTab('friends');" data-tab-btn="friends" class="nav-btn relative">
+                <span class="text-base leading-none">💌</span>
+                <span class="text-[11px] font-bold leading-tight mt-0.5">好友清單</span>
+                <span id="navFriendDot" class="hidden absolute top-1 right-4 sm:right-8 w-2 h-2 rounded-full bg-rose-500"></span>
+            </button>
+            <button type="button" id="bottomMoreMenuBtn" onclick="toggleBottomMoreMenu()" data-tab-btn="more" class="nav-btn relative" aria-expanded="false">
+                <span class="text-base leading-none">✨</span>
+                <span class="text-[11px] font-bold leading-tight mt-0.5">功能列表</span>
+                <span id="navMoreDot" class="hidden absolute top-1 right-4 sm:right-8 w-2 h-2 rounded-full bg-rose-500"></span>
+            </button>
+        </div>
+    </nav>
 
-    <!-- TAB 3: Upload Form with Live Preview -->
-    <section id="tab-upload" class="hidden max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-10">
-      <div class="mb-6">
-        <h2 class="font-serif-tc text-2xl sm:text-3xl font-bold" style="color: var(--secondary);">上傳我的應援作品</h2>
-        <p class="text-sm mt-1" style="color: var(--text-muted);">填寫應援圖片與 ibon 列印資訊，右側可即時預覽作品卡片在應援牆上的樣子。</p>
-      </div>
+    <!-- 輕量化小視窗 0：玩家信件箱（接收管理員發送的信件與文字） -->
+    <div id="mailboxModal" class="hidden mini-window !max-w-md max-h-[82vh] overflow-y-auto space-y-3.5">
+        <div class="flex items-center justify-between border-b border-pink-100 pb-2.5">
+            <div>
+                <h3 class="text-base font-bold font-serif-jp text-[#8f4452]">✉️ 月老信箱（管理員信件）</h3>
+                <p class="text-[11px] text-gray-400">點擊信件可查看管理員發送的完整內容</p>
+            </div>
+            <button type="button" onclick="closeMailboxModal()" class="text-gray-400 hover:text-gray-700 text-lg">✕</button>
+        </div>
 
-      <div id="upload-paused-notice" class="hidden mb-6 rounded-2xl bg-red-50 border border-red-200 p-4 text-sm text-red-800 flex items-center gap-2.5">
-        <i data-lucide="pause-circle" class="w-5 h-5 shrink-0"></i>
-        <span>站長目前已暫停開放一般粉絲上傳作品，維護完畢後會立即重新開放，感謝體諒！</span>
-      </div>
+        <div id="mailboxListView" class="space-y-2 max-h-72 overflow-y-auto pr-0.5"></div>
 
-      <div class="grid lg:grid-cols-12 gap-8 items-start">
-        <form id="upload-form" onsubmit="handleUploadSubmit(event)" class="lg:col-span-7 theme-surface rounded-3xl p-5 sm:p-7 space-y-6">
-          <div>
-            <label class="block text-sm font-bold mb-2">作品主視覺圖片 <span class="text-red-500">*</span></label>
-            <div id="dropzone-main" onclick="document.getElementById('main-image-input').click()" class="relative border-2 border-dashed rounded-2xl p-6 text-center cursor-pointer transition hover:opacity-90" style="border-color: var(--primary); background-color: var(--primary-soft);">
-              <input id="main-image-input" type="file" accept="image/jpeg,image/png,image/webp" class="hidden" onchange="handleImageFile(event, 'main')" />
-              <div id="main-upload-placeholder" class="space-y-2">
-                <div class="w-12 h-12 rounded-2xl bg-white mx-auto flex items-center justify-center shadow-sm" style="color: var(--primary);">
-                  <i data-lucide="image-plus" class="w-6 h-6"></i>
+        <div id="mailboxDetailView" class="hidden space-y-3">
+            <button type="button" onclick="backToMailboxList()" class="text-xs text-[#c96a7b] hover:underline font-semibold">
+                ← 返回信件列表
+            </button>
+            <div class="p-3.5 rounded-2xl bg-pink-50/70 border border-pink-200 space-y-2">
+                <div class="flex items-center justify-between gap-2">
+                    <h4 id="mailDetailTitle" class="text-sm font-bold text-[#8f4452]"></h4>
+                    <span id="mailDetailTime" class="text-[10px] text-gray-400 shrink-0"></span>
                 </div>
-                <div class="text-sm font-semibold" style="color: var(--secondary);">點擊或拖曳上傳作品圖片</div>
-                <div class="text-xs" style="color: var(--text-muted);">支援 JPG / PNG / WebP（系統將自動壓縮最佳化以利雲端儲存）</div>
-              </div>
-              <div id="main-upload-preview-wrap" class="hidden">
-                <img id="main-upload-thumb" src="" alt="預覽圖" class="max-h-52 mx-auto rounded-xl shadow-sm object-contain" />
-                <p class="text-xs mt-2 font-medium" style="color: var(--ibon-green);" id="main-upload-info">圖片已準備完成，點擊可更換</p>
-              </div>
+                <div id="mailDetailBody" class="text-xs text-gray-700 leading-relaxed whitespace-pre-line pt-1 border-t border-pink-100"></div>
             </div>
-          </div>
+        </div>
 
-          <div class="grid sm:grid-cols-2 gap-4">
-            <div class="sm:col-span-2">
-              <label class="block text-sm font-bold mb-1.5">作品名稱 <span class="text-red-500">*</span></label>
-              <input id="f-title" type="text" required maxlength="80" placeholder="例如：〈A Known Person〉高雄場票夾 — Ver.1 Green" oninput="updateLivePreview()" class="w-full px-4 py-2.5 rounded-xl text-sm border outline-none" style="background-color: var(--bg-paper); border-color: var(--border-subtle);" />
-            </div>
+        <div class="pt-1 text-right border-t border-pink-100">
+            <button type="button" onclick="closeMailboxModal()" class="px-4 py-1.5 rounded-xl border border-gray-200 text-xs text-gray-600 hover:bg-gray-50">
+                關閉信箱
+            </button>
+        </div>
+    </div>
+
+    <!-- 輕量化小視窗 1：報名場次與完全吻合條件 -->
+    <div id="registerModal" class="hidden mini-window !max-w-lg max-h-[82vh] overflow-y-auto space-y-4">
+        <div class="flex items-center justify-between border-b border-pink-100 pb-2.5">
             <div>
-              <label class="block text-sm font-bold mb-1.5">創作者暱稱 <span class="text-red-500">*</span></label>
-              <input id="f-creator" type="text" required maxlength="40" placeholder="例如：知恩的小星星" oninput="updateLivePreview()" class="w-full px-4 py-2.5 rounded-xl text-sm border outline-none" style="background-color: var(--bg-paper); border-color: var(--border-subtle);" />
+                <h3 class="text-base font-bold font-serif-jp text-[#8f4452]">🌸 報名參加配對</h3>
+                <p class="text-[11px] text-gray-500">有報名的玩家才會進入配對池，未報名者不會參與配對</p>
             </div>
-            <div>
-              <label class="block text-sm font-bold mb-1.5">Threads / IG 帳號 <span class="font-normal text-xs" style="color: var(--text-muted);">（選填）</span></label>
-              <input id="f-handle" type="text" maxlength="40" placeholder="例如：@uaena_art" oninput="updateLivePreview()" class="w-full px-4 py-2.5 rounded-xl text-sm border outline-none" style="background-color: var(--bg-paper); border-color: var(--border-subtle);" />
-            </div>
-          </div>
+            <button type="button" onclick="closeRegisterModal()" class="text-gray-400 hover:text-gray-700 text-lg">✕</button>
+        </div>
 
-          <div class="grid sm:grid-cols-3 gap-4">
-            <div>
-              <label class="block text-sm font-bold mb-1.5">應援分類</label>
-              <select id="f-category" onchange="updateLivePreview()" class="w-full px-3.5 py-2.5 rounded-xl text-sm border outline-none" style="background-color: var(--bg-paper); border-color: var(--border-subtle);">
-                <option value="票夾">票夾</option>
-                <option value="小卡">小卡</option>
-                <option value="手幅">手幅</option>
-                <option value="貼紙">貼紙</option>
-                <option value="明信片">明信片</option>
-                <option value="透卡/杯套">透卡/杯套</option>
-                <option value="其他">其他</option>
-              </select>
-            </div>
-            <div>
-              <label class="block text-sm font-bold mb-1.5">適用場次</label>
-              <select id="f-session" onchange="updateLivePreview()" class="w-full px-3.5 py-2.5 rounded-xl text-sm border outline-none" style="background-color: var(--bg-paper); border-color: var(--border-subtle);">
-                <option value="高雄雙日通用">高雄雙日通用</option>
-                <option value="高雄場 2/13">高雄場 2/13</option>
-                <option value="高雄場 2/14">高雄場 2/14</option>
-                <option value="台北場">台北場</option>
-                <option value="全場通用">全場通用</option>
-              </select>
-            </div>
-            <div>
-              <label class="block text-sm font-bold mb-1.5">版本標籤 <span class="font-normal text-xs" style="color: var(--text-muted);">（選填）</span></label>
-              <input id="f-version" type="text" maxlength="30" placeholder="例如：Ver.1 Green" oninput="updateLivePreview()" class="w-full px-3.5 py-2.5 rounded-xl text-sm border outline-none" style="background-color: var(--bg-paper); border-color: var(--border-subtle);" />
-            </div>
-          </div>
-
-          <div class="p-4 rounded-2xl theme-soft space-y-4">
-            <label class="block text-sm font-bold">分享方式</label>
-            <div class="grid sm:grid-cols-2 gap-2.5">
-              <label class="flex items-center gap-2.5 p-3 rounded-xl bg-white border cursor-pointer" style="border-color: var(--border-subtle);">
-                <input type="radio" name="shareMode" value="ibon" checked onchange="toggleShareMode()" class="accent-[#128050]" />
-                <span class="text-sm font-medium">提供 7-11 ibon 取件編號</span>
-              </label>
-              <label class="flex items-center gap-2.5 p-3 rounded-xl bg-white border cursor-pointer" style="border-color: var(--border-subtle);">
-                <input type="radio" name="shareMode" value="download" onchange="toggleShareMode()" class="accent-[#128050]" />
-                <span class="text-sm font-medium">僅提供原圖下載自印</span>
-              </label>
-            </div>
-            <div id="ibon-fields-wrap" class="space-y-4 pt-1">
-              <div class="grid sm:grid-cols-2 gap-4">
-                <div>
-                  <label class="block text-xs font-bold mb-1">ibon 取件編號 <span class="text-red-500">*</span></label>
-                  <input id="f-ibon-code" type="text" maxlength="20" placeholder="例如：ASUSJAY7A99QH" oninput="this.value = this.value.toUpperCase().replace(/[^A-Z0-9]/g,''); updateLivePreview();" class="w-full px-3.5 py-2.5 rounded-xl text-sm font-mono-code font-bold border outline-none bg-white" style="border-color: var(--border-subtle);" />
-                </div>
-                <div>
-                  <label class="block text-xs font-bold mb-1">檔案名稱資訊 <span class="font-normal" style="color: var(--text-muted);">（選填）</span></label>
-                  <input id="f-filename" type="text" maxlength="80" placeholder="例如：2027IU 票夾_高雄.pdf" oninput="updateLivePreview()" class="w-full px-3.5 py-2.5 rounded-xl text-sm border outline-none bg-white" style="border-color: var(--border-subtle);" />
-                </div>
-              </div>
-              <div class="flex flex-wrap items-center gap-4">
-                <label class="flex items-center gap-2 text-sm cursor-pointer">
-                  <input type="radio" name="expiryMode" value="unlimited" checked onchange="toggleExpiryMode()" class="accent-[#128050]" />
-                  <span>ibon 無期限</span>
-                </label>
-                <label class="flex items-center gap-2 text-sm cursor-pointer">
-                  <input type="radio" name="expiryMode" value="date" onchange="toggleExpiryMode()" class="accent-[#128050]" />
-                  <span>指定到期日</span>
-                </label>
-                <input id="f-expiry-date" type="date" onchange="updateLivePreview()" class="hidden px-3 py-1.5 rounded-lg text-sm border bg-white" style="border-color: var(--border-subtle);" />
-              </div>
-              <div>
-                <label class="block text-xs font-bold mb-1.5">官方 ibon QR Code 截圖 <span class="font-normal" style="color: var(--text-muted);">（選填）</span></label>
-                <div class="flex flex-wrap items-center gap-3">
-                  <button type="button" onclick="document.getElementById('qr-image-input').click()" class="px-4 py-2 rounded-xl bg-white border text-xs font-semibold inline-flex items-center gap-1.5 hover:opacity-90" style="border-color: var(--border-subtle);">
-                    <i data-lucide="qr-code" class="w-4 h-4" style="color: var(--ibon-green);"></i>上傳 QR Code 截圖
-                  </button>
-                  <input id="qr-image-input" type="file" accept="image/jpeg,image/png,image/webp" class="hidden" onchange="handleImageFile(event, 'qr')" />
-                  <span id="qr-upload-status" class="text-xs" style="color: var(--text-muted);">尚未上傳</span>
-                </div>
-                <p class="text-[11px] mt-1.5" style="color: var(--text-muted);">貼心提醒：請上傳 ibon 系統產生的官方取件 QR Code 截圖，系統不會自行偽造條碼以免機台無法掃描。</p>
-              </div>
-            </div>
-          </div>
-
-          <div>
-            <label class="block text-sm font-bold mb-2">建議列印設定（可複選）</label>
-            <div class="space-y-2.5 text-xs">
-              <div class="flex flex-wrap items-center gap-2">
-                <span class="w-12 font-semibold" style="color: var(--text-muted);">色彩</span>
-                <label class="setting-chip cursor-pointer"><input type="checkbox" value="彩色" checked onchange="updateLivePreview()" class="sr-only peer" /><span class="px-3 py-1.5 rounded-full border inline-block peer-checked:text-white peer-checked:bg-[#128050] peer-checked:border-[#128050] transition">彩色</span></label>
-                <label class="setting-chip cursor-pointer"><input type="checkbox" value="黑白" onchange="updateLivePreview()" class="sr-only peer" /><span class="px-3 py-1.5 rounded-full border inline-block peer-checked:text-white peer-checked:bg-[#128050] peer-checked:border-[#128050] transition">黑白</span></label>
-              </div>
-              <div class="flex flex-wrap items-center gap-2">
-                <span class="w-12 font-semibold" style="color: var(--text-muted);">單雙面</span>
-                <label class="setting-chip cursor-pointer"><input type="checkbox" value="單面印列" checked onchange="updateLivePreview()" class="sr-only peer" /><span class="px-3 py-1.5 rounded-full border inline-block peer-checked:text-white peer-checked:bg-[#128050] peer-checked:border-[#128050] transition">單面印列</span></label>
-                <label class="setting-chip cursor-pointer"><input type="checkbox" value="雙面印列" onchange="updateLivePreview()" class="sr-only peer" /><span class="px-3 py-1.5 rounded-full border inline-block peer-checked:text-white peer-checked:bg-[#128050] peer-checked:border-[#128050] transition">雙面印列</span></label>
-              </div>
-              <div class="flex flex-wrap items-center gap-2">
-                <span class="w-12 font-semibold" style="color: var(--text-muted);">紙張</span>
-                <label class="setting-chip cursor-pointer"><input type="checkbox" value="A4 特殊用紙" checked onchange="updateLivePreview()" class="sr-only peer" /><span class="px-3 py-1.5 rounded-full border inline-block peer-checked:text-white peer-checked:bg-[#128050] peer-checked:border-[#128050] transition">A4 特殊用紙</span></label>
-                <label class="setting-chip cursor-pointer"><input type="checkbox" value="A4 一般用紙" onchange="updateLivePreview()" class="sr-only peer" /><span class="px-3 py-1.5 rounded-full border inline-block peer-checked:text-white peer-checked:bg-[#128050] peer-checked:border-[#128050] transition">A4 一般用紙</span></label>
-                <label class="setting-chip cursor-pointer"><input type="checkbox" value="4x6 明信片/相片紙" onchange="updateLivePreview()" class="sr-only peer" /><span class="px-3 py-1.5 rounded-full border inline-block peer-checked:text-white peer-checked:bg-[#128050] peer-checked:border-[#128050] transition">4x6 明信片/相片紙</span></label>
-                <label class="setting-chip cursor-pointer"><input type="checkbox" value="A3 特殊用紙" onchange="updateLivePreview()" class="sr-only peer" /><span class="px-3 py-1.5 rounded-full border inline-block peer-checked:text-white peer-checked:bg-[#128050] peer-checked:border-[#128050] transition">A3 特殊用紙</span></label>
-                <label class="setting-chip cursor-pointer"><input type="checkbox" value="貼紙用紙" onchange="updateLivePreview()" class="sr-only peer" /><span class="px-3 py-1.5 rounded-full border inline-block peer-checked:text-white peer-checked:bg-[#128050] peer-checked:border-[#128050] transition">貼紙用紙</span></label>
-              </div>
-            </div>
-          </div>
-
-          <div>
-            <label class="block text-sm font-bold mb-1.5">設計師重要提醒 / 文案說明</label>
-            <textarea id="f-notes" rows="3" maxlength="800" placeholder="例如：票夾尺寸是需要折存根聯的版型，之後蒐藏才放得進卡冊喔～請勿勾選自動縮放！" oninput="updateLivePreview()" class="w-full px-4 py-2.5 rounded-xl text-sm border outline-none" style="background-color: var(--bg-paper); border-color: var(--border-subtle);"></textarea>
-          </div>
-
-          <div class="space-y-3 pt-1">
-            <label class="flex items-center gap-2.5 text-sm cursor-pointer">
-              <input id="f-allow-download" type="checkbox" class="w-4 h-4 rounded accent-[#128050]" />
-              <span>開放粉絲下載此作品原圖</span>
+        <div class="space-y-1.5">
+            <label class="block text-xs font-bold text-[#8f4452]">
+                1. 請選擇要參加的配對場次（選填，可複選）
             </label>
-            <label class="flex items-start gap-2.5 text-sm cursor-pointer">
-              <input id="f-agree" type="checkbox" required class="w-4 h-4 mt-0.5 rounded accent-[#C35E2C]" />
-              <span style="color: var(--text-muted);">我確認此作品為個人原創或獲授權之<strong>非營利應援二創</strong>，免費分享給 UAENA 交流列印，禁止商業轉售。<span class="text-red-500">*</span></span>
-            </label>
-          </div>
+            <div id="sessionOptionsList" class="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-1"></div>
+        </div>
 
-          <button id="submit-upload-btn" type="submit" class="w-full btn-primary py-3.5 rounded-2xl text-sm font-bold flex items-center justify-center gap-2 shadow-sm disabled:opacity-50 disabled:cursor-not-allowed">
-            <i data-lucide="send" class="w-4 h-4"></i>發布至應援共享牆
-          </button>
+        <div class="space-y-2 pt-2.5 border-t border-pink-100">
+            <div class="space-y-1">
+                <label class="block text-xs font-bold text-[#8f4452]">
+                    2. 希望對方的配對條件設定（全部不勾選則隨機配對）
+                </label>
+                <p class="text-[11px] text-gray-500 leading-relaxed">
+                    ・<strong class="text-[#8f4452]">🔒 必須吻合（最多選 2 項）</strong>：勾選的項目<strong>全部皆須符合</strong>才會配對<br>
+                    ・<strong class="text-[#c96a7b]">✨ 選填</strong>：只要符合其中一項即可配對
+                </p>
+                <div id="regMatchCriteriaSummaryBar" class="flex flex-wrap items-center gap-1.5 pt-1 text-[11px]"></div>
+            </div>
+            <div id="exactMatchOptionsList" class="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-1"></div>
+        </div>
+
+        <div class="flex flex-wrap gap-2 pt-2.5 border-t border-pink-100">
+            <button type="button" id="cancelRegularRegBtn" onclick="cancelRegularRegistration()" class="hidden py-2.5 px-3 rounded-xl border border-rose-300 bg-rose-50 text-rose-700 text-xs font-bold hover:bg-rose-100">
+                🍃 取消本屆報名
+            </button>
+            <button type="button" onclick="closeRegisterModal()" class="flex-1 py-2.5 rounded-xl border border-gray-200 text-xs text-gray-600 hover:bg-gray-50">
+                關閉
+            </button>
+            <button type="button" onclick="confirmRegistration()" class="flex-[2] btn-sakura py-2.5 rounded-xl text-xs font-bold shadow">
+                ✨ 確認送出報名
+            </button>
+        </div>
+    </div>
+
+    <!-- 輕量化小視窗 1B：第 2 種活動（支援 3 種活動類型：原本條件機制 / 月老籤詩 1~5 / 默契大考驗二選一） -->
+    <div id="customActivityModal" class="hidden mini-window !max-w-lg max-h-[82vh] overflow-y-auto space-y-4">
+        <div class="flex items-center justify-between border-b border-pink-100 pb-2.5">
+            <div>
+                <h3 id="customActModalTitle" class="text-base font-bold font-serif-jp text-[#8f4452]">🎪 專屬活動報名</h3>
+                <p id="customActModalSubtitle" class="text-[11px] text-gray-500">此為後台創建的獨立專屬活動，與週二／週四／週六常規自動配對互不影響</p>
+            </div>
+            <button type="button" onclick="closeCustomActivityModal()" class="text-gray-400 hover:text-gray-700 text-lg">✕</button>
+        </div>
+
+        <input type="hidden" id="customActModalId" value="">
+        <input type="hidden" id="customActModalType" value="classic">
+        <input type="hidden" id="customActSelectedFortune" value="">
+        <input type="hidden" id="customActSelectedTwoChoice" value="">
+
+        <div id="customActStatusBadgeBox" class="p-3 rounded-2xl bg-amber-50/70 border border-amber-200 text-xs text-[#7a3b46] leading-relaxed"></div>
+
+        <!-- 類型 1：原本機制報名（可自選 2 項必須吻合 ＋ 選填任一符合） -->
+        <div id="customActClassicSection" class="space-y-2 pt-2 border-t border-pink-100">
+            <div class="space-y-1">
+                <label class="block text-xs font-bold text-[#8f4452]">
+                    希望對方的配對條件設定（全部不勾選則隨機配對）
+                </label>
+                <p class="text-[11px] text-gray-500 leading-relaxed">
+                    ・<strong class="text-[#8f4452]">🔒 必須吻合（最多選 2 項）</strong>：勾選的項目<strong>全部皆須符合</strong>才會配對<br>
+                    ・<strong class="text-[#c96a7b]">✨ 選填</strong>：只要符合其中一項即可配對
+                </p>
+                <div id="customActCriteriaSummaryBar" class="flex flex-wrap items-center gap-1.5 pt-1 text-[11px]"></div>
+            </div>
+            <div id="customActExactOptionsList" class="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-1"></div>
+        </div>
+
+        <!-- 類型 2：月老籤詩請選擇 1~5 首號碼 -->
+        <div id="customActFortuneSection" class="hidden space-y-3 pt-2 border-t border-pink-100">
+            <div class="space-y-1 text-center">
+                <span class="inline-block text-xs px-3 py-1 rounded-full bg-rose-100 text-[#8f4452] font-bold">🎋 專屬號碼配對</span>
+                <p class="text-sm font-bold font-serif-jp text-[#8f4452]">月老籤詩請選擇1~5首號碼</p>
+            </div>
+            <div id="customActFortuneGrid" class="grid grid-cols-5 gap-2 pt-1"></div>
+        </div>
+
+        <!-- 類型 3：默契大考驗二選一 -->
+        <div id="customActTwoChoiceSection" class="hidden space-y-3 pt-2 border-t border-pink-100">
+            <div class="space-y-1 text-center">
+                <span class="inline-block text-xs px-3 py-1 rounded-full bg-amber-100 text-amber-900 font-bold">⚖️ 靈魂默契測試</span>
+                <p class="text-sm font-bold font-serif-jp text-[#8f4452]">默契大考驗二選一</p>
+                <p class="text-[11px] text-gray-500">請憑直覺二選一，系統將從選擇相同答案的異性玩家（男 ⇄ 女）中為你隨機牽線！（同性或單獨選項則不配對）</p>
+            </div>
+            <div id="customActTwoChoiceGrid" class="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1"></div>
+        </div>
+
+        <div class="flex flex-wrap gap-2 pt-2.5 border-t border-pink-100">
+            <button type="button" id="cancelCustomActRegBtn" onclick="cancelCustomActivityRegistration()" class="hidden py-2.5 px-3 rounded-xl border border-rose-300 bg-rose-50 text-rose-700 text-xs font-bold hover:bg-rose-100">
+                🍃 取消報名
+            </button>
+            <button type="button" onclick="closeCustomActivityModal()" class="flex-1 py-2.5 rounded-xl border border-gray-200 text-xs text-gray-600 hover:bg-gray-50">
+                關閉
+            </button>
+            <button type="button" id="confirmCustomActRegBtn" onclick="confirmCustomActivityRegistration()" class="flex-[2] btn-sakura py-2.5 rounded-xl text-xs font-bold shadow">
+                ✨ 確認報名此活動
+            </button>
+        </div>
+    </div>
+
+    <!-- 輕量化小視窗 2：問題回報與管理員回覆查看 -->
+    <div id="reportModal" class="hidden mini-window !max-w-lg max-h-[85vh] overflow-y-auto space-y-4">
+        <div class="flex items-center justify-between border-b border-pink-100 pb-2.5 sticky top-0 bg-white/95 z-10">
+            <div>
+                <h3 class="text-base font-bold font-serif-jp text-[#8f4452]">📮 玩家問題回報與進度查詢</h3>
+                <p class="text-[11px] text-gray-400">送出後可於下方即時查看送出內容、處理狀態與管理員回覆</p>
+            </div>
+            <button type="button" onclick="closeReportModal()" class="text-gray-400 hover:text-gray-700 text-lg">✕</button>
+        </div>
+
+        <form id="issueReportForm" class="space-y-3">
+            <div>
+                <label class="block text-xs font-semibold text-[#8f4452] mb-1">問題類型 <span class="text-rose-500">*</span></label>
+                <select id="reportCategory" class="input-jp !py-2 !text-xs" required>
+                    <option value="配對與報名問題">配對與報名問題</option>
+                    <option value="好友名單與聊天異常">好友名單與聊天異常</option>
+                    <option value="個人資料與隱私顯示">個人資料與隱私顯示</option>
+                    <option value="🌸功能建議與許願">🌸功能建議與許願</option>
+                    <option value="其他問題">其他問題</option>
+                </select>
+            </div>
+
+            <div>
+                <label class="block text-xs font-semibold text-[#8f4452] mb-1">你的玩家 ID 或暱稱（選填）</label>
+                <input type="text" id="reportContact" class="input-jp !py-2 !text-xs" placeholder="若已產生玩家 ID 會自動帶入">
+            </div>
+
+            <div>
+                <label class="block text-xs font-semibold text-[#8f4452] mb-1">問題內容描述 <span class="text-rose-500">*</span></label>
+                <textarea id="reportContent" rows="3" class="input-jp !text-xs resize-none" placeholder="請描述你遇到的狀況..." required></textarea>
+            </div>
+
+            <div class="flex gap-2 pt-1">
+                <button type="button" onclick="closeReportModal()" class="w-1/3 py-2 rounded-xl border border-gray-200 text-xs text-gray-500 hover:bg-gray-50">
+                    關閉
+                </button>
+                <button type="submit" class="w-2/3 btn-sakura py-2 rounded-xl text-xs font-bold shadow">
+                    📤 送出問題回報
+                </button>
+            </div>
         </form>
 
-        <div class="lg:col-span-5 lg:sticky lg:top-24 space-y-3">
-          <div class="flex items-center justify-between px-1">
-            <span class="text-xs font-bold uppercase tracking-wider" style="color: var(--text-muted);">即時卡片預覽</span>
-            <span class="text-[11px] px-2 py-0.5 rounded-full" style="background-color: var(--primary-soft); color: var(--primary);">Live Preview</span>
-          </div>
-          <div id="live-preview-container"></div>
-        </div>
-      </div>
-    </section>
-
-    <!-- TAB 4: 7-11 ibon Print Guide -->
-    <section id="tab-guide" class="hidden max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-10 space-y-10">
-      <div class="text-center max-w-2xl mx-auto space-y-2">
-        <span class="inline-block px-3 py-1 rounded-full text-xs font-semibold" style="background-color: var(--ibon-soft); color: var(--ibon-green);">新手不迷路指南</span>
-        <h2 class="font-serif-tc text-2xl sm:text-3xl font-bold" style="color: var(--secondary);">7-11 ibon 列印教學與票夾摺法</h2>
-        <p class="text-sm" style="color: var(--text-muted);">站在機台前只要跟著以下 5 個步驟，就能輕鬆把高質感應援票夾與小卡帶回家！</p>
-      </div>
-
-      <div class="grid sm:grid-cols-2 lg:grid-cols-3 gap-4">
-        <div class="theme-surface rounded-2xl p-5 space-y-2.5">
-          <div class="w-8 h-8 rounded-full flex items-center justify-center font-mono-code font-bold text-sm text-white" style="background-color: var(--primary);">1</div>
-          <h3 class="font-serif-tc font-bold text-base">進入雲端列印</h3>
-          <p class="text-xs leading-relaxed" style="color: var(--text-muted);">在 ibon 首頁依序點選：<br/><strong class="text-gray-800">列印／掃描 → 列印圖片／文件 → 雲端列印 → ibon 取件編號</strong>。</p>
-        </div>
-        <div class="theme-surface rounded-2xl p-5 space-y-2.5">
-          <div class="w-8 h-8 rounded-full flex items-center justify-center font-mono-code font-bold text-sm text-white" style="background-color: var(--primary);">2</div>
-          <h3 class="font-serif-tc font-bold text-base">輸入代碼或掃 QR Code</h3>
-          <p class="text-xs leading-relaxed" style="color: var(--text-muted);">輸入本站複製的取件編號（注意數字 <strong>0</strong> 與英文 <strong>O</strong>），或開啟詳情彈窗把官方 QR Code 放大調亮掃描。</p>
-        </div>
-        <div class="theme-surface rounded-2xl p-5 space-y-2.5">
-          <div class="w-8 h-8 rounded-full flex items-center justify-center font-mono-code font-bold text-sm text-white" style="background-color: var(--ibon-green);">3</div>
-          <h3 class="font-serif-tc font-bold text-base">核對關鍵列印設定</h3>
-          <p class="text-xs leading-relaxed" style="color: var(--text-muted);">依照作者標註選擇：<strong class="text-gray-800">彩色／單面印列／A4 特殊用紙</strong>（卡冊票夾與明信片類強烈建議選特殊用紙質感最好！）。</p>
-        </div>
-        <div class="theme-surface rounded-2xl p-5 space-y-2.5">
-          <div class="w-8 h-8 rounded-full flex items-center justify-center font-mono-code font-bold text-sm text-white" style="background-color: var(--primary);">4</div>
-          <h3 class="font-serif-tc font-bold text-base">確認比例不亂縮放</h3>
-          <p class="text-xs leading-relaxed" style="color: var(--text-muted);">票夾、小卡等有精準尺寸的版型，請先預覽確認四邊完整，避免被自動裁切或縮小，印完才能順利放入卡冊。</p>
-        </div>
-        <div class="theme-surface rounded-2xl p-5 space-y-2.5 sm:col-span-2 lg:col-span-2 flex flex-col justify-between">
-          <div class="space-y-2.5">
-            <div class="w-8 h-8 rounded-full flex items-center justify-center font-mono-code font-bold text-sm text-white" style="background-color: var(--secondary);">5</div>
-            <h3 class="font-serif-tc font-bold text-base">列印完成持單結帳</h3>
-            <p class="text-xs leading-relaxed" style="color: var(--text-muted);">確認無誤後按下確認列印，等待出紙完畢後，持機台列印的小白單至 7-ELEVEN 櫃台結帳即可。</p>
-          </div>
-          <div class="mt-3 px-3 py-2 rounded-xl text-[11px]" style="background-color: var(--bg-soft); color: var(--text-muted);">※ 實際列印費用與門市提供之特殊用紙種類，請依各 7-ELEVEN 門市現場公告為準。</div>
-        </div>
-      </div>
-
-      <div class="theme-surface rounded-3xl p-6 sm:p-8 space-y-5">
-        <div class="flex flex-wrap items-center justify-between gap-2">
-          <div>
-            <h3 class="font-serif-tc text-xl font-bold" style="color: var(--secondary);">票夾尺寸與存根聯折線示意圖</h3>
-            <p class="text-xs mt-1" style="color: var(--text-muted);">沿實線裁切外框，沿虛線折起黏合，將演唱會票券折起存根聯後即可完美收納進標準卡冊！</p>
-          </div>
-          <span class="px-3 py-1 rounded-full text-xs font-semibold" style="background-color: var(--primary-soft); color: var(--primary);">A4 特殊用紙適用</span>
-        </div>
-        <div class="rounded-2xl p-4 sm:p-6 overflow-x-auto" style="background-color: var(--bg-paper); border: 1px solid var(--border-subtle);">
-          <svg viewBox="0 0 820 260" class="w-full min-w-[580px] h-auto" xmlns="http://www.w3.org/2000/svg">
-            <g transform="translate(20, 20)">
-              <text x="105" y="16" text-anchor="middle" font-size="13" font-weight="700" fill="#1E3526" font-family="Noto Sans TC">① 沿實線裁切展開外框</text>
-              <path d="M 35 45 L 175 45 L 175 68 L 195 78 L 195 152 L 175 162 L 175 185 L 35 185 L 35 162 L 15 152 L 15 78 L 35 68 Z" fill="#FFFFFF" stroke="#C35E2C" stroke-width="2.5"/>
-              <rect x="35" y="75" width="140" height="80" fill="rgba(30,53,38,0.06)" stroke="#1E3526" stroke-width="1.5" stroke-dasharray="5,4"/>
-              <text x="105" y="112" text-anchor="middle" font-size="11" font-weight="700" fill="#1E3526">票夾封面 / 內頁</text>
-              <text x="105" y="129" text-anchor="middle" font-size="10" fill="#6C5F54">（虛線處壓出摺痕）</text>
-              <text x="105" y="61" text-anchor="middle" font-size="9" fill="#C35E2C">上折黏貼邊</text>
-              <text x="105" y="177" text-anchor="middle" font-size="9" fill="#C35E2C">下折黏貼邊</text>
-              <text x="105" y="212" text-anchor="middle" font-size="11" fill="#6C5F54">實線：美工刀裁切　虛線：尺壓摺線</text>
-            </g>
-            <path d="M 245 125 L 285 125" stroke="#C35E2C" stroke-width="2.5" stroke-linecap="round"/>
-            <path d="M 278 118 L 288 125 L 278 132" fill="none" stroke="#C35E2C" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
-            <g transform="translate(300, 20)">
-              <text x="105" y="16" text-anchor="middle" font-size="13" font-weight="700" fill="#1E3526" font-family="Noto Sans TC">② 折起黏合變身票夾</text>
-              <rect x="25" y="65" width="160" height="100" rx="8" fill="#1E3526"/>
-              <rect x="42" y="48" width="126" height="58" rx="4" fill="#FAF6F0" stroke="#C35E2C" stroke-width="1.5"/>
-              <line x1="138" y1="48" x2="138" y2="106" stroke="#C35E2C" stroke-width="1.5" stroke-dasharray="3,3"/>
-              <text x="90" y="74" text-anchor="middle" font-size="9" font-weight="700" fill="#2D2620">2027 IU 門票</text>
-              <text x="152" y="74" text-anchor="middle" font-size="8" fill="#C35E2C">存根</text>
-              <path d="M 25 102 L 185 102 L 185 157 Q 185 165 177 165 L 33 165 Q 25 165 25 157 Z" fill="#C35E2C"/>
-              <text x="105" y="138" text-anchor="middle" font-size="11" font-weight="700" fill="#FFFFFF">〈A Known Person〉</text>
-              <text x="105" y="212" text-anchor="middle" font-size="11" fill="#6C5F54">存根聯向內折起後放入票夾</text>
-            </g>
-            <path d="M 530 125 L 570 125" stroke="#C35E2C" stroke-width="2.5" stroke-linecap="round"/>
-            <path d="M 563 118 L 573 125 L 563 132" fill="none" stroke="#C35E2C" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
-            <g transform="translate(585, 20)">
-              <text x="105" y="16" text-anchor="middle" font-size="13" font-weight="700" fill="#1E3526" font-family="Noto Sans TC">③ 完美放進標準卡冊</text>
-              <rect x="20" y="45" width="170" height="135" rx="10" fill="rgba(18,128,80,0.08)" stroke="#128050" stroke-width="2" stroke-dasharray="6,3"/>
-              <circle cx="32" cy="70" r="4" fill="#FFFFFF" stroke="#128050" stroke-width="1.5"/>
-              <circle cx="32" cy="112" r="4" fill="#FFFFFF" stroke="#128050" stroke-width="1.5"/>
-              <circle cx="32" cy="154" r="4" fill="#FFFFFF" stroke="#128050" stroke-width="1.5"/>
-              <rect x="48" y="65" width="128" height="95" rx="6" fill="#FFFFFF" stroke="#1E3526" stroke-width="1.5"/>
-              <text x="112" y="108" text-anchor="middle" font-size="11" font-weight="700" fill="#1E3526">剛剛好收納</text>
-              <text x="112" y="126" text-anchor="middle" font-size="10" fill="#128050">✓ 不凸出卡冊內頁</text>
-              <text x="105" y="212" text-anchor="middle" font-size="11" fill="#6C5F54">保存演唱會回憶不折損！</text>
-            </g>
-          </svg>
-        </div>
-      </div>
-
-      <div class="space-y-3">
-        <h3 class="font-serif-tc text-xl font-bold px-1" style="color: var(--secondary);">常見問題 Q&amp;A</h3>
-        <details class="faq-item theme-surface rounded-2xl px-5 py-4 cursor-pointer">
-          <summary class="font-bold text-sm flex items-center justify-between list-none">
-            <span>Q1. 如何把原圖上傳到 ibon 產生取件編號？</span>
-            <i data-lucide="chevron-down" class="w-4 h-4 opacity-60"></i>
-          </summary>
-          <div class="faq-content"><p class="text-xs leading-relaxed pt-3" style="color: var(--text-muted);">前往 7-ELEVEN ibon 雲端列印網頁（或使用 ibon App / 官方 LINE），上傳創作者開放下載的原圖 PDF/JPG 檔案，送出後即可取得一組英數取件編號與官方 QR Code！</p></div>
-        </details>
-        <details class="faq-item theme-surface rounded-2xl px-5 py-4 cursor-pointer">
-          <summary class="font-bold text-sm flex items-center justify-between list-none">
-            <span>Q2. 特殊用紙跟一般用紙差在哪裡？</span>
-            <i data-lucide="chevron-down" class="w-4 h-4 opacity-60"></i>
-          </summary>
-          <div class="faq-content"><p class="text-xs leading-relaxed pt-3" style="color: var(--text-muted);">「A4 特殊用紙」磅數較厚、紙面滑順顯色度佳，非常適合製作<strong>票夾、明信片、手幅</strong>，折起來不易軟塌破損；「一般用紙」則適合拿來試印確認尺寸或做筆記備忘。</p></div>
-        </details>
-        <details class="faq-item theme-surface rounded-2xl px-5 py-4 cursor-pointer">
-          <summary class="font-bold text-sm flex items-center justify-between list-none">
-            <span>Q3. 取件編號過期了怎麼辦？</span>
-            <i data-lucide="chevron-down" class="w-4 h-4 opacity-60"></i>
-          </summary>
-          <div class="faq-content"><p class="text-xs leading-relaxed pt-3" style="color: var(--text-muted);">若該作品為「限時列印」且已超過期限，可點擊詳情頁內的「回報失效」提醒站長標記，或到留言區禮貌詢問創作者是否補開；若開放原圖下載，也可自行上傳 ibon 列印。</p></div>
-        </details>
-      </div>
-    </section>
-
-    <!-- TAB 5: Admin Dashboard (Visible only when Admin is signed in) -->
-    <section id="tab-admin" class="hidden max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-10 space-y-6">
-      <div class="theme-surface rounded-3xl p-5 sm:p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div class="space-y-1">
-          <div class="inline-flex items-center gap-1.5 text-xs font-bold px-2.5 py-0.5 rounded-full" style="background-color: var(--ibon-soft); color: var(--ibon-green);">
-            <i data-lucide="shield-check" class="w-3.5 h-3.5"></i>站長管理後台
-          </div>
-          <h2 class="font-serif-tc text-2xl font-bold" style="color: var(--secondary);">共享站維護與內容管理</h2>
-          <p class="text-xs" style="color: var(--text-muted);">目前登入：<span id="admin-identity-label" class="font-mono-code font-semibold">--</span></p>
-        </div>
-        <div class="flex flex-wrap items-center gap-2">
-          <a href="./admin.html" class="px-3.5 py-2 rounded-xl text-xs font-bold btn-primary inline-flex items-center gap-1.5">
-            <i data-lucide="external-link" class="w-3.5 h-3.5"></i>開啟獨立後台 (編輯／留言管理)
-          </a>
-          <button type="button" onclick="refreshAdminData()" class="px-3.5 py-2 rounded-xl text-xs font-bold theme-soft inline-flex items-center gap-1.5 hover:opacity-85">
-            <i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i>重新整理
-          </button>
-          <button type="button" onclick="exportSiteBackup()" class="px-3.5 py-2 rounded-xl text-xs font-bold btn-secondary inline-flex items-center gap-1.5">
-            <i data-lucide="download" class="w-3.5 h-3.5"></i>匯出 JSON 備份
-          </button>
-          <button type="button" onclick="adminSignOut()" class="px-3.5 py-2 rounded-xl text-xs font-bold bg-red-50 text-red-700 border border-red-200 inline-flex items-center gap-1.5 hover:bg-red-100">
-            <i data-lucide="log-out" class="w-3.5 h-3.5"></i>登出
-          </button>
-        </div>
-      </div>
-
-      <!-- Admin Subtabs -->
-      <div class="flex items-center gap-2 overflow-x-auto no-scrollbar pb-1">
-        <button type="button" data-admin-sub="overview" onclick="setAdminSubTab('overview')" class="admin-sub-btn shrink-0 px-4 py-2 rounded-xl text-xs sm:text-sm theme-soft admin-subtab-active">數據總覽</button>
-        <button type="button" data-admin-sub="works" onclick="setAdminSubTab('works')" class="admin-sub-btn shrink-0 px-4 py-2 rounded-xl text-xs sm:text-sm theme-soft">應援作品管理</button>
-        <button type="button" data-admin-sub="posts" onclick="setAdminSubTab('posts')" class="admin-sub-btn shrink-0 px-4 py-2 rounded-xl text-xs sm:text-sm theme-soft">討論文章管理</button>
-        <button type="button" data-admin-sub="moderation" onclick="setAdminSubTab('moderation')" class="admin-sub-btn shrink-0 px-4 py-2 rounded-xl text-xs sm:text-sm theme-soft inline-flex items-center gap-1.5">
-          <span>檢舉佇列與公告</span>
-          <span id="admin-open-reports-badge" class="hidden min-w-[18px] h-[18px] px-1 rounded-full text-[10px] font-bold bg-red-600 text-white flex items-center justify-center">0</span>
-        </button>
-      </div>
-
-      <!-- Subtab: Overview -->
-      <div id="admin-panel-overview" class="space-y-6"></div>
-
-      <!-- Subtab: Works Management -->
-      <div id="admin-panel-works" class="hidden theme-surface rounded-3xl p-5 space-y-4">
-        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          <h3 class="font-serif-tc text-lg font-bold" style="color: var(--secondary);">應援作品列表（雲端／本機投稿）</h3>
-          <input id="admin-works-search" type="text" placeholder="搜尋標題、創作者或編號..." oninput="renderAdminWorksTable()" class="px-3.5 py-2 rounded-xl text-xs border outline-none w-full sm:w-64" style="background-color: var(--bg-paper); border-color: var(--border-subtle);" />
-        </div>
-        <div id="admin-works-list" class="space-y-2.5"></div>
-      </div>
-
-      <!-- Subtab: Posts Management -->
-      <div id="admin-panel-posts" class="hidden theme-surface rounded-3xl p-5 space-y-4">
-        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          <h3 class="font-serif-tc text-lg font-bold" style="color: var(--secondary);">討論文章列表（雲端／本機文章）</h3>
-          <input id="admin-posts-search" type="text" placeholder="搜尋文章標題、看板或作者..." oninput="renderAdminPostsTable()" class="px-3.5 py-2 rounded-xl text-xs border outline-none w-full sm:w-64" style="background-color: var(--bg-paper); border-color: var(--border-subtle);" />
-        </div>
-        <div id="admin-posts-list" class="space-y-2.5"></div>
-      </div>
-
-      <!-- Subtab: Reports & Announcement Settings -->
-      <div id="admin-panel-moderation" class="hidden grid lg:grid-cols-12 gap-6 items-start">
-        <!-- Site Config Editor -->
-        <div class="lg:col-span-5 theme-surface rounded-3xl p-5 sm:p-6 space-y-5">
-          <div>
-            <h3 class="font-serif-tc text-lg font-bold" style="color: var(--secondary);">全站公告與緊急開關</h3>
-            <p class="text-xs mt-0.5" style="color: var(--text-muted);">同步寫入 Firestore 的 <code class="font-mono-code">site_config/public</code></p>
-          </div>
-          <form id="admin-config-form" onsubmit="saveAdminSiteConfig(event)" class="space-y-4">
-            <div class="flex items-center justify-between gap-3 p-3.5 rounded-2xl theme-soft">
-              <div>
-                <div class="text-sm font-bold" style="color: var(--secondary);">顯示頂部公告橫幅</div>
-                <div class="text-[11px]" style="color: var(--text-muted);">開啟後所有粉絲都會看到公告內容</div>
-              </div>
-              <label class="inline-flex items-center cursor-pointer">
-                <input id="ac-announcement-enabled" type="checkbox" class="sr-only" />
-                <span class="toggle-switch"></span>
-              </label>
+        <!-- 我送出的問題回報與管理員回覆列表 -->
+        <div id="myIssueReportsSection" class="pt-3 border-t border-pink-100 space-y-2.5">
+            <div class="flex items-center justify-between gap-2">
+                <div class="flex items-center gap-1.5">
+                    <h4 class="text-xs font-bold text-[#8f4452]">📋 我的回報紀錄與管理員回覆</h4>
+                    <span id="myReportsCountBadge" class="text-[10px] px-2 py-0.5 rounded-full bg-pink-100 text-[#8f4452] font-bold">0 筆</span>
+                </div>
+                <button type="button" onclick="refreshMyIssueReports()" class="text-[11px] px-2.5 py-1 rounded-lg bg-white border border-pink-200 text-[#c96a7b] font-semibold hover:bg-pink-50 transition">
+                    ↻ 刷新進度
+                </button>
             </div>
-            <div>
-              <label class="block text-xs font-bold mb-1.5">公告內容</label>
-              <textarea id="ac-announcement-text" rows="3" maxlength="300" placeholder="例如：歡迎來到 2027 IU 高雄場應援 ibon 共享站..." class="w-full px-3.5 py-2.5 rounded-xl text-sm border outline-none" style="background-color: var(--bg-paper); border-color: var(--border-subtle);"></textarea>
-            </div>
-            <div>
-              <label class="block text-xs font-bold mb-1.5">活動場館顯示文字</label>
-              <input id="ac-venue" type="text" maxlength="80" class="w-full px-3.5 py-2 rounded-xl text-sm border outline-none" style="background-color: var(--bg-paper); border-color: var(--border-subtle);" />
-            </div>
-            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-              <label class="flex items-center justify-between gap-2 p-3 rounded-xl theme-soft cursor-pointer text-xs font-semibold">
-                <span>顯示示範作品 (4件)</span>
-                <input id="ac-show-seed-works" type="checkbox" checked class="w-4 h-4 accent-[#128050]" />
-              </label>
-              <label class="flex items-center justify-between gap-2 p-3 rounded-xl theme-soft cursor-pointer text-xs font-semibold">
-                <span>顯示示範文章 (7篇)</span>
-                <input id="ac-show-seed-posts" type="checkbox" checked class="w-4 h-4 accent-[#128050]" />
-              </label>
-            </div>
-            <div class="flex items-center justify-between gap-3 p-3.5 rounded-2xl bg-red-50 border border-red-200">
-              <div>
-                <div class="text-sm font-bold text-red-800">緊急暫停新增上傳／留言</div>
-                <div class="text-[11px] text-red-700/80">啟用後同步由 Firestore 規則擋下一般用戶寫入</div>
-              </div>
-              <label class="inline-flex items-center cursor-pointer">
-                <input id="ac-uploads-paused" type="checkbox" class="sr-only" />
-                <span class="toggle-switch danger-toggle"></span>
-              </label>
-            </div>
-            <button id="ac-save-btn" type="submit" class="w-full btn-primary py-3 rounded-2xl text-sm font-bold shadow-sm">儲存公告與設定</button>
-          </form>
+            <div id="myIssueReportsList" class="space-y-2.5 max-h-60 overflow-y-auto pr-0.5"></div>
         </div>
-
-        <!-- Reports Queue -->
-        <div class="lg:col-span-7 theme-surface rounded-3xl p-5 sm:p-6 space-y-4">
-          <div class="flex flex-wrap items-center justify-between gap-2">
-            <div>
-              <h3 class="font-serif-tc text-lg font-bold" style="color: var(--secondary);">檢舉與編號失效回報佇列</h3>
-              <p class="text-xs mt-0.5" style="color: var(--text-muted);">僅站長可讀取與審核</p>
-            </div>
-            <select id="admin-reports-filter" onchange="renderAdminReportsList()" class="px-3 py-1.5 rounded-xl text-xs border outline-none" style="background-color: var(--bg-paper); border-color: var(--border-subtle);">
-              <option value="open">待處理</option>
-              <option value="all">全部紀錄</option>
-              <option value="resolved">已處理</option>
-              <option value="dismissed">已忽略</option>
-            </select>
-          </div>
-          <div id="admin-reports-list" class="space-y-3"></div>
-        </div>
-      </div>
-    </section>
-
-  </main>
-
-  <!-- Footer -->
-  <footer class="border-t py-8 px-4 text-center" style="border-color: var(--border-subtle); background-color: var(--bg-soft);">
-    <div class="max-w-4xl mx-auto space-y-2">
-      <p class="font-serif-tc font-bold text-sm" style="color: var(--secondary);">2027 IU〈A Known Person〉高雄場 · 應援 ibon 共享站</p>
-      <p class="text-xs leading-relaxed" style="color: var(--text-muted);">本站為 UAENA 粉絲交流之非營利應援共享平台，僅供分享個人原創設計與 ibon 列印資訊，請勿用於商業轉售。官方演出資訊以主辦單位公告為準。</p>
-      <button type="button" onclick="openAdminOrTab()" class="mt-1 text-[11px] opacity-60 hover:opacity-100 underline underline-offset-2" style="color: var(--text-muted);">站長管理入口</button>
     </div>
-  </footer>
 
-  <!-- Mobile Bottom Floating Navigation Bar -->
-  <div id="mobile-bottom-nav" class="md:hidden fixed bottom-0 inset-x-0 z-40 border-t backdrop-blur-md px-1.5 py-1.5 flex items-center justify-around" style="border-color: var(--border-subtle);">
-    <button type="button" onclick="switchTab('gallery')" class="mob-nav-btn flex flex-col items-center gap-0.5 px-2 py-1 rounded-xl text-[11px] font-medium" data-mob-nav="gallery">
-      <i data-lucide="layout-grid" class="w-5 h-5"></i><span>應援牆</span>
-    </button>
-    <button type="button" onclick="switchTab('forum')" class="mob-nav-btn flex flex-col items-center gap-0.5 px-2 py-1 rounded-xl text-[11px] font-medium" data-mob-nav="forum">
-      <i data-lucide="message-circle" class="w-5 h-5"></i><span>討論區</span>
-    </button>
-    <button type="button" onclick="switchTab('upload')" class="mob-nav-btn flex flex-col items-center gap-0.5 px-2 py-1 rounded-xl text-[11px] font-medium" data-mob-nav="upload">
-      <i data-lucide="plus-circle" class="w-5 h-5"></i><span>上傳</span>
-    </button>
-    <button type="button" onclick="switchTab('guide')" class="mob-nav-btn flex flex-col items-center gap-0.5 px-2 py-1 rounded-xl text-[11px] font-medium" data-mob-nav="guide">
-      <i data-lucide="book-open" class="w-5 h-5"></i><span>教學</span>
-    </button>
-    <button type="button" id="mob-nav-admin" onclick="switchTab('admin')" class="mob-nav-btn hidden flex flex-col items-center gap-0.5 px-2 py-1 rounded-xl text-[11px] font-medium" data-mob-nav="admin">
-      <i data-lucide="shield-check" class="w-5 h-5"></i><span>後台</span>
-    </button>
-    <button type="button" onclick="openQueueDrawer()" class="flex flex-col items-center gap-0.5 px-2 py-1 rounded-xl text-[11px] font-medium relative" style="color: var(--secondary);">
-      <i data-lucide="printer" class="w-5 h-5"></i><span>清單</span>
-      <span id="mob-queue-badge" class="absolute top-0 right-0.5 min-w-[16px] h-4 px-1 rounded-full text-[10px] font-bold text-white flex items-center justify-center" style="background-color: var(--primary);">0</span>
-    </button>
-  </div>
+    <!-- 輕量化小視窗 3：每隔 3 天 20:00 心動抉擇 -->
+    <div id="confessionModal" class="hidden mini-window !max-w-sm space-y-4">
+        <div class="text-center space-y-1">
+            <span class="text-2xl">🌙</span>
+            <h3 class="text-base font-bold font-serif-jp text-[#8f4452]">20:00 心動抉擇</h3>
+            <p class="text-[11px] text-gray-500 leading-relaxed">
+                你擁有 3 位以上好友且已到達每隔 3 天 20:00 結算時刻，<strong>請選擇一人</strong>說出今天讓人心動的話。<br>
+                <span class="text-rose-500">（完成選擇前無法聊天；其餘好友將收到你已發送好感給「另外一位好友」的通知）</span>
+            </p>
+        </div>
 
-  <!-- Detail Modal -->
-  <div id="detail-modal" class="hidden fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-6 bg-black/60 backdrop-blur-sm" onclick="if(event.target===this) closeDetailModal()">
-    <div class="w-full max-w-4xl max-h-[92vh] overflow-y-auto rounded-3xl theme-surface relative shadow-2xl">
-      <button type="button" onclick="closeDetailModal()" class="sticky top-3 float-right mr-3 mt-3 z-10 w-9 h-9 rounded-full bg-white/90 border flex items-center justify-center shadow hover:bg-gray-100" style="border-color: var(--border-subtle);">
-        <i data-lucide="x" class="w-5 h-5"></i>
-      </button>
-      <div id="detail-modal-body" class="p-5 sm:p-7"></div>
-    </div>
-  </div>
-
-  <!-- Fullscreen QR Code Lightbox -->
-  <div id="qr-lightbox" class="hidden fixed inset-0 z-[60] bg-white flex flex-col items-center justify-center p-6" onclick="closeQrLightbox()">
-    <p class="text-sm font-bold mb-4 text-gray-800">請將螢幕亮度調至最亮，對準 ibon 機台掃描器</p>
-    <img id="qr-lightbox-img" src="" alt="ibon QR Code 放大" class="max-w-[85vw] max-h-[65vh] object-contain border-4 border-[#128050] rounded-2xl p-2 bg-white shadow-lg" />
-    <p id="qr-lightbox-code" class="font-mono-code text-2xl font-extrabold mt-4 text-[#128050]"></p>
-    <button type="button" class="mt-6 px-6 py-2.5 rounded-full bg-gray-900 text-white text-sm font-semibold">點任意處關閉</button>
-  </div>
-
-  <!-- Print Queue Drawer -->
-  <div id="queue-drawer-backdrop" class="hidden fixed inset-0 z-50 bg-black/45 backdrop-blur-xs" onclick="closeQueueDrawer()"></div>
-  <aside id="queue-drawer" class="fixed top-0 right-0 z-50 h-full w-full max-w-md bg-white shadow-2xl transform translate-x-full transition-transform duration-300 flex flex-col" style="background-color: var(--bg-paper);">
-    <div class="p-5 border-b flex items-center justify-between bg-white" style="border-color: var(--border-subtle);">
-      <div>
-        <h3 class="font-serif-tc text-lg font-bold" style="color: var(--secondary);">我的 7-11 列印清單</h3>
-        <p id="queue-progress-text" class="text-xs mt-0.5" style="color: var(--text-muted);">已完成 0 / 0 件</p>
-      </div>
-      <button type="button" onclick="closeQueueDrawer()" class="w-9 h-9 rounded-full hover:bg-gray-100 flex items-center justify-center"><i data-lucide="x" class="w-5 h-5"></i></button>
-    </div>
-    <div class="w-full h-1.5 bg-gray-200">
-      <div id="queue-progress-bar" class="h-full transition-all duration-300" style="width: 0%; background-color: var(--ibon-green);"></div>
-    </div>
-    <div id="queue-list-container" class="flex-1 overflow-y-auto p-4 space-y-3"></div>
-    <div class="p-4 border-t bg-white flex items-center justify-between gap-2" style="border-color: var(--border-subtle);">
-      <button type="button" onclick="clearCompletedQueue()" class="text-xs font-medium px-3 py-2 rounded-xl border hover:bg-gray-50" style="border-color: var(--border-subtle); color: var(--text-muted);">清除已完成</button>
-      <button type="button" onclick="closeQueueDrawer()" class="btn-primary px-5 py-2.5 rounded-xl text-sm font-semibold">繼續逛應援牆</button>
-    </div>
-  </aside>
-
-  <!-- Toast Notification -->
-  <div id="toast-container" class="fixed bottom-20 md:bottom-8 left-1/2 -translate-x-1/2 z-[80] pointer-events-none flex flex-col gap-2 items-center"></div>
-
-  <!-- Forum Post Detail Modal -->
-  <div id="post-detail-modal" class="hidden fixed inset-0 z-50 flex items-center justify-center p-0 sm:p-4 md:p-6 bg-black/60 backdrop-blur-sm" onclick="if(event.target===this) closePostModal()">
-    <div class="w-full max-w-2xl h-full sm:h-auto sm:max-h-[92vh] sm:rounded-3xl theme-surface flex flex-col overflow-hidden shadow-2xl">
-      <div class="px-4 sm:px-6 py-3 border-b flex items-center justify-between gap-2 bg-white shrink-0" style="border-color: var(--border-subtle);">
-        <div id="pm-header-board" class="text-xs font-bold px-2.5 py-1 rounded-full" style="background-color: var(--primary-soft); color: var(--primary);">看板</div>
-        <div class="flex items-center gap-1.5">
-          <button type="button" onclick="shareCurrentPost()" class="w-8 h-8 rounded-full hover:bg-gray-100 flex items-center justify-center" title="複製分享連結"><i data-lucide="share-2" class="w-4 h-4"></i></button>
-          <button type="button" onclick="closePostModal()" class="w-8 h-8 rounded-full hover:bg-gray-100 flex items-center justify-center" title="關閉"><i data-lucide="x" class="w-5 h-5"></i></button>
-        </div>
-      </div>
-      <div id="pm-scroll-body" class="flex-1 overflow-y-auto px-4 sm:px-6 py-5 space-y-6 bg-white"></div>
-      <form id="pm-comment-form" onsubmit="submitForumComment(event)" class="p-3 sm:p-4 border-t shrink-0 space-y-2" style="background-color: var(--bg-paper); border-color: var(--border-subtle);">
-        <div class="flex flex-wrap items-center gap-2 text-xs">
-          <label class="inline-flex items-center gap-1 cursor-pointer px-2 py-1 rounded-lg bg-white border" style="border-color: var(--border-subtle);">
-            <input id="cm-anon-toggle" type="checkbox" checked onchange="toggleCommentIdentity()" class="accent-[#C35E2C]" />
-            <span>匿名留言</span>
-          </label>
-          <input id="cm-nickname" type="text" maxlength="25" placeholder="輸入卡稱/暱稱" class="hidden px-2.5 py-1 rounded-lg bg-white border text-xs outline-none w-28" style="border-color: var(--border-subtle);" />
-          <select id="cm-session" class="px-2 py-1 rounded-lg bg-white border text-xs outline-none" style="border-color: var(--border-subtle);">
-            <option value="">場次標籤（可選）</option>
-            <option value="2/13場">2/13場</option><option value="2/14場">2/14場</option><option value="兩天全勤">兩天全勤</option><option value="路過應援">路過應援</option>
-          </select>
-          <label class="inline-flex items-center gap-1 cursor-pointer ml-auto text-[11px]" style="color: var(--text-muted);" title="原發文者回覆標記">
-            <input id="cm-as-op" type="checkbox" class="accent-[#1E3526]" />
-            <span>我是原PO</span>
-          </label>
-        </div>
-        <div class="flex items-end gap-2">
-          <textarea id="cm-text" rows="1" required maxlength="600" placeholder="留言給原PO或回覆樓層..." class="flex-1 px-3.5 py-2.5 rounded-2xl bg-white border text-sm outline-none resize-none max-h-24" style="border-color: var(--border-subtle);" oninput="this.style.height='auto'; this.style.height=Math.min(96, this.scrollHeight)+'px';"></textarea>
-          <button id="pm-submit-btn" type="submit" class="btn-primary px-4 py-2.5 rounded-2xl text-sm font-bold shrink-0 disabled:opacity-50">送出</button>
-        </div>
-      </form>
-    </div>
-  </div>
-
-  <!-- Compose Post Modal -->
-  <div id="compose-modal" class="hidden fixed inset-0 z-50 flex items-center justify-center p-0 sm:p-4 bg-black/60 backdrop-blur-sm" onclick="if(event.target===this) closeComposeModal()">
-    <div class="w-full max-w-xl h-full sm:h-auto sm:max-h-[92vh] sm:rounded-3xl theme-surface flex flex-col overflow-hidden shadow-2xl">
-      <div class="px-5 py-3.5 border-b flex items-center justify-between bg-white" style="border-color: var(--border-subtle);">
-        <h3 class="font-serif-tc text-base font-bold" style="color: var(--secondary);">發表新文章</h3>
-        <button type="button" onclick="closeComposeModal()" class="w-8 h-8 rounded-full hover:bg-gray-100 flex items-center justify-center"><i data-lucide="x" class="w-5 h-5"></i></button>
-      </div>
-      <form id="compose-form" onsubmit="submitNewPost(event)" class="flex-1 overflow-y-auto p-5 space-y-4 bg-white">
-        <div id="cp-paused-notice" class="hidden rounded-xl bg-red-50 border border-red-200 px-3 py-2 text-xs text-red-700 font-semibold">站長目前已暫停開放發文，請稍後再試。</div>
-        <div class="grid sm:grid-cols-2 gap-3">
-          <div>
-            <label class="block text-xs font-bold mb-1">選擇看板 <span class="text-red-500">*</span></label>
-            <select id="cp-board" required class="w-full px-3 py-2 rounded-xl text-sm border outline-none" style="background-color: var(--bg-paper); border-color: var(--border-subtle);">
-              <option value="應援物討論">應援物討論</option><option value="世運交通住宿">世運交通住宿</option><option value="現場認親揪團">現場認親揪團</option><option value="歌單閒聊">歌單閒聊</option><option value="新手發問">新手發問</option><option value="票務交流">票務交流</option>
-            </select>
-          </div>
-          <div>
-            <label class="block text-xs font-bold mb-1">附帶場次標籤</label>
-            <select id="cp-session" class="w-full px-3 py-2 rounded-xl text-sm border outline-none" style="background-color: var(--bg-paper); border-color: var(--border-subtle);">
-              <option value="兩天全勤">兩天全勤</option><option value="2/13場">2/13 六場</option><option value="2/14場">2/14 日場</option><option value="路過應援">路過應援</option><option value="高雄市">高雄市</option>
-            </select>
-          </div>
-        </div>
-        <div class="p-3 rounded-xl theme-soft flex flex-wrap items-center gap-3">
-          <label class="flex items-center gap-1.5 text-xs font-semibold cursor-pointer"><input type="radio" name="cpIdentity" value="anon" checked onchange="toggleComposeIdentity()" class="accent-[#C35E2C]" />匿名 UAENA</label>
-          <label class="flex items-center gap-1.5 text-xs font-semibold cursor-pointer"><input type="radio" name="cpIdentity" value="card" onchange="toggleComposeIdentity()" class="accent-[#C35E2C]" />使用卡稱／暱稱</label>
-          <input id="cp-nickname" type="text" maxlength="25" placeholder="例如：世運排隊小夥伴" class="hidden flex-1 min-w-[150px] px-3 py-1.5 rounded-lg bg-white border text-xs outline-none" style="border-color: var(--border-subtle);" />
-        </div>
-        <div>
-          <div class="flex items-center justify-between mb-1">
-            <label class="text-xs font-bold">文章標題 <span class="text-red-500">*</span></label>
-            <span id="cp-title-count" class="text-[11px]" style="color: var(--text-muted);">0 / 50</span>
-          </div>
-          <input id="cp-title" type="text" maxlength="50" required oninput="document.getElementById('cp-title-count').textContent=`${this.value.length} / 50`" placeholder="寫一個清楚吸引人的標題吧..." class="w-full px-3.5 py-2.5 rounded-xl text-sm font-semibold border outline-none" style="background-color: var(--bg-paper); border-color: var(--border-subtle);" />
-        </div>
-        <div class="flex flex-wrap items-center gap-1.5">
-          <span class="text-[11px] font-semibold" style="color: var(--text-muted);">快速範本：</span>
-          <button type="button" onclick="insertTemplate('review')" class="px-2.5 py-1 rounded-full text-[11px] font-semibold border hover:opacity-80" style="background-color: var(--bg-paper); border-color: var(--border-subtle);">實測心得</button>
-          <button type="button" onclick="insertTemplate('meetup')" class="px-2.5 py-1 rounded-full text-[11px] font-semibold border hover:opacity-80" style="background-color: var(--bg-paper); border-color: var(--border-subtle);">揪團格式</button>
-          <button type="button" onclick="insertTemplate('safety')" class="px-2.5 py-1 rounded-full text-[11px] font-semibold border hover:opacity-80" style="background-color: var(--bg-paper); border-color: var(--border-subtle);">交易防雷提醒</button>
-        </div>
-        <div>
-          <label class="block text-xs font-bold mb-1">文章內文 <span class="text-red-500">*</span></label>
-          <textarea id="cp-content" rows="6" maxlength="2000" required placeholder="分享你的應援實測、世運交通攻略或想聊的話題..." class="w-full px-3.5 py-2.5 rounded-xl text-sm border outline-none leading-relaxed" style="background-color: var(--bg-paper); border-color: var(--border-subtle);"></textarea>
-        </div>
-        <div>
-          <label class="block text-xs font-bold mb-1">話題標籤（按 Enter 或逗號新增，最多 5 個）</label>
-          <div class="flex flex-wrap items-center gap-1.5 p-2 rounded-xl border min-h-[42px]" style="background-color: var(--bg-paper); border-color: var(--border-subtle);">
-            <div id="cp-tags-list" class="flex flex-wrap gap-1.5"></div>
-            <input id="cp-tag-input" type="text" placeholder="輸入標籤如：世運主場館" onkeydown="handleTagInputKey(event)" class="flex-1 min-w-[120px] bg-transparent text-xs outline-none px-1" />
-          </div>
-        </div>
         <div class="space-y-2">
-          <div class="flex items-center justify-between">
-            <label class="text-xs font-bold">附圖上傳（選填）</label>
-            <button type="button" onclick="document.getElementById('cp-image-input').click()" class="px-3 py-1.5 rounded-lg border text-xs font-semibold inline-flex items-center gap-1.5 bg-white hover:bg-gray-50" style="border-color: var(--border-subtle);">
-              <i data-lucide="image" class="w-3.5 h-3.5" style="color: var(--primary);"></i>選擇圖片
+            <label class="block text-xs font-semibold text-[#8f4452]">1. 選擇今天最讓你心動的對象：</label>
+            <div id="confessionTargetList" class="space-y-1.5 max-h-40 overflow-y-auto"></div>
+        </div>
+
+        <div>
+            <label class="block text-xs font-semibold text-[#8f4452] mb-1">2. 寫下今天讓人心動的一句話：</label>
+            <textarea id="confessionMessageInput" rows="2" class="input-jp !text-xs resize-none" placeholder="寫下心動的話..."></textarea>
+        </div>
+
+        <div class="flex gap-2">
+            <button type="button" onclick="closeEveningConfessionModal()" class="w-1/3 py-2 rounded-xl border border-gray-200 text-xs text-gray-500">
+                稍後再選
             </button>
-            <input id="cp-image-input" type="file" accept="image/jpeg,image/png,image/webp" class="hidden" onchange="handleForumImageUpload(event)" />
-          </div>
-          <div id="cp-image-preview-wrap" class="hidden relative inline-block">
-            <img id="cp-image-preview" src="" alt="附圖預覽" class="max-h-40 rounded-xl border object-contain" />
-            <button type="button" onclick="clearForumImage()" class="absolute -top-2 -right-2 w-6 h-6 rounded-full bg-gray-900 text-white text-xs flex items-center justify-center shadow">×</button>
-          </div>
+            <button type="button" onclick="submitEveningConfession()" class="w-2/3 btn-sakura py-2 rounded-xl text-xs font-bold shadow">
+                💘 確認發送
+            </button>
         </div>
-        <button id="cp-submit-btn" type="submit" class="w-full btn-primary py-3 rounded-2xl text-sm font-bold shadow-sm disabled:opacity-50">發布文章至討論區</button>
-      </form>
     </div>
-  </div>
 
-  <!-- Forum Fullscreen Image Lightbox -->
-  <div id="forum-img-lightbox" class="hidden fixed inset-0 z-[65] bg-black/90 flex items-center justify-center p-4" onclick="this.classList.add('hidden')">
-    <img id="forum-img-lightbox-src" src="" alt="放大圖片" class="max-w-full max-h-[90vh] rounded-xl object-contain shadow-2xl" />
-  </div>
+    <!-- 輕量化小視窗 4：紅線 5 碼英數通行碼（備份 / 跨瀏覽器還原） -->
+    <div id="backupModal" class="hidden mini-window !max-w-md max-h-[85vh] overflow-y-auto space-y-4">
+        <div class="flex items-center justify-between border-b border-pink-100 pb-2.5">
+            <div>
+                <h3 class="text-base font-bold font-serif-jp text-[#8f4452]">🔑 紅線專屬通行碼（備份／還原）</h3>
+                <p class="text-[11px] text-gray-500">填好資料按保存後自動產生 5 碼英數通行碼，換瀏覽器輸入即可讀取紀錄</p>
+            </div>
+            <button type="button" onclick="closeBackupModal()" class="text-gray-400 hover:text-gray-700 text-lg">✕</button>
+        </div>
 
-  <!-- Report / Expired Feedback Modal -->
-  <div id="report-modal" class="hidden fixed inset-0 z-[68] bg-black/55 backdrop-blur-xs flex items-center justify-center p-4" onclick="if(event.target===this) closeReportModal()">
-    <div class="w-full max-w-md rounded-3xl bg-white p-6 space-y-4 shadow-2xl">
-      <div class="flex items-start justify-between gap-2">
-        <div>
-          <span id="rp-target-badge" class="inline-block px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 text-amber-800 mb-1">問題回報</span>
-          <h3 class="font-serif-tc font-bold text-lg" style="color: var(--secondary);">回報編號失效或違規內容</h3>
-          <p id="rp-target-title" class="text-xs truncate max-w-[300px] mt-0.5" style="color: var(--text-muted);"></p>
+        <!-- 區塊 1：我的 5 碼專屬備份碼與一鍵複製 -->
+        <div class="p-3.5 rounded-2xl bg-pink-50/60 border border-pink-200 space-y-2">
+            <div class="flex items-center justify-between gap-2">
+                <label class="text-xs font-bold text-[#8f4452]">1. 我的專屬備份碼（5 碼英數混合）</label>
+                <button type="button" onclick="copyBackupCodeToClipboard()" class="btn-sakura px-3 py-1 rounded-xl text-[11px] font-bold shadow-[0_1px_1px_rgba(0,0,0,0.05)] shrink-0">
+                    📋 一鍵複製
+                </button>
+            </div>
+            <input type="text" id="backupExportTextarea" readonly onclick="this.select()" class="input-jp !text-lg font-mono font-bold tracking-[0.28em] text-center !text-[#8f4452]" placeholder="保存資料後自動產生">
+            <p class="text-[11px] text-gray-500">💡 此 5 碼英數通行碼在資料保存後會永久綁定您的帳號，修改資料也不會變動。</p>
         </div>
-        <button type="button" onclick="closeReportModal()" class="w-8 h-8 rounded-full hover:bg-gray-100 flex items-center justify-center shrink-0"><i data-lucide="x" class="w-4 h-4"></i></button>
-      </div>
-      <form id="report-form" onsubmit="submitReport(event)" class="space-y-3.5">
-        <div>
-          <label class="block text-xs font-bold mb-1">回報原因 <span class="text-red-500">*</span></label>
-          <select id="rp-reason" required class="w-full px-3 py-2.5 rounded-xl text-sm border outline-none" style="background-color: var(--bg-paper); border-color: var(--border-subtle);"></select>
+
+        <!-- 區塊 2：輸入 5 碼還原 -->
+        <div class="p-3.5 rounded-2xl bg-white border border-pink-200 space-y-2">
+            <label class="block text-xs font-bold text-[#8f4452]">2. 在新瀏覽器／新手機輸入 5 碼讀取紀錄</label>
+            <input type="text" id="backupImportTextarea" maxlength="10" oninput="this.value = this.value.toUpperCase()" class="input-jp !text-base font-mono font-bold tracking-[0.22em] text-center uppercase" placeholder="請輸入 5 碼英數通行碼（例：K8M2P）">
+            <div class="flex gap-2 pt-1">
+                <button type="button" onclick="closeBackupModal()" class="w-1/3 py-2 rounded-xl border border-gray-200 text-xs text-gray-600 hover:bg-gray-50">
+                    取消
+                </button>
+                <button type="button" onclick="restoreFromBackupCode()" class="w-2/3 btn-sakura py-2 rounded-xl text-xs font-bold shadow">
+                    ✨ 確認讀取紀錄
+                </button>
+            </div>
         </div>
-        <div>
-          <label class="block text-xs font-bold mb-1">補充說明（選填）</label>
-          <textarea id="rp-detail" rows="3" maxlength="300" placeholder="例如：今天去 7-11 輸入編號顯示已逾期 / 可疑匯款資訊..." class="w-full px-3 py-2 rounded-xl text-sm border outline-none" style="background-color: var(--bg-paper); border-color: var(--border-subtle);"></textarea>
+
+        <!-- 區塊 3：切換訪客模式預覽（保留原帳號與通行碼） -->
+        <div class="p-3.5 rounded-2xl bg-[#FFF0EB] border-[1.5px] border-[#5A2434] flex items-center justify-between gap-3">
+            <div class="min-w-0">
+                <div class="text-xs font-black text-[#5A2434]">👀 切換訪客模式預覽</div>
+                <p class="text-[11px] text-[#854B5D] mt-0.5 leading-snug">暫時切回未註冊訪客畫面，隨時可用上方 5 碼通行碼還原。</p>
+            </div>
+            <button type="button" id="switchGuestPreviewBtn" onclick="closeBackupModal(); switchToGuestPreviewMode();"
+                class="journal-pill text-xs px-3.5 py-2 rounded-xl bg-white font-black text-[#5A2434] inline-flex items-center gap-1 shrink-0 whitespace-nowrap">
+                <span>👀</span>
+                <span>訪客模式</span>
+            </button>
         </div>
-        <p class="text-[11px]" style="color: var(--text-muted);">※ 回報內容僅站長可見，感謝你一起守護 UAENA 的安全共享空間。</p>
-        <div class="flex gap-2 pt-1">
-          <button type="button" onclick="closeReportModal()" class="flex-1 py-2.5 rounded-xl text-xs font-semibold border hover:bg-gray-50" style="border-color: var(--border-subtle);">取消</button>
-          <button id="rp-submit-btn" type="submit" class="flex-1 py-2.5 rounded-xl text-xs font-bold btn-primary">送出回報</button>
-        </div>
-      </form>
     </div>
-  </div>
 
-  <!-- Admin Login Modal -->
-  <div id="admin-login-modal" class="hidden fixed inset-0 z-[72] bg-black/60 backdrop-blur-xs flex items-center justify-center p-4" onclick="if(event.target===this) closeAdminLoginModal()">
-    <div class="w-full max-w-sm rounded-3xl bg-white p-6 space-y-4 shadow-2xl">
-      <div class="flex items-start justify-between">
-        <div>
-          <div class="inline-flex items-center gap-1.5 text-xs font-bold px-2.5 py-0.5 rounded-full mb-1" style="background-color: var(--primary-soft); color: var(--primary);">
-            <i data-lucide="shield" class="w-3.5 h-3.5"></i>站長專用
-          </div>
-          <h3 class="font-serif-tc font-bold text-lg" style="color: var(--secondary);">站長登入管理後台</h3>
+    <!-- 輕量化小視窗 5：月老互動選項視窗（感情 / 生活 各 30 題單身認識話題） -->
+    <div id="randomTopicModal" class="hidden mini-window !max-w-sm space-y-4">
+        <div class="flex items-center justify-between border-b border-pink-100 pb-2.5">
+            <div>
+                <h3 class="text-base font-bold font-serif-jp text-[#8f4452]">🎲 月老互動</h3>
+                <p class="text-[11px] text-gray-500">請選擇「感情」或「生活」分類後，按下「確認」發送題目</p>
+            </div>
+            <button type="button" onclick="closeRandomTopicModal()" class="text-gray-400 hover:text-gray-700 text-lg leading-none">✕</button>
         </div>
-        <button type="button" onclick="closeAdminLoginModal()" class="w-8 h-8 rounded-full hover:bg-gray-100 flex items-center justify-center"><i data-lucide="x" class="w-4 h-4"></i></button>
-      </div>
-      <form id="admin-login-form" onsubmit="handleAdminLogin(event)" class="space-y-3">
-        <div>
-          <label class="block text-xs font-bold mb-1">站長 Email</label>
-          <input id="admin-email" type="email" required autocomplete="username" placeholder="name@example.com" class="w-full px-3.5 py-2.5 rounded-xl text-sm border outline-none" style="background-color: var(--bg-paper); border-color: var(--border-subtle);" />
+
+        <div class="space-y-2.5">
+            <label id="randomTopicCard_love" onclick="selectRandomTopicCategory('love')" class="flex items-center gap-3 p-3.5 rounded-2xl border-2 border-pink-200 bg-white hover:border-[#c96a7b] cursor-pointer transition select-none">
+                <input type="radio" id="randomTopicRadio_love" name="interactiveTopicCategory" value="love" class="w-4 h-4 accent-[#c96a7b] shrink-0">
+                <div class="min-w-0">
+                    <div class="text-sm font-bold text-[#8f4452]">💕 感情</div>
+                    <p class="text-[11px] text-gray-500 mt-0.5 leading-relaxed">隨機抽出一道認識彼此感情觀與心動細節的話題</p>
+                </div>
+            </label>
+            <label id="randomTopicCard_life" onclick="selectRandomTopicCategory('life')" class="flex items-center gap-3 p-3.5 rounded-2xl border-2 border-pink-200 bg-white hover:border-[#c96a7b] cursor-pointer transition select-none">
+                <input type="radio" id="randomTopicRadio_life" name="interactiveTopicCategory" value="life" class="w-4 h-4 accent-[#c96a7b] shrink-0">
+                <div class="min-w-0">
+                    <div class="text-sm font-bold text-[#8f4452]">🌿 生活</div>
+                    <p class="text-[11px] text-gray-500 mt-0.5 leading-relaxed">隨機抽出一道認識彼此日常習慣與興趣喜好的話題</p>
+                </div>
+            </label>
+            <p id="randomTopicSelectHint" class="hidden text-[11px] text-rose-600 font-semibold px-1">
+                ⚠️ 請先選擇「💕 感情」或「🌿 生活」選項，再按確認喔！
+            </p>
         </div>
-        <div>
-          <label class="block text-xs font-bold mb-1">密碼</label>
-          <input id="admin-password" type="password" required autocomplete="current-password" placeholder="輸入 Firebase 建立的站長密碼" class="w-full px-3.5 py-2.5 rounded-xl text-sm border outline-none" style="background-color: var(--bg-paper); border-color: var(--border-subtle);" />
+
+        <div class="flex gap-2 pt-2 border-t border-pink-100">
+            <button type="button" onclick="closeRandomTopicModal()" class="w-1/3 py-2.5 rounded-xl border border-gray-200 text-xs text-gray-600 hover:bg-gray-50">
+                取消
+            </button>
+            <button type="button" id="confirmRandomTopicBtn" onclick="confirmSendRandomLoveTopic()" class="w-2/3 btn-sakura py-2.5 rounded-xl text-xs font-bold shadow opacity-60">
+                ✨ 確認
+            </button>
         </div>
-        <div id="admin-login-error" class="hidden rounded-xl bg-red-50 border border-red-200 px-3 py-2 text-xs text-red-700 leading-relaxed"></div>
-        <button id="admin-login-submit" type="submit" class="w-full py-3 rounded-2xl text-sm font-bold btn-secondary shadow-sm">登入後台</button>
-      </form>
-      <p class="text-[11px] leading-relaxed" style="color: var(--text-muted);">
-        密碼直接由 Firebase Authentication 驗證，本站程式碼與 GitHub <strong>不會</strong>儲存任何密碼或私鑰。
-        <a href="./admin.html" class="block mt-1.5 font-bold underline underline-offset-2" style="color: var(--primary);">前往獨立站長後台頁面 (admin.html) →</a>
-      </p>
     </div>
-  </div>
 
-  <!-- Universal Custom Confirm Modal (No native confirm()) -->
-  <div id="confirm-action-modal" class="hidden fixed inset-0 z-[75] bg-black/50 backdrop-blur-xs flex items-center justify-center p-4" onclick="if(event.target===this) closeConfirmModal()">
-    <div class="w-full max-w-xs rounded-2xl bg-white p-5 space-y-4 shadow-xl text-center">
-      <div class="w-11 h-11 rounded-full bg-red-50 text-red-600 mx-auto flex items-center justify-center">
-        <i data-lucide="alert-triangle" class="w-5 h-5"></i>
-      </div>
-      <div class="space-y-1">
-        <h4 id="confirm-modal-title" class="font-serif-tc font-bold text-base">確定要執行此操作嗎？</h4>
-        <p id="confirm-modal-message" class="text-xs leading-relaxed" style="color: var(--text-muted);">此動作執行後將無法復原。</p>
-      </div>
-      <div class="flex gap-2">
-        <button type="button" onclick="closeConfirmModal()" class="flex-1 py-2 rounded-xl text-xs font-semibold border hover:bg-gray-50" style="border-color: var(--border-subtle);">取消</button>
-        <button type="button" id="confirm-modal-ok-btn" onclick="runConfirmAction()" class="flex-1 py-2 rounded-xl text-xs font-bold bg-red-600 text-white hover:bg-red-700">確認執行</button>
-      </div>
+    <!-- 輕量化小視窗 6：配對第二天起手動解除好友二次確認視窗 -->
+    <div id="manualUnfriendModal" class="hidden mini-window !max-w-sm space-y-4">
+        <div class="flex items-center justify-between border-b border-pink-100 pb-2.5">
+            <div>
+                <h3 class="text-base font-bold font-serif-jp text-[#8f4452]">💔 確認解除好友？</h3>
+                <p class="text-[11px] text-gray-500">解除後雙方好友名單與對話紀錄將同步清空</p>
+            </div>
+            <button type="button" onclick="closeManualUnfriendModal()" class="text-gray-400 hover:text-gray-700 text-lg leading-none">✕</button>
+        </div>
+
+        <div class="p-3.5 rounded-2xl bg-rose-50/75 border border-rose-200 space-y-1.5 text-xs text-[#6e3a43] leading-relaxed">
+            <p id="manualUnfriendConfirmText" class="font-semibold"></p>
+            <p class="text-[11px] text-rose-600">⚠️ 此操作會即時同步更新前後台名單並清空雙方聊天室紀錄，解除後無法復原。</p>
+        </div>
+
+        <div class="flex gap-2 pt-1 border-t border-pink-100">
+            <button type="button" onclick="closeManualUnfriendModal()" class="w-1/2 py-2.5 rounded-xl border border-gray-200 text-xs text-gray-600 font-semibold hover:bg-gray-50">
+                取消
+            </button>
+            <button type="button" onclick="confirmManualUnfriend()" class="w-1/2 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold shadow transition">
+                💔 確認解除好友
+            </button>
+        </div>
     </div>
-  </div>
 
-  <!-- 先載入 Firebase 公開設定與網站選項，再啟動原生 ES Modules 主程式 -->
-  <script src="./config.js"></script>
-  <script type="module" src="./js/main.js"></script>
+    <!-- 編輯文章/留言 Modal -->
+    <div id="editContentModal" class="hidden mini-window !max-w-sm space-y-4 !z-[99]">
+        <div class="flex items-center justify-between border-b border-pink-100 pb-2.5">
+            <div>
+                <h3 class="text-base font-bold font-serif-jp text-[#8f4452]">✏️ 編輯內容</h3>
+            </div>
+            <button type="button" onclick="closeEditContentModal()" class="text-gray-400 hover:text-gray-700 text-lg leading-none">✕</button>
+        </div>
+
+        <div id="editContentTitleWrap" class="space-y-1.5 hidden">
+            <label class="block text-xs font-bold text-[#8f4452]">文章標題 (上限 15 字)</label>
+            <input type="text" id="editContentTitle" maxlength="15" class="w-full px-3 py-2.5 rounded-xl border border-pink-200 bg-white focus:border-[#c96a7b] outline-none transition text-sm">
+        </div>
+
+        <div class="space-y-1.5">
+            <label class="block text-xs font-bold text-[#8f4452]">內文 (上限 300 字)</label>
+            <textarea id="editContentTextarea" rows="4" maxlength="300" class="w-full px-3 py-2.5 rounded-xl border border-pink-200 bg-white focus:border-[#c96a7b] outline-none transition text-sm resize-none"></textarea>
+        </div>
+
+        <div id="editContentImageSection" class="hidden space-y-2">
+            <div class="flex items-center justify-between gap-2">
+                <span class="text-xs font-bold text-[#8f4452]">🖼️ 文章附圖（選填・自動壓縮）</span>
+                <label class="px-2.5 py-1 rounded-xl bg-pink-50 border border-pink-200 text-[#8f4452] hover:bg-pink-100 text-[11px] font-bold cursor-pointer transition">
+                    📷 更換／新增圖片
+                    <input type="file" id="editContentImageInput" accept="image/*" class="hidden" onchange="handleEditPostImageSelected(this)">
+                </label>
+            </div>
+            <div id="editContentImagePreviewWrap" class="hidden relative inline-block">
+                <img id="editContentImagePreviewImg" src="" alt="文章圖片預覽" class="max-h-36 rounded-xl border border-pink-200 bg-white object-contain">
+                <button type="button" onclick="clearEditPostImage()" class="mt-1 px-2.5 py-1 rounded-lg bg-rose-50 border border-rose-200 text-rose-600 text-[11px] font-bold hover:bg-rose-100 block">
+                    🗑️ 移除附圖
+                </button>
+            </div>
+        </div>
+
+        <div class="flex gap-2 pt-1 border-t border-pink-100">
+            <button type="button" onclick="closeEditContentModal()" class="w-1/3 py-2 rounded-xl border border-gray-200 text-xs text-gray-600 hover:bg-gray-50">
+                取消
+            </button>
+            <button type="button" onclick="submitEditContent()" class="w-2/3 btn-sakura py-2 rounded-xl text-xs font-bold shadow">
+                💾 儲存修改
+            </button>
+        </div>
+    </div>
+
+    <!-- 發文 Modal -->
+    <div id="forumPostModal" class="hidden fixed inset-0 bg-black/45 backdrop-blur-sm z-[60] flex items-center justify-center p-4">
+        <div class="bg-white rounded-3xl w-full max-w-lg p-5 sm:p-6 shadow-2xl border-2 border-pink-100 transform transition-all flex flex-col max-h-[90vh]">
+            <div class="flex justify-between items-center mb-4">
+                <h3 class="text-lg font-bold font-serif-jp text-[#8f4452]">📝 發表新文章</h3>
+                <button onclick="closeForumPostModal()" class="text-gray-400 hover:text-[#8f4452] p-1 transition"><span class="text-xl">✕</span></button>
+            </div>
+            <div class="space-y-4 overflow-y-auto pr-1 flex-1 hide-scrollbar">
+                <div>
+                    <label class="block text-[11px] font-bold text-gray-500 mb-1 ml-1">分類標籤</label>
+                    <div class="flex flex-wrap gap-2">
+                        <label class="cursor-pointer flex-1 min-w-[70px]">
+                            <input type="radio" name="forumPostTag" value="感情" class="peer hidden" checked>
+                            <div class="text-center py-2 rounded-xl bg-pink-50 border border-pink-100 peer-checked:bg-[#8f4452] peer-checked:text-white peer-checked:border-[#8f4452] text-[#8f4452] text-xs font-bold transition">🌸 感情</div>
+                        </label>
+                        <label class="cursor-pointer flex-1 min-w-[70px]">
+                            <input type="radio" name="forumPostTag" value="心情" class="peer hidden">
+                            <div class="text-center py-2 rounded-xl bg-pink-50 border border-pink-100 peer-checked:bg-[#8f4452] peer-checked:text-white peer-checked:border-[#8f4452] text-[#8f4452] text-xs font-bold transition">💭 心情</div>
+                        </label>
+                        <label class="cursor-pointer flex-1 min-w-[70px]">
+                            <input type="radio" name="forumPostTag" value="女孩" class="peer hidden">
+                            <div class="text-center py-2 rounded-xl bg-pink-50 border border-pink-100 peer-checked:bg-[#8f4452] peer-checked:text-white peer-checked:border-[#8f4452] text-[#8f4452] text-xs font-bold transition">🎀 女孩</div>
+                        </label>
+                        <label class="cursor-pointer flex-1 min-w-[70px]">
+                            <input type="radio" name="forumPostTag" value="追星" class="peer hidden">
+                            <div class="text-center py-2 rounded-xl bg-pink-50 border border-pink-100 peer-checked:bg-[#8f4452] peer-checked:text-white peer-checked:border-[#8f4452] text-[#8f4452] text-xs font-bold transition">⭐ 追星</div>
+                        </label>
+                        <label class="cursor-pointer flex-1 min-w-[70px]">
+                            <input type="radio" name="forumPostTag" value="男孩" class="peer hidden">
+                            <div class="text-center py-2 rounded-xl bg-pink-50 border border-pink-100 peer-checked:bg-[#8f4452] peer-checked:text-white peer-checked:border-[#8f4452] text-[#8f4452] text-xs font-bold transition">⚾ 男孩</div>
+                        </label>
+                        <label class="cursor-pointer flex-1 min-w-[70px]">
+                            <input type="radio" name="forumPostTag" value="討論" class="peer hidden">
+                            <div class="text-center py-2 rounded-xl bg-pink-50 border border-pink-100 peer-checked:bg-[#8f4452] peer-checked:text-white peer-checked:border-[#8f4452] text-[#8f4452] text-xs font-bold transition">💬 討論</div>
+                        </label>
+                        <label class="cursor-pointer flex-1 min-w-[70px]">
+                            <input type="radio" name="forumPostTag" value="閒聊" class="peer hidden">
+                            <div class="text-center py-2 rounded-xl bg-pink-50 border border-pink-100 peer-checked:bg-[#8f4452] peer-checked:text-white peer-checked:border-[#8f4452] text-[#8f4452] text-xs font-bold transition">☕ 閒聊</div>
+                        </label>
+                        <label class="cursor-pointer flex-1 min-w-[70px]">
+                            <input type="radio" name="forumPostTag" value="寵物" class="peer hidden">
+                            <div class="text-center py-2 rounded-xl bg-pink-50 border border-pink-100 peer-checked:bg-[#8f4452] peer-checked:text-white peer-checked:border-[#8f4452] text-[#8f4452] text-xs font-bold transition">🐾 寵物</div>
+                        </label>
+                    </div>
+                </div>
+                <div>
+                    <label class="block text-[11px] font-bold text-gray-500 mb-1 ml-1">誰可以留言？</label>
+                    <div class="flex gap-2">
+                        <label class="flex-1 cursor-pointer">
+                            <input type="radio" name="forumReplyLimit" value="ALL" class="peer hidden" checked>
+                            <div class="text-center py-2 rounded-xl bg-gray-50 border border-gray-200 peer-checked:bg-gray-600 peer-checked:text-white peer-checked:border-gray-600 text-gray-600 text-xs font-bold transition">🌍 全部人</div>
+                        </label>
+                        <label class="flex-1 cursor-pointer">
+                            <input type="radio" name="forumReplyLimit" value="MALE" class="peer hidden">
+                            <div class="text-center py-2 rounded-xl bg-blue-50 border border-blue-200 peer-checked:bg-blue-600 peer-checked:text-white peer-checked:border-blue-600 text-blue-600 text-xs font-bold transition">⚾ 僅限男生</div>
+                        </label>
+                        <label class="flex-1 cursor-pointer">
+                            <input type="radio" name="forumReplyLimit" value="FEMALE" class="peer hidden">
+                            <div class="text-center py-2 rounded-xl bg-rose-50 border border-rose-200 peer-checked:bg-rose-500 peer-checked:text-white peer-checked:border-rose-500 text-rose-500 text-xs font-bold transition">🎀 僅限女生</div>
+                        </label>
+                    </div>
+                </div>
+                
+                <div>
+                    <label class="block text-[11px] font-bold text-gray-500 mb-1 ml-1">發文身分</label>
+                    <div class="flex gap-2">
+                        <label class="flex-1 cursor-pointer">
+                            <input type="radio" name="forumPostIdentity" value="nickname" class="peer hidden" checked>
+                            <div class="text-center py-2 rounded-xl bg-gray-50 border border-gray-200 peer-checked:bg-emerald-600 peer-checked:text-white peer-checked:border-emerald-600 text-gray-600 text-xs font-bold transition flex items-center justify-center gap-1.5"><span id="forumPostIdentityNick">暱稱</span></div>
+                        </label>
+                        <label class="flex-1 cursor-pointer">
+                            <input type="radio" name="forumPostIdentity" value="anon" class="peer hidden">
+                            <div class="text-center py-2 rounded-xl bg-gray-50 border border-gray-200 peer-checked:bg-purple-600 peer-checked:text-white peer-checked:border-purple-600 text-gray-600 text-xs font-bold transition flex items-center justify-center gap-1.5"><span id="forumPostIdentityAnon">匿名.?</span></div>
+                        </label>
+                    </div>
+                </div>
+
+                <div>
+                    <label class="block text-[11px] font-bold text-gray-500 mb-1 ml-1">文章標題 (上限 15 字)</label>
+                    <input type="text" id="forumPostTitle" maxlength="15" placeholder="請輸入吸睛的標題..." class="w-full px-4 py-3 rounded-2xl border border-pink-200 bg-white focus:bg-pink-50/50 outline-none focus:border-pink-400 focus:ring-4 focus:ring-pink-100 transition text-sm font-medium">
+                </div>
+                <div>
+                    <label class="block text-[11px] font-bold text-gray-500 mb-1 ml-1">內文 (上限 300 字)</label>
+                    <textarea id="forumPostContent" rows="5" maxlength="300" placeholder="分享你的想法，文字越真誠越能吸引人喔..." class="w-full px-4 py-3 rounded-2xl border border-pink-200 bg-white focus:bg-pink-50/50 outline-none focus:border-pink-400 focus:ring-4 focus:ring-pink-100 transition text-sm leading-relaxed resize-none"></textarea>
+                </div>
+                <div class="space-y-2">
+                    <div class="flex items-center justify-between gap-2">
+                        <label class="block text-[11px] font-bold text-gray-500 ml-1">附加圖片（選填・限 1 張・系統自動壓縮）</label>
+                        <label class="px-3 py-1.5 rounded-xl bg-pink-50 border border-pink-200 text-[#8f4452] hover:bg-pink-100 text-xs font-bold cursor-pointer transition">
+                            📷 選擇圖片
+                            <input type="file" id="forumPostImageInput" accept="image/*" class="hidden" onchange="handleForumPostImageSelected(this)">
+                        </label>
+                    </div>
+                    <div id="forumPostImagePreviewWrap" class="hidden p-2.5 rounded-2xl bg-pink-50/50 border border-pink-200 flex items-center justify-between gap-3">
+                        <img id="forumPostImagePreviewImg" src="" alt="發文圖片預覽" class="max-h-28 rounded-xl border border-pink-200 bg-white object-contain">
+                        <button type="button" onclick="clearForumPostImage()" class="px-3 py-1.5 rounded-xl bg-white border border-rose-200 text-rose-600 text-xs font-bold hover:bg-rose-50 shrink-0">
+                            ✕ 移除圖片
+                        </button>
+                    </div>
+                </div>
+                
+            </div>
+            <button onclick="submitForumPost()" class="w-full mt-4 py-3.5 rounded-2xl bg-gradient-to-r from-[#e79aa8] to-[#c96a7b] text-white text-sm font-bold shadow-md hover:opacity-95 transition-opacity active:scale-[0.98]">
+                發佈文章
+            </button>
+        </div>
+    </div>
+
+    <!-- 觀看內文與推文 Modal -->
+    <div id="forumViewModal" onclick="if(event.target === this) closeForumViewModal()" class="hidden fixed inset-0 bg-black/45 backdrop-blur-sm z-[55] flex flex-col justify-end sm:items-center sm:justify-center cursor-pointer">
+        <div class="bg-white w-full sm:max-w-2xl sm:rounded-3xl h-[85vh] sm:h-[80vh] flex flex-col shadow-2xl overflow-hidden transform transition-transform translate-y-full sm:translate-y-0" id="forumViewPanel" onclick="event.stopPropagation()">
+            
+            <div class="px-4 py-3.5 border-b border-pink-100 bg-white/90 backdrop-blur flex justify-between items-center shrink-0 z-10 sticky top-0">
+                <button onclick="closeForumViewModal()" class="text-[#8f4452] font-bold text-sm flex items-center gap-1.5 hover:text-pink-600 transition"><span class="text-lg leading-none">‹</span> 返回列表</button>
+                
+            </div>
+            
+            <div class="flex-1 overflow-y-auto bg-[#faf7f8] hide-scrollbar" id="forumPostDetailArea">
+                <div class="p-4 sm:p-6 space-y-5 bg-white shadow-sm mb-2" id="forumPostHeader">
+                    <!-- 內文注入區 -->
+                </div>
+                <div class="px-2 pb-4">
+                    <div class="text-xs font-bold text-gray-500 ml-2 mb-2">💬 留言推文區</div>
+                    <div id="forumRepliesList" class="space-y-1.5">
+                        <!-- 推文注入區 -->
+                    </div>
+                </div>
+            </div>
+            
+            <div id="forumReplyFooter" class="p-3 bg-white border-t border-pink-100 shrink-0">
+                <div id="forumReplyInputBar" class="flex gap-1.5 sm:gap-2 items-end max-w-2xl mx-auto">
+                    <textarea id="forumReplyContent" rows="1" maxlength="50" placeholder="留個言吧 (上限50字)..." class="flex-1 min-w-0 h-[42px] min-h-[42px] px-3 py-2 leading-snug rounded-xl border border-pink-200 bg-white outline-none focus:border-pink-400 transition text-[16px] resize-none overflow-hidden" oninput="this.style.height = ''; this.style.height = this.scrollHeight + 'px'"></textarea>
+                    <label class="h-[42px] px-2.5 sm:px-3 rounded-xl border border-pink-200 bg-pink-50/70 hover:bg-pink-100/80 text-[#8f4452] text-xs font-bold flex items-center gap-1 cursor-pointer select-none shrink-0 transition has-[:checked]:bg-purple-600 has-[:checked]:border-purple-600 has-[:checked]:text-white" title="勾選後將以「匿名.男 / 匿名.女」顯示留言名稱">
+                        <input type="checkbox" id="forumReplyAnonCheckbox" class="w-3.5 h-3.5 accent-purple-600 rounded cursor-pointer">
+                        <span class="whitespace-nowrap">是否匿名</span>
+                    </label>
+                    <button onclick="submitForumReply()" class="h-[42px] px-3.5 sm:px-4 rounded-xl bg-[#8f4452] text-white text-xs font-bold shadow hover:bg-[#753541] shrink-0 transition whitespace-nowrap">
+                        送出
+                    </button>
+                </div>
+                <div id="forumReplyGuestBar" class="hidden flex items-center justify-between gap-2 max-w-2xl mx-auto py-0.5">
+                    <span class="text-xs text-gray-500">🔒 訪客僅供瀏覽文章，建立個人資料並保存後即可留言與按愛心</span>
+                    <button type="button" onclick="closeForumViewModal(); switchTab('profile');" class="px-3.5 py-2 rounded-xl bg-gradient-to-r from-[#e79aa8] to-[#c96a7b] text-white text-xs font-bold shadow-[0_1px_1px_rgba(0,0,0,0.05)] shrink-0 hover:opacity-95 transition">
+                        📝 前往建檔
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- 🌙 輕量省電提示條（不遮擋畫面內容，滑動或點擊任意處即自動恢復即時同步） -->
+    <div id="yuelaoFrontendIdleBar"
+        onclick="if(typeof CloudSync!=='undefined'){CloudSync.lastUserActivityAt=Date.now();CloudSync.isPlayerIdlePaused=false;CloudSync.updateIdleBannerUi(false);CloudSync.pollPlayerHot();}"
+        class="hidden fixed bottom-20 left-1/2 -translate-x-1/2 z-40 items-center gap-2 px-3.5 py-1.5 rounded-full bg-[#fffaf0]/95 border border-[#c96a7b] shadow-md text-[11px] font-bold text-[#8f4452] cursor-pointer select-none">
+        <span>🌙 省電休眠中（暫停背景同步）・點擊或滑動恢復最新動態</span>
+    </div>
+
+    <!-- 前後台共用核心層（首屏核心僅載入必要模組，其餘分頁模組於切換或閒置時按需動態載入） -->
+    <script defer src="shared/schedule.js?v=20261203opt2"></script>
+    <script defer src="shared/schema.js?v=20261217agelabel1"></script>
+    <script defer src="shared/auth.js?v=20261211moon2"></script>
+    <script defer src="shared/cloud-store.js?v=20261224wishfix1"></script>
+    <script defer src="shared/cloud-domain-stores.js?v=20261211malequota3"></script>
+    <script defer src="shared/media-utils.js?v=20261214trafficopt1"></script>
+    <script>
+        window.YuelaoLazyModules = (function() {
+            const loaded = Object.create(null);
+            const inflight = Object.create(null);
+            const VERSION_MAP = {
+                'frontend/forum.js': '20261214trafficopt1',
+                'frontend/profile.js': '20261217guestid1',
+                'frontend/activities-lucky-auto.js': '20261218luckyrule1',
+                'frontend/friends-chat.js': '20261214linefriends2',
+                'frontend/friends-chat-extras.js': '20261208split3',
+                'frontend/wishes.js': '20261224wishfix1'
+            };
+
+            function loadOne(src) {
+                const rawSrc = String(src || '').trim();
+                const qIdx = rawSrc.indexOf('?');
+                const cleanSrc = qIdx >= 0 ? rawSrc.slice(0, qIdx) : rawSrc;
+                const inlineVerMatch = qIdx >= 0 ? rawSrc.slice(qIdx + 1).match(/(?:^|&)v=([^&]+)/) : null;
+                if (loaded[cleanSrc]) return Promise.resolve();
+                if (inflight[cleanSrc]) return inflight[cleanSrc];
+                inflight[cleanSrc] = new Promise((resolve, reject) => {
+                    const el = document.createElement('script');
+                    const ver = VERSION_MAP[cleanSrc] || (inlineVerMatch ? inlineVerMatch[1] : '20261226fix37');
+                    el.src = `${cleanSrc}?v=${ver}`;
+                    el.async = false;
+                    el.onload = () => {
+                        loaded[cleanSrc] = true;
+                        delete inflight[cleanSrc];
+                        resolve();
+                    };
+                    el.onerror = (err) => {
+                        delete inflight[cleanSrc];
+                        reject(err);
+                    };
+                    document.body.appendChild(el);
+                });
+                return inflight[src];
+            }
+
+            async function ensure(srcs) {
+                const list = Array.isArray(srcs) ? srcs : [srcs];
+                for (const s of list) {
+                    await loadOne(s);
+                }
+            }
+
+            async function ensureForTab(tabName) {
+                if (tabName === 'forum') {
+                    await ensure(['frontend/forum.js']);
+                } else if (tabName === 'profile') {
+                    await ensure(['frontend/profile.js']);
+                } else if (tabName === 'lucky-number') {
+                    await ensure(['frontend/activities-lucky-auto.js']);
+                } else if (tabName === 'wishes') {
+                    await ensure(['frontend/wishes.js']);
+                } else if (tabName === 'friends') {
+                    await ensure(['frontend/friends-chat.js', 'frontend/friends-chat-extras.js']);
+                }
+            }
+
+            function bindLazyStubs() {
+                // 互動觸發型函式：點擊時自動載入對應模組並補執行
+                const interactiveStubs = [
+                    ['openMailboxModal', ['frontend/friends-chat.js', 'frontend/friends-chat-extras.js']],
+                    ['openReportModal', ['frontend/friends-chat.js', 'frontend/friends-chat-extras.js']],
+                    ['openForumPostModal', ['frontend/forum.js']],
+                    ['filterForum', ['frontend/forum.js']],
+                    ['openRandomTopicModal', ['frontend/friends-chat.js', 'frontend/friends-chat-extras.js']],
+                    ['triggerChatImageUpload', ['frontend/friends-chat.js', 'frontend/friends-chat-extras.js']],
+                    ['handleHeaderAddWishClick', ['frontend/wishes.js']],
+                    ['onWishPublicGenderFilterChange', ['frontend/wishes.js']],
+                    ['exportBackupCode', ['frontend/profile.js']],
+                    ['restoreFromBackupCode', ['frontend/profile.js']]
+                ];
+                interactiveStubs.forEach(([fnName, deps]) => {
+                    if (typeof window[fnName] === 'function') return;
+                    window[fnName] = async function(...args) {
+                        await ensure(deps);
+                        if (typeof window[fnName] === 'function' && !window[fnName]._isLazyStub) {
+                            return window[fnName].apply(this, args);
+                        }
+                    };
+                    window[fnName]._isLazyStub = true;
+                });
+
+                // 背景同步安全空函式（模組尚未載入時安全略過，載入後會被真實函式覆蓋）
+                const noopNames = [
+                    'updateMailboxBadge',
+                    'updateReportReplyBadge',
+                    'updateFriendUnreadDot',
+                    'syncAlreadyReadSingleMailsReceipts',
+                    'syncOpenMailboxModalView',
+                    'renderMailboxList',
+                    'renderMyIssueReportsList',
+                    'renderFriendsSection',
+                    'openEveningConfessionModal',
+                    'recordMutualContinueVote',
+                    'completeMutualContinuation',
+                    'clearMutualFriendship',
+                    'renderProfileForm',
+                    'syncProfileDomToDraft',
+                    'flushPendingProfileFormRerender',
+                    'updateWishNavBadge',
+                    'renderWishWallTab',
+                    'ensureWishWallLoaded',
+                    'updateForumUnreadIndicators',
+                    'refreshForum',
+                    'renderHomeDailyNumberMatchCard',
+                    'checkDailyLuckyNumberWinnerBadgeLightweight'
+                ];
+                noopNames.forEach(fnName => {
+                    if (typeof window[fnName] === 'function') return;
+                    window[fnName] = function() { return undefined; };
+                    window[fnName]._isLazyStub = true;
+                });
+                if (typeof window.loadForumIndexFromLocalCache !== 'function') {
+                    window.loadForumIndexFromLocalCache = function() { return []; };
+                    window.loadForumIndexFromLocalCache._isLazyStub = true;
+                }
+                if (typeof window.isProfileComplete !== 'function') {
+                    window.isProfileComplete = function() {
+                        const s = (typeof appState !== 'undefined' && appState) ? appState : {};
+                        if (!s.playerId) return false;
+                        const prof = (s.profile && typeof s.profile === 'object') ? s.profile : {};
+                        if (typeof FIELD_SECTIONS !== 'undefined' && Array.isArray(FIELD_SECTIONS) && typeof isFieldRequired === 'function') {
+                            for (const sec of FIELD_SECTIONS) {
+                                for (const f of (sec.fields || [])) {
+                                    if (!isFieldRequired(f)) continue;
+                                    if (f.type === 'regionCity') {
+                                        const cityVal = String(prof.city || '').trim();
+                                        const regVal = String(prof.region || (typeof inferRegionByCity === 'function' ? inferRegionByCity(cityVal) : '') || '').trim();
+                                        if (!regVal || !cityVal) return false;
+                                    } else if (f.type === 'mbtiTwoStep') {
+                                        const code = String(prof.mbti || '').trim();
+                                        const grp = String(prof.mbtiGroup || (typeof inferMbtiGroup === 'function' ? inferMbtiGroup(code) : '') || '').trim();
+                                        if (!grp || (grp !== '不知道 / 沒測過' && !code)) return false;
+                                    } else if (f.type === 'petTwoStep') {
+                                        const petVal = String(prof.hasPet || '').trim();
+                                        const petStatus = String(prof.hasPetStatus || (typeof inferPetStatus === 'function' ? inferPetStatus(petVal) : '') || '').trim();
+                                        if (!petStatus) return false;
+                                    } else {
+                                        const val = prof[f.key];
+                                        if (Array.isArray(val) ? val.length === 0 : !String(val || '').trim()) return false;
+                                    }
+                                }
+                            }
+                            return true;
+                        }
+                        return Boolean(prof.nickname && prof.gender && prof.age && prof.city);
+                    };
+                    window.isProfileComplete._isLazyStub = true;
+                }
+            }
+
+            bindLazyStubs();
+            return { ensure, ensureForTab, isLoaded: (src) => Boolean(loaded[String(src || '').split('?')[0]]) };
+        })();
+    </script>
+    <!-- 前台首屏核心模組 -->
+    <script defer src="frontend/state.js?v=20261224wishfix1"></script>
+    <script defer src="frontend/activities.js?v=20261214savehint2"></script>
+    <script defer src="frontend/activities-daily-widgets.js?v=20261215daily2100v1"></script>
+    <script>
+        function scrollToHomeSection(targetId) {
+            const el = document.getElementById(targetId);
+            if (!el) return;
+            const headerEl = document.querySelector('header.sticky');
+            const headerH = headerEl ? headerEl.offsetHeight : 82;
+            const offset = headerH + 10;
+            const top = el.getBoundingClientRect().top + window.pageYOffset - offset;
+            window.scrollTo({ top: Math.max(0, top), behavior: 'smooth' });
+        }
+
+        (function bindSwitchTabWrapperAfterDefer() {
+            function installSwitchTabWrapper() {
+                if (window.__yuelaoQuickBarSwitchWrapped) return;
+                if (typeof window.switchTab !== 'function') return;
+                window.__yuelaoQuickBarSwitchWrapped = true;
+                const origSwitchTab = window.switchTab;
+                window.switchTab = function(tabName) {
+                    const ret = origSwitchTab.apply(this, arguments);
+                    const topBtns = document.querySelectorAll('#homeQuickJumpBar [data-top-tab]');
+                    topBtns.forEach(btn => {
+                        const isMatch = btn.getAttribute('data-top-tab') === tabName;
+                        btn.className = isMatch
+                            ? 'inline-flex items-center justify-center gap-1 px-2 py-1.5 rounded-full bg-[#C84B6E] text-white border-2 border-[#5A2434] text-[11px] sm:text-[13px] font-extrabold tracking-wide shadow-[2px_2px_0_#C84B6E] transition truncate'
+                            : 'journal-pill inline-flex items-center justify-center gap-1 px-2 py-1.5 rounded-full text-[11px] sm:text-[13px] font-extrabold tracking-wide transition truncate';
+                    });
+                    if (tabName === 'forum' && typeof syncForumCategoryScrollArrows === 'function') {
+                        requestAnimationFrame(syncForumCategoryScrollArrows);
+                    }
+                    if (tabName === 'lucky-number') {
+                        const moreBtn = document.getElementById('bottomMoreMenuBtn');
+                        if (moreBtn) moreBtn.classList.add('active');
+                        if (typeof markDailyNumberMatchWinnerSeen === 'function') {
+                            markDailyNumberMatchWinnerSeen();
+                        }
+                        if (typeof renderHomeDailyNumberMatchCard === 'function') {
+                            renderHomeDailyNumberMatchCard(true);
+                        }
+                        if (typeof startDailyNumberTabAutoPoll === 'function') {
+                            startDailyNumberTabAutoPoll();
+                        }
+                    } else {
+                        if (typeof stopDailyNumberTabAutoPoll === 'function') {
+                            stopDailyNumberTabAutoPoll();
+                        }
+                    }
+                    return ret;
+                };
+            }
+            if (document.readyState === 'loading') {
+                document.addEventListener('DOMContentLoaded', installSwitchTabWrapper, { once: true });
+            } else {
+                installSwitchTabWrapper();
+            }
+        })();
+    </script>
+    <script>
+        function openPlaygroundZoneMenu(e) {
+            if (e && typeof e.stopPropagation === 'function') e.stopPropagation();
+            if (typeof closeBottomMoreMenu === 'function') closeBottomMoreMenu();
+            const bd = document.getElementById('playgroundZoneBackdrop');
+            const md = document.getElementById('playgroundZoneModal');
+            if (bd) bd.classList.remove('hidden');
+            if (md) md.classList.remove('hidden');
+        }
+        function closePlaygroundZoneMenu() {
+            const bd = document.getElementById('playgroundZoneBackdrop');
+            const md = document.getElementById('playgroundZoneModal');
+            if (bd) bd.classList.add('hidden');
+            if (md) md.classList.add('hidden');
+        }
+        window.openPlaygroundZoneMenu = openPlaygroundZoneMenu;
+        window.closePlaygroundZoneMenu = closePlaygroundZoneMenu;
+    </script>
+    <script>
+                function handleChatInputMobileFocus() {
+            const keepChatAligned = () => {
+                if (window.scrollX !== 0) {
+                    window.scrollTo(0, window.scrollY);
+                }
+                const box = document.getElementById('chatMessagesBox');
+                if (box) {
+                    box.scrollTop = box.scrollHeight;
+                }
+                const inputEl = document.getElementById('chatInput');
+                if (inputEl && window.innerWidth < 1024) {
+                    inputEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                }
+            };
+            requestAnimationFrame(keepChatAligned);
+            setTimeout(keepChatAligned, 260);
+            setTimeout(keepChatAligned, 480);
+        }
+        window.handleChatInputMobileFocus = handleChatInputMobileFocus;
+function scrollForumCategoryBar(deltaX) {
+            const box = document.getElementById('forumCategoryScrollContainer');
+            if (!box) return;
+            box.scrollBy({ left: Number(deltaX) || 160, behavior: 'smooth' });
+        }
+        function syncForumCategoryScrollArrows() {
+            const box = document.getElementById('forumCategoryScrollContainer');
+            const leftBtn = document.getElementById('forumCatScrollLeftBtn');
+            const rightBtn = document.getElementById('forumCatScrollRightBtn');
+            if (!box) return;
+            // 當討論區尚未切換顯示時 clientWidth 為 0，預設直接顯示右箭頭按鈕
+            if (box.clientWidth <= 0) {
+                if (leftBtn) leftBtn.classList.add('hidden');
+                if (rightBtn) rightBtn.classList.remove('hidden');
+                return;
+            }
+            const atStart = box.scrollLeft <= 6;
+            const atEnd = box.scrollLeft + box.clientWidth >= box.scrollWidth - 6;
+            if (leftBtn) leftBtn.classList.toggle('hidden', atStart);
+            if (rightBtn) rightBtn.classList.toggle('hidden', atEnd);
+        }
+        window.scrollForumCategoryBar = scrollForumCategoryBar;
+        window.syncForumCategoryScrollArrows = syncForumCategoryScrollArrows;
+        window.addEventListener('resize', syncForumCategoryScrollArrows);
+        document.addEventListener('DOMContentLoaded', () => setTimeout(syncForumCategoryScrollArrows, 120));
+    </script>
+    <script defer src="shared/holiday-decor.js?v=20261228fix39"></script>
+    <script>
+        (function hideRegistrationQuotaCount() {
+            const TARGET_IDS = ['registrationAlertBox', 'tab-profile', 'miniNoticeBody'];
+            const QUOTA_RATIO_RE = /[ \t]*[（(]\s*\d+\s*\/\s*\d+\s*人\s*[)）]/g;
+            const SKIP_TAGS = { TEXTAREA: 1, INPUT: 1, SCRIPT: 1, STYLE: 1 };
+            function stripQuotaRatio(el) {
+                if (!el || typeof document.createTreeWalker !== 'function') return;
+                const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+                let node;
+                while ((node = walker.nextNode())) {
+                    const parent = node.parentNode;
+                    if (parent && SKIP_TAGS[parent.tagName]) continue;
+                    const raw = node.nodeValue;
+                    if (!raw || raw.indexOf('人') === -1 || raw.indexOf('/') === -1) continue;
+                    const cleaned = raw.replace(QUOTA_RATIO_RE, '');
+                    if (cleaned !== raw) {
+                        node.nodeValue = cleaned;
+                    }
+                }
+            }
+            function bindOne(id) {
+                const el = document.getElementById(id);
+                if (!el) return;
+                stripQuotaRatio(el);
+                if (typeof MutationObserver !== 'undefined') {
+                    const obs = new MutationObserver(() => stripQuotaRatio(el));
+                    obs.observe(el, { childList: true, characterData: true, subtree: true });
+                }
+            }
+            function bind() {
+                TARGET_IDS.forEach(bindOne);
+            }
+            if (document.readyState === 'loading') {
+                document.addEventListener('DOMContentLoaded', bind, { once: true });
+            } else {
+                bind();
+            }
+        })();
+    </script>
 </body>
 </html>
