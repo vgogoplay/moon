@@ -1,0 +1,182 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ========== 共用權限函式 ==========
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    // 把下方引號換成你在 Firebase Console -> Authentication -> Users 複製的站長 User UID
+    // 支援填入多位共同版主 UID（以逗號分隔）
+    function isAdmin() {
+      return isSignedIn()
+        && request.auth.uid in [
+          'qkI7seRgjveZ0yXT3T5mOG3CWXO2'
+        ];
+    }
+
+    // 對應 site_config/public 的緊急暫停上傳開關
+    function uploadsOpen() {
+      return !exists(/databases/$(database)/documents/site_config/public)
+        || get(/databases/$(database)/documents/site_config/public).data.get('uploadsPaused', false) != true;
+    }
+
+    // 限制單筆文件欄位數量，防止塞入過多垃圾欄位
+    function validSize(maxKeys) {
+      return request.resource.data.keys().size() <= maxKeys;
+    }
+
+    // 限制計數欄位每次變動最多 +1 或 -1（避免一次灌爆數字）
+    function validStepDelta(field) {
+      let changed = request.resource.data.diff(resource.data).affectedKeys();
+      let prev = resource.data.get(field, 0);
+      return !changed.hasAny([field])
+        || (
+          field in request.resource.data
+          && request.resource.data[field] is int
+          && request.resource.data[field] >= 0
+          && (
+            (prev == null && request.resource.data[field] <= 1)
+            || (prev is int && math.abs(request.resource.data[field] - prev) <= 1)
+          )
+        );
+    }
+
+    // ========== 1. 應援作品集合 works ==========
+    match /works/{workId} {
+      allow read: if true;
+
+      allow create: if isAdmin() || (
+        isSignedIn()
+        && uploadsOpen()
+        && validSize(30)
+        && request.resource.data.get('pinned', false) == false
+        && request.resource.data.get('isPinned', false) == false
+      );
+
+      allow update: if isAdmin() || (
+        isSignedIn()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          'likes', 'likeCount', 'likedBy',
+          'copies', 'copyCount',
+          'commentsCount', 'commentCount',
+          'reports', 'reportCount',
+          'updatedAt'
+        ])
+        && validStepDelta('likes')
+        && validStepDelta('likeCount')
+        && validStepDelta('copies')
+        && validStepDelta('copyCount')
+        && validStepDelta('commentsCount')
+        && validStepDelta('commentCount')
+        && validStepDelta('reports')
+        && validStepDelta('reportCount')
+      );
+
+      // 若未來要開放「作者本人刪除自己作品」，可改為：
+      // allow delete: if isAdmin() || (isSignedIn() && resource.data.authorUid == request.auth.uid);
+      allow delete: if isAdmin();
+    }
+
+    // ========== 2. 應援返圖／感謝留言 work_comments ==========
+    match /work_comments/{commentId} {
+      allow read: if true;
+
+      allow create: if isAdmin() || (
+        isSignedIn()
+        && uploadsOpen()
+        && validSize(20)
+      );
+
+      allow update: if isAdmin() || (
+        isSignedIn()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          'likes', 'likeCount', 'likedBy', 'updatedAt'
+        ])
+        && validStepDelta('likes')
+        && validStepDelta('likeCount')
+      );
+
+      allow delete: if isAdmin();
+    }
+
+    // ========== 3. Dcard 風格討論區文章 posts ==========
+    match /posts/{postId} {
+      allow read: if true;
+
+      allow create: if isAdmin() || (
+        isSignedIn()
+        && uploadsOpen()
+        && validSize(30)
+        && request.resource.data.get('pinned', false) == false
+        && request.resource.data.get('isPinned', false) == false
+      );
+
+      allow update: if isAdmin() || (
+        isSignedIn()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          'likes', 'likeCount', 'likedBy',
+          'commentsCount', 'commentCount',
+          'views', 'viewCount',
+          'reports', 'reportCount',
+          'updatedAt'
+        ])
+        && validStepDelta('likes')
+        && validStepDelta('likeCount')
+        && validStepDelta('commentsCount')
+        && validStepDelta('commentCount')
+        && validStepDelta('views')
+        && validStepDelta('viewCount')
+        && validStepDelta('reports')
+        && validStepDelta('reportCount')
+      );
+
+      allow delete: if isAdmin();
+    }
+
+    // ========== 4. 討論區 B1/B2 樓層留言 post_comments ==========
+    match /post_comments/{commentId} {
+      allow read: if true;
+
+      allow create: if isAdmin() || (
+        isSignedIn()
+        && uploadsOpen()
+        && validSize(20)
+      );
+
+      allow update: if isAdmin() || (
+        isSignedIn()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          'likes', 'likeCount', 'likedBy', 'updatedAt'
+        ])
+        && validStepDelta('likes')
+        && validStepDelta('likeCount')
+      );
+
+      allow delete: if isAdmin();
+    }
+
+    // ========== 5. 檢舉／失效回報 reports（僅站長可讀） ==========
+    match /reports/{reportId} {
+      allow read: if isAdmin();
+
+      allow create: if isSignedIn()
+        && validSize(15);
+
+      allow update, delete: if isAdmin();
+    }
+
+    // ========== 6. 全站公告與緊急開關 site_config ==========
+    match /site_config/{configId} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+
+    // ========== 未列出的路徑一律拒絕 ==========
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
