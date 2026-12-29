@@ -1982,6 +1982,13 @@ function renderRestaurantStreetsMainStage() {
             <div class="flex items-center justify-between gap-2 text-xs">
                 <span class="font-bold text-[#382826] truncate">${ctx.isPureShowcase ? '👑 參觀榜首' : '🏠 拜訪'} <strong class="text-[#D94E4F]">${escapeHtml(ctx.ownerName)}</strong> 的家</span>
                 <div class="flex items-center gap-1 shrink-0">
+                    ${_f2UnlockedNav ? `
+                        <button type="button" onclick="rsSwitchFloor(${_isF2NowNav ? 1 : 2})"
+                            class="px-2 py-0.5 rounded-lg text-[11px] font-black active:scale-95 shrink-0 ${_isF2NowNav ? 'bg-[#D97706] text-white' : 'bg-[#FEF3C7] border border-[#F59E0B] text-[#92400E]'}"
+                            title="${_isF2NowNav ? '返回對方 1F 神社茶屋' : '前往參觀對方 2F 迴轉壽司店'}">
+                            ${_isF2NowNav ? '🏯 回1F' : '🍣 參觀2F'}
+                        </button>
+                    ` : ''}
                     ${ctx.isPureShowcase ? `
                         <span class="px-2 py-0.5 rounded-lg bg-[#FEF3C7] border border-[#F59E0B] text-[#92400E] text-[10.5px] font-bold">👀 純參觀（無互動）</span>
                     ` : (!farmState.isReadOnlyGuest ? `
@@ -2075,7 +2082,7 @@ function renderRestaurantStreetsMainStage() {
             <div class="flex items-center justify-between gap-1.5">
                 <div class="flex items-center gap-1.5 min-w-0">
                     <span class="font-jp-serif text-xs font-black text-[#382826] truncate max-w-[92px] sm:max-w-[170px]">${escapeHtml(compactShopTitle)}</span>
-                    ${showF2InCoopBanner ? '' : f2SwitchBtnDockHtml}
+                    ${showF2InCoopBanner || ctx.mode === 'visit' ? '' : f2SwitchBtnDockHtml}
                     <button type="button" id="rsZeroGuestAlertBtn"
                         onclick="rsShowZeroGuestAlert(event)" ontouchend="event.preventDefault(); rsShowZeroGuestAlert(event);"
                         class="${rsRestaurantSim.zeroGuestReason ? '' : 'hidden'} px-1.5 py-[1px] rounded-full bg-[#FEE2E2] text-[#DC2626] text-[10.5px] font-black animate-pulse shrink-0"

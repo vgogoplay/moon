@@ -874,6 +874,8 @@ function rsNormalizeCafeDoc(rawS, allowLocalSnap = false, scopeId = '') {
         layoutItems: cleanLayout.slice(0, 140),
         ...(isCoopDoc ? {
             isCoopShop: true,
+            ...(s.roomId ? { roomId: String(s.roomId).trim() } : {}),
+            ...(Array.isArray(s.members) && s.members.length > 0 ? { members: s.members.map(m => String(m || '').trim()).filter(Boolean) } : {}),
             layoutItemsA: cleanLayout.filter(it => Math.floor(Number(it.gx || 0)) < Math.floor(gridSize / 2)).slice(0, 70),
             layoutItemsB: cleanLayout.filter(it => Math.floor(Number(it.gx || 0)) >= Math.floor(gridSize / 2)).slice(0, 70)
         } : {}),
@@ -979,10 +981,14 @@ function rsGetActiveContext() {
         if (!rawVisitCafe.prankSquatter && doc.prankSquatter && typeof doc.prankSquatter === 'object') {
             rawVisitCafe.prankSquatter = doc.prankSquatter;
         }
+        const isVisitCoop = Boolean(
+            String(farmState.viewingOwnerId || '').startsWith('coop__')
+            || rawVisitCafe.isCoopShop
+        );
         const rootVisitCafe = rsNormalizeCafeDoc(rawVisitCafe, false, `visit:${farmState.viewingOwnerId}`);
         const effVisitF2 = Boolean(rsActiveFloor === 2 && rootVisitCafe.floor2Unlocked);
         const cafe = effVisitF2
-            ? rsResolveFloorCafeView(rootVisitCafe, `visit:${farmState.viewingOwnerId}`, false)
+            ? rsResolveFloorCafeView(rootVisitCafe, `visit:${farmState.viewingOwnerId}`, isVisitCoop)
             : rootVisitCafe;
         const isPureShowcase = Boolean(farmState.viewingPureShowcase || rsIsTopOneShowcaseOwner(farmState.viewingOwnerId));
         const myPersonalCafeV = rsNormalizeCafeDoc((farmState.myFarm && farmState.myFarm.streetsCafe) || {}, true, `personal:${farmState.playerId || ''}`);
