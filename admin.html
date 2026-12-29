@@ -1,0 +1,588 @@
+<!DOCTYPE html>
+<html lang="zh-Hant-TW">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>站長管理後台 · 2027 IU〈A Known Person〉高雄場應援 ibon 共享站</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700;800&family=Noto+Sans+TC:wght@400;500;600;700&family=Noto+Serif+TC:wght@500;600;700;900&display=swap" rel="stylesheet" />
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://unpkg.com/lucide@latest"></script>
+  <link rel="stylesheet" href="./css/styles.css" />
+</head>
+<body class="min-h-screen flex flex-col">
+
+  <!-- Top Header -->
+  <header id="top-header" class="sticky top-0 z-40 backdrop-blur-md border-b" style="border-color: var(--border-subtle);">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-2">
+      <a href="./index.html" class="flex items-center gap-2.5 min-w-0">
+        <div class="w-9 h-9 rounded-xl flex items-center justify-center shrink-0 text-white font-serif-tc font-bold text-sm shadow-sm" style="background-color: var(--secondary);">
+          <i data-lucide="shield-check" class="w-5 h-5"></i>
+        </div>
+        <div class="min-w-0">
+          <div class="font-serif-tc font-bold text-sm sm:text-base truncate leading-tight" style="color: var(--secondary);">站長管理後台</div>
+          <div class="text-[11px] truncate" style="color: var(--text-muted);">2027 IU〈A Known Person〉高雄場</div>
+        </div>
+      </a>
+
+      <div class="flex items-center gap-2 shrink-0">
+        <span id="admin-mode-badge" class="hidden sm:inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold theme-soft">
+          <span class="w-2 h-2 rounded-full bg-amber-400"></span>連線檢查中...
+        </span>
+        <button type="button" id="theme-toggle-btn" onclick="toggleTheme()" class="flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-medium theme-surface hover:opacity-90 transition" title="切換主題色">
+          <span id="theme-dot" class="w-3 h-3 rounded-full" style="background-color: var(--primary);"></span>
+          <span id="theme-label" class="hidden sm:inline">Ver.1 Green</span>
+        </button>
+        <a href="./index.html" class="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-bold btn-secondary shadow-sm">
+          <i data-lucide="arrow-left" class="w-3.5 h-3.5"></i>
+          <span>回前台網站</span>
+        </a>
+      </div>
+    </div>
+  </header>
+
+  <!-- Local Preview Mode Warning Strip -->
+  <div id="preview-mode-banner" class="hidden bg-amber-500 text-amber-950 px-4 py-2 text-xs sm:text-sm font-semibold text-center">
+    <span class="inline-flex items-center gap-1.5">
+      <i data-lucide="eye" class="w-4 h-4 shrink-0"></i>
+      目前為「本機預覽模式」：你看到的內容來自瀏覽器本機資料與示範資料，任何修改<strong>不會</strong>影響正式雲端資料庫。
+    </span>
+  </div>
+
+  <!-- VIEW 1: Admin Login Gate -->
+  <section id="admin-gate-view" class="flex-1 flex items-center justify-center px-4 py-10 sm:py-16">
+    <div class="w-full max-w-md space-y-5">
+      <div class="theme-surface rounded-3xl p-6 sm:p-8 space-y-6">
+        <div class="text-center space-y-2">
+          <div class="w-14 h-14 rounded-2xl mx-auto flex items-center justify-center text-white shadow-sm" style="background-color: var(--primary);">
+            <i data-lucide="shield" class="w-7 h-7"></i>
+          </div>
+          <h1 class="font-serif-tc text-2xl font-bold" style="color: var(--secondary);">站長登入管理後台</h1>
+          <p class="text-xs leading-relaxed" style="color: var(--text-muted);">
+            管理應援作品、討論區文章、違規留言、檢舉佇列、全站公告與緊急暫停開關。
+          </p>
+        </div>
+
+        <form id="gate-login-form" onsubmit="handleGateLogin(event)" class="space-y-4">
+          <div>
+            <label class="block text-xs font-bold mb-1.5">站長 Email</label>
+            <input id="gate-email" type="email" required autocomplete="username" placeholder="你在 Firebase Console 建立的站長 Email" class="w-full px-4 py-2.5 rounded-xl text-sm border outline-none" style="background-color: var(--bg-paper); border-color: var(--border-subtle);" />
+          </div>
+          <div>
+            <label class="block text-xs font-bold mb-1.5">密碼</label>
+            <input id="gate-password" type="password" required autocomplete="current-password" placeholder="輸入站長登入密碼" class="w-full px-4 py-2.5 rounded-xl text-sm border outline-none" style="background-color: var(--bg-paper); border-color: var(--border-subtle);" />
+          </div>
+
+          <div id="gate-login-error" class="hidden rounded-xl bg-red-50 border border-red-200 px-3.5 py-2.5 text-xs text-red-800 leading-relaxed"></div>
+
+          <div id="gate-uid-helper" class="hidden rounded-xl bg-amber-50 border border-amber-200 px-3.5 py-2.5 text-xs text-amber-900 space-y-2">
+            <div class="font-bold">偵測到此帳號的 UID 不在站長名單內：</div>
+            <div class="flex items-center gap-2">
+              <code id="gate-wrong-uid" class="font-mono-code bg-white px-2 py-1 rounded border border-amber-300 flex-1 truncate text-[11px]"></code>
+              <button type="button" onclick="copyWrongUid()" class="shrink-0 px-2.5 py-1 rounded bg-amber-600 text-white font-bold text-[11px]">複製 UID</button>
+            </div>
+            <p class="text-[11px]">請至 Firebase Console → <strong>Firestore Database → Rules</strong>，將第 16 行名單替換成此 UID 後按 <strong>Publish</strong>。</p>
+          </div>
+
+          <button id="gate-login-submit" type="submit" class="w-full btn-primary py-3 rounded-2xl text-sm font-bold shadow-sm disabled:opacity-50">
+            安全登入雲端後台
+          </button>
+        </form>
+
+        <div class="relative flex items-center">
+          <div class="flex-1 border-t" style="border-color: var(--border-subtle);"></div>
+          <span class="px-3 text-[11px]" style="color: var(--text-muted);">想先看看後台介面長什麼樣子？</span>
+          <div class="flex-1 border-t" style="border-color: var(--border-subtle);"></div>
+        </div>
+
+        <button type="button" onclick="enterLocalPreview()" class="w-full py-2.5 rounded-2xl text-xs font-bold theme-soft hover:opacity-90 transition inline-flex items-center justify-center gap-1.5" style="color: var(--secondary);">
+          <i data-lucide="eye" class="w-4 h-4"></i>先預覽本機展示後台（不影響雲端）
+        </button>
+
+        <p class="text-[11px] leading-relaxed text-center" style="color: var(--text-muted);">
+          密碼直接交給 Firebase Authentication 驗證，網站程式碼與 GitHub <strong>不會</strong>儲存任何密碼或私鑰。
+        </p>
+      </div>
+
+      <!-- Beginner foldable guide -->
+      <details class="theme-surface rounded-2xl px-5 py-3.5 text-xs">
+        <summary class="font-bold cursor-pointer flex items-center justify-between list-none" style="color: var(--secondary);">
+          <span>新手必看：忘記站長帳號或還沒設好 Firebase？</span>
+          <i data-lucide="chevron-down" class="w-4 h-4 opacity-60"></i>
+        </summary>
+        <ol class="mt-3 space-y-1.5 list-decimal list-inside leading-relaxed" style="color: var(--text-muted);">
+          <li>打開 Firebase Console，選擇專案 <code class="font-mono-code font-bold">iu-2027-kh-ibon</code>。</li>
+          <li>左側點 <strong>Authentication → Sign-in method</strong>，確認已啟用 <strong>Anonymous</strong> 與 <strong>Email/Password</strong>。</li>
+          <li>點上方 <strong>Users</strong> 分頁，確認你的站長 Email 帳號存在；複製它的 <strong>User UID</strong>。</li>
+          <li>點左側 <strong>Firestore Database → Rules</strong>，確認第 16 行名單已填入你的 UID 並按下 <strong>Publish</strong>。</li>
+          <li>回 <strong>Authentication → Settings → Authorized domains</strong>，確認包含 <code class="font-mono-code font-bold">vgogoplay.github.io</code>（不含 https:// 或斜線）。</li>
+        </ol>
+      </details>
+    </div>
+  </section>
+
+  <!-- VIEW 2: Full Admin Dashboard -->
+  <div id="admin-dashboard-view" class="hidden flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8">
+    <!-- Mobile Horizontal Tabs -->
+    <div class="lg:hidden flex items-center gap-2 overflow-x-auto no-scrollbar pb-3 mb-4">
+      <button type="button" data-panel="overview" onclick="switchAdminPanel('overview')" class="admin-nav-btn shrink-0 px-3.5 py-2 rounded-xl text-xs font-semibold theme-soft admin-nav-active inline-flex items-center gap-1.5">
+        <i data-lucide="layout-dashboard" class="w-3.5 h-3.5"></i>總覽診斷
+      </button>
+      <button type="button" data-panel="works" onclick="switchAdminPanel('works')" class="admin-nav-btn shrink-0 px-3.5 py-2 rounded-xl text-xs font-semibold theme-soft inline-flex items-center gap-1.5">
+        <i data-lucide="image" class="w-3.5 h-3.5"></i>應援作品
+      </button>
+      <button type="button" data-panel="posts" onclick="switchAdminPanel('posts')" class="admin-nav-btn shrink-0 px-3.5 py-2 rounded-xl text-xs font-semibold theme-soft inline-flex items-center gap-1.5">
+        <i data-lucide="file-text" class="w-3.5 h-3.5"></i>討論文章
+      </button>
+      <button type="button" data-panel="comments" onclick="switchAdminPanel('comments')" class="admin-nav-btn shrink-0 px-3.5 py-2 rounded-xl text-xs font-semibold theme-soft inline-flex items-center gap-1.5">
+        <i data-lucide="message-square" class="w-3.5 h-3.5"></i>留言管理
+      </button>
+      <button type="button" data-panel="reports" onclick="switchAdminPanel('reports')" class="admin-nav-btn shrink-0 px-3.5 py-2 rounded-xl text-xs font-semibold theme-soft inline-flex items-center gap-1.5">
+        <i data-lucide="flag" class="w-3.5 h-3.5"></i>檢舉佇列
+        <span class="nav-reports-badge hidden min-w-[18px] h-[18px] px-1 rounded-full text-[10px] font-bold bg-red-600 text-white flex items-center justify-center">0</span>
+      </button>
+      <button type="button" data-panel="settings" onclick="switchAdminPanel('settings')" class="admin-nav-btn shrink-0 px-3.5 py-2 rounded-xl text-xs font-semibold theme-soft inline-flex items-center gap-1.5">
+        <i data-lucide="settings" class="w-3.5 h-3.5"></i>公告設定
+      </button>
+    </div>
+
+    <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+      <!-- Desktop Sidebar -->
+      <aside class="hidden lg:block lg:col-span-3 sticky top-20 space-y-4">
+        <div class="theme-surface rounded-3xl p-4 space-y-1.5">
+          <div class="px-3 pb-2 border-b mb-2" style="border-color: var(--border-subtle);">
+            <div class="text-[10px] font-bold uppercase tracking-wider" style="color: var(--primary);">Admin Panel</div>
+            <div class="font-serif-tc text-base font-bold" style="color: var(--secondary);">管理項目</div>
+          </div>
+
+          <button type="button" data-panel="overview" onclick="switchAdminPanel('overview')" class="admin-nav-btn admin-nav-item w-full px-3.5 py-2.5 rounded-xl flex items-center justify-between text-sm admin-nav-active">
+            <span class="flex items-center gap-2.5"><i data-lucide="layout-dashboard" class="w-4 h-4"></i>總覽與系統診斷</span>
+          </button>
+          <button type="button" data-panel="works" onclick="switchAdminPanel('works')" class="admin-nav-btn admin-nav-item w-full px-3.5 py-2.5 rounded-xl flex items-center justify-between text-sm" style="color: var(--text-main);">
+            <span class="flex items-center gap-2.5"><i data-lucide="image" class="w-4 h-4"></i>應援作品管理</span>
+            <span id="nav-works-count" class="text-[11px] font-mono-code opacity-75">0</span>
+          </button>
+          <button type="button" data-panel="posts" onclick="switchAdminPanel('posts')" class="admin-nav-btn admin-nav-item w-full px-3.5 py-2.5 rounded-xl flex items-center justify-between text-sm" style="color: var(--text-main);">
+            <span class="flex items-center gap-2.5"><i data-lucide="file-text" class="w-4 h-4"></i>討論文章管理</span>
+            <span id="nav-posts-count" class="text-[11px] font-mono-code opacity-75">0</span>
+          </button>
+          <button type="button" data-panel="comments" onclick="switchAdminPanel('comments')" class="admin-nav-btn admin-nav-item w-full px-3.5 py-2.5 rounded-xl flex items-center justify-between text-sm" style="color: var(--text-main);">
+            <span class="flex items-center gap-2.5"><i data-lucide="message-square" class="w-4 h-4"></i>留言審核管理</span>
+            <span id="nav-comments-count" class="text-[11px] font-mono-code opacity-75">0</span>
+          </button>
+          <button type="button" data-panel="reports" onclick="switchAdminPanel('reports')" class="admin-nav-btn admin-nav-item w-full px-3.5 py-2.5 rounded-xl flex items-center justify-between text-sm" style="color: var(--text-main);">
+            <span class="flex items-center gap-2.5"><i data-lucide="flag" class="w-4 h-4"></i>檢舉與失效回報</span>
+            <span class="nav-reports-badge hidden min-w-[20px] h-5 px-1.5 rounded-full text-[10px] font-bold bg-red-600 text-white flex items-center justify-center">0</span>
+          </button>
+          <button type="button" data-panel="settings" onclick="switchAdminPanel('settings')" class="admin-nav-btn admin-nav-item w-full px-3.5 py-2.5 rounded-xl flex items-center justify-between text-sm" style="color: var(--text-main);">
+            <span class="flex items-center gap-2.5"><i data-lucide="settings" class="w-4 h-4"></i>全站公告與設定</span>
+          </button>
+        </div>
+
+        <div class="theme-surface rounded-3xl p-4 space-y-2.5 text-xs">
+          <div class="font-bold" style="color: var(--secondary);">快速連結</div>
+          <a href="./index.html#upload" class="flex items-center justify-between p-2.5 rounded-xl theme-soft hover:opacity-85 font-semibold">
+            <span class="flex items-center gap-2"><i data-lucide="plus-circle" class="w-4 h-4" style="color: var(--primary);"></i>前往新增作品</span>
+            <i data-lucide="chevron-right" class="w-4 h-4 opacity-50"></i>
+          </a>
+          <a href="./index.html#forum" class="flex items-center justify-between p-2.5 rounded-xl theme-soft hover:opacity-85 font-semibold">
+            <span class="flex items-center gap-2"><i data-lucide="message-circle" class="w-4 h-4" style="color: var(--ibon-green);"></i>前往討論區發文</span>
+            <i data-lucide="chevron-right" class="w-4 h-4 opacity-50"></i>
+          </a>
+          <button type="button" onclick="exportFullBackup()" class="w-full flex items-center justify-between p-2.5 rounded-xl theme-soft hover:opacity-85 font-semibold">
+            <span class="flex items-center gap-2"><i data-lucide="download" class="w-4 h-4" style="color: var(--secondary);"></i>匯出 6 集合 JSON 備份</span>
+            <i data-lucide="chevron-right" class="w-4 h-4 opacity-50"></i>
+          </button>
+          <button type="button" onclick="signOutOrExitPreview()" class="w-full flex items-center justify-center gap-1.5 p-2.5 rounded-xl bg-red-50 text-red-700 border border-red-200 hover:bg-red-100 font-bold mt-2">
+            <i data-lucide="log-out" class="w-4 h-4"></i><span id="sidebar-logout-label">登出後台</span>
+          </button>
+        </div>
+      </aside>
+
+      <!-- Right Main Workspace -->
+      <main class="lg:col-span-9 space-y-5 min-w-0">
+        <!-- Workspace Header Bar -->
+        <div class="theme-surface rounded-3xl p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div class="min-w-0">
+            <h2 id="panel-title" class="font-serif-tc text-xl sm:text-2xl font-bold" style="color: var(--secondary);">總覽與系統診斷</h2>
+            <p id="panel-subtitle" class="text-xs mt-0.5 truncate" style="color: var(--text-muted);">登入帳號：<span id="dashboard-admin-email" class="font-mono-code font-semibold">--</span></p>
+          </div>
+          <div class="flex flex-wrap items-center gap-2 shrink-0">
+            <button type="button" onclick="refreshAllData()" class="px-3.5 py-2 rounded-xl text-xs font-bold theme-soft inline-flex items-center gap-1.5 hover:opacity-85">
+              <i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i>重新整理
+            </button>
+            <button type="button" onclick="exportFullBackup()" class="px-3.5 py-2 rounded-xl text-xs font-bold btn-secondary inline-flex items-center gap-1.5">
+              <i data-lucide="download" class="w-3.5 h-3.5"></i>匯出 JSON
+            </button>
+            <button type="button" onclick="signOutOrExitPreview()" class="lg:hidden px-3.5 py-2 rounded-xl text-xs font-bold bg-red-50 text-red-700 border border-red-200 inline-flex items-center gap-1.5">
+              <i data-lucide="log-out" class="w-3.5 h-3.5"></i><span id="mob-logout-label">登出</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- PANEL 1: Overview & Diagnostics -->
+        <section id="panel-overview" class="space-y-5"></section>
+
+        <!-- PANEL 2: Works Management -->
+        <section id="panel-works" class="hidden theme-surface rounded-3xl p-5 space-y-4">
+          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div class="flex flex-1 flex-wrap sm:flex-nowrap items-center gap-2">
+              <div class="relative flex-1 min-w-[180px]">
+                <i data-lucide="search" class="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2" style="color: var(--text-muted);"></i>
+                <input id="works-search" type="text" placeholder="搜尋作品名稱、作者、ibon 編號..." oninput="renderWorksPanel()" class="w-full pl-9 pr-3 py-2 rounded-xl text-xs border outline-none" style="background-color: var(--bg-paper); border-color: var(--border-subtle);" />
+              </div>
+              <select id="works-filter" onchange="renderWorksPanel()" class="px-3 py-2 rounded-xl text-xs border outline-none" style="background-color: var(--bg-paper); border-color: var(--border-subtle);">
+                <option value="all">全部狀態</option>
+                <option value="valid">有效編號／下載</option>
+                <option value="expired">已失效／逾期</option>
+                <option value="pinned">已置頂</option>
+                <option value="download">僅原圖下載</option>
+              </select>
+            </div>
+            <a href="./index.html#upload" class="shrink-0 px-3.5 py-2 rounded-xl text-xs font-bold btn-primary inline-flex items-center justify-center gap-1.5">
+              <i data-lucide="plus" class="w-3.5 h-3.5"></i>新增作品
+            </a>
+          </div>
+          <div id="works-table-wrap" class="space-y-2.5"></div>
+        </section>
+
+        <!-- PANEL 3: Posts Management -->
+        <section id="panel-posts" class="hidden theme-surface rounded-3xl p-5 space-y-4">
+          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div class="flex flex-1 flex-wrap sm:flex-nowrap items-center gap-2">
+              <div class="relative flex-1 min-w-[180px]">
+                <i data-lucide="search" class="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2" style="color: var(--text-muted);"></i>
+                <input id="posts-search" type="text" placeholder="搜尋文章標題、內文、作者..." oninput="renderPostsPanel()" class="w-full pl-9 pr-3 py-2 rounded-xl text-xs border outline-none" style="background-color: var(--bg-paper); border-color: var(--border-subtle);" />
+              </div>
+              <select id="posts-board-filter" onchange="renderPostsPanel()" class="px-3 py-2 rounded-xl text-xs border outline-none" style="background-color: var(--bg-paper); border-color: var(--border-subtle);">
+                <option value="all">全部看板</option>
+                <option value="應援物討論">應援物討論</option>
+                <option value="世運交通住宿">世運交通住宿</option>
+                <option value="現場認親揪團">現場認親揪團</option>
+                <option value="歌單閒聊">歌單閒聊</option>
+                <option value="新手發問">新手發問</option>
+                <option value="票務交流">票務交流</option>
+              </select>
+            </div>
+            <a href="./index.html#forum" class="shrink-0 px-3.5 py-2 rounded-xl text-xs font-bold btn-primary inline-flex items-center justify-center gap-1.5">
+              <i data-lucide="plus" class="w-3.5 h-3.5"></i>前往發文
+            </a>
+          </div>
+          <div id="posts-table-wrap" class="space-y-2.5"></div>
+        </section>
+
+        <!-- PANEL 4: Comments Moderation -->
+        <section id="panel-comments" class="hidden theme-surface rounded-3xl p-5 space-y-4">
+          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div class="inline-flex p-1 rounded-xl theme-soft gap-1">
+              <button type="button" id="cm-tab-work" onclick="setCommentsSource('work')" class="px-3.5 py-1.5 rounded-lg text-xs font-bold admin-nav-active">作品返圖留言</button>
+              <button type="button" id="cm-tab-post" onclick="setCommentsSource('post')" class="px-3.5 py-1.5 rounded-lg text-xs font-semibold" style="color: var(--text-muted);">討論區樓層留言</button>
+            </div>
+            <div class="relative flex-1 sm:max-w-xs">
+              <i data-lucide="search" class="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2" style="color: var(--text-muted);"></i>
+              <input id="comments-search" type="text" placeholder="搜尋留言內容、暱稱或所屬標題..." oninput="renderCommentsPanel()" class="w-full pl-9 pr-3 py-2 rounded-xl text-xs border outline-none" style="background-color: var(--bg-paper); border-color: var(--border-subtle);" />
+            </div>
+          </div>
+          <div id="comments-list-wrap" class="space-y-2.5"></div>
+        </section>
+
+        <!-- PANEL 5: Reports Queue -->
+        <section id="panel-reports" class="hidden theme-surface rounded-3xl p-5 space-y-4">
+          <div class="flex flex-wrap items-center justify-between gap-3">
+            <p class="text-xs" style="color: var(--text-muted);">僅站長可讀取檢舉與編號失效回報。針對作品回報可一鍵「標記失效並結案」。</p>
+            <select id="reports-status-filter" onchange="renderReportsPanel()" class="px-3 py-2 rounded-xl text-xs border outline-none" style="background-color: var(--bg-paper); border-color: var(--border-subtle);">
+              <option value="open">待處理</option>
+              <option value="all">全部紀錄</option>
+              <option value="resolved">已處理</option>
+              <option value="dismissed">已忽略</option>
+            </select>
+          </div>
+          <div id="reports-list-wrap" class="space-y-3"></div>
+        </section>
+
+        <!-- PANEL 6: Site Settings & Announcement -->
+        <section id="panel-settings" class="hidden space-y-5">
+          <!-- Live Banner Preview -->
+          <div class="theme-surface rounded-3xl p-5 space-y-2.5">
+            <div class="text-xs font-bold" style="color: var(--secondary);">前台頂部公告橫幅即時預覽</div>
+            <div id="cfg-preview-bar" class="announcement-bar rounded-2xl px-4 py-2.5 text-xs sm:text-sm flex items-center gap-2">
+              <i data-lucide="megaphone" class="w-4 h-4 shrink-0 text-amber-300"></i>
+              <span id="cfg-preview-text" class="leading-snug">歡迎來到 2027 IU〈A Known Person〉高雄場應援 ibon 共享站！</span>
+            </div>
+          </div>
+
+          <div class="grid lg:grid-cols-12 gap-5 items-start">
+            <form id="cfg-form" onsubmit="saveSettingsForm(event)" class="lg:col-span-7 theme-surface rounded-3xl p-5 sm:p-6 space-y-4">
+              <div>
+                <h3 class="font-serif-tc text-lg font-bold" style="color: var(--secondary);">全站公告與顯示控制</h3>
+                <p class="text-xs mt-0.5" style="color: var(--text-muted);">儲存後同步寫入 Firestore <code class="font-mono-code">site_config/public</code></p>
+              </div>
+
+              <div class="flex items-center justify-between gap-3 p-3.5 rounded-2xl theme-soft">
+                <div>
+                  <div class="text-sm font-bold" style="color: var(--secondary);">啟用頂部公告橫幅</div>
+                  <div class="text-[11px]" style="color: var(--text-muted);">關閉後前台不顯示公告列</div>
+                </div>
+                <label class="inline-flex items-center cursor-pointer">
+                  <input id="cfg-ann-enabled" type="checkbox" class="sr-only" onchange="updateSettingsPreview()" />
+                  <span class="toggle-switch"></span>
+                </label>
+              </div>
+
+              <div>
+                <label class="block text-xs font-bold mb-1.5">公告內容</label>
+                <textarea id="cfg-ann-text" rows="3" maxlength="300" oninput="updateSettingsPreview()" class="w-full px-3.5 py-2.5 rounded-xl text-sm border outline-none" style="background-color: var(--bg-paper); border-color: var(--border-subtle);"></textarea>
+              </div>
+
+              <div>
+                <label class="block text-xs font-bold mb-1.5">活動場館顯示文字</label>
+                <input id="cfg-venue" type="text" maxlength="80" class="w-full px-3.5 py-2.5 rounded-xl text-sm border outline-none" style="background-color: var(--bg-paper); border-color: var(--border-subtle);" />
+              </div>
+
+              <div class="pt-1 space-y-2.5">
+                <div class="text-xs font-bold" style="color: var(--secondary);">前端示範資料顯示開關</div>
+                <div class="flex items-center justify-between gap-3 p-3 rounded-2xl theme-soft">
+                  <div>
+                    <div class="text-xs font-bold">顯示 4 件示範應援作品</div>
+                    <div class="text-[11px]" style="color: var(--text-muted);">等真實投稿累積足夠後可關閉</div>
+                  </div>
+                  <label class="inline-flex items-center cursor-pointer">
+                    <input id="cfg-show-seed-works" type="checkbox" checked class="sr-only" />
+                    <span class="toggle-switch"></span>
+                  </label>
+                </div>
+                <div class="flex items-center justify-between gap-3 p-3 rounded-2xl theme-soft">
+                  <div>
+                    <div class="text-xs font-bold">顯示 7 篇示範討論文章</div>
+                    <div class="text-[11px]" style="color: var(--text-muted);">關閉後討論區僅顯示真實文章</div>
+                  </div>
+                  <label class="inline-flex items-center cursor-pointer">
+                    <input id="cfg-show-seed-posts" type="checkbox" checked class="sr-only" />
+                    <span class="toggle-switch"></span>
+                  </label>
+                </div>
+              </div>
+
+              <div class="flex items-center justify-between gap-3 p-3.5 rounded-2xl bg-red-50 border border-red-200">
+                <div>
+                  <div class="text-sm font-bold text-red-800">緊急暫停新增作品與留言</div>
+                  <div class="text-[11px] text-red-700/80">啟用後同步由 Firestore 安全規則擋下一般用戶寫入</div>
+                </div>
+                <label class="inline-flex items-center cursor-pointer">
+                  <input id="cfg-uploads-paused" type="checkbox" class="sr-only" />
+                  <span class="toggle-switch danger-toggle"></span>
+                </label>
+              </div>
+
+              <button id="cfg-save-btn" type="submit" class="w-full btn-primary py-3 rounded-2xl text-sm font-bold shadow-sm">儲存全站設定</button>
+            </form>
+
+            <div class="lg:col-span-5 space-y-4">
+              <div class="theme-surface rounded-3xl p-5 space-y-3">
+                <h3 class="font-serif-tc text-base font-bold" style="color: var(--secondary);">資料備份與安全狀態</h3>
+                <p class="text-xs leading-relaxed" style="color: var(--text-muted);">
+                  建議活動前與大量投稿期間定期點擊下方按鈕下載完整備份（包含 6 個集合：<code class="font-mono-code">works</code>、<code class="font-mono-code">work_comments</code>、<code class="font-mono-code">posts</code>、<code class="font-mono-code">post_comments</code>、<code class="font-mono-code">reports</code>、<code class="font-mono-code">site_config</code>）。
+                </p>
+                <button type="button" onclick="exportFullBackup()" class="w-full py-2.5 rounded-xl text-xs font-bold btn-secondary inline-flex items-center justify-center gap-1.5">
+                  <i data-lucide="download" class="w-4 h-4"></i>立即下載 JSON 完整備份
+                </button>
+              </div>
+
+              <div class="rounded-3xl p-5 bg-amber-50 border border-amber-200 space-y-2 text-xs text-amber-950/90 leading-relaxed">
+                <div class="font-bold flex items-center gap-1.5 text-amber-900">
+                  <i data-lucide="info" class="w-4 h-4 shrink-0"></i>關於圖片儲存 (Storage)
+                </div>
+                <p>目前設定為 <code class="font-mono-code font-bold">USE_STORAGE: false</code>（免費 Spark 方案友善，自動將圖片壓縮存入 Firestore）。</p>
+                <p>未來若升級 Firebase Blaze 方案並啟用 Storage，請記得先將 <code class="font-mono-code">storage.rules</code> 第 13 行的 <code class="font-mono-code">REPLACE_WITH_ADMIN_UID</code> 換成站長 UID 並 Publish，再到 <code class="font-mono-code">config.js</code> 改為 <code class="font-mono-code">USE_STORAGE: true</code>。</p>
+              </div>
+            </div>
+          </div>
+        </section>
+      </main>
+    </div>
+  </div>
+
+  <!-- MODAL: Edit Work -->
+  <div id="edit-work-modal" class="hidden fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-3 sm:p-6" onclick="if(event.target===this) closeEditWorkModal()">
+    <div class="w-full max-w-2xl max-h-[92vh] rounded-3xl bg-white flex flex-col overflow-hidden shadow-2xl">
+      <div class="px-5 py-4 border-b flex items-center justify-between" style="border-color: var(--border-subtle);">
+        <h3 class="font-serif-tc text-lg font-bold" style="color: var(--secondary);">編輯應援作品資料</h3>
+        <button type="button" onclick="closeEditWorkModal()" class="w-8 h-8 rounded-full hover:bg-gray-100 flex items-center justify-center"><i data-lucide="x" class="w-5 h-5"></i></button>
+      </div>
+      <form id="edit-work-form" onsubmit="submitEditWork(event)" class="admin-modal-scroll flex-1 overflow-y-auto p-5 space-y-4">
+        <input id="ew-id" type="hidden" />
+        <div class="grid sm:grid-cols-2 gap-3">
+          <div class="sm:col-span-2">
+            <label class="block text-xs font-bold mb-1">作品名稱 *</label>
+            <input id="ew-title" type="text" required maxlength="80" class="w-full px-3.5 py-2 rounded-xl text-sm border outline-none" style="background-color: var(--bg-paper); border-color: var(--border-subtle);" />
+          </div>
+          <div>
+            <label class="block text-xs font-bold mb-1">創作者暱稱 *</label>
+            <input id="ew-creator" type="text" required maxlength="40" class="w-full px-3.5 py-2 rounded-xl text-sm border outline-none" style="background-color: var(--bg-paper); border-color: var(--border-subtle);" />
+          </div>
+          <div>
+            <label class="block text-xs font-bold mb-1">Threads / IG 帳號</label>
+            <input id="ew-handle" type="text" maxlength="40" class="w-full px-3.5 py-2 rounded-xl text-sm border outline-none" style="background-color: var(--bg-paper); border-color: var(--border-subtle);" />
+          </div>
+          <div>
+            <label class="block text-xs font-bold mb-1">分類</label>
+            <select id="ew-category" class="w-full px-3 py-2 rounded-xl text-sm border outline-none" style="background-color: var(--bg-paper); border-color: var(--border-subtle);">
+              <option value="票夾">票夾</option><option value="小卡">小卡</option><option value="手幅">手幅</option><option value="貼紙">貼紙</option><option value="明信片">明信片</option><option value="透卡/杯套">透卡/杯套</option><option value="其他">其他</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-xs font-bold mb-1">適用場次</label>
+            <input id="ew-session" type="text" maxlength="30" class="w-full px-3.5 py-2 rounded-xl text-sm border outline-none" style="background-color: var(--bg-paper); border-color: var(--border-subtle);" />
+          </div>
+          <div>
+            <label class="block text-xs font-bold mb-1">版本標籤</label>
+            <input id="ew-version" type="text" maxlength="30" class="w-full px-3.5 py-2 rounded-xl text-sm border outline-none" style="background-color: var(--bg-paper); border-color: var(--border-subtle);" />
+          </div>
+          <div>
+            <label class="block text-xs font-bold mb-1">分享方式</label>
+            <select id="ew-share-mode" onchange="toggleEditWorkShareMode()" class="w-full px-3 py-2 rounded-xl text-sm border outline-none" style="background-color: var(--bg-paper); border-color: var(--border-subtle);">
+              <option value="ibon">7-11 ibon 取件編號</option>
+              <option value="download">僅原圖下載自印</option>
+            </select>
+          </div>
+        </div>
+
+        <div id="ew-ibon-box" class="p-3.5 rounded-2xl theme-soft grid sm:grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs font-bold mb-1">ibon 取件編號</label>
+            <input id="ew-ibon-code" type="text" maxlength="20" oninput="this.value=this.value.toUpperCase().replace(/[^A-Z0-9]/g,'');" class="w-full px-3 py-2 rounded-xl text-sm font-mono-code font-bold border outline-none bg-white" style="border-color: var(--border-subtle);" />
+          </div>
+          <div>
+            <label class="block text-xs font-bold mb-1">檔案名稱資訊</label>
+            <input id="ew-filename" type="text" maxlength="80" class="w-full px-3 py-2 rounded-xl text-sm border outline-none bg-white" style="border-color: var(--border-subtle);" />
+          </div>
+          <div>
+            <label class="block text-xs font-bold mb-1">期限模式</label>
+            <select id="ew-expiry-mode" class="w-full px-3 py-2 rounded-xl text-sm border outline-none bg-white" style="border-color: var(--border-subtle);">
+              <option value="unlimited">ibon 無期限</option>
+              <option value="date">指定到期日</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-xs font-bold mb-1">到期日期（限時才填）</label>
+            <input id="ew-expiry-date" type="date" class="w-full px-3 py-2 rounded-xl text-sm border outline-none bg-white" style="border-color: var(--border-subtle);" />
+          </div>
+        </div>
+
+        <div>
+          <label class="block text-xs font-bold mb-1.5">建議列印設定</label>
+          <div class="flex flex-wrap gap-2 text-xs">
+            <label class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border cursor-pointer"><input type="checkbox" class="ew-setting-cb accent-[#128050]" value="彩色" />彩色</label>
+            <label class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border cursor-pointer"><input type="checkbox" class="ew-setting-cb accent-[#128050]" value="黑白" />黑白</label>
+            <label class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border cursor-pointer"><input type="checkbox" class="ew-setting-cb accent-[#128050]" value="單面印列" />單面印列</label>
+            <label class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border cursor-pointer"><input type="checkbox" class="ew-setting-cb accent-[#128050]" value="雙面印列" />雙面印列</label>
+            <label class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border cursor-pointer"><input type="checkbox" class="ew-setting-cb accent-[#128050]" value="A4 特殊用紙" />A4 特殊用紙</label>
+            <label class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border cursor-pointer"><input type="checkbox" class="ew-setting-cb accent-[#128050]" value="A4 一般用紙" />A4 一般用紙</label>
+            <label class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border cursor-pointer"><input type="checkbox" class="ew-setting-cb accent-[#128050]" value="4x6 明信片/相片紙" />4x6 明信片/相片紙</label>
+            <label class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border cursor-pointer"><input type="checkbox" class="ew-setting-cb accent-[#128050]" value="A3 特殊用紙" />A3 特殊用紙</label>
+            <label class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border cursor-pointer"><input type="checkbox" class="ew-setting-cb accent-[#128050]" value="貼紙用紙" />貼紙用紙</label>
+          </div>
+          <input id="ew-extra-settings" type="text" placeholder="其他自訂標籤（逗號分隔，例如：需折存根聯）" class="mt-2 w-full px-3 py-1.5 rounded-xl text-xs border outline-none" style="background-color: var(--bg-paper); border-color: var(--border-subtle);" />
+        </div>
+
+        <div>
+          <label class="block text-xs font-bold mb-1">設計師提醒 / 說明</label>
+          <textarea id="ew-notes" rows="3" maxlength="800" class="w-full px-3.5 py-2 rounded-xl text-sm border outline-none" style="background-color: var(--bg-paper); border-color: var(--border-subtle);"></textarea>
+        </div>
+
+        <div class="flex flex-wrap items-center gap-4 text-xs font-semibold">
+          <label class="inline-flex items-center gap-1.5 cursor-pointer"><input id="ew-allow-download" type="checkbox" class="w-4 h-4 accent-[#128050]" />開放原圖下載</label>
+          <label class="inline-flex items-center gap-1.5 cursor-pointer"><input id="ew-pinned" type="checkbox" class="w-4 h-4 accent-[#C35E2C]" />置頂作品</label>
+          <label class="inline-flex items-center gap-1.5 cursor-pointer text-amber-800"><input id="ew-expired" type="checkbox" class="w-4 h-4 accent-amber-700" />標記為失效／已過期</label>
+        </div>
+
+        <div class="flex gap-2 pt-2">
+          <button type="button" onclick="closeEditWorkModal()" class="flex-1 py-2.5 rounded-xl text-xs font-semibold border hover:bg-gray-50" style="border-color: var(--border-subtle);">取消</button>
+          <button id="ew-submit-btn" type="submit" class="flex-1 py-2.5 rounded-xl text-xs font-bold btn-primary">儲存作品修改</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL: Edit Post -->
+  <div id="edit-post-modal" class="hidden fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-3 sm:p-6" onclick="if(event.target===this) closeEditPostModal()">
+    <div class="w-full max-w-xl max-h-[92vh] rounded-3xl bg-white flex flex-col overflow-hidden shadow-2xl">
+      <div class="px-5 py-4 border-b flex items-center justify-between" style="border-color: var(--border-subtle);">
+        <h3 class="font-serif-tc text-lg font-bold" style="color: var(--secondary);">編輯討論文章</h3>
+        <button type="button" onclick="closeEditPostModal()" class="w-8 h-8 rounded-full hover:bg-gray-100 flex items-center justify-center"><i data-lucide="x" class="w-5 h-5"></i></button>
+      </div>
+      <form id="edit-post-form" onsubmit="submitEditPost(event)" class="admin-modal-scroll flex-1 overflow-y-auto p-5 space-y-4">
+        <input id="ep-id" type="hidden" />
+        <div class="grid sm:grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs font-bold mb-1">看板</label>
+            <select id="ep-board" class="w-full px-3 py-2 rounded-xl text-sm border outline-none" style="background-color: var(--bg-paper); border-color: var(--border-subtle);">
+              <option value="應援物討論">應援物討論</option><option value="世運交通住宿">世運交通住宿</option><option value="現場認親揪團">現場認親揪團</option><option value="歌單閒聊">歌單閒聊</option><option value="新手發問">新手發問</option><option value="票務交流">票務交流</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-xs font-bold mb-1">場次標籤</label>
+            <input id="ep-session" type="text" maxlength="20" class="w-full px-3.5 py-2 rounded-xl text-sm border outline-none" style="background-color: var(--bg-paper); border-color: var(--border-subtle);" />
+          </div>
+        </div>
+        <div>
+          <label class="block text-xs font-bold mb-1">顯示作者名稱</label>
+          <input id="ep-author" type="text" maxlength="30" class="w-full px-3.5 py-2 rounded-xl text-sm border outline-none" style="background-color: var(--bg-paper); border-color: var(--border-subtle);" />
+        </div>
+        <div>
+          <label class="block text-xs font-bold mb-1">文章標題 *</label>
+          <input id="ep-title" type="text" required maxlength="50" class="w-full px-3.5 py-2 rounded-xl text-sm font-semibold border outline-none" style="background-color: var(--bg-paper); border-color: var(--border-subtle);" />
+        </div>
+        <div>
+          <label class="block text-xs font-bold mb-1">文章內文 *</label>
+          <textarea id="ep-content" rows="7" required maxlength="2000" class="w-full px-3.5 py-2 rounded-xl text-sm border outline-none leading-relaxed" style="background-color: var(--bg-paper); border-color: var(--border-subtle);"></textarea>
+        </div>
+        <div>
+          <label class="block text-xs font-bold mb-1">話題標籤（逗號分隔，最多 5 個）</label>
+          <input id="ep-tags" type="text" placeholder="世運主場館, A4特殊用紙" class="w-full px-3.5 py-2 rounded-xl text-xs border outline-none" style="background-color: var(--bg-paper); border-color: var(--border-subtle);" />
+        </div>
+        <label class="inline-flex items-center gap-1.5 text-xs font-semibold cursor-pointer"><input id="ep-pinned" type="checkbox" class="w-4 h-4 accent-[#C35E2C]" />置頂此文章</label>
+        <div class="flex gap-2 pt-2">
+          <button type="button" onclick="closeEditPostModal()" class="flex-1 py-2.5 rounded-xl text-xs font-semibold border hover:bg-gray-50" style="border-color: var(--border-subtle);">取消</button>
+          <button id="ep-submit-btn" type="submit" class="flex-1 py-2.5 rounded-xl text-xs font-bold btn-primary">儲存文章修改</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL: Quick Target Preview -->
+  <div id="admin-preview-modal" class="hidden fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-3 sm:p-6" onclick="if(event.target===this) closePreviewModal()">
+    <div class="w-full max-w-2xl max-h-[90vh] rounded-3xl bg-white flex flex-col overflow-hidden shadow-2xl">
+      <div class="px-5 py-3.5 border-b flex items-center justify-between" style="border-color: var(--border-subtle);">
+        <h3 id="preview-modal-title" class="font-serif-tc text-base font-bold" style="color: var(--secondary);">內容預覽</h3>
+        <button type="button" onclick="closePreviewModal()" class="w-8 h-8 rounded-full hover:bg-gray-100 flex items-center justify-center"><i data-lucide="x" class="w-5 h-5"></i></button>
+      </div>
+      <div id="preview-modal-body" class="admin-modal-scroll flex-1 overflow-y-auto p-5 space-y-4"></div>
+    </div>
+  </div>
+
+  <!-- Universal Custom Confirm Modal -->
+  <div id="confirm-action-modal" class="hidden fixed inset-0 z-[75] bg-black/50 backdrop-blur-xs flex items-center justify-center p-4" onclick="if(event.target===this) closeConfirmModal()">
+    <div class="w-full max-w-xs rounded-2xl bg-white p-5 space-y-4 shadow-xl text-center">
+      <div class="w-11 h-11 rounded-full bg-red-50 text-red-600 mx-auto flex items-center justify-center">
+        <i data-lucide="alert-triangle" class="w-5 h-5"></i>
+      </div>
+      <div class="space-y-1">
+        <h4 id="confirm-modal-title" class="font-serif-tc font-bold text-base">確定要執行此操作嗎？</h4>
+        <p id="confirm-modal-message" class="text-xs leading-relaxed" style="color: var(--text-muted);">此動作執行後將無法復原。</p>
+      </div>
+      <div class="flex gap-2">
+        <button type="button" onclick="closeConfirmModal()" class="flex-1 py-2 rounded-xl text-xs font-semibold border hover:bg-gray-50" style="border-color: var(--border-subtle);">取消</button>
+        <button type="button" id="confirm-modal-ok-btn" onclick="runConfirmAction()" class="flex-1 py-2 rounded-xl text-xs font-bold bg-red-600 text-white hover:bg-red-700">確認執行</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast Container -->
+  <div id="toast-container" class="fixed bottom-6 left-1/2 -translate-x-1/2 z-[80] pointer-events-none flex flex-col gap-2 items-center"></div>
+
+  <script src="./config.js"></script>
+  <script type="module" src="./js/admin-page.js"></script>
+</body>
+</html>
